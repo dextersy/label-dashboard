@@ -65,6 +65,7 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
   csvDateOverride: string = new Date().toISOString().split('T')[0];
   csvDetectedDateColumn: string = '';
   csvDetectedLabelColumn: boolean = false;
+  csvDetectedSongColumn = false;
   csvMobileEditing: boolean = false;
   manualFormCollapsed: boolean = true;
 
@@ -124,6 +125,18 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
         searchable: true,
         sortable: true,
         formatter: (item) => item.matched_brand?.brand_name || ''
+      });
+    }
+
+    if (this.csvDetectedSongColumn) {
+      cols.push({
+        key: 'matched_song',
+        label: 'Song',
+        searchable: true,
+        sortable: true,
+        // Unmatched songs are still imported, but as release-level earnings
+        formatter: (item) => item.matched_song?.title
+          || (item.song_title || item.isrc ? 'No match (whole release)' : 'Whole release')
       });
     }
 
@@ -506,6 +519,7 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
         }
         // Detect label column from backend column_mapping
         this.csvDetectedLabelColumn = !!result.summary.column_mapping['label_name'];
+        this.csvDetectedSongColumn = !!(result.summary.column_mapping['song_title'] || result.summary.column_mapping['isrc']);
         this.updateCsvSummary();
         this.updatePaginatedData();
         this.loading = false;
@@ -575,11 +589,18 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
     this.csvTotalUnmatched = 0;
     this.csvDetectedDateColumn = '';
     this.csvDetectedLabelColumn = false;
+    this.csvDetectedSongColumn = false;
     this.csvDateOverride = new Date().toISOString().split('T')[0];
     this.csvMobileEditing = false;
     this.csvPagination.current_page = 1;
     this.csvPagination.total_pages = 1;
     this.csvPagination.total_count = 0;
+  }
+
+  /** Song for a CSV row. Merch has no song splits, so rows switched to Merch post to the whole release. */
+  private csvRowSongId(row: ProcessedEarningRow): number | null {
+    const type = row.row_type !== undefined ? row.row_type : this.csvEarningType;
+    return !row.matched_product && type !== 'Merch' ? row.matched_song?.id ?? null : null;
   }
 
   async saveCsvEarnings(): Promise<void> {
@@ -602,6 +623,7 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
       return {
         release_id: isProductRow ? 0 : row.matched_release!.id,
         product_id: isProductRow ? row.matched_product!.id : null,
+        song_id: this.csvRowSongId(row),
         date_recorded: this.csvDetectedDateColumn
           ? this.parseCsvDate(row.original_data[this.csvDetectedDateColumn] || '')
           : this.csvDateOverride,

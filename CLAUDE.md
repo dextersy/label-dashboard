@@ -178,3 +178,14 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Ticketing app event page: up to 5 recommendations in poster-first grid (2→3→5 columns).
 - **Always use `[routerLink]="['/events', rec.id]"`** for recommendation links in ticketing-app. Do NOT mix `[href]` and `[routerLink]` on same element.
 - Timezone: `timeZone: 'Asia/Manila'` for all date formatting (consistent with `ticketEmailService.ts`).
+
+### Per-Song Royalties and Splits
+- Earnings can target a song on a release (`earning.song_id`, also copied to `royalty.song_id`). `NULL` = release or product level. Merch and product earnings never have a song.
+- `resolveArtistSplits()` in `financialController.ts` is the only place that picks splits: product → `ProductArtist` (else release merch splits); song → `SongCollaborator` (else `ReleaseArtist`); otherwise `ReleaseArtist`.
+- Split validation, saving, inheriting and access checks live in `utils/songSplits.ts`. The API uses decimals (0–1); the UI converts to and from percentages. A type may not total more than 100% per song.
+- Splits belong to the song, so a song on several releases shares them. Changing release splits does **not** update songs; use "Re-inherit from release" on `/financial/release/:id` (same idea as merch).
+- Non-admin song edits never change percentages: existing splits are kept, new release artists take the release's splits, and other new collaborators start at 0%.
+- Song collaborators who are not on the release only see that song's earnings and splits.
+- Recuperable expenses stay at release level, including for song earnings.
+- CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview says so.
+- Migration `20261226000001` adds the columns and backfills song splits from the first release each song was added to.

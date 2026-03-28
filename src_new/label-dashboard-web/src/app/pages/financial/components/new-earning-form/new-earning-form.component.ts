@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, debounceTime, distinctUntilChanged, switchMap, of, from } from 'rxjs';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
-import { FinancialService } from '../../../../services/financial.service';
+import { FinancialService, SongWithSplits } from '../../../../services/financial.service';
 
 interface TargetOption {
   id: number;
@@ -31,6 +31,10 @@ export class NewEarningFormComponent {
   selectedTargetLabel = '';
   searchLoading = false;
   private searchSubject = new Subject<string>();
+
+  // Songs of the selected release, for song-level earnings
+  songs: SongWithSplits[] = [];
+  loadingSongs = false;
 
   constructor(
     private financialService: FinancialService,
@@ -81,17 +85,20 @@ export class NewEarningFormComponent {
     this.newEarningForm.release_id = '';
     this.newEarningForm.product_id = null;
     this.selectedTargetLabel = '';
+    this.resetSongs();
   }
 
   selectTarget(target: TargetOption): void {
     this.selectedTargetLabel = target.label;
     this.targetSearchQuery = target.label;
     this.showTargetDropdown = false;
+    this.resetSongs();
 
     if (target.type === 'release') {
       this.newEarningForm.release_id = target.id.toString();
       this.newEarningForm.product_id = null;
       // Don't change earning type — user picks it
+      this.loadSongs(target.id);
     } else {
       this.newEarningForm.product_id = target.id;
       this.newEarningForm.release_id = '';
@@ -105,6 +112,7 @@ export class NewEarningFormComponent {
     this.newEarningForm.release_id = '';
     this.newEarningForm.product_id = null;
     this.newEarningForm.type = 'Streaming';
+    this.resetSongs();
   }
 
   get hasTarget(): boolean {
@@ -113,6 +121,35 @@ export class NewEarningFormComponent {
 
   get isMerchTarget(): boolean {
     return !!this.newEarningForm.product_id;
+  }
+
+  /** Songs only apply to music earnings on a release; merch uses product or release splits. */
+  get canSelectSong(): boolean {
+    return !!this.newEarningForm.release_id && this.newEarningForm.type !== 'Merch';
+  }
+
+  onTypeChange(): void {
+    if (!this.canSelectSong) this.newEarningForm.song_id = null;
+  }
+
+  private resetSongs(): void {
+    this.newEarningForm.song_id = null;
+    this.songs = [];
+    this.loadingSongs = false;
+  }
+
+  private async loadSongs(releaseId: number): Promise<void> {
+    this.loadingSongs = true;
+    let songs: SongWithSplits[] = [];
+    try {
+      songs = (await this.financialService.getSongSplits(releaseId)).songs;
+    } catch (error) {
+      console.error('Error loading songs for release:', error);
+    }
+    // Ignore the response if another target was picked while loading
+    if (Number(this.newEarningForm.release_id) !== releaseId) return;
+    this.songs = songs;
+    this.loadingSongs = false;
   }
 
   formatReleaseOption(release: any): string {

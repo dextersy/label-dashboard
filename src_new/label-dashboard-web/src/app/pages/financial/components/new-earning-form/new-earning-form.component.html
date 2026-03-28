@@ -71,12 +71,19 @@
             </div>
             <div>
               <label class="tw-label">Earning Type</label>
-              <select class="tw-input" [(ngModel)]="newEarningForm.type" name="type" required [disabled]="isMerchTarget">
+              <select class="tw-input" [(ngModel)]="newEarningForm.type" name="type" (ngModelChange)="onTypeChange()" required [disabled]="isMerchTarget">
                 <option value="Streaming">Streaming</option>
                 <option value="Sync">Sync</option>
                 <option value="Downloads">Downloads</option>
                 <option value="Physical">Physical</option>
                 <option value="Merch">Merch</option>
+              </select>
+            </div>
+            <div *ngIf="canSelectSong" class="sm:tw-col-span-2">
+              <label class="tw-label">Song <span class="tw-text-muted">(optional)</span></label>
+              <select class="tw-input" [(ngModel)]="newEarningForm.song_id" name="song_id" [disabled]="loadingSongs || songs.length === 0">
+                <option [ngValue]="null">{{ loadingSongs ? 'Loading songs...' : 'Whole release' }}</option>
+                <option *ngFor="let song of songs" [ngValue]="song.song_id">{{ song.track_number }}. {{ song.title }}</option>
               </select>
             </div>
             <div>
@@ -101,7 +108,7 @@
               Calculate royalties automatically based on artist percentages
             </label>
             <p class="tw-mt-1 tw-text-xs tw-text-muted">
-              When checked, this will automatically create royalty entries for all artists associated with the selected release or product based on their configured royalty percentages.
+              When checked, this will automatically create royalty entries for all artists associated with the selected release, song, or product based on their configured royalty percentages.
             </p>
           </div>
 

@@ -14,6 +14,7 @@ interface RoyaltyAttributes {
   amount: number;
   release_id?: number;
   product_id?: number | null;
+  song_id?: number | null;
   description?: string;
   date_recorded: Date;
 }
@@ -28,12 +29,14 @@ class Royalty extends Model<RoyaltyAttributes, RoyaltyCreationAttributes> implem
   public amount!: number;
   public release_id?: number;
   public product_id?: number | null;
+  public song_id?: number | null;
   public description?: string;
   public date_recorded!: Date;
 
   // Associations
   public release?: ReleaseAssociation;
   public product?: any;
+  public song?: any;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -55,7 +58,7 @@ Royalty.init(
       allowNull: true,
     },
     percentage_of_earning: {
-      type: DataTypes.DECIMAL(3, 3),
+      type: DataTypes.DECIMAL(4, 3),
       allowNull: true,
     },
     amount: {
@@ -67,6 +70,10 @@ Royalty.init(
       allowNull: true,
     },
     product_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    song_id: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },
@@ -88,6 +95,7 @@ Royalty.init(
       { fields: ['earning_id'] },
       { fields: ['release_id'] },
       { fields: ['product_id'] },
+      { fields: ['song_id'] },
       { fields: ['date_recorded'] },
     ],
   }

@@ -5,6 +5,35 @@ import { environment } from '../../environments/environment';
 import { FinancialSummary, FinancialSummaryBreakdown, Earning, Royalty, Payment, PaymentMethod, PayoutSettings } from '../pages/financial/financial.component';
 import { EarningTarget } from '../models/product.model';
 
+export interface SongSplit {
+  artist_id: number;
+  artist_name: string;
+  streaming_royalty_percentage: number;
+  streaming_royalty_type: string;
+  sync_royalty_percentage: number;
+  sync_royalty_type: string;
+  download_royalty_percentage: number;
+  download_royalty_type: string;
+  physical_royalty_percentage: number;
+  physical_royalty_type: string;
+}
+
+export interface SongWithSplits {
+  song_id: number;
+  title: string;
+  track_number: number;
+  collaborators: SongSplit[];
+}
+
+export interface ReleaseSongSplits {
+  release_id: number;
+  release_title: string;
+  can_edit: boolean;
+  songs: SongWithSplits[];
+}
+
+export type SongSplitUpdate = Omit<SongSplit, 'artist_name'> & { song_id: number };
+
 @Injectable({
   providedIn: 'root'
 })
@@ -70,6 +99,7 @@ export class FinancialService {
         release_title: earning.release?.title || earning.release_title || null,
         catalog_no: earning.release?.catalog_no || earning.catalog_no || earning.product?.sku || '',
         cover_art: earning.release?.cover_art,
+        song_title: earning.song?.title || null,
         description: earning.description || earning.type || 'Earning',
         amount: earning.amount,
         product_name: earning.product?.name || null,
@@ -113,6 +143,7 @@ export class FinancialService {
         cover_art: royalty.release?.cover_art,
         description: royalty.description || 'Royalty',
         amount: royalty.amount,
+        song_title: royalty.song?.title || null,
         product_name: royalty.product?.name || null,
         product_sku: royalty.product?.sku || null,
       })),
@@ -328,6 +359,26 @@ export class FinancialService {
     }));
 
     return response?.balance || 0;
+  }
+
+  async getSongSplits(releaseId: number): Promise<ReleaseSongSplits> {
+    return firstValueFrom(this.http.get<ReleaseSongSplits>(`${environment.apiUrl}/financial/releases/${releaseId}/song-collaborator-royalties`, {
+      headers: this.getAuthHeaders()
+    }));
+  }
+
+  /** Percentages are decimals from 0 to 1. */
+  async updateSongSplits(releaseId: number, updates: SongSplitUpdate[]): Promise<ReleaseSongSplits> {
+    return firstValueFrom(this.http.put<ReleaseSongSplits>(`${environment.apiUrl}/financial/releases/${releaseId}/song-collaborator-royalties`, { updates }, {
+      headers: this.getAuthHeaders()
+    }));
+  }
+
+  /** Reset a song's splits to the release's splits. */
+  async inheritSongSplits(releaseId: number, songId: number): Promise<ReleaseSongSplits> {
+    return firstValueFrom(this.http.post<ReleaseSongSplits>(`${environment.apiUrl}/financial/releases/${releaseId}/song-collaborator-royalties/inherit`, { song_id: songId }, {
+      headers: this.getAuthHeaders()
+    }));
   }
 
   async getReleaseExpenses(releaseId: number, page: number = 1, limit: number = 10): Promise<{expenses: any[], pagination: any}> {

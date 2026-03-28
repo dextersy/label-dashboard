@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
-import { Earning, Royalty, Payment, PaymentMethod, Artist, Release, RecuperableExpense, ReleaseArtist, Brand, ArtistAccess, User, Product, ProductArtist } from '../models';
+import { Earning, Royalty, Payment, PaymentMethod, Artist, Release, RecuperableExpense, ReleaseArtist, Brand, ArtistAccess, User, Product, ProductArtist, Song, ReleaseSong, SongCollaborator } from '../models';
 import { sequelize } from '../config/database';
 import { sendEarningsNotification, sendEarningAdminNotification, sendEmailWithAttachment, getBrandAndParentAdministrators } from '../utils/emailService';
 import { createNotificationsForUsers, getArtistTeamAndAdminUserIds, getArtistTeamUserIds, getBrandAndParentAdminUserIds } from '../utils/notificationService';
@@ -8,6 +8,7 @@ import { PaymentService } from '../utils/paymentService';
 import { calculatePlatformFeeForMusicEarnings, calculatePlatformFeeForMerchEarnings } from '../utils/platformFeeCalculator';
 import { getLockedArtistIds, isArtistLocked } from '../utils/artistUtils';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { getReleaseSongAccess, getSongIdsByArtist, inheritSongSplitsFromRelease, pickSplitFields, validateSongSplits } from '../utils/songSplits';
 import csv from 'csv-parser';
 import * as fuzz from 'fuzzball';
 import { Readable } from 'stream';
@@ -28,6 +29,7 @@ export const addEarning = async (req: AuthRequest, res: Response) => {
     const {
       release_id: release_id_param,
       product_id,
+      song_id,
       type,
       amount,
       description,
@@ -100,10 +102,22 @@ export const addEarning = async (req: AuthRequest, res: Response) => {
       targetBrandId = release.brand_id;
     }
 
+    // Song-level earning: the song must be a track on the release. Merch has no song splits.
+    if (song_id) {
+      if (product_id || earningType === 'Merch') {
+        return res.status(400).json({ error: 'song_id cannot be used with product or merch earnings' });
+      }
+      const releaseSong = await ReleaseSong.findOne({ where: { release_id, song_id } });
+      if (!releaseSong) {
+        return res.status(400).json({ error: 'Song is not part of the specified release' });
+      }
+    }
+
     // Create earning record with 0 platform fee initially (will be calculated after processing)
     const earning = await Earning.create({
       release_id: release_id || null,
       product_id: product_id || null,
+      song_id: song_id || null,
       type: earningType || 'Streaming',
       amount: parseFloat(amount.toFixed(2)),
       description,
@@ -278,10 +292,26 @@ async function processBulkEarningsJob(earnings: any[], brandId: number): Promise
         rowTitle = (release as any).title || '';
       }
 
+      // Song-level earning: the song must be a track on the release. Merch has no song splits.
+      if (earningData.song_id) {
+        if (earningData.product_id || earningType === 'Merch') {
+          failedRows.push({ index: i + 1, row: earningData, error: 'song_id cannot be used with product or merch earnings' });
+          continue;
+        }
+        const releaseSong = await ReleaseSong.findOne({
+          where: { release_id: earningData.release_id, song_id: earningData.song_id }
+        });
+        if (!releaseSong) {
+          failedRows.push({ index: i + 1, row: earningData, error: 'Song is not part of the specified release' });
+          continue;
+        }
+      }
+
       // Create earning record with 0 platform fee initially (will be calculated after processing)
       const earning = await Earning.create({
         release_id: earningData.release_id || null,
         product_id: earningData.product_id || null,
+        song_id: earningData.song_id || null,
         type: earningType || 'Streaming',
         amount: parseFloat(earningData.amount.toFixed(2)),
         description: earningData.description,
@@ -352,9 +382,9 @@ async function processBulkEarningsJob(earnings: any[], brandId: number): Promise
   ];
 
   if (failedRows.length > 0) {
-    const failedCsvHeader = 'row_number,error,release_id,type,description,date_recorded,amount\n';
+    const failedCsvHeader = 'row_number,error,release_id,song_id,type,description,date_recorded,amount\n';
     const failedCsvRows = failedRows.map(r =>
-      [r.index, r.error, r.row.release_id, r.row.type, r.row.description, r.row.date_recorded, r.row.amount]
+      [r.index, r.error, r.row.release_id, r.row.song_id, r.row.type, r.row.description, r.row.date_recorded, r.row.amount]
         .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
     ).join('\n');
     attachments.push({
@@ -397,6 +427,8 @@ interface ProcessedEarningRow {
   original_data: CsvRow;
   catalog_no: string;
   release_title: string;
+  song_title?: string;
+  isrc?: string;
   earning_amount: number;
   matched_release: {
     id: number;
@@ -407,6 +439,11 @@ interface ProcessedEarningRow {
     id: number;
     sku: string;
     name: string;
+  } | null;
+  matched_song?: {
+    id: number;
+    title: string;
+    isrc: string;
   } | null;
   matched_brand?: {
     id: number;
@@ -419,12 +456,15 @@ interface ProcessedEarningRow {
 const fuzzyMatchColumns = (headers: string[]): { [key: string]: string } => {
   const expectedFields = {
     catalog_no: ['catalog', 'catalog_no', 'catalog_number', 'cat_no', 'catno'],
-    release_title: ['title', 'release_title', 'release', 'album', 'song'],
+    release_title: ['title', 'release_title', 'release', 'album'],
     earning_amount: ['amount', 'earning_amount', 'earnings', 'revenue', 'total'],
-    label_name: ['label', 'label_name', 'brand', 'sublabel', 'label name']
+    label_name: ['label', 'label_name', 'brand', 'sublabel', 'label name'],
+    song_title: ['song_title', 'song', 'track', 'track_title', 'song_name'],
+    isrc: ['isrc', 'isrc_code']
   };
 
   const columnMapping: { [key: string]: string } = {};
+  const scores: { [key: string]: number } = {};
 
   Object.keys(expectedFields).forEach(field => {
     const candidates = expectedFields[field];
@@ -443,8 +483,22 @@ const fuzzyMatchColumns = (headers: string[]): { [key: string]: string } => {
 
     if (bestMatch) {
       columnMapping[field] = bestMatch;
+      scores[field] = bestScore;
     }
   });
+
+  // Release and song title headers look alike ("title", "release_title", "song_title"), so one
+  // header can match both fields. Keep the closer match: otherwise a release-level file would
+  // have its earnings assigned to a title track.
+  const { release_title: releaseHeader, song_title: songHeader } = columnMapping;
+  if (songHeader && songHeader === releaseHeader) {
+    delete columnMapping[scores.song_title > scores.release_title ? 'release_title' : 'song_title'];
+  }
+
+  // A song title is the only identifier in some files (e.g. singles): match it to the release title
+  if (!columnMapping.release_title && !columnMapping.catalog_no && columnMapping.song_title) {
+    columnMapping.release_title = columnMapping.song_title;
+  }
 
   return columnMapping;
 };
@@ -498,6 +552,46 @@ const findMatchingRelease = async (
   }
 
   return { release: null, score: 0 };
+};
+
+// Load the tracks of a release for CSV song matching
+const loadReleaseSongs = async (releaseId: number): Promise<any[]> => {
+  const releaseSongs = await ReleaseSong.findAll({
+    where: { release_id: releaseId },
+    include: [{ model: Song, as: 'song', attributes: ['id', 'title', 'isrc'] }]
+  });
+  return releaseSongs.map((rs: any) => rs.song).filter(Boolean);
+};
+
+// Find matching song among a release's tracks by ISRC or title
+const findMatchingSong = (
+  songs: any[],
+  songTitle: string,
+  isrc: string
+): { id: number; title: string; isrc: string } | null => {
+  // Try ISRC match first (most reliable)
+  if (isrc && isrc.trim() !== '') {
+    const match = songs.find((s: any) =>
+      s.isrc && s.isrc.toLowerCase().trim() === isrc.toLowerCase().trim()
+    );
+    if (match) {
+      return { id: match.id, title: match.title || '', isrc: match.isrc || '' };
+    }
+  }
+
+  // Fall back to exact title match (case-insensitive)
+  if (songTitle && songTitle.trim() !== '') {
+    const titleMatches = songs.filter((s: any) =>
+      s.title && s.title.toLowerCase().trim() === songTitle.toLowerCase().trim()
+    );
+    // Only match if exactly one song matches to avoid ambiguity
+    if (titleMatches.length === 1) {
+      const match = titleMatches[0];
+      return { id: match.id, title: match.title || '', isrc: match.isrc || '' };
+    }
+  }
+
+  return null;
 };
 
 export const previewCsvForEarnings = async (req: AuthRequest, res: Response) => {
@@ -598,12 +692,15 @@ export const previewCsvForEarnings = async (req: AuthRequest, res: Response) => 
 
             let totalMatchedAmount = 0;
             let unmatchedCount = 0;
+            const songsByRelease = new Map<number, any[]>();
 
             // Process each row
             for (const row of csvData) {
               const catalogNo = columnMapping.catalog_no ? (row[columnMapping.catalog_no] || '').trim() : '';
               const releaseTitle = columnMapping.release_title ? (row[columnMapping.release_title] || '').trim() : '';
               const labelName = columnMapping.label_name ? (row[columnMapping.label_name] || '').trim() : '';
+              const songTitle = columnMapping.song_title ? (row[columnMapping.song_title] || '').trim() : '';
+              const isrc = columnMapping.isrc ? (row[columnMapping.isrc] || '').trim() : '';
               const earningAmountStr = row[columnMapping.earning_amount] || '0';
 
               // Parse earning amount
@@ -629,8 +726,11 @@ export const previewCsvForEarnings = async (req: AuthRequest, res: Response) => 
                 original_data: row,
                 catalog_no: catalogNo,
                 release_title: releaseTitle,
+                song_title: songTitle,
+                isrc: isrc,
                 earning_amount: earningAmount,
                 matched_release: null,
+                matched_song: null,
                 matched_brand: hintedBrand
               };
 
@@ -651,6 +751,14 @@ export const previewCsvForEarnings = async (req: AuthRequest, res: Response) => 
                   }
                   // Only add to total if there's a match
                   totalMatchedAmount += earningAmount;
+
+                  // Try to match a song within the release
+                  if (songTitle || isrc) {
+                    if (!songsByRelease.has(release.id)) {
+                      songsByRelease.set(release.id, await loadReleaseSongs(release.id));
+                    }
+                    processedRow.matched_song = findMatchingSong(songsByRelease.get(release.id)!, songTitle, isrc);
+                  }
                 } else {
                   unmatchedCount++;
                   // Log unmatched entries for debugging
@@ -658,7 +766,7 @@ export const previewCsvForEarnings = async (req: AuthRequest, res: Response) => 
                     catalog_no: catalogNo || '(not provided)',
                     release_title: releaseTitle || '(not provided)',
                     earning_amount: earningAmount,
-                    reason: catalogNo ? 'No exact catalog match found' : 
+                    reason: catalogNo ? 'No exact catalog match found' :
                             releaseTitle ? 'No unique title match found' : 'No identifiers provided'
                   });
                 }
@@ -1139,7 +1247,7 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
   }
 };
 
-// Helper: resolve artist splits for an earning (product or release)
+// Helper: resolve artist splits for an earning (product, song or release)
 async function resolveArtistSplits(earning: any): Promise<Array<{ artist_id: number; percentage: number; type: string }>> {
   if (earning.product_id) {
     // Product-based earning: check ProductArtist first
@@ -1173,37 +1281,38 @@ async function resolveArtistSplits(earning: any): Promise<Array<{ artist_id: num
     return [];
   }
 
+  // Song-level earning: use the song's own splits. A song without collaborators falls back to
+  // the release's splits below, the same way a product without splits does.
+  if (earning.song_id) {
+    const collaborators = await SongCollaborator.findAll({ where: { song_id: earning.song_id } });
+    if (collaborators.length > 0) {
+      return collaborators.map(c => ({ artist_id: c.artist_id, ...splitForEarningType(c, earning.type) }));
+    }
+  }
+
   // Release-based earning: use ReleaseArtist splits by type
   if (earning.release_id) {
-    const releaseArtists = await ReleaseArtist.findAll({
-      where: { release_id: earning.release_id },
-      include: [{ model: Artist, as: 'artist' }],
-    });
-
-    return releaseArtists.map(ra => {
-      let royaltyPercentage = 0;
-      switch (earning.type) {
-        case 'Streaming':
-          royaltyPercentage = parseFloat(String(ra.streaming_royalty_percentage));
-          break;
-        case 'Sync':
-          royaltyPercentage = parseFloat(String(ra.sync_royalty_percentage));
-          break;
-        case 'Downloads':
-          royaltyPercentage = parseFloat(String(ra.download_royalty_percentage));
-          break;
-        case 'Physical':
-          royaltyPercentage = parseFloat(String(ra.physical_royalty_percentage));
-          break;
-        case 'Merch':
-          royaltyPercentage = parseFloat(String(ra.merch_royalty_percentage));
-          break;
-      }
-      return { artist_id: ra.artist_id, percentage: royaltyPercentage, type: earning.type === 'Merch' ? ra.merch_royalty_type : 'Revenue' };
-    });
+    const releaseArtists = await ReleaseArtist.findAll({ where: { release_id: earning.release_id } });
+    return releaseArtists.map(ra => ({ artist_id: ra.artist_id, ...splitForEarningType(ra, earning.type) }));
   }
 
   return [];
+}
+
+// Pick the royalty percentage and type that apply to an earning type from a ReleaseArtist or SongCollaborator row
+function splitForEarningType(row: any, earningType: string): { percentage: number; type: string } {
+  const prefixes: { [key: string]: string } = {
+    Streaming: 'streaming',
+    Sync: 'sync',
+    Downloads: 'download',
+    Physical: 'physical',
+    Merch: 'merch',
+  };
+  const prefix = prefixes[earningType];
+  return {
+    percentage: prefix ? parseFloat(String(row[`${prefix}_royalty_percentage`] ?? 0)) : 0,
+    type: (prefix && row[`${prefix}_royalty_type`]) || 'Revenue',
+  };
 }
 
 // Helper function to process earning royalties with recuperable expense handling
@@ -1297,6 +1406,7 @@ async function processEarningRoyalties(earning: any) {
           earning_id: earning.id,
           release_id: earning.release_id || null,
           product_id: earning.product_id || null,
+          song_id: earning.song_id || null,
           percentage_of_earning: split.percentage,
           amount: royaltyAmount,
           description: `${earning.type} royalty from ${earning.description || 'earning'} (after recuperable expense deduction)`,
@@ -1399,6 +1509,7 @@ export const getRoyalties = async (req: AuthRequest, res: Response) => {
       { model: Artist, as: 'artist', where: { brand_id: { [Op.in]: allowedBrandIdsForRoyalties } } },
       { model: Release, as: 'release', where: releaseWhere, required: Object.keys(releaseWhere).length > 0 }, // required only when filtering by release title/catalog_no
       { model: Product, as: 'product', required: false },
+      { model: Song, as: 'song', required: false, attributes: ['id', 'title', 'isrc'] },
     ];
 
     if (artist_id) {
@@ -1483,12 +1594,15 @@ export const getRoyalties = async (req: AuthRequest, res: Response) => {
 // Get all earnings
 export const getEarnings = async (req: AuthRequest, res: Response) => {
   try {
-    const { release_id, type, page = '1', limit = '20' } = req.query;
+    const { release_id, song_id, type, page = '1', limit = '20' } = req.query;
     const releaseIdNum = release_id ? parseInt(release_id as string, 10) : undefined;
 
     const where: any = {};
     if (release_id) {
       where.release_id = releaseIdNum;
+    }
+    if (song_id) {
+      where.song_id = parseInt(song_id as string, 10);
     }
     if (type) {
       where.type = type;
@@ -1520,6 +1634,7 @@ export const getEarnings = async (req: AuthRequest, res: Response) => {
       include: [
         { model: Release, as: 'release', required: false },
         { model: Product, as: 'product', required: false },
+        { model: Song, as: 'song', required: false, attributes: ['id', 'title', 'isrc'] },
       ],
       order: [['date_recorded', 'DESC']],
       limit: pageSize,
@@ -1555,6 +1670,7 @@ export const getEarningById = async (req: AuthRequest, res: Response) => {
       include: [
         { model: Release, as: 'release', required: false },
         { model: Product, as: 'product', required: false },
+        { model: Song, as: 'song', required: false, attributes: ['id', 'title', 'isrc'] },
       ]
     });
 
@@ -1688,10 +1804,14 @@ export const getEarningsByArtist = async (req: AuthRequest, res: Response) => {
 
     const allProductIds = [...new Set([...artistProductIds, ...directProductIds])];
 
-    // Build OR condition: earnings linked to artist's releases OR artist's products
+    // Songs the artist collaborates on, including tracks on other artists' releases
+    const artistSongIds = await getSongIdsByArtist(artistIdNum);
+
+    // Build OR condition: earnings linked to artist's releases, products or songs
     const targetScope: any[] = [];
     if (artistReleaseIds.length > 0) targetScope.push({ release_id: { [Op.in]: artistReleaseIds } });
     if (allProductIds.length > 0) targetScope.push({ product_id: { [Op.in]: allProductIds } });
+    if (artistSongIds.length > 0) targetScope.push({ song_id: { [Op.in]: artistSongIds } });
 
     if (targetScope.length === 0) {
       return res.json({ earnings: [], artist: { id: artist.id, name: artist.name }, pagination: { current_page: pageNum, total_pages: 0, total_count: 0, per_page: pageSize, has_next: false, has_prev: false } });
@@ -1716,6 +1836,7 @@ export const getEarningsByArtist = async (req: AuthRequest, res: Response) => {
       include: [
         { model: Release, as: 'release', required: !!releaseWhere, where: releaseWhere },
         { model: Product, as: 'product', required: false },
+        { model: Song, as: 'song', required: false, attributes: ['id', 'title', 'isrc'] },
       ],
       order: orderClause,
       limit: pageSize,
@@ -2215,20 +2336,22 @@ export const getFinancialSummary = async (req: AuthRequest, res: Response) => {
       }
 
       // Fetch totals and release/product IDs in parallel
-      const [totalRoyalties, totalPayments, artistReleases, artistProducts] = await Promise.all([
+      const [totalRoyalties, totalPayments, artistReleases, artistProducts, songIds] = await Promise.all([
         Royalty.sum('amount', { where: { artist_id: artistIdNum } }).then(v => v || 0),
         Payment.sum('amount', { where: { artist_id: artistIdNum, status: 'succeeded' } }).then(v => v || 0),
         ReleaseArtist.findAll({ where: { artist_id: artistIdNum }, attributes: ['release_id'] }),
         ProductArtist.findAll({ where: { artist_id: artistIdNum }, attributes: ['product_id'] }),
+        getSongIdsByArtist(artistIdNum),
       ]);
 
-      // Calculate total earnings from all releases + products the artist is on
+      // Calculate total earnings from all releases + products + songs the artist is on
       const releaseIds = artistReleases.map(ra => ra.release_id);
       const productIds = artistProducts.map(pa => pa.product_id);
 
       const earningOrConditions: any[] = [];
       if (releaseIds.length > 0) earningOrConditions.push({ release_id: { [Op.in]: releaseIds } });
       if (productIds.length > 0) earningOrConditions.push({ product_id: { [Op.in]: productIds } });
+      if (songIds.length > 0) earningOrConditions.push({ song_id: { [Op.in]: songIds } });
 
       const totalEarnings = earningOrConditions.length > 0 ? await Earning.sum('amount', {
         where: { [Op.or]: earningOrConditions }
@@ -2263,7 +2386,7 @@ export const getFinancialSummary = async (req: AuthRequest, res: Response) => {
         // Build earning query params based on perspective
         let ownEarningQuery: string | null = null;
         let ownEarningReplacements: any = null;
-        if (releaseIds.length > 0 || productIds.length > 0) {
+        if (earningOrConditions.length > 0) {
           // Always query unbranded earnings (sub-label's own) and derive parent's as total - unbranded
           const clauses: string[] = [];
           const replacements: any = {};
@@ -2274,6 +2397,10 @@ export const getFinancialSummary = async (req: AuthRequest, res: Response) => {
           if (productIds.length > 0) {
             clauses.push('product_id IN (:productIds)');
             replacements.productIds = productIds;
+          }
+          if (songIds.length > 0) {
+            clauses.push('song_id IN (:songIds)');
+            replacements.songIds = songIds;
           }
           ownEarningQuery = `SELECT COALESCE(SUM(amount), 0) AS total FROM earning
             WHERE (${clauses.join(' OR ')}) AND (recorded_by_brand_id IS NULL)`;
@@ -2898,6 +3025,12 @@ async function sendEarningNotifications(
       targetName = product.release?.title ? `${productName} (${product.release.title})` : productName;
       targetBrandId = product.brand_id;
     } else if (earning.release_id) {
+      const song = earning.song_id
+        ? await Song.findByPk(earning.song_id, {
+            include: [{ model: SongCollaborator, as: 'collaborators', include: [{ model: Artist, as: 'artist' }] }]
+          })
+        : null;
+
       const release = await Release.findByPk(earning.release_id, {
         include: [
           { model: ReleaseArtist, as: 'releaseArtists', include: [{ model: Artist, as: 'artist' }] },
@@ -2905,11 +3038,17 @@ async function sendEarningNotifications(
         ]
       });
 
-      if (!release || !release.releaseArtists || release.releaseArtists.length === 0) return;
+      if (!release) return;
 
-      artistSplits = release.releaseArtists.map((ra: any) => ({ artist: ra.artist }));
+      // Notify whoever resolveArtistSplits pays: the song's collaborators, else the release's artists
+      const collaborators: any[] = (song as any)?.collaborators || [];
+      const recipients: any[] = collaborators.length > 0 ? collaborators : (release.releaseArtists || []);
+      if (recipients.length === 0) return;
+
+      artistSplits = recipients.map((r: any) => ({ artist: r.artist }));
       brand = release.brand;
-      targetName = release.title || 'Unknown Release';
+      const releaseTitle = release.title || 'Unknown Release';
+      targetName = song ? `${song.title} (${releaseTitle})` : releaseTitle;
       targetBrandId = release.brand_id;
     } else {
       return;
@@ -4165,7 +4304,7 @@ export const downloadEarningsCSV = async (req: AuthRequest, res: Response) => {
       order = [[sortBy as string, sortDirection === 'desc' ? 'DESC' : 'ASC']];
     }
 
-    // Find earning IDs linked to this artist via ReleaseArtist or ProductArtist
+    // Find earning IDs linked to this artist via ReleaseArtist, ProductArtist or SongCollaborator
     const artistReleaseIds = (await ReleaseArtist.findAll({
       where: { artist_id: artistIdNum },
       attributes: ['release_id'],
@@ -4178,18 +4317,21 @@ export const downloadEarningsCSV = async (req: AuthRequest, res: Response) => {
       raw: true,
     })).map((pa: any) => pa.product_id);
 
+    const artistSongIds = await getSongIdsByArtist(artistIdNum);
+
     // Build OR scope for artist's earnings
     const targetScope: any[] = [];
     if (artistReleaseIds.length > 0) targetScope.push({ release_id: { [Op.in]: artistReleaseIds } });
     if (artistProductIds.length > 0) targetScope.push({ product_id: { [Op.in]: artistProductIds } });
+    if (artistSongIds.length > 0) targetScope.push({ song_id: { [Op.in]: artistSongIds } });
 
     if (targetScope.length > 0) {
       where[Op.or] = targetScope;
     } else {
-      // Artist has no releases or products — return empty CSV
+      // Artist has no releases, products or songs — return empty CSV
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', 'attachment; filename="earnings.csv"');
-      return res.send('Date,Release/Product,Description,Amount\n');
+      return res.send('Date,Release/Product,Song,Description,Amount\n');
     }
 
     // Get earnings data
@@ -4208,6 +4350,12 @@ export const downloadEarningsCSV = async (req: AuthRequest, res: Response) => {
           required: false,
           attributes: ['name']
         },
+        {
+          model: Song,
+          as: 'song',
+          required: false,
+          attributes: ['title']
+        },
       ],
       where,
       order,
@@ -4215,10 +4363,11 @@ export const downloadEarningsCSV = async (req: AuthRequest, res: Response) => {
     });
 
     // Convert to CSV format
-    const csvHeaders = ['Date', 'Release/Product', 'Description', 'Amount'];
+    const csvHeaders = ['Date', 'Release/Product', 'Song', 'Description', 'Amount'];
     const csvRows = earnings.map(earning => [
       new Date(earning.date_recorded).toLocaleDateString(),
       earning.release?.title || earning.product?.name || '',
+      earning.song?.title || '',
       earning.description || '',
       `${parseFloat(earning.amount.toString()).toFixed(2)}`
     ]);
@@ -4321,6 +4470,12 @@ export const downloadRoyaltiesCSV = async (req: AuthRequest, res: Response) => {
           required: false,
           attributes: ['name']
         },
+        {
+          model: Song,
+          as: 'song',
+          required: false,
+          attributes: ['title']
+        },
       ],
       where,
       order,
@@ -4328,10 +4483,11 @@ export const downloadRoyaltiesCSV = async (req: AuthRequest, res: Response) => {
     });
 
     // Convert to CSV format
-    const csvHeaders = ['Date', 'Release/Product', 'Description', 'Amount'];
+    const csvHeaders = ['Date', 'Release/Product', 'Song', 'Description', 'Amount'];
     const csvRows = royalties.map(royalty => [
       new Date(royalty.date_recorded).toLocaleDateString(),
       royalty.release?.title || royalty.product?.name || '',
+      royalty.song?.title || '',
       royalty.description || '',
       `${parseFloat(royalty.amount.toString()).toFixed(2)}`
     ]);
@@ -4349,6 +4505,209 @@ export const downloadRoyaltiesCSV = async (req: AuthRequest, res: Response) => {
     res.send(csvContent);
   } catch (error) {
     console.error('Download royalties CSV error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// SONG-LEVEL EARNINGS AND SPLITS
+
+// Find a release the user may view: their own brand's, or a child brand's for admins
+const findViewableRelease = async (user: any, releaseId: number): Promise<Release | null> => {
+  if (isNaN(releaseId)) return null;
+  const childBrands = user.is_admin
+    ? await Brand.findAll({ where: { parent_brand: user.brand_id }, attributes: ['id'] })
+    : [];
+  return Release.findOne({
+    where: { id: releaseId, brand_id: { [Op.in]: [user.brand_id, ...childBrands.map((b: any) => b.id)] } }
+  });
+};
+
+// GET /financial/releases/:release_id/song-earnings — earnings per song, plus a release-level bucket (song_id null)
+export const getSongEarningsBreakdown = async (req: AuthRequest, res: Response) => {
+  try {
+    const releaseId = parseInt(req.params.release_id as string, 10);
+    const release = await findViewableRelease(req.user, releaseId);
+    if (!release) {
+      return res.status(404).json({ error: 'Release not found' });
+    }
+
+    const where: any = { release_id: releaseId };
+    const { songIds, fullAccess } = await getReleaseSongAccess(req.user, releaseId);
+    if (!fullAccess) {
+      if (songIds.length === 0) {
+        return res.status(403).json({ error: 'Access denied' });
+      }
+      where.song_id = { [Op.in]: songIds };
+    }
+
+    const earnings = await Earning.findAll({
+      where,
+      attributes: ['song_id', [fn('SUM', col('Earning.amount')), 'total_earnings']],
+      include: [{ model: Song, as: 'song', required: false, attributes: ['id', 'title', 'isrc'] }],
+      group: ['Earning.song_id', 'song.id', 'song.title', 'song.isrc'],
+    });
+
+    res.json({
+      release_id: releaseId,
+      release_title: release.title,
+      breakdown: earnings.map((e: any) => ({
+        song_id: e.song_id,
+        song_title: e.song?.title || null,
+        song_isrc: e.song?.isrc || null,
+        total_earnings: parseFloat(e.getDataValue('total_earnings') || '0')
+      }))
+    });
+  } catch (error) {
+    console.error('Get song earnings breakdown error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// Build the song splits response for a release, limited to the given songs
+const buildSongSplitsResponse = async (user: any, release: Release, songIds: number[]) => {
+  const releaseSongs = await ReleaseSong.findAll({
+    where: { release_id: release.id, song_id: { [Op.in]: songIds } },
+    include: [{
+      model: Song,
+      as: 'song',
+      attributes: ['id', 'title'],
+      include: [{
+        model: SongCollaborator,
+        as: 'collaborators',
+        include: [{ model: Artist, as: 'artist', attributes: ['id', 'name'] }]
+      }]
+    }],
+    order: [['track_number', 'ASC']]
+  });
+
+  return {
+    release_id: release.id,
+    release_title: release.title,
+    // Sub-label releases are read-only for the parent label, like release splits
+    can_edit: !!user.is_admin && release.brand_id === user.brand_id,
+    songs: releaseSongs.filter((rs: any) => rs.song).map((rs: any) => ({
+      song_id: rs.song.id,
+      title: rs.song.title,
+      track_number: rs.track_number,
+      collaborators: (rs.song.collaborators || [])
+        .map((c: any) => ({
+          artist_id: c.artist_id,
+          artist_name: c.artist?.name || '',
+          ...pickSplitFields(c)
+        }))
+        .sort((a: any, b: any) => a.artist_name.localeCompare(b.artist_name))
+    }))
+  };
+};
+
+// GET /financial/releases/:release_id/song-collaborator-royalties
+export const getSongCollaboratorRoyalties = async (req: AuthRequest, res: Response) => {
+  try {
+    const releaseId = parseInt(req.params.release_id as string, 10);
+    const release = await findViewableRelease(req.user, releaseId);
+    if (!release) {
+      return res.status(404).json({ error: 'Release not found' });
+    }
+
+    const { songIds, fullAccess } = await getReleaseSongAccess(req.user, releaseId);
+    if (!fullAccess && songIds.length === 0) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    res.json(await buildSongSplitsResponse(req.user, release, songIds));
+  } catch (error) {
+    console.error('Get song collaborator royalties error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// PUT /financial/releases/:release_id/song-collaborator-royalties
+// Body: { updates: [{ song_id, artist_id, <type>_royalty_percentage (0 to 1), <type>_royalty_type }] }
+// All updates are validated first and then saved together, so a bad row changes nothing.
+export const updateSongCollaboratorRoyalties = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const releaseId = parseInt(req.params.release_id as string, 10);
+    const { updates } = req.body;
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return res.status(400).json({ error: 'Updates array is required' });
+    }
+
+    const release = isNaN(releaseId)
+      ? null
+      : await Release.findOne({ where: { id: releaseId, brand_id: req.user.brand_id } });
+    if (!release) {
+      return res.status(404).json({ error: 'Release not found' });
+    }
+
+    const { songIds } = await getReleaseSongAccess(req.user, releaseId);
+    const collaborators = await SongCollaborator.findAll({ where: { song_id: { [Op.in]: songIds } } });
+    const rowByKey = new Map(collaborators.map(c => [`${c.song_id}:${c.artist_id}`, c]));
+    const splitsByRow = new Map<SongCollaborator, any>(collaborators.map(c => [c, pickSplitFields(c)]));
+
+    for (const update of updates) {
+      const row = rowByKey.get(`${update?.song_id}:${update?.artist_id}`);
+      if (!row) {
+        return res.status(400).json({ error: 'One or more collaborators are not on a song in this release' });
+      }
+      const invalid = validateSongSplits([update]);
+      if (invalid) {
+        return res.status(400).json({ error: invalid });
+      }
+      splitsByRow.set(row, pickSplitFields(update, row));
+    }
+
+    for (const songId of new Set<number>(updates.map((u: any) => Number(u.song_id)))) {
+      const songSplits = collaborators.filter(c => c.song_id === songId).map(c => splitsByRow.get(c));
+      const invalid = validateSongSplits(songSplits);
+      if (invalid) {
+        return res.status(400).json({ error: invalid, song_id: songId });
+      }
+    }
+
+    await sequelize.transaction(async (transaction) => {
+      for (const update of updates) {
+        const row = rowByKey.get(`${update.song_id}:${update.artist_id}`)!;
+        await row.update(splitsByRow.get(row), { transaction });
+      }
+    });
+
+    res.json(await buildSongSplitsResponse(req.user, release, songIds));
+  } catch (error) {
+    console.error('Update song collaborator royalties error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// POST /financial/releases/:release_id/song-collaborator-royalties/inherit
+// Reset song splits to the release's splits. Body: { song_id } for one song; omit for every song.
+export const inheritSongCollaboratorRoyalties = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const releaseId = parseInt(req.params.release_id as string, 10);
+    const release = isNaN(releaseId)
+      ? null
+      : await Release.findOne({ where: { id: releaseId, brand_id: req.user.brand_id } });
+    if (!release) {
+      return res.status(404).json({ error: 'Release not found' });
+    }
+
+    const { songIds } = await getReleaseSongAccess(req.user, releaseId);
+    const songId = req.body?.song_id;
+    if (songId !== undefined && !songIds.includes(Number(songId))) {
+      return res.status(400).json({ error: 'Song is not part of the specified release' });
+    }
+
+    await inheritSongSplitsFromRelease(releaseId, songId !== undefined ? [Number(songId)] : songIds);
+    res.json(await buildSongSplitsResponse(req.user, release, songIds));
+  } catch (error) {
+    console.error('Inherit song splits error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

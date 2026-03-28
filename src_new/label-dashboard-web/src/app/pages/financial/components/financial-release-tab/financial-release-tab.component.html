@@ -210,6 +210,11 @@
                   <div class="rf-royalty-tile-sub">of {{ release.physical_royalty_type }}</div>
                 </div>
               </div>
+              <div class="tw-flex tw-justify-end tw-px-4 tw-py-2">
+                <button type="button" class="btn-ghost btn-sm" (click)="goToSongSplits(release.id)">
+                  <app-icon name="music" class="tw-mr-1" /> View song splits
+                </button>
+              </div>
             </td>
           </tr>
 
@@ -339,6 +344,10 @@
           <span class="rf-mobile-fin-hint">Tap for details</span>
         </button>
       </div>
+
+      <button type="button" class="btn-ghost tw-w-full tw-mb-2" (click)="goToSongSplits(release.id)">
+        <app-icon name="music" class="tw-mr-1" /> View song splits
+      </button>
 
       <!-- Admin actions (admin only) -->
       <div *ngIf="isAdmin && !isReadOnly" class="tw-pt-3 tw-border-t tw-border-gray-100 tw-flex tw-flex-col tw-gap-2">

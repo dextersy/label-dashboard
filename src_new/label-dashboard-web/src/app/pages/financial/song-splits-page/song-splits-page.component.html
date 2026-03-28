@@ -1,0 +1,79 @@
+<app-breadcrumb></app-breadcrumb>
+
+<div class="container-fluid">
+  <!-- Page Header -->
+  <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6">
+    <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
+      <h3 class="tw-mb-2">
+        <app-icon name="music" class="tw-mr-2" />
+        Song Splits{{ data ? ': ' + data.release_title : '' }}
+      </h3>
+      <p class="tw-mb-0 tw-text-muted">
+        Used for earnings posted to a specific song. Earnings posted to the whole release use the release's splits.
+        A song that appears on several releases has the same splits on all of them.
+      </p>
+    </div>
+  </div>
+
+  <div *ngIf="loading" class="tw-text-center tw-py-12">
+    <app-vinyl-spinner class="vinyl-spinner--md tw-mx-auto"></app-vinyl-spinner>
+  </div>
+
+  <div *ngIf="!loading && !data?.songs?.length" class="tw-bg-white tw-rounded-card tw-shadow-card tw-py-12 tw-text-center">
+    <app-icon name="music" [size]="48" class="tw-mb-3 tw-text-muted" iconOnly />
+    <p class="tw-text-muted">{{ data ? 'No songs found for this release.' : 'Song splits are unavailable.' }}</p>
+  </div>
+
+  <ng-container *ngIf="data">
+    <div *ngFor="let song of data.songs" class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4">
+      <div class="tw-flex tw-justify-between tw-items-center tw-gap-3 tw-mb-4">
+        <h5 class="tw-mb-0">{{ song.track_number }}. {{ song.title }}</h5>
+        <button *ngIf="data.can_edit && !editing" type="button" class="btn-sm btn-secondary tw-flex-shrink-0"
+                [disabled]="saving" (click)="inherit(song)">
+          <app-icon name="refresh" class="tw-mr-1" /> Re-inherit from release
+        </button>
+      </div>
+
+      <p *ngIf="song.collaborators.length === 0" class="tw-text-muted tw-text-sm tw-mb-0">
+        No collaborators on this song. Its earnings use the release's splits.
+      </p>
+
+      <div *ngIf="song.collaborators.length > 0" class="tw-space-y-2">
+        <div *ngFor="let split of song.collaborators" class="tw-bg-gray-50 tw-rounded-lg tw-p-3 tw-border tw-border-gray-200">
+          <div class="tw-grid tw-grid-cols-2 md:tw-grid-cols-5 tw-gap-3 tw-items-center">
+            <div class="tw-col-span-2 md:tw-col-span-1 tw-font-semibold tw-text-sm tw-truncate">{{ split.artist_name }}</div>
+            <div *ngFor="let field of splitTypes">
+              <label class="tw-label tw-text-xs" [for]="key(song.song_id, split.artist_id, field.type)">{{ field.label }} %</label>
+              <input *ngIf="editing; else readOnlySplit" type="number" class="tw-input" min="0" max="100" step="0.1"
+                     [id]="key(song.song_id, split.artist_id, field.type)"
+                     [(ngModel)]="draft[key(song.song_id, split.artist_id, field.type)]">
+              <ng-template #readOnlySplit>
+                <div class="tw-font-semibold">{{ draft[key(song.song_id, split.artist_id, field.type)] }}%</div>
+              </ng-template>
+            </div>
+          </div>
+        </div>
+
+        <!-- Totals -->
+        <div class="tw-bg-gray-100 tw-rounded-lg tw-p-3">
+          <div class="tw-grid tw-grid-cols-2 md:tw-grid-cols-5 tw-gap-3 tw-items-center">
+            <span class="tw-col-span-2 md:tw-col-span-1 tw-text-xs tw-font-bold tw-uppercase tw-tracking-wide tw-text-gray-600">Total artist split</span>
+            <div *ngFor="let field of splitTypes" class="tw-text-sm">
+              <span class="md:tw-hidden">{{ field.label }} </span>
+              <span class="status-badge" [ngClass]="getTotal(song, field.type) > 100 ? 'status-danger' : 'status-info'">{{ getTotal(song, field.type) }}%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <app-floating-action-bar>
+    <button *ngIf="!editing" type="button" class="btn-secondary" (click)="goBack()">Back</button>
+    <button *ngIf="editing" type="button" class="btn-secondary" [disabled]="saving" (click)="cancelEdit()">Cancel</button>
+    <button *ngIf="data?.can_edit && data?.songs?.length && !editing" type="button" class="btn-primary fab-primary-btn"
+            [disabled]="saving" (click)="startEdit()">Edit Splits</button>
+    <button *ngIf="editing" type="button" class="btn-primary fab-primary-btn"
+            [disabled]="saving || hasInvalidSplits" (click)="save()">{{ saving ? 'Saving...' : 'Save Changes' }}</button>
+  </app-floating-action-bar>
+</div>

@@ -359,6 +359,8 @@ Authorization: Bearer <admin-token>
 }
 ```
 
+Optional `song_id` posts the earning to a song on that release, so royalties use the song's splits. It cannot be combined with `product_id` or type `Merch`. Bulk earnings accept it too.
+
 #### Bulk Add Earnings (Admin Only)
 ```http
 POST /api/financial/earnings/bulk
@@ -380,6 +382,41 @@ Authorization: Bearer <admin-token>
       "date_recorded": "2024-01-01"
     }
   ]
+}
+```
+
+#### Per-Song Earnings and Splits
+Percentages are decimals from 0 to 1, and each type may total at most 1 per song. Users who are not admins only see songs their artists can access.
+
+```http
+GET /api/financial/releases/:release_id/song-earnings
+GET /api/financial/releases/:release_id/song-collaborator-royalties
+Authorization: Bearer <token>
+```
+
+```http
+PUT /api/financial/releases/:release_id/song-collaborator-royalties
+Authorization: Bearer <admin-token>
+
+{
+  "updates": [
+    {
+      "song_id": 1,
+      "artist_id": 1,
+      "streaming_royalty_percentage": 0.5,
+      "streaming_royalty_type": "Revenue"
+    }
+  ]
+}
+```
+
+Reset splits to the release's splits (leave out `song_id` to reset every song):
+```http
+POST /api/financial/releases/:release_id/song-collaborator-royalties/inherit
+Authorization: Bearer <admin-token>
+
+{
+  "song_id": 1
 }
 ```
 

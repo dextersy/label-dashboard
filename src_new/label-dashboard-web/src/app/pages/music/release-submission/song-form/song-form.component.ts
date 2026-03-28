@@ -8,6 +8,8 @@ import { ApiService } from '../../../../services/api.service';
 import { SongwriterService } from '../../../../services/songwriter.service';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
 
+type SplitKey = 'streaming_royalty_percentage' | 'sync_royalty_percentage' | 'download_royalty_percentage' | 'physical_royalty_percentage';
+
 @Component({
     selector: 'app-song-form',
     imports: [CommonModule, FormsModule, IconComponent],
@@ -23,8 +25,16 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
   @Input() isAdmin: boolean = false;
   @Input() releaseStatus: string = 'Draft';
   @Input() releaseArtists: any[] = []; // Artists associated with the release (non-editable collaborators)
+  @Input() albumCreditsArtists: any[] = []; // Album credits artists with royalty split data
   @Output() close = new EventEmitter<void>();
   @Output() submit = new EventEmitter<any>();
+
+  readonly splitFields: { key: SplitKey; label: string }[] = [
+    { key: 'streaming_royalty_percentage', label: 'Streaming' },
+    { key: 'sync_royalty_percentage', label: 'Sync' },
+    { key: 'download_royalty_percentage', label: 'Downloads' },
+    { key: 'physical_royalty_percentage', label: 'Physical' },
+  ];
 
   artists: any[] = [];
   releaseArtistIds: number[] = []; // IDs of release artists to filter them out from editable collaborators
@@ -137,6 +147,9 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
       if (this.isVisible) {
         document.body.classList.add('modal-open');
         this.resetForm();
+        if (!this.song) {
+          this.prepopulateReleaseArtists();
+        }
         // Reload songwriters first, then load song data so existing songwriter IDs can be resolved
         this.loadSongwriters().then(() => {
           if (this.song) {
@@ -330,14 +343,23 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
       // Note: releaseArtists have 'id' property, not 'artist_id'
       this.releaseArtistIds = this.releaseArtists.map(a => Number(a.id));
 
-      // Filter out release artists from editable collaborators
-      const editableCollaborators = this.song.collaborators
-        ? this.song.collaborators.filter(c => {
-            const collabArtistId = Number(c.artist_id);
-            const shouldKeep = !this.releaseArtistIds.includes(collabArtistId);
-            return shouldKeep;
-          })
-        : [];
+      // Build full collaborator list with isReleaseArtist flag
+      const allCollaborators: SongCollaborator[] = [];
+
+      // First add release artists, with the song's own splits or else the release's
+      for (const ra of this.releaseArtists) {
+        const existing = this.song.collaborators?.find(c => Number(c.artist_id) === Number(ra.id));
+        allCollaborators.push(this.toCollaboratorRow(ra, true, existing ?? this.getReleaseSplits(ra.id)));
+      }
+
+      // Then add additional collaborators (non-release artists)
+      if (this.song.collaborators) {
+        for (const c of this.song.collaborators) {
+          if (!this.releaseArtistIds.includes(Number(c.artist_id))) {
+            allCollaborators.push(this.toCollaboratorRow(c.artist ?? { id: c.artist_id }, false, c));
+          }
+        }
+      }
 
       this.songForm = {
         title: this.song.title,
@@ -347,11 +369,35 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
         spotify_link: this.song.spotify_link || '',
         apple_music_link: this.song.apple_music_link || '',
         youtube_link: this.song.youtube_link || '',
-        collaborators: editableCollaborators,
+        collaborators: allCollaborators,
         authors: this.song.authors ? [...this.song.authors] : [],
         composers: this.song.composers ? [...this.song.composers] : []
       };
     }
+  }
+
+  /** New songs start with the release artists and the release's splits. */
+  private prepopulateReleaseArtists(): void {
+    this.releaseArtistIds = this.releaseArtists.map(a => Number(a.id));
+    this.songForm.collaborators = this.releaseArtists.map(ra =>
+      this.toCollaboratorRow(ra, true, this.getReleaseSplits(ra.id)));
+  }
+
+  private getReleaseSplits(artistId: number): any {
+    return this.albumCreditsArtists.find(a => Number(a.artist_id) === Number(artistId));
+  }
+
+  /** Build a form row, converting splits from decimals (0-1) to display percentages (0-100). */
+  private toCollaboratorRow(artist: any, isReleaseArtist: boolean, splits: any): SongCollaborator {
+    return {
+      artist_id: Number(artist.id),
+      artist,
+      isReleaseArtist,
+      streaming_royalty_percentage: this.toDisplay(splits?.streaming_royalty_percentage),
+      sync_royalty_percentage: this.toDisplay(splits?.sync_royalty_percentage),
+      download_royalty_percentage: this.toDisplay(splits?.download_royalty_percentage),
+      physical_royalty_percentage: this.toDisplay(splits?.physical_royalty_percentage),
+    };
   }
 
   onClose(): void {
@@ -373,9 +419,19 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
     // Process composers - create new songwriters if needed (reusing already created songwriters)
     const processedComposers = await this.processComposers(tempSongwriterMap);
 
+    // Send only what the API stores, with display percentages converted back to decimals
+    const collaborators = this.songForm.collaborators.map(c => ({
+      artist_id: c.artist_id,
+      streaming_royalty_percentage: this.toDecimal(c.streaming_royalty_percentage),
+      sync_royalty_percentage: this.toDecimal(c.sync_royalty_percentage),
+      download_royalty_percentage: this.toDecimal(c.download_royalty_percentage),
+      physical_royalty_percentage: this.toDecimal(c.physical_royalty_percentage),
+    }));
+
     const songData = {
       release_id: this.releaseId,
       ...this.songForm,
+      collaborators,
       authors: processedAuthors,
       composers: processedComposers
     };
@@ -512,8 +568,9 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   selectCollaboratorFromDropdown(artistId: number): void {
-    if (!this.releaseArtistIds.includes(artistId) && !this.isArtistAlreadyAdded(artistId)) {
-      this.songForm.collaborators.push({ artist_id: artistId });
+    if (!this.isArtistAlreadyAdded(artistId)) {
+      const artist = this.artists.find(a => Number(a.id) === Number(artistId)) ?? { id: artistId };
+      this.songForm.collaborators.push(this.toCollaboratorRow(artist, false, null));
     }
     this.showCollaboratorDropdown = false;
   }
@@ -642,6 +699,31 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
     event.preventDefault();
   }
 
+  /** Convert decimal (0-1) from API/DB to display percentage (0-100) */
+  private toDisplay(val: number | undefined | null): number {
+    return val ? Math.round(Number(val) * 10000) / 100 : 0;
+  }
+
+  /** Convert display percentage (0-100) to decimal (0-1) for API/DB */
+  private toDecimal(val: number | undefined | null): number {
+    return val ? Number(val) / 100 : 0;
+  }
+
+  getRoyaltyTotal(key: SplitKey): number {
+    const total = this.songForm.collaborators.reduce((sum, c) => sum + Number(c[key] || 0), 0);
+    return Math.round(total * 100) / 100;
+  }
+
+  getLabelRoyalty(key: SplitKey): number {
+    return Math.round((100 - this.getRoyaltyTotal(key)) * 100) / 100;
+  }
+
+  get hasInvalidSplits(): boolean {
+    return this.isAdmin && this.splitFields.some(f =>
+      this.getRoyaltyTotal(f.key) > 100 ||
+      this.songForm.collaborators.some(c => Number(c[f.key] || 0) < 0));
+  }
+
   getArtistName(artistId: number): string {
     const artist = this.artists.find(a => Number(a.id) === Number(artistId));
     return artist ? artist.name : 'Unknown Artist';
@@ -706,7 +788,7 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   get isFormValid(): boolean {
-    return !!this.songForm.title.trim();
+    return !!this.songForm.title.trim() && !this.hasInvalidSplits;
   }
 
   get isEditMode(): boolean {

@@ -131,30 +131,56 @@
 
           <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card tw-relative tw-mb-3" [class.chip-section-active]="showCollaboratorDropdown" [class.chip-section-collaborators]="!showCollaboratorDropdown">
             <div class="tw-px-card-pad tw-pb-card-pad overflow-visible">
+              <!-- Collaborators, with royalty splits for admins -->
+              <div class="tw-space-y-2 tw-mb-4">
+                <div *ngFor="let collab of songForm.collaborators; let i = index"
+                     class="tw-bg-gray-50 tw-rounded-lg tw-p-3 tw-border tw-border-gray-200">
+                  <div class="tw-flex tw-items-center tw-gap-2">
+                    <span class="tw-font-semibold tw-text-sm tw-truncate">{{ collab.artist?.name || getArtistName(collab.artist_id) }}</span>
+                    <span *ngIf="collab.isReleaseArtist" class="status-badge status-info">Release artist</span>
+                    <button *ngIf="!collab.isReleaseArtist"
+                            type="button"
+                            class="btn-ghost btn-sm btn-icon tw-ml-auto"
+                            (click)="removeCollaborator(i)"
+                            [disabled]="isRestrictedMode()"
+                            title="Remove">
+                      <app-icon name="trash" />
+                    </button>
+                  </div>
+                  <div *ngIf="isAdmin" class="tw-grid tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-3 tw-mt-3">
+                    <div *ngFor="let field of splitFields">
+                      <label class="tw-label tw-text-xs" [for]="'split_' + field.key + '_' + collab.artist_id">{{ field.label }} %</label>
+                      <input type="number"
+                             class="tw-input"
+                             [id]="'split_' + field.key + '_' + collab.artist_id"
+                             [(ngModel)]="collab[field.key]"
+                             [name]="'split_' + field.key + '_' + collab.artist_id"
+                             min="0" max="100" step="0.1">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Label share (admin only) -->
+                <div *ngIf="isAdmin && songForm.collaborators.length > 0" class="tw-bg-gray-100 tw-rounded-lg tw-p-3">
+                  <span class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-wide tw-text-gray-600">Label royalty (remaining)</span>
+                  <div class="tw-grid tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-3 tw-mt-2">
+                    <div *ngFor="let field of splitFields" class="tw-text-sm">
+                      {{ field.label }}
+                      <span class="status-badge" [ngClass]="getRoyaltyTotal(field.key) > 100 ? 'status-danger' : 'status-info'">{{ getLabelRoyalty(field.key) }}%</span>
+                    </div>
+                  </div>
+                  <p *ngIf="hasInvalidSplits" class="tw-text-sm tw-text-danger tw-mt-2 tw-mb-0">
+                    Splits cannot be negative or add up to more than 100%.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Add collaborator -->
               <div class="chip-input-wrapper">
                 <div class="chip-input-field"
                      [class.focused]="collaboratorInputFocused"
                      [class.readonly]="isRestrictedMode()"
                      (click)="!isRestrictedMode() && onCollaboratorInputFocus()">
-
-                  <!-- Release Artists (non-removable) -->
-                  <span *ngFor="let artist of releaseArtists" class="chip-input-badge chip-input-badge-release">
-                    {{ artist.name }}
-                  </span>
-
-                  <!-- Additional Collaborators (removable) -->
-                  <span *ngFor="let collab of songForm.collaborators; let i = index" class="chip-input-badge">
-                    {{ getArtistName(collab.artist_id) }}
-                    <button type="button"
-                            class="chip-input-remove"
-                            (click)="removeCollaborator(i); $event.stopPropagation()"
-                            [disabled]="isRestrictedMode()"
-                            title="Remove">
-                      ×
-                    </button>
-                  </span>
-
-                  <!-- Placeholder input (no typing allowed) -->
                   <input type="text"
                          class="chip-input-text no-input"
                          placeholder="Click to select artists..."
@@ -169,10 +195,9 @@
                   <button *ngFor="let artist of artists"
                           type="button"
                           class="chip-dropdown-item"
-                          [disabled]="releaseArtistIds.includes(artist.id) || isArtistAlreadyAdded(artist.id)"
+                          [disabled]="isArtistAlreadyAdded(artist.id)"
                           (click)="selectCollaboratorFromDropdown(artist.id)">
                     {{ artist.name }}
-                    <span *ngIf="releaseArtistIds.includes(artist.id)" class="small tw-text-muted tw-text-sm"> (Release artist)</span>
                     <span *ngIf="isArtistAlreadyAdded(artist.id)" class="small tw-text-muted tw-text-sm"> (Already added)</span>
                   </button>
                 </div>

@@ -284,13 +284,19 @@ PaymentMethod.hasMany(Payment, { foreignKey: 'payment_method_id', as: 'payments'
 // Earning relationships
 Earning.belongsTo(Release, { foreignKey: 'release_id', as: 'release' });
 Earning.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+Earning.belongsTo(Song, { foreignKey: 'song_id', as: 'song' });
 Earning.hasMany(Royalty, { foreignKey: 'earning_id', as: 'royalties' });
+
+// Song -> Earning relationship
+Song.hasMany(Earning, { foreignKey: 'song_id', as: 'earnings' });
+Song.hasMany(Royalty, { foreignKey: 'song_id', as: 'royalties' });
 
 // Royalty relationships
 Royalty.belongsTo(Artist, { foreignKey: 'artist_id', as: 'artist' });
 Royalty.belongsTo(Earning, { foreignKey: 'earning_id', as: 'earning' });
 Royalty.belongsTo(Release, { foreignKey: 'release_id', as: 'release' });
 Royalty.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+Royalty.belongsTo(Song, { foreignKey: 'song_id', as: 'song' });
 
 // RecuperableExpense relationships
 RecuperableExpense.belongsTo(Release, { foreignKey: 'release_id', as: 'release' });

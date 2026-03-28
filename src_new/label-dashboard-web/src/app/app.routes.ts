@@ -47,6 +47,7 @@ import { LabelIntegrationsComponent } from './pages/labels/label-integrations/la
 import { PlanManagementComponent } from './pages/labels/plan-management/plan-management.component';
 import { LabelsDashboardComponent } from './pages/labels/labels-dashboard/labels-dashboard.component';
 import { LabelsDiscographyComponent } from './pages/labels/labels-discography/labels-discography.component';
+import { SongSplitsPageComponent } from './pages/financial/song-splits-page/song-splits-page.component';
 import { canDeactivateUnsavedChanges } from './guards/unsaved-changes.guard';
 import { MerchComponent } from './pages/merch/merch.component';
 import { MerchDashboardComponent } from './pages/merch/merch-dashboard/merch-dashboard.component';
@@ -136,7 +137,8 @@ export const routes: Routes = [
       { path: 'payments', component: FinancialComponent, data: { tab: 'payments' } },
       { path: 'payments/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-payment' } },
       { path: 'payments/new/:amount', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-payment' } },
-      { path: 'release', component: FinancialComponent, data: { tab: 'release' } }
+      { path: 'release', component: FinancialComponent, data: { tab: 'release' } },
+      { path: 'release/:id', component: SongSplitsPageComponent, canDeactivate: [canDeactivateUnsavedChanges] }
     ]
   },
   { path: 'profile', component: ProfileComponent, canActivate: [authGuard], canDeactivate: [canDeactivateUnsavedChanges] },

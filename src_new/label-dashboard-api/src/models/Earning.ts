@@ -9,10 +9,16 @@ interface ReleaseAssociation {
   brand_id?: number;
 }
 
+interface SongAssociation {
+  id: number;
+  title: string;
+}
+
 interface EarningAttributes {
   id: number;
   release_id?: number | null;
   product_id?: number | null;
+  song_id?: number | null;
   type: EarningType;
   amount?: number;
   description?: string;
@@ -21,12 +27,13 @@ interface EarningAttributes {
   recorded_by_brand_id?: number | null;
 }
 
-interface EarningCreationAttributes extends Optional<EarningAttributes, 'id' | 'type'> {}
+interface EarningCreationAttributes extends Optional<EarningAttributes, 'id' | 'type' | 'song_id'> {}
 
 class Earning extends Model<EarningAttributes, EarningCreationAttributes> implements EarningAttributes {
   public id!: number;
   public release_id?: number | null;
   public product_id?: number | null;
+  public song_id?: number | null;
   public type!: EarningType;
   public amount?: number;
   public description?: string;
@@ -37,6 +44,7 @@ class Earning extends Model<EarningAttributes, EarningCreationAttributes> implem
   // Associations
   public release?: ReleaseAssociation;
   public product?: any;
+  public song?: SongAssociation;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -56,6 +64,11 @@ Earning.init(
     product_id: {
       type: DataTypes.INTEGER,
       allowNull: true,
+    },
+    song_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      defaultValue: null,
     },
     type: {
       type: DataTypes.ENUM('Sync', 'Streaming', 'Downloads', 'Physical', 'Merch'),
