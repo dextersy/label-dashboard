@@ -72,6 +72,9 @@ import ProductImage from './ProductImage';
 import ProductArtist from './ProductArtist';
 import ProductCategory from './ProductCategory';
 import ProductProductCategory from './ProductProductCategory';
+import Location from './Location';
+import ProductInventory from './ProductInventory';
+import InventoryTransaction from './InventoryTransaction';
 
 // Define relationships
 // Brand relationships
@@ -320,6 +323,24 @@ Artist.belongsToMany(Product, {
   as: 'products'
 });
 
+// Location relationships
+Location.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
+Brand.hasMany(Location, { foreignKey: 'brand_id', as: 'locations' });
+Location.hasMany(ProductInventory, { foreignKey: 'location_id', as: 'inventory' });
+Location.hasMany(InventoryTransaction, { foreignKey: 'location_id', as: 'transactions' });
+
+// ProductInventory relationships
+ProductInventory.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+ProductInventory.belongsTo(Location, { foreignKey: 'location_id', as: 'location' });
+Product.hasMany(ProductInventory, { foreignKey: 'product_id', as: 'inventory' });
+
+// InventoryTransaction relationships
+InventoryTransaction.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+InventoryTransaction.belongsTo(Location, { foreignKey: 'location_id', as: 'location' });
+InventoryTransaction.belongsTo(Location, { foreignKey: 'related_location_id', as: 'relatedLocation' });
+InventoryTransaction.belongsTo(User, { foreignKey: 'created_by_user_id', as: 'createdByUser' });
+Product.hasMany(InventoryTransaction, { foreignKey: 'product_id', as: 'inventoryTransactions' });
+
 // ProductCategory relationships
 ProductCategory.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
 Brand.hasMany(ProductCategory, { foreignKey: 'brand_id', as: 'productCategories' });
@@ -557,6 +578,9 @@ export {
   ProductArtist,
   ProductCategory,
   ProductProductCategory,
+  Location,
+  ProductInventory,
+  InventoryTransaction,
 };
 
 // Initialize database connection

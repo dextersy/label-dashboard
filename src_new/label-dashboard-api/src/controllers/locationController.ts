@@ -1,0 +1,135 @@
+import { Request, Response } from 'express';
+import { Location } from '../models';
+
+interface AuthRequest extends Request {
+  user?: any;
+}
+
+// GET /locations — list all locations for the brand
+export const getLocations = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+
+    const locations = await Location.findAll({
+      where: { brand_id: brandId },
+      order: [['is_default', 'DESC'], ['name', 'ASC']],
+    });
+
+    res.json(locations);
+  } catch (error) {
+    console.error('Get locations error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// POST /locations — create a location
+export const createLocation = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const { name, description, address, city, country, contact_person, contact_phone, contact_email, is_default } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Location name is required' });
+    }
+
+    // If making this the default, unset any existing default first
+    if (is_default) {
+      await Location.update({ is_default: false }, { where: { brand_id: brandId, is_default: true } });
+    }
+
+    // If this is the first location for the brand, make it the default automatically
+    const existingCount = await Location.count({ where: { brand_id: brandId } });
+    const shouldBeDefault = is_default || existingCount === 0;
+
+    const location = await Location.create({
+      brand_id: brandId,
+      name: name.trim(),
+      description: description?.trim() || null,
+      address: address?.trim() || null,
+      city: city?.trim() || null,
+      country: country?.trim() || null,
+      contact_person: contact_person?.trim() || null,
+      contact_phone: contact_phone?.trim() || null,
+      contact_email: contact_email?.trim() || null,
+      is_default: shouldBeDefault,
+    });
+
+    res.status(201).json(location);
+  } catch (error) {
+    console.error('Create location error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// PUT /locations/:id — update a location
+export const updateLocation = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const locationId = parseInt(req.params.id as string, 10);
+    const { name, description, address, city, country, contact_person, contact_phone, contact_email, is_default } = req.body;
+
+    const location = await Location.findOne({ where: { id: locationId, brand_id: brandId } });
+    if (!location) {
+      return res.status(404).json({ error: 'Location not found' });
+    }
+
+    // If setting as default, unset current default (unless this is already the default)
+    if (is_default && !location.is_default) {
+      await Location.update({ is_default: false }, { where: { brand_id: brandId, is_default: true } });
+      location.is_default = true;
+    }
+
+    // Cannot un-default without setting another as default
+    if (is_default === false && location.is_default) {
+      return res.status(400).json({ error: 'Cannot remove default status. Set another location as default first.' });
+    }
+
+    if (name !== undefined) location.name = name.trim();
+    if (description !== undefined) location.description = description?.trim() || null;
+    if (address !== undefined) location.address = address?.trim() || null;
+    if (city !== undefined) location.city = city?.trim() || null;
+    if (country !== undefined) location.country = country?.trim() || null;
+    if (contact_person !== undefined) location.contact_person = contact_person?.trim() || null;
+    if (contact_phone !== undefined) location.contact_phone = contact_phone?.trim() || null;
+    if (contact_email !== undefined) location.contact_email = contact_email?.trim() || null;
+
+    await location.save();
+
+    res.json(location);
+  } catch (error) {
+    console.error('Update location error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// DELETE /locations/:id — delete a location (only if no inventory)
+export const deleteLocation = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const locationId = parseInt(req.params.id as string, 10);
+
+    const location = await Location.findOne({ where: { id: locationId, brand_id: brandId } });
+    if (!location) {
+      return res.status(404).json({ error: 'Location not found' });
+    }
+
+    if (location.is_default) {
+      return res.status(400).json({ error: 'Cannot delete the default location. Set another location as default first.' });
+    }
+
+    // Prevent deletion if there is inventory at this location
+    const { ProductInventory } = await import('../models');
+    const inventoryRows = await ProductInventory.findAll({ where: { location_id: locationId } });
+    const hasStock = inventoryRows.some((row: any) => row.quantity > 0);
+    if (hasStock) {
+      return res.status(400).json({ error: 'Cannot delete a location that has stock. Transfer all inventory out first.' });
+    }
+
+    await location.destroy();
+
+    res.json({ message: 'Location deleted' });
+  } catch (error) {
+    console.error('Delete location error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};

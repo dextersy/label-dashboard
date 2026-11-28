@@ -179,6 +179,7 @@ const startServer = async () => {
       { name: 'publicWristband', path: './routes/publicWristband' },
       { name: 'products', path: './routes/product' },
       { name: 'productCategories', path: './routes/productCategory' },
+      { name: 'locations', path: './routes/location' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -242,6 +243,7 @@ const startServer = async () => {
     const publicWristbandRoutes = routes.publicWristband;
     const productRoutes = routes.products;
     const productCategoryRoutes = routes.productCategories;
+    const locationRoutes = routes.locations;
 
     console.log(`✅ Successfully loaded ${routeResults.length} route modules`);
 
@@ -269,6 +271,7 @@ const startServer = async () => {
     app.use('/api/event-brand-collab', eventBrandCollabRoutes);
     app.use('/api/products', productRoutes);
     app.use('/api/product-categories', productCategoryRoutes);
+    app.use('/api/locations', locationRoutes);
 
     // Public API Routes (no authentication required)
     app.use('/api/public', publicRoutes);

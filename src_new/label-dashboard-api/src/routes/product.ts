@@ -19,6 +19,7 @@ import {
   getMerchExpenses,
 } from '../controllers/productController';
 import { getProductCategories, setProductCategories } from '../controllers/productCategoryController';
+import { getProductInventory, adjustInventory, transferInventory, getInventoryHistory } from '../controllers/inventoryController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 
 const router = Router();
@@ -50,6 +51,12 @@ router.post('/:id/expenses', requireAdmin, addProductExpense);
 // Product categories
 router.get('/:id/categories', getProductCategories);
 router.put('/:id/categories', requireAdmin, setProductCategories);
+
+// Product inventory
+router.get('/:id/inventory', getProductInventory);
+router.post('/:id/inventory/adjust', requireAdmin, adjustInventory);
+router.post('/:id/inventory/transfer', requireAdmin, transferInventory);
+router.get('/:id/inventory/history', getInventoryHistory);
 
 // Product images
 router.post('/:id/images', requireAdmin, productImageUpload.single('image'), addProductImage);
