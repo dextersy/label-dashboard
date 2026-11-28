@@ -30,6 +30,7 @@ import {
   getAdminPaymentsRoyaltiesArtists,
   getAdminRecuperableExpenseFlow,
   getAdminRecuperableExpenseFlowDetails,
+  getAdminRecuperableExpenseFlowDetailsProduct,
   updatePaymentStatus
 } from '../controllers/financialController';
 import { searchEarningTargets } from '../controllers/productController';
@@ -100,5 +101,6 @@ router.get('/admin/recuperable-expense-summary', requireAdmin, getAdminRecuperab
 router.get('/admin/payments-royalties-artists', requireAdmin, getAdminPaymentsRoyaltiesArtists);
 router.get('/admin/recuperable-expense-flow', requireAdmin, getAdminRecuperableExpenseFlow);
 router.get('/admin/recuperable-expense-flow/:releaseId/details', requireAdmin, getAdminRecuperableExpenseFlowDetails);
+router.get('/admin/recuperable-expense-flow/product/:productId/details', requireAdmin, getAdminRecuperableExpenseFlowDetailsProduct);
 
 export default router;

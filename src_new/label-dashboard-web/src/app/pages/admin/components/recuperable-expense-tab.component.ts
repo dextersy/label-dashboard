@@ -35,8 +35,8 @@ export class RecuperableExpenseTabComponent implements OnInit {
   balanceSort: SortInfo | null = null;
 
   balanceColumns: TableColumn[] = [
-    { key: 'catalog_no', label: 'Catalog No.', type: 'text', searchable: true, sortable: true, mobileGroup: 'release' },
-    { key: 'title', label: 'Release', type: 'text', searchable: true, sortable: true, mobileGroup: 'release', mobileGroupMain: true },
+    { key: 'catalog_no', label: 'Cat No. / SKU', type: 'text', searchable: true, sortable: true, mobileGroup: 'release' },
+    { key: 'title', label: 'Release / Product', type: 'text', searchable: true, sortable: true, mobileGroup: 'release', mobileGroupMain: true },
     { key: 'artist_name', label: 'Artist', type: 'text', searchable: true, sortable: true, mobileGroup: 'release' },
     {
       key: 'remaining_expense', label: 'Remaining Expense (₱)', type: 'number',
@@ -71,11 +71,12 @@ export class RecuperableExpenseTabComponent implements OnInit {
   // Flow detail modal state
   showFlowDetailModal: boolean = false;
   selectedFlowReleaseId: number = 0;
+  selectedFlowProductId: number = 0;
   selectedFlowReleaseTitle: string = '';
 
   flowColumns: TableColumn[] = [
-    { key: 'catalog_no', label: 'Catalog No.', type: 'text', searchable: true, sortable: true, mobileGroup: 'release' },
-    { key: 'title', label: 'Release', type: 'text', searchable: true, sortable: true, mobileGroup: 'release', mobileGroupMain: true },
+    { key: 'catalog_no', label: 'Cat No. / SKU', type: 'text', searchable: true, sortable: true, mobileGroup: 'release' },
+    { key: 'title', label: 'Release / Product', type: 'text', searchable: true, sortable: true, mobileGroup: 'release', mobileGroupMain: true },
     { key: 'artist_name', label: 'Artist', type: 'text', searchable: true, sortable: true, mobileGroup: 'release' },
     {
       key: 'new_expense', label: 'New Expenses (₱)', type: 'number',
@@ -211,7 +212,8 @@ export class RecuperableExpenseTabComponent implements OnInit {
 
   // ── Flow detail modal ────────────────────────────────────────────────────
   openFlowDetailModal(item: any): void {
-    this.selectedFlowReleaseId = item.release_id;
+    this.selectedFlowReleaseId = item.release_id ?? 0;
+    this.selectedFlowProductId = item.product_id ?? 0;
     this.selectedFlowReleaseTitle = item.title;
     this.showFlowDetailModal = true;
   }

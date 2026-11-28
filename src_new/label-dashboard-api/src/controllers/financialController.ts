@@ -3298,45 +3298,72 @@ export const getAdminRecuperableExpenses = async (req: AuthRequest, res: Respons
     const childBrandsForExpenses = await Brand.findAll({ where: { parent_brand: req.user.brand_id }, attributes: ['id'] });
     const allowedBrandIdsForExpenses = [req.user.brand_id, ...childBrandsForExpenses.map((b: any) => b.id)];
     const releaseConditions: string[] = ['r.brand_id IN (:brandIds)'];
+    const productConditions: string[] = ['p.brand_id IN (:brandIds)'];
     const replacements: any = { brandIds: allowedBrandIdsForExpenses };
 
     if (filters.catalog_no && filters.catalog_no !== '') {
       releaseConditions.push(`r.catalog_no ILIKE :catalogNo`);
+      productConditions.push(`p.sku ILIKE :catalogNo`);
       replacements.catalogNo = `%${filters.catalog_no}%`;
     }
     if (filters.title && filters.title !== '') {
       releaseConditions.push(`r.title ILIKE :title`);
+      productConditions.push(`p.name ILIKE :title`);
       replacements.title = `%${filters.title}%`;
     }
 
-    // Single aggregated query: sum expenses per release (including product expenses for linked products), join artists
-    // NOTE: expense sums are pre-aggregated in subqueries to avoid multiplication
-    // when a release has multiple artists (each artist row would otherwise
-    // duplicate every recuperable_expense row in the outer SUM).
+    // UNION: release-based + product-based expenses (pre-aggregated to avoid artist join multiplication)
     const rawRows: any[] = await sequelize.query(
-      `SELECT
-         r.id AS release_id,
-         r.catalog_no,
-         r.title,
-         COALESCE(STRING_AGG(DISTINCT a.name, ', '), '') AS artist_name,
-         COALESCE(re_agg.expense_sum, 0) AS remaining_expense
-       FROM release r
-       LEFT JOIN (
-         SELECT release_id, SUM(expense_amount) AS expense_sum
-         FROM recuperable_expense
-         WHERE release_id IS NOT NULL
-         GROUP BY release_id
-       ) re_agg ON re_agg.release_id = r.id
-       LEFT JOIN release_artist ra ON ra.release_id = r.id
-       LEFT JOIN artist a ON a.id = ra.artist_id
-       WHERE ${releaseConditions.join(' AND ')}
-       GROUP BY r.id, r.catalog_no, r.title, re_agg.expense_sum
-       HAVING COALESCE(re_agg.expense_sum, 0) > 0`,
+      `SELECT release_id, NULL::integer AS product_id, catalog_no, title, artist_name, remaining_expense, 'release' AS item_type
+       FROM (
+         SELECT
+           r.id AS release_id,
+           r.catalog_no,
+           r.title,
+           COALESCE(STRING_AGG(DISTINCT a.name, ', '), '') AS artist_name,
+           COALESCE(re_agg.expense_sum, 0) AS remaining_expense
+         FROM release r
+         LEFT JOIN (
+           SELECT release_id, SUM(expense_amount) AS expense_sum
+           FROM recuperable_expense
+           WHERE release_id IS NOT NULL
+           GROUP BY release_id
+         ) re_agg ON re_agg.release_id = r.id
+         LEFT JOIN release_artist ra ON ra.release_id = r.id
+         LEFT JOIN artist a ON a.id = ra.artist_id
+         WHERE ${releaseConditions.join(' AND ')}
+         GROUP BY r.id, r.catalog_no, r.title, re_agg.expense_sum
+         HAVING COALESCE(re_agg.expense_sum, 0) > 0
+       ) release_data
+       UNION ALL
+       SELECT NULL::integer AS release_id, product_id, catalog_no, title, artist_name, remaining_expense, 'product' AS item_type
+       FROM (
+         SELECT
+           p.id AS product_id,
+           p.sku AS catalog_no,
+           p.name AS title,
+           COALESCE(STRING_AGG(DISTINCT a.name, ', '), '') AS artist_name,
+           COALESCE(re_agg.expense_sum, 0) AS remaining_expense
+         FROM product p
+         LEFT JOIN (
+           SELECT product_id, SUM(expense_amount) AS expense_sum
+           FROM recuperable_expense
+           WHERE product_id IS NOT NULL
+           GROUP BY product_id
+         ) re_agg ON re_agg.product_id = p.id
+         LEFT JOIN product_artist pa ON pa.product_id = p.id
+         LEFT JOIN artist a ON a.id = pa.artist_id
+         WHERE ${productConditions.join(' AND ')}
+         GROUP BY p.id, p.sku, p.name, re_agg.expense_sum
+         HAVING COALESCE(re_agg.expense_sum, 0) > 0
+       ) product_data`,
       { replacements, type: 'SELECT' }
     );
 
     let releaseExpenses: any[] = rawRows.map(row => ({
-      release_id: row.release_id,
+      release_id: row.release_id ?? null,
+      product_id: row.product_id ?? null,
+      item_type: row.item_type,
       catalog_no: row.catalog_no,
       title: row.title,
       artist_name: row.artist_name,
@@ -3426,47 +3453,77 @@ export const getAdminRecuperableExpenseFlow = async (req: AuthRequest, res: Resp
 
     // Build dynamic WHERE conditions
     const releaseConditions: string[] = ['r.brand_id = :brandId'];
+    const productConditions: string[] = ['p.brand_id = :brandId'];
     const replacements: any = { brandId: req.user.brand_id, startDate: start_date, endDate: end_date };
 
     if (filters.catalog_no && filters.catalog_no !== '') {
       releaseConditions.push(`r.catalog_no ILIKE :catalogNo`);
+      productConditions.push(`p.sku ILIKE :catalogNo`);
       replacements.catalogNo = `%${filters.catalog_no}%`;
     }
     if (filters.title && filters.title !== '') {
       releaseConditions.push(`r.title ILIKE :title`);
+      productConditions.push(`p.name ILIKE :title`);
       replacements.title = `%${filters.title}%`;
     }
 
-    // Single aggregated query with CASE to split positive/negative amounts.
-    // NOTE: expense sums are pre-aggregated in subqueries to avoid multiplication
-    // when a release has multiple artists (each artist row would otherwise
-    // duplicate every recuperable_expense row in the outer SUM).
-    // All recuperable expenses (including merch) are keyed by release_id.
+    // UNION: release-based + product-based expenses (pre-aggregated to avoid artist join multiplication)
     const rawRows: any[] = await sequelize.query(
-      `SELECT
-         r.id AS release_id,
-         r.catalog_no,
-         r.title,
-         COALESCE(STRING_AGG(DISTINCT a.name, ', '), '') AS artist_name,
-         COALESCE(re_agg.new_expense, 0) AS new_expense,
-         COALESCE(re_agg.recuperated_expense, 0) AS recuperated_expense
-       FROM release r
-       LEFT JOIN (
+      `SELECT release_id, NULL::integer AS product_id, catalog_no, title, artist_name, new_expense, recuperated_expense, 'release' AS item_type
+       FROM (
          SELECT
-           release_id,
-           SUM(CASE WHEN expense_amount > 0 THEN expense_amount ELSE 0 END) AS new_expense,
-           ABS(SUM(CASE WHEN expense_amount < 0 THEN expense_amount ELSE 0 END)) AS recuperated_expense
-         FROM recuperable_expense
-         WHERE date_recorded BETWEEN :startDate AND :endDate
-           AND release_id IS NOT NULL
-         GROUP BY release_id
-       ) re_agg ON re_agg.release_id = r.id
-       LEFT JOIN release_artist ra ON ra.release_id = r.id
-       LEFT JOIN artist a ON a.id = ra.artist_id
-       WHERE ${releaseConditions.join(' AND ')}
-       GROUP BY r.id, r.catalog_no, r.title, re_agg.new_expense, re_agg.recuperated_expense
-       HAVING COALESCE(re_agg.new_expense, 0) > 0
-           OR COALESCE(re_agg.recuperated_expense, 0) > 0`,
+           r.id AS release_id,
+           r.catalog_no,
+           r.title,
+           COALESCE(STRING_AGG(DISTINCT a.name, ', '), '') AS artist_name,
+           COALESCE(re_agg.new_expense, 0) AS new_expense,
+           COALESCE(re_agg.recuperated_expense, 0) AS recuperated_expense
+         FROM release r
+         LEFT JOIN (
+           SELECT
+             release_id,
+             SUM(CASE WHEN expense_amount > 0 THEN expense_amount ELSE 0 END) AS new_expense,
+             ABS(SUM(CASE WHEN expense_amount < 0 THEN expense_amount ELSE 0 END)) AS recuperated_expense
+           FROM recuperable_expense
+           WHERE date_recorded BETWEEN :startDate AND :endDate
+             AND release_id IS NOT NULL
+           GROUP BY release_id
+         ) re_agg ON re_agg.release_id = r.id
+         LEFT JOIN release_artist ra ON ra.release_id = r.id
+         LEFT JOIN artist a ON a.id = ra.artist_id
+         WHERE ${releaseConditions.join(' AND ')}
+         GROUP BY r.id, r.catalog_no, r.title, re_agg.new_expense, re_agg.recuperated_expense
+         HAVING COALESCE(re_agg.new_expense, 0) > 0
+             OR COALESCE(re_agg.recuperated_expense, 0) > 0
+       ) release_data
+       UNION ALL
+       SELECT NULL::integer AS release_id, product_id, catalog_no, title, artist_name, new_expense, recuperated_expense, 'product' AS item_type
+       FROM (
+         SELECT
+           p.id AS product_id,
+           p.sku AS catalog_no,
+           p.name AS title,
+           COALESCE(STRING_AGG(DISTINCT a.name, ', '), '') AS artist_name,
+           COALESCE(re_agg.new_expense, 0) AS new_expense,
+           COALESCE(re_agg.recuperated_expense, 0) AS recuperated_expense
+         FROM product p
+         LEFT JOIN (
+           SELECT
+             product_id,
+             SUM(CASE WHEN expense_amount > 0 THEN expense_amount ELSE 0 END) AS new_expense,
+             ABS(SUM(CASE WHEN expense_amount < 0 THEN expense_amount ELSE 0 END)) AS recuperated_expense
+           FROM recuperable_expense
+           WHERE date_recorded BETWEEN :startDate AND :endDate
+             AND product_id IS NOT NULL
+           GROUP BY product_id
+         ) re_agg ON re_agg.product_id = p.id
+         LEFT JOIN product_artist pa ON pa.product_id = p.id
+         LEFT JOIN artist a ON a.id = pa.artist_id
+         WHERE ${productConditions.join(' AND ')}
+         GROUP BY p.id, p.sku, p.name, re_agg.new_expense, re_agg.recuperated_expense
+         HAVING COALESCE(re_agg.new_expense, 0) > 0
+             OR COALESCE(re_agg.recuperated_expense, 0) > 0
+       ) product_data`,
       { replacements, type: 'SELECT' }
     );
 
@@ -3474,7 +3531,9 @@ export const getAdminRecuperableExpenseFlow = async (req: AuthRequest, res: Resp
       const newExpense = parseFloat(parseFloat(row.new_expense).toFixed(2));
       const recuperatedExpense = parseFloat(parseFloat(row.recuperated_expense).toFixed(2));
       return {
-        release_id: row.release_id,
+        release_id: row.release_id ?? null,
+        product_id: row.product_id ?? null,
+        item_type: row.item_type,
         catalog_no: row.catalog_no,
         title: row.title,
         artist_name: row.artist_name,
@@ -3596,6 +3655,69 @@ export const getAdminRecuperableExpenseFlowDetails = async (req: AuthRequest, re
     });
   } catch (error) {
     console.error('Get admin recuperable expense flow details error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ADMIN RECUPERABLE EXPENSE FLOW DETAILS (by product)
+export const getAdminRecuperableExpenseFlowDetailsProduct = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const productId = parseInt(req.params.productId as string, 10);
+    const { start_date, end_date, page = '1', limit = '10' } = req.query;
+
+    if (!start_date || !end_date) {
+      return res.status(400).json({ error: 'start_date and end_date are required' });
+    }
+
+    // Verify product belongs to brand or a child brand
+    const childBrandsForProdDetails = await Brand.findAll({ where: { parent_brand: req.user.brand_id }, attributes: ['id'] });
+    const allowedBrandIdsForProdDetails = [req.user.brand_id, ...childBrandsForProdDetails.map((b: any) => b.id)];
+    const product = await Product.findOne({
+      where: { id: productId, brand_id: { [Op.in]: allowedBrandIdsForProdDetails } }
+    });
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    const pageNum = parseInt(page as string);
+    const pageSize = parseInt(limit as string);
+    const offset = (pageNum - 1) * pageSize;
+
+    const { count, rows } = await RecuperableExpense.findAndCountAll({
+      where: {
+        product_id: productId,
+        brand_id: { [Op.in]: allowedBrandIdsForProdDetails },
+        date_recorded: { [Op.between]: [new Date(start_date as string), new Date(end_date as string)] }
+      },
+      order: [['date_recorded', 'DESC'], ['id', 'DESC']],
+      offset,
+      limit: pageSize
+    });
+
+    const totalPages = Math.ceil(count / pageSize);
+
+    res.json({
+      data: rows.map(e => ({
+        id: e.id,
+        expense_description: e.expense_description,
+        expense_amount: parseFloat((e.expense_amount || 0).toString()),
+        date_recorded: e.date_recorded
+      })),
+      pagination: {
+        current_page: pageNum,
+        total_pages: totalPages,
+        total_count: count,
+        per_page: pageSize,
+        has_next: pageNum < totalPages,
+        has_prev: pageNum > 1
+      }
+    });
+  } catch (error) {
+    console.error('Get admin recuperable expense flow details (product) error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

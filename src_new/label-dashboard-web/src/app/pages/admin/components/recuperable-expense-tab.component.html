@@ -15,7 +15,7 @@
   <div *ngIf="activeSection === 'balance'">
 
     <app-paginated-table
-      title="Recuperable Expenses by Release"
+      title="Recuperable Expenses by Release / Product"
       [data]="balanceExpenses"
       [pagination]="balancePagination"
       [loading]="balanceLoading"
@@ -79,7 +79,7 @@
       </div>
 
       <app-paginated-table
-        title="By Release"
+        title="By Release / Product"
         [data]="flowExpenses"
         [pagination]="flowPagination"
         [loading]="flowTableLoading"
@@ -105,6 +105,7 @@
 
 <app-expense-flow-detail-modal
   [releaseId]="selectedFlowReleaseId"
+  [productId]="selectedFlowProductId"
   [releaseTitle]="selectedFlowReleaseTitle"
   [startDate]="flowStartDate"
   [endDate]="flowEndDate"
