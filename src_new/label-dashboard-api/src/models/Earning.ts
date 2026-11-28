@@ -6,6 +6,7 @@ type EarningType = 'Sync' | 'Streaming' | 'Downloads' | 'Physical' | 'Merch';
 interface ReleaseAssociation {
   id: number;
   title: string;
+  brand_id?: number;
 }
 
 interface EarningAttributes {
