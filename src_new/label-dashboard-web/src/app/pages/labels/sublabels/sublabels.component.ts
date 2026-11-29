@@ -348,6 +348,8 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   
   ngOnDestroy(): void {
     this.subscriptions.forEach(sub => sub.unsubscribe());
+    this.adminService.stopSublabelCreationTracking();
+    this.adminService.stopDomainVerificationTracking();
   }
 
   loadChildBrands(): void {

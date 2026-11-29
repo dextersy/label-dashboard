@@ -155,6 +155,12 @@ export class SidebarComponent implements OnInit, OnDestroy {
           title: 'Categories',
           adminOnly: true,
         },
+        {
+          route: '/merch/locations',
+          icon: 'map-pin',
+          title: 'Locations',
+          adminOnly: true,
+        },
       ]
     },
     {

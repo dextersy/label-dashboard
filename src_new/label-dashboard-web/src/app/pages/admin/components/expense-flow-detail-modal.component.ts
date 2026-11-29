@@ -13,6 +13,7 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
 })
 export class ExpenseFlowDetailModalComponent implements OnChanges {
   @Input() releaseId: number = 0;
+  @Input() productId: number = 0;
   @Input() releaseTitle: string = '';
   @Input() startDate: string = '';
   @Input() endDate: string = '';
@@ -56,7 +57,7 @@ export class ExpenseFlowDetailModalComponent implements OnChanges {
     if (changes['isVisible']) {
       if (this.isVisible) {
         document.body.classList.add('modal-open');
-        if (this.releaseId) {
+        if (this.releaseId || this.productId) {
           this.loadExpenses(1);
         }
       } else {
@@ -66,11 +67,16 @@ export class ExpenseFlowDetailModalComponent implements OnChanges {
   }
 
   loadExpenses(page: number = 1): void {
-    if (!this.releaseId || !this.startDate || !this.endDate) return;
+    if (!this.startDate || !this.endDate) return;
+    if (!this.releaseId && !this.productId) return;
 
     this.loading = true;
 
-    this.adminService.getRecuperableExpenseFlowDetails(this.releaseId, this.startDate, this.endDate, page, 10).subscribe({
+    const obs$ = this.productId
+      ? this.adminService.getRecuperableExpenseFlowDetailsProduct(this.productId, this.startDate, this.endDate, page, 10)
+      : this.adminService.getRecuperableExpenseFlowDetails(this.releaseId, this.startDate, this.endDate, page, 10);
+
+    obs$.subscribe({
       next: (response) => {
         this.expenses = response.data;
         this.pagination = response.pagination;

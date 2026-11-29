@@ -13,9 +13,10 @@ interface ProductAttributes {
   release_id?: number | null;
   artist_id?: number | null;
   status: ProductStatus;
+  has_variants: boolean;
 }
 
-interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status'> {}
+interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
 
 class Product extends Model<ProductAttributes, ProductCreationAttributes> implements ProductAttributes {
   public id!: number;
@@ -27,6 +28,7 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public release_id?: number | null;
   public artist_id?: number | null;
   public status!: ProductStatus;
+  public has_variants!: boolean;
 
   // Association properties
   public brand?: any;
@@ -86,6 +88,11 @@ Product.init(
       type: DataTypes.ENUM('active', 'inactive'),
       allowNull: false,
       defaultValue: 'active',
+    },
+    has_variants: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
   },
   {

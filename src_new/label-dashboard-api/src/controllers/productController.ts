@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
-import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory } from '../models';
+import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
@@ -261,7 +261,31 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Product not found' });
     }
 
-    const { name, sku, description, price, release_id, artist_id, status } = req.body;
+    const { name, sku, description, price, release_id, artist_id, status, has_variants } = req.body;
+
+    // Guard: cannot enable variants if product already has non-variant inventory
+    if (has_variants === true && !(product as any).has_variants) {
+      const existingStock = await (ProductInventory as any).findOne({
+        where: { product_id: productId, variant_id: null },
+      });
+      if (existingStock && existingStock.quantity > 0) {
+        return res.status(400).json({
+          error: 'Cannot enable variants on a product that already has inventory. Remove all stock first.',
+        });
+      }
+    }
+
+    // Guard: cannot disable variants if product has variant inventory
+    if (has_variants === false && (product as any).has_variants) {
+      const variantStock = await (ProductInventory as any).findOne({
+        where: { product_id: productId, variant_id: { [Op.ne]: null } },
+      });
+      if (variantStock && variantStock.quantity > 0) {
+        return res.status(400).json({
+          error: 'Cannot disable variants on a product that has variant inventory. Remove all variant stock first.',
+        });
+      }
+    }
 
     // Check SKU uniqueness if changing
     if (sku && sku !== product.sku) {
@@ -298,6 +322,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       release_id: newReleaseId,
       artist_id: artist_id !== undefined ? (artist_id || null) : product.artist_id,
       status: status !== undefined ? status : product.status,
+      has_variants: has_variants !== undefined ? Boolean(has_variants) : (product as any).has_variants,
     });
 
     // If the release link changed, cascade release_id to all financial records for this product

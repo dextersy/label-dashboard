@@ -26,14 +26,14 @@
 // ── Linked-to chip (read-only, no X) ──────────────────────────────────────────
 
 .link-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 10px;
   background: #f8f9fa;
   border: 1px solid #e9ecef;
   border-radius: 10px;
   padding: 7px 12px 7px 8px;
-  max-width: 360px;
+  max-width: min(360px, 100%);
 }
 
 .link-chip-img {

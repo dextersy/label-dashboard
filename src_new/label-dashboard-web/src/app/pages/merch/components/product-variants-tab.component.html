@@ -1,0 +1,352 @@
+<div class="tw-py-4">
+
+  @if (loadingProduct) {
+    <div class="tw-text-center tw-py-10 tw-text-muted">
+      <app-icon name="spinner" class="tw-animate-spin tw-mr-1" /> Loading…
+    </div>
+
+  } @else {
+
+    <!-- Toggle card (always visible) -->
+    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4">
+      <div class="tw-flex tw-items-start tw-justify-between tw-gap-4">
+        <div>
+          <p class="tw-font-semibold tw-mb-0.5">Product Variants</p>
+          <p class="tw-text-sm tw-text-muted tw-mb-0">
+            Enable variants to sell this product in multiple configurations (e.g. size, colour).
+            Each variant has its own inventory per location and can have an optional price override.
+          </p>
+        </div>
+        @if (isAdmin) {
+          <!-- Toggle switch -->
+          <button
+            type="button"
+            role="switch"
+            [attr.aria-checked]="hasVariants"
+            class="tw-relative tw-inline-flex tw-h-6 tw-w-11 tw-flex-shrink-0 tw-cursor-pointer tw-rounded-full tw-border-2 tw-border-transparent tw-transition-colors tw-duration-200 tw-ease-in-out focus:tw-outline-none"
+            [class.tw-bg-blue-600]="hasVariants"
+            [class.tw-bg-gray-200]="!hasVariants"
+            [disabled]="saving"
+            (click)="toggleVariants()"
+            title="{{ hasVariants ? 'Disable variants' : 'Enable variants' }}">
+            <span
+              class="tw-pointer-events-none tw-inline-block tw-h-5 tw-w-5 tw-transform tw-rounded-full tw-bg-white tw-shadow tw-ring-0 tw-transition tw-duration-200 tw-ease-in-out"
+              [class.tw-translate-x-5]="hasVariants"
+              [class.tw-translate-x-0]="!hasVariants">
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (hasVariants) {
+    <!-- Variants enabled -->
+
+    <!-- Header row -->
+    <div class="tw-flex tw-items-center tw-justify-between tw-mb-4">
+      <p class="tw-text-sm tw-text-muted tw-mb-0">
+        <strong>{{ variants.length }}</strong> variant{{ variants.length !== 1 ? 's' : '' }}
+      </p>
+      <div class="tw-flex tw-items-center tw-gap-2">
+        @if (isAdmin) {
+          <button
+            class="btn-secondary btn-sm"
+            [disabled]="saving || !canGenerateCombinations"
+            (click)="generateAllCombinations()"
+            title="Create all missing attribute combinations as variants">
+            <app-icon name="layers" class="tw-mr-0.5" /> Generate All
+          </button>
+          <button class="btn-primary btn-sm" (click)="openVariantForm()" [disabled]="saving || showVariantForm">
+            <app-icon name="plus" class="tw-mr-0.5" /> Add Variant
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Add variant form -->
+    @if (showVariantForm && isAdmin) {
+      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4 tw-border-l-4 tw-border-blue-500">
+        <p class="tw-font-semibold tw-mb-3">New Variant</p>
+
+        <!-- Attribute selections -->
+        @if (attributes.length === 0) {
+          <p class="tw-text-sm tw-text-muted tw-mb-3">No attributes defined yet. Add attributes below to define variant dimensions.</p>
+        }
+        @for (attr of attributes; track attr.id) {
+          <div class="tw-mb-3">
+            <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">{{ attr.name }}</label>
+            <div class="tw-flex tw-flex-wrap tw-gap-2">
+              @for (val of attr.values || []; track val.id) {
+                <button
+                  type="button"
+                  class="tw-px-3 tw-py-1.5 tw-rounded-full tw-text-sm tw-border tw-transition-colors"
+                  [class.tw-bg-blue-600]="variantForm.selections[attr.id] === val.id"
+                  [class.tw-text-white]="variantForm.selections[attr.id] === val.id"
+                  [class.tw-border-blue-600]="variantForm.selections[attr.id] === val.id"
+                  [class.tw-bg-white]="variantForm.selections[attr.id] !== val.id"
+                  [class.tw-text-gray-700]="variantForm.selections[attr.id] !== val.id"
+                  [class.tw-border-gray-300]="variantForm.selections[attr.id] !== val.id"
+                  (click)="variantForm.selections[attr.id] = val.id">
+                  {{ val.value }}
+                </button>
+              }
+              @if (!attr.values?.length) {
+                <span class="tw-text-xs tw-text-muted tw-italic">No values — add values to this attribute first</span>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-3 tw-gap-3 tw-mt-3">
+          <div>
+            <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">SKU (optional)</label>
+            <input type="text" class="tw-input" [(ngModel)]="variantForm.sku" placeholder="e.g. SHIRT-BLK-M" />
+          </div>
+          <div>
+            <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Price Override (optional)</label>
+            <input type="number" class="tw-input" [(ngModel)]="variantForm.price_override" placeholder="Leave blank to use product price" min="0" step="0.01" />
+          </div>
+          <div>
+            <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Status</label>
+            <select class="tw-input" [(ngModel)]="variantForm.status">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="tw-flex tw-gap-2 tw-mt-4">
+          <button class="btn-primary btn-sm" [disabled]="saving" (click)="createVariant()">
+            <app-icon name="check" class="tw-mr-0.5" /> Save Variant
+          </button>
+          <button class="btn-secondary btn-sm" (click)="closeVariantForm()">Cancel</button>
+        </div>
+      </div>
+    }
+
+    <!-- Variants list -->
+    @if (loadingVariants) {
+      <div class="tw-text-center tw-py-6 tw-text-muted">
+        <app-icon name="spinner" class="tw-animate-spin tw-mr-1" /> Loading variants…
+      </div>
+    } @else if (variants.length === 0) {
+      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad">
+        <p class="tw-text-center tw-text-muted tw-py-6 tw-mb-0">No variants yet. Click <strong>Add Variant</strong> to create the first one.</p>
+      </div>
+    } @else {
+      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-overflow-hidden tw-mb-6">
+        <table class="tw-w-full tw-text-sm">
+          <thead class="tw-bg-gray-50 tw-border-b tw-border-gray-200">
+            <tr>
+              <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Variant</th>
+              <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">SKU</th>
+              <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Price</th>
+              <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Status</th>
+              @if (isAdmin) {
+                <th class="tw-px-4 tw-py-3"></th>
+              }
+            </tr>
+          </thead>
+          <tbody class="tw-divide-y tw-divide-gray-100">
+            @for (variant of variants; track variant.id) {
+              <tr class="hover:tw-bg-gray-50 tw-transition-colors">
+                @if (editingVariantId === variant.id) {
+                  <!-- Edit row -->
+                  <td colspan="4" class="tw-px-4 tw-py-4">
+                    <div class="tw-mb-3">
+                      @for (attr of attributes; track attr.id) {
+                        <div class="tw-mb-2">
+                          <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">{{ attr.name }}</label>
+                          <div class="tw-flex tw-flex-wrap tw-gap-2">
+                            @for (val of attr.values || []; track val.id) {
+                              <button
+                                type="button"
+                                class="tw-px-3 tw-py-1 tw-rounded-full tw-text-sm tw-border tw-transition-colors"
+                                [class.tw-bg-blue-600]="editVariantForm.selections[attr.id] === val.id"
+                                [class.tw-text-white]="editVariantForm.selections[attr.id] === val.id"
+                                [class.tw-border-blue-600]="editVariantForm.selections[attr.id] === val.id"
+                                [class.tw-bg-white]="editVariantForm.selections[attr.id] !== val.id"
+                                [class.tw-text-gray-700]="editVariantForm.selections[attr.id] !== val.id"
+                                [class.tw-border-gray-300]="editVariantForm.selections[attr.id] !== val.id"
+                                (click)="editVariantForm.selections[attr.id] = val.id">
+                                {{ val.value }}
+                              </button>
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+                    <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-3 tw-gap-3">
+                      <div>
+                        <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">SKU</label>
+                        <input type="text" class="tw-input" [(ngModel)]="editVariantForm.sku" placeholder="SKU" />
+                      </div>
+                      <div>
+                        <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Price Override</label>
+                        <input type="number" class="tw-input" [(ngModel)]="editVariantForm.price_override" placeholder="Leave blank for product price" min="0" step="0.01" />
+                      </div>
+                      <div>
+                        <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Status</label>
+                        <select class="tw-input" [(ngModel)]="editVariantForm.status">
+                          <option value="active">Active</option>
+                          <option value="inactive">Inactive</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="tw-flex tw-gap-2 tw-mt-3">
+                      <button class="btn-primary btn-sm" [disabled]="saving" (click)="saveEditVariant(variant)">Save</button>
+                      <button class="btn-secondary btn-sm" (click)="editingVariantId = null">Cancel</button>
+                    </div>
+                  </td>
+                } @else {
+                  <!-- Display row -->
+                  <td class="tw-px-4 tw-py-3 tw-font-medium tw-text-gray-900">
+                    {{ getVariantLabel(variant) }}
+                  </td>
+                  <td class="tw-px-4 tw-py-3 tw-text-muted">{{ variant.sku || '—' }}</td>
+                  <td class="tw-px-4 tw-py-3 tw-text-muted">
+                    @if (variant.price_override != null) {
+                      <span class="tw-text-gray-900 tw-font-medium">${{ variant.price_override.toFixed(2) }}</span>
+                      <span class="tw-text-xs tw-text-muted tw-ml-1">(override)</span>
+                    } @else {
+                      <span class="tw-text-xs tw-italic tw-text-muted">Product price</span>
+                    }
+                  </td>
+                  <td class="tw-px-4 tw-py-3">
+                    <span class="tw-inline-flex tw-items-center tw-px-2 tw-py-0.5 tw-rounded-full tw-text-xs tw-font-medium"
+                      [class.tw-bg-green-100]="variant.status === 'active'"
+                      [class.tw-text-green-800]="variant.status === 'active'"
+                      [class.tw-bg-gray-100]="variant.status !== 'active'"
+                      [class.tw-text-gray-600]="variant.status !== 'active'">
+                      {{ variant.status === 'active' ? 'Active' : 'Inactive' }}
+                    </span>
+                  </td>
+                  @if (isAdmin) {
+                    <td class="tw-px-4 tw-py-3 tw-text-right">
+                      <div class="tw-flex tw-items-center tw-justify-end tw-gap-2">
+                        <button class="tw-p-1 tw-text-muted hover:tw-text-gray-700 tw-transition-colors" (click)="startEditVariant(variant)" title="Edit">
+                          <app-icon name="edit" [iconOnly]="true" />
+                        </button>
+                        <button class="tw-p-1 tw-text-muted hover:tw-text-red-600 tw-transition-colors" (click)="deleteVariant(variant)" title="Delete">
+                          <app-icon name="trash" [iconOnly]="true" />
+                        </button>
+                      </div>
+                    </td>
+                  }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    } <!-- end @if (hasVariants) -->
+
+  } <!-- end @else (not loading) -->
+
+  <!-- Attributes section (always shown when admin) -->
+  @if (isAdmin) {
+    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad">
+      <div class="tw-flex tw-items-center tw-justify-between tw-mb-4">
+        <div>
+          <p class="tw-font-semibold tw-mb-0.5">Attributes</p>
+          <p class="tw-text-xs tw-text-muted tw-mb-0">Define the dimensions for variants across all products (e.g. Size, Colour).</p>
+        </div>
+        @if (!addingAttribute) {
+          <button class="btn-secondary btn-sm" (click)="addingAttribute = true">
+            <app-icon name="plus" class="tw-mr-0.5" /> Add Attribute
+          </button>
+        }
+      </div>
+
+      @if (addingAttribute) {
+        <div class="tw-flex tw-items-center tw-gap-2 tw-mb-4">
+          <input
+            type="text"
+            class="tw-input tw-flex-1"
+            [(ngModel)]="newAttributeName"
+            placeholder="e.g. Size, Colour, Material"
+            (keyup.enter)="addAttribute()"
+            autofocus />
+          <button class="btn-primary btn-sm" [disabled]="saving || !newAttributeName.trim()" (click)="addAttribute()">Add</button>
+          <button class="btn-secondary btn-sm" (click)="addingAttribute = false; newAttributeName = ''">Cancel</button>
+        </div>
+      }
+
+      @if (loadingAttributes) {
+        <p class="tw-text-muted tw-text-sm tw-py-4 tw-text-center">Loading attributes…</p>
+      } @else if (attributes.length === 0) {
+        <p class="tw-text-muted tw-text-sm tw-py-4 tw-text-center">No attributes yet.</p>
+      } @else {
+        <div class="tw-divide-y tw-divide-gray-100">
+          @for (attr of attributes; track attr.id) {
+            <div class="tw-py-3">
+              <!-- Attribute row -->
+              <div class="tw-flex tw-items-center tw-gap-2">
+                @if (editingAttributeId === attr.id) {
+                  <input
+                    type="text"
+                    class="tw-input tw-flex-1 tw-text-sm"
+                    [(ngModel)]="editAttributeName"
+                    (keyup.enter)="saveEditAttribute(attr)"
+                    (keyup.escape)="editingAttributeId = null" />
+                  <button class="btn-primary btn-sm" [disabled]="saving" (click)="saveEditAttribute(attr)">Save</button>
+                  <button class="btn-secondary btn-sm" (click)="editingAttributeId = null">Cancel</button>
+                } @else {
+                  <button
+                    class="tw-flex-1 tw-flex tw-items-center tw-gap-2 tw-text-left tw-font-medium tw-text-sm tw-py-1"
+                    (click)="toggleAttributeExpand(attr.id)">
+                    <app-icon
+                      [name]="expandedAttributeId === attr.id ? 'chevron-down' : 'chevron-right'"
+                      [iconOnly]="true"
+                      class="tw-text-muted tw-flex-shrink-0" />
+                    {{ attr.name }}
+                    <span class="tw-text-xs tw-text-muted tw-font-normal">({{ (attr.values || []).length }} value{{ (attr.values || []).length !== 1 ? 's' : '' }})</span>
+                  </button>
+                  <button class="tw-p-1 tw-text-muted hover:tw-text-gray-700 tw-transition-colors" (click)="startEditAttribute(attr)" title="Rename">
+                    <app-icon name="edit" [iconOnly]="true" style="font-size:0.85rem;" />
+                  </button>
+                  <button class="tw-p-1 tw-text-muted hover:tw-text-red-600 tw-transition-colors" (click)="deleteAttribute(attr)" title="Delete attribute">
+                    <app-icon name="trash" [iconOnly]="true" style="font-size:0.85rem;" />
+                  </button>
+                }
+              </div>
+
+              <!-- Values sub-section (expanded) -->
+              @if (expandedAttributeId === attr.id) {
+                <div class="tw-ml-6 tw-mt-2">
+                  <!-- Chip input box -->
+                  <div
+                    class="tw-flex tw-flex-wrap tw-gap-1.5 tw-items-center tw-p-2 tw-border tw-border-gray-300 tw-rounded tw-bg-white tw-min-h-[2.5rem] tw-cursor-text"
+                    (click)="focusValueInput(attr.id)">
+                    @for (val of attr.values || []; track val.id) {
+                      <span class="tw-inline-flex tw-items-center tw-gap-1 tw-px-2.5 tw-py-0.5 tw-rounded-full tw-text-sm tw-bg-gray-100 tw-text-gray-800 tw-border tw-border-gray-200 tw-select-none">
+                        {{ val.value }}
+                        <button
+                          type="button"
+                          class="tw-text-gray-400 hover:tw-text-red-600 tw-transition-colors tw-leading-none"
+                          (click)="$event.stopPropagation(); deleteValue(attr, val)"
+                          title="Remove {{ val.value }}">
+                          <app-icon name="x" [iconOnly]="true" style="font-size:0.7rem;" />
+                        </button>
+                      </span>
+                    }
+                    <input
+                      type="text"
+                      class="tw-flex-1 tw-min-w-[8rem] tw-border-0 tw-outline-none tw-text-sm tw-bg-transparent tw-py-0.5 tw-px-1 placeholder:tw-text-gray-400"
+                      [id]="'value-input-' + attr.id"
+                      [(ngModel)]="newValueMap[attr.id]"
+                      [placeholder]="(attr.values?.length ?? 0) === 0 ? 'Type a value and press Enter…' : 'Add value…'"
+                      (keyup.enter)="addValue(attr)" />
+                  </div>
+                  <p class="tw-text-xs tw-text-muted tw-mt-1 tw-mb-0">Press Enter to add. Click × to remove.</p>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+
+</div>
