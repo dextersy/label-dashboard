@@ -9,7 +9,8 @@ import ProductCategory from '../models/ProductCategory';
 import ProductProductCategory from '../models/ProductProductCategory';
 import ProductAttributeValue from '../models/ProductAttributeValue';
 import ProductAttribute from '../models/ProductAttribute';
-// ProductVariantAttribute is not used directly; variants join attributeValues via belongsToMany
+import ProductVariantAttribute from '../models/ProductVariantAttribute';
+import { sequelize } from '../config/database';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -280,6 +281,116 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
 }
 
 // ---------------------------------------------------------------------------
+// syncVariantsFromWc
+// Syncs the full attribute/variant structure of a WooCommerce variable product
+// into the dashboard. Idempotent — safe to call on both import and update.
+//
+// WooCommerce data expected:
+//   wcProduct.attributes: [{ name: "Color", options: ["Red","Blue"], variation: true }]
+//   wcVariations: [{ id: 101, sku: "X-RED", price: "25", status: "publish",
+//                    attributes: [{ name: "Color", option: "Red" }] }]
+// ---------------------------------------------------------------------------
+
+async function syncVariantsFromWc(
+  product: any,         // Dashboard Product instance
+  brandId: number,
+  wcProduct: any,       // Raw WC product JSON
+  wcVariations: any[],  // Raw WC variation JSON array
+): Promise<void> {
+  // ---- 1. Ensure ProductAttribute + ProductAttributeValue rows exist --------
+  // Map: lowercase attribute name → { attribute, valueMap: lowercase value → PAV }
+  const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
+
+  for (const wcAttr of (wcProduct.attributes ?? []).filter((a: any) => a.variation)) {
+    const attrName = wcAttr.name?.trim();
+    if (!attrName) continue;
+
+    const [attr] = await ProductAttribute.findOrCreate({
+      where: { brand_id: brandId, name: attrName },
+      defaults: { brand_id: brandId, name: attrName, sort_order: 0 },
+    });
+
+    const valueMap = new Map<string, any>();
+    for (const optionValue of (wcAttr.options ?? [])) {
+      const val = optionValue?.trim();
+      if (!val) continue;
+      const [pav] = await ProductAttributeValue.findOrCreate({
+        where: { attribute_id: attr.id, value: val },
+        defaults: { attribute_id: attr.id, value: val, sort_order: 0 },
+      });
+      valueMap.set(val.toLowerCase(), pav);
+    }
+
+    attrByName.set(attrName.toLowerCase(), { attr, valueMap });
+  }
+
+  // ---- 2. Sync each WC variation -------------------------------------------
+  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id } });
+
+  for (const wcv of wcVariations) {
+    // Find existing variant by woocommerce_id, then by SKU
+    let variant: any = existingVariants.find((v: any) => v.woocommerce_id === wcv.id);
+    if (!variant && wcv.sku) {
+      variant = existingVariants.find((v: any) => v.sku && v.sku === wcv.sku);
+    }
+
+    if (variant) {
+      // Update existing variant fields
+      variant.sku = wcv.sku || variant.sku;
+      variant.price_override = wcv.price ? parseFloat(wcv.price) : variant.price_override;
+      variant.status = wcv.status === 'publish' ? 'active' : 'inactive';
+      variant.woocommerce_id = wcv.id;
+      await variant.save();
+    } else {
+      // Create new variant
+      variant = await ProductVariant.create({
+        product_id: product.id,
+        sku: wcv.sku || null,
+        price_override: wcv.price ? parseFloat(wcv.price) : null,
+        status: wcv.status === 'publish' ? 'active' : 'inactive',
+        woocommerce_id: wcv.id,
+      });
+    }
+
+    // ---- 3. Sync variant attribute assignments --------------------------------
+    // Resolve the attribute_value_ids for this variation from WC attribute options
+    const newAvIds: number[] = [];
+    for (const wcAttrOption of (wcv.attributes ?? [])) {
+      const attrName = wcAttrOption.name?.trim()?.toLowerCase();
+      const optionVal = wcAttrOption.option?.trim();
+      if (!attrName || !optionVal) continue;
+
+      const entry = attrByName.get(attrName);
+      if (!entry) continue;
+
+      const pav = entry.valueMap.get(optionVal.toLowerCase());
+      if (pav) newAvIds.push(pav.id);
+    }
+
+    if (newAvIds.length > 0) {
+      // Load existing attribute assignments for this variant
+      const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id } });
+      const existingAvIds = existing.map((r: any) => r.attribute_value_id);
+
+      // Add only new assignments (avoid unique constraint errors)
+      const toAdd = newAvIds.filter((id) => !existingAvIds.includes(id));
+      if (toAdd.length > 0) {
+        await ProductVariantAttribute.bulkCreate(
+          toAdd.map((avId) => ({ variant_id: variant.id, attribute_value_id: avId })),
+          { ignoreDuplicates: true },
+        );
+      }
+    }
+  }
+
+  // Ensure has_variants is set
+  if (!product.has_variants) {
+    product.has_variants = true;
+    await product.save();
+  }
+}
+
+// ---------------------------------------------------------------------------
 // GET /api/products/woocommerce/sync-preview
 // ---------------------------------------------------------------------------
 
@@ -418,24 +529,13 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           dp.woocommerce_id = wcp.id;
           await dp.save();
 
-          // Update variants if variable product
-          if (wcp.type === 'variable' && Array.isArray(wcp.variations) && wcp.variations.length) {
+          // Update variants + attributes if variable product
+          if (wcp.type === 'variable') {
             const varDetails = await fetchAllWcPages(
               `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
               auth,
             );
-            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
-            for (const wcv of varDetails) {
-              const dbVar = dbVariants.find(
-                (v) => v.woocommerce_id === wcv.id || (v.sku && v.sku === wcv.sku),
-              );
-              if (dbVar) {
-                dbVar.sku = wcv.sku || dbVar.sku;
-                dbVar.price_override = wcv.price ? parseFloat(wcv.price) : dbVar.price_override;
-                dbVar.woocommerce_id = wcv.id;
-                await dbVar.save();
-              }
-            }
+            await syncVariantsFromWc(dp, brandId, wcp, varDetails);
           }
           results.pulled_updated++;
         } catch (e: any) {
@@ -483,21 +583,13 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             }
           }
 
-          // Import variants if variable
+          // Import variants + attributes if variable
           if (wcp.type === 'variable') {
             const varDetails = await fetchAllWcPages(
               `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
               auth,
             );
-            for (const wcv of varDetails) {
-              await ProductVariant.create({
-                product_id: created.id,
-                sku: wcv.sku || null,
-                price_override: wcv.price ? parseFloat(wcv.price) : null,
-                status: wcv.status === 'publish' ? 'active' : 'inactive',
-                woocommerce_id: wcv.id,
-              });
-            }
+            await syncVariantsFromWc(created, brandId, wcp, varDetails);
           }
 
           results.pulled_created++;
@@ -549,22 +641,19 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           dp.woocommerce_id = result.body.id;
           await dp.save();
 
-          // Sync variant woocommerce_ids
-          if (dp.has_variants && Array.isArray((dp as any).variants)) {
-            const wcVariations = result.body.variations ?? [];
-            // Fetch variation details to get SKU mapping
-            if (wcVariations.length) {
-              const varDetails = await fetchAllWcPages(
-                `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
-                auth,
+          // After pushing to WC, back-fill woocommerce_ids on variants by SKU
+          if (dp.has_variants) {
+            const varDetails = await fetchAllWcPages(
+              `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
+              auth,
+            );
+            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
+            for (const v of dbVariants) {
+              const wcv = varDetails.find(
+                (wv: any) => wv.id === v.woocommerce_id || (v.sku && wv.sku === v.sku),
               );
-              for (const v of (dp as any).variants) {
-                const wcv = varDetails.find(
-                  (wv: any) => wv.id === v.woocommerce_id || (v.sku && wv.sku === v.sku),
-                );
-                if (wcv) {
-                  await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
-                }
+              if (wcv && v.woocommerce_id !== wcv.id) {
+                await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
               }
             }
           }
@@ -594,16 +683,15 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           dp.woocommerce_id = result.body.id;
           await dp.save();
 
-          // Sync variant woocommerce_ids for newly created product
+          // After creating on WC, back-fill woocommerce_ids on variants by SKU
           if (dp.has_variants) {
             const varDetails = await fetchAllWcPages(
               `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
               auth,
             );
-            for (const v of (dp as any).variants ?? []) {
-              const wcv = varDetails.find(
-                (wv: any) => v.sku && wv.sku === v.sku,
-              );
+            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
+            for (const v of dbVariants) {
+              const wcv = varDetails.find((wv: any) => v.sku && wv.sku === v.sku);
               if (wcv) {
                 await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
               }
