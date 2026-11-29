@@ -20,6 +20,7 @@ import {
 } from '../controllers/productController';
 import { getProductCategories, setProductCategories } from '../controllers/productCategoryController';
 import { getProductInventory, adjustInventory, transferInventory, getInventoryHistory } from '../controllers/inventoryController';
+import { getProductVariants, createProductVariant, updateProductVariant, deleteProductVariant } from '../controllers/productVariantController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 
 const router = Router();
@@ -51,6 +52,12 @@ router.post('/:id/expenses', requireAdmin, addProductExpense);
 // Product categories
 router.get('/:id/categories', getProductCategories);
 router.put('/:id/categories', requireAdmin, setProductCategories);
+
+// Product variants
+router.get('/:id/variants', getProductVariants);
+router.post('/:id/variants', requireAdmin, createProductVariant);
+router.put('/:id/variants/:vid', requireAdmin, updateProductVariant);
+router.delete('/:id/variants/:vid', requireAdmin, deleteProductVariant);
 
 // Product inventory
 router.get('/:id/inventory', getProductInventory);
