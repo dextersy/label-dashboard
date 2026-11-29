@@ -1,184 +1,199 @@
 <div class="tw-py-4">
 
-  <!-- Stock summary -->
+  <!-- Loading -->
   @if (loadingInventory) {
-    <div class="tw-text-center tw-py-8 tw-text-muted">
+    <div class="tw-text-center tw-py-10 tw-text-muted">
       <app-icon name="spinner" class="tw-animate-spin tw-mr-1" /> Loading inventory…
     </div>
+
+  <!-- No locations -->
   } @else if (!inventory || inventory.locations.length === 0) {
     <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4">
-      <div class="tw-text-center tw-py-8 tw-text-muted">
+      <div class="tw-text-center tw-py-10 tw-text-muted">
         <app-icon name="package" class="tw-mb-2" style="font-size:2rem;" />
         <p class="tw-mb-1 tw-font-medium">No locations configured</p>
         <p class="tw-text-xs tw-mb-0">Create locations in the <strong>Locations</strong> menu to start tracking inventory.</p>
       </div>
     </div>
-  } @else {
-    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4">
-      <div class="tw-flex tw-justify-between tw-items-start tw-mb-4">
-        <div>
-          <h5 class="tw-mb-0 tw-font-semibold">Stock Levels</h5>
-          <p class="tw-text-muted tw-text-xs tw-mt-0.5 tw-mb-0">
-            Total: <strong>{{ inventory.total_quantity }}</strong> unit{{ inventory.total_quantity !== 1 ? 's' : '' }}
-          </p>
-        </div>
-        @if (isAdmin && panelMode === 'none') {
-          <div class="tw-flex tw-gap-2">
-            <button class="btn-primary btn-sm" (click)="openPanel('adjust')">
-              <app-icon name="plus-minus" class="tw-mr-1" /> Adjust
-            </button>
-            @if (inventory.locations.length > 1) {
-              <button class="btn-secondary btn-sm" (click)="openPanel('transfer')">
-                <app-icon name="arrow-right-left" class="tw-mr-1" /> Transfer
-              </button>
-            }
-          </div>
-        }
-      </div>
 
-      <!-- Stock by location -->
-      <div class="tw-divide-y tw-divide-gray-100">
-        @for (item of inventory.locations; track item.location.id) {
-          <div class="tw-py-2.5 tw-flex tw-items-center tw-justify-between">
-            <div class="tw-flex tw-items-center tw-gap-2">
-              <app-icon name="map-pin" class="tw-text-muted tw-opacity-60 tw-flex-shrink-0" />
-              <div>
-                <span class="tw-text-sm tw-font-medium">{{ item.location.name }}</span>
+  <!-- Card grid -->
+  } @else {
+    <div class="tw-mb-3 tw-flex tw-items-baseline tw-justify-between">
+      <p class="tw-text-muted tw-text-xs tw-mb-0">
+        Total: <strong>{{ inventory.total_quantity }}</strong> unit{{ inventory.total_quantity !== 1 ? 's' : '' }} across {{ inventory.locations.length }} location{{ inventory.locations.length !== 1 ? 's' : '' }}
+      </p>
+      @if (transferPickingDest) {
+        <span class="tw-text-xs tw-font-medium tw-text-blue-600">
+          <app-icon name="arrow-right-left" class="tw-mr-0.5" /> Click a card to transfer to that location
+        </span>
+      }
+    </div>
+
+    <div class="tw-grid tw-grid-cols-2 lg:tw-grid-cols-4 tw-gap-4 tw-mb-6">
+      @for (item of inventory.locations; track item.location.id) {
+        <div
+          class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-4 tw-flex tw-flex-col tw-transition-all tw-duration-150"
+          [class.tw-ring-2]="isActiveCard(item.location.id) || isDestCard(item.location.id)"
+          [class.tw-ring-blue-500]="isActiveCard(item.location.id)"
+          [class.tw-ring-green-500]="isDestCard(item.location.id)"
+          [class.tw-opacity-50]="transferPickingDest && !isPickableCard(item.location.id) && !isActiveCard(item.location.id)"
+          [class.tw-cursor-pointer]="isPickableCard(item.location.id)"
+          (click)="isPickableCard(item.location.id) ? selectTransferDest(item.location.id) : null">
+
+          <!-- Card header -->
+          <div class="tw-flex tw-items-start tw-justify-between tw-mb-3">
+            <div>
+              <div class="tw-flex tw-items-center tw-gap-1.5 tw-flex-wrap">
+                <span class="tw-font-semibold tw-text-sm">{{ item.location.name }}</span>
                 @if (item.location.is_default) {
-                  <span class="tw-ml-1.5 tw-text-xs tw-text-muted">(default)</span>
+                  <span class="tw-inline-flex tw-items-center tw-px-1.5 tw-py-0.5 tw-rounded tw-text-xs tw-font-medium tw-bg-gray-100 tw-text-gray-600">Default</span>
                 }
               </div>
             </div>
-            <div class="tw-flex tw-items-center tw-gap-3">
+            @if (isDestCard(item.location.id)) {
+              <span class="tw-text-xs tw-font-medium tw-text-green-600">Destination</span>
+            }
+            @if (isPickableCard(item.location.id)) {
+              <span class="tw-text-xs tw-font-medium tw-text-blue-500">Transfer here</span>
+            }
+          </div>
+
+          <!-- Stock count + edit icon -->
+          <div class="tw-flex tw-items-end tw-justify-between tw-mb-3">
+            <div>
               <span
-                class="tw-font-semibold tw-text-sm"
-                [class.tw-text-green-700]="item.quantity > 0"
-                [class.tw-text-red-500]="item.quantity === 0">
+                class="tw-text-3xl tw-font-bold tw-leading-none"
+                [class.tw-text-gray-800]="item.quantity > 0"
+                [class.tw-text-red-400]="item.quantity === 0">
                 {{ item.quantity }}
               </span>
-              <span class="tw-text-xs tw-text-muted">unit{{ item.quantity !== 1 ? 's' : '' }}</span>
+              <span class="tw-text-xs tw-text-muted tw-ml-1">unit{{ item.quantity !== 1 ? 's' : '' }}</span>
             </div>
+            @if (isAdmin && !transferPickingDest) {
+              <button
+                class="tw-p-1.5 tw-rounded-lg tw-transition-colors"
+                [class.tw-bg-gray-100]="isActiveCard(item.location.id)"
+                [class.tw-text-gray-700]="isActiveCard(item.location.id)"
+                [class.tw-text-muted]="!isActiveCard(item.location.id)"
+                [class.hover:tw-bg-gray-100]="!isActiveCard(item.location.id)"
+                (click)="$event.stopPropagation(); openCard(item.location.id)"
+                title="Edit stock">
+                <app-icon name="edit" [iconOnly]="true" />
+              </button>
+            }
           </div>
-        }
-      </div>
+
+          <!-- Inline edit panel -->
+          @if (isActiveCard(item.location.id)) {
+            <div class="tw-border-t tw-border-gray-100 tw-pt-3 tw-flex tw-flex-col tw-gap-3">
+
+              <!-- Stepper quantity field -->
+              <div class="tw-flex tw-flex-col tw-items-center tw-gap-1">
+                <div class="tw-flex tw-items-center tw-w-full tw-border tw-border-gray-200 tw-rounded-lg tw-overflow-hidden">
+                  <button
+                    type="button"
+                    class="tw-px-3 tw-py-2 tw-text-gray-500 hover:tw-text-gray-800 tw-transition-colors tw-border-r tw-border-gray-200 tw-flex-shrink-0"
+                    (click)="$event.stopPropagation(); cardQty = cardQty > 1 ? cardQty - 1 : 1">
+                    <app-icon name="minus" [iconOnly]="true" />
+                  </button>
+                  <input
+                    type="number"
+                    class="tw-flex-1 tw-min-w-0 tw-text-center tw-text-2xl tw-font-bold tw-text-gray-800 tw-border-0 tw-outline-none tw-py-2 tw-bg-white [appearance:textfield] [&::-webkit-inner-spin-button]:tw-appearance-none [&::-webkit-outer-spin-button]:tw-appearance-none"
+                    [(ngModel)]="cardQty"
+                    min="1" step="1"
+                    (click)="$event.stopPropagation()">
+                  <button
+                    type="button"
+                    class="tw-px-3 tw-py-2 tw-text-gray-500 hover:tw-text-gray-800 tw-transition-colors tw-border-l tw-border-gray-200 tw-flex-shrink-0"
+                    (click)="$event.stopPropagation(); cardQty = cardQty + 1">
+                    <app-icon name="plus" [iconOnly]="true" />
+                  </button>
+                </div>
+                <span class="tw-text-xs tw-text-muted">units</span>
+              </div>
+
+              <!-- Notes field — click pencil to edit -->
+              <div
+                class="tw-flex tw-items-center tw-gap-2 tw-rounded-lg tw-px-1 tw-py-1 tw-transition-colors"
+                [class.tw-border]="cardNotesEditing"
+                [class.tw-border-blue-300]="cardNotesEditing"
+                [class.tw-px-3]="cardNotesEditing"
+                [class.tw-py-2]="cardNotesEditing">
+                @if (cardNotesEditing) {
+                  <input
+                    type="text"
+                    class="tw-flex-1 tw-border-0 tw-outline-none tw-text-xs tw-italic tw-bg-transparent tw-text-gray-700 placeholder:tw-text-gray-400 placeholder:tw-italic"
+                    [(ngModel)]="cardNotes"
+                    placeholder="Add notes"
+                    maxlength="500"
+                    (click)="$event.stopPropagation()">
+                } @else {
+                  <span class="tw-flex-1 tw-text-xs tw-italic tw-text-gray-400">
+                    {{ cardNotes || 'Add notes' }}
+                  </span>
+                }
+                <button
+                  type="button"
+                  class="tw-flex-shrink-0 tw-p-0 tw-bg-transparent tw-border-0 tw-transition-colors"
+                  [class.tw-text-muted]="!cardNotesEditing"
+                  [class.tw-opacity-40]="!cardNotesEditing"
+                  [class.tw-text-blue-500]="cardNotesEditing"
+                  (click)="$event.stopPropagation(); cardNotesEditing = true"
+                  title="Add notes">
+                  <app-icon name="pencil" [iconOnly]="true" style="font-size:0.85rem;" />
+                </button>
+              </div>
+
+              <!-- Action buttons -->
+              @if (!transferPickingDest) {
+                <div class="tw-flex tw-flex-col sm:tw-flex-row tw-gap-2">
+                  <button
+                    class="tw-flex-1 tw-py-2 tw-rounded-lg tw-text-sm tw-font-medium tw-bg-green-50 tw-text-green-700 hover:tw-bg-green-100 tw-border tw-border-green-200 tw-transition-colors"
+                    [disabled]="!cardQty || saving"
+                    (click)="$event.stopPropagation(); selectAction('add'); submitAdjust()">
+                    <app-icon name="plus" class="tw-mr-0.5" /> Add
+                  </button>
+                  <button
+                    class="tw-flex-1 tw-py-2 tw-rounded-lg tw-text-sm tw-font-medium tw-bg-red-50 tw-text-red-700 hover:tw-bg-red-100 tw-border tw-border-red-200 tw-transition-colors"
+                    [disabled]="!cardQty || saving"
+                    (click)="$event.stopPropagation(); selectAction('reduce'); submitAdjust()">
+                    <app-icon name="minus" class="tw-mr-0.5" /> Reduce
+                  </button>
+                  @if (inventory.locations.length > 1) {
+                    <button
+                      class="tw-flex-1 tw-py-2 tw-rounded-lg tw-text-sm tw-font-medium tw-bg-blue-50 tw-text-blue-700 hover:tw-bg-blue-100 tw-border tw-border-blue-200 tw-transition-colors"
+                      [disabled]="saving"
+                      (click)="$event.stopPropagation(); selectAction('transfer')">
+                      <app-icon name="arrow-right-left" class="tw-mr-0.5" /> Transfer
+                    </button>
+                  }
+                </div>
+                <button class="tw-text-xs tw-text-muted hover:tw-text-gray-600 tw-text-center tw-py-0.5" (click)="$event.stopPropagation(); closeCard()">Cancel</button>
+              }
+
+              <!-- Transfer — picking destination -->
+              @if (transferPickingDest) {
+                <p class="tw-text-xs tw-text-blue-600 tw-mb-0 tw-font-medium">Select a destination card above</p>
+                <button class="tw-text-xs tw-text-muted hover:tw-text-gray-600" (click)="$event.stopPropagation(); closeCard()">Cancel</button>
+              }
+            </div>
+          }
+
+        </div>
+      }
     </div>
-
-    <!-- Adjust panel -->
-    @if (panelMode === 'adjust') {
-      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4">
-        <h5 class="tw-mb-3 tw-font-semibold">Adjust Stock</h5>
-        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 tw-gap-3 tw-mb-3">
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">Location <span class="tw-text-red-500">*</span></label>
-            <select class="tw-input" [(ngModel)]="adjustLocationId">
-              @for (item of inventory.locations; track item.location.id) {
-                <option [value]="item.location.id">
-                  {{ item.location.name }}{{ item.location.is_default ? ' (default)' : '' }} — {{ item.quantity }} in stock
-                </option>
-              }
-            </select>
-          </div>
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">Action <span class="tw-text-red-500">*</span></label>
-            <div class="tw-flex tw-gap-2">
-              <button
-                class="tw-flex-1 tw-py-2 tw-rounded-lg tw-text-sm tw-font-medium tw-border tw-transition-colors"
-                [class.tw-bg-green-600]="adjustType === 'add'"
-                [class.tw-text-white]="adjustType === 'add'"
-                [class.tw-border-green-600]="adjustType === 'add'"
-                [class.tw-bg-white]="adjustType !== 'add'"
-                [class.tw-border-gray-300]="adjustType !== 'add'"
-                [class.tw-text-gray-700]="adjustType !== 'add'"
-                (click)="adjustType = 'add'">
-                <app-icon name="plus" class="tw-mr-1" /> Add Stock
-              </button>
-              <button
-                class="tw-flex-1 tw-py-2 tw-rounded-lg tw-text-sm tw-font-medium tw-border tw-transition-colors"
-                [class.tw-bg-red-600]="adjustType === 'reduce'"
-                [class.tw-text-white]="adjustType === 'reduce'"
-                [class.tw-border-red-600]="adjustType === 'reduce'"
-                [class.tw-bg-white]="adjustType !== 'reduce'"
-                [class.tw-border-gray-300]="adjustType !== 'reduce'"
-                [class.tw-text-gray-700]="adjustType !== 'reduce'"
-                (click)="adjustType = 'reduce'">
-                <app-icon name="minus" class="tw-mr-1" /> Reduce Stock
-              </button>
-            </div>
-          </div>
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">Quantity <span class="tw-text-red-500">*</span></label>
-            <input type="number" class="tw-input" [(ngModel)]="adjustQuantityChange" min="1" step="1">
-            @if (adjustType === 'reduce' && adjustLocationId) {
-              <span class="tw-text-xs tw-text-muted">
-                Available: {{ getStockAtLocation(adjustLocationId) }}
-              </span>
-            }
-          </div>
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">Notes</label>
-            <input type="text" class="tw-input" [(ngModel)]="adjustNotes" placeholder="e.g. Received shipment, damaged goods…" maxlength="500">
-          </div>
-        </div>
-        <div class="tw-flex tw-gap-2">
-          <button class="btn-primary btn-sm" (click)="submitAdjust()" [disabled]="!adjustLocationId || !adjustQuantityChange || saving">
-            {{ saving ? 'Saving…' : 'Save' }}
-          </button>
-          <button class="btn-secondary btn-sm" (click)="closePanel()">Cancel</button>
-        </div>
-      </div>
-    }
-
-    <!-- Transfer panel -->
-    @if (panelMode === 'transfer') {
-      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4">
-        <h5 class="tw-mb-3 tw-font-semibold">Transfer Stock</h5>
-        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 tw-gap-3 tw-mb-3">
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">From <span class="tw-text-red-500">*</span></label>
-            <select class="tw-input" [(ngModel)]="transferFromLocationId">
-              <option [value]="null" disabled>Select source…</option>
-              @for (item of inventory.locations; track item.location.id) {
-                <option [value]="item.location.id">
-                  {{ item.location.name }} — {{ item.quantity }} in stock
-                </option>
-              }
-            </select>
-            @if (transferFromLocationId) {
-              <span class="tw-text-xs tw-text-muted">{{ getStockAtLocation(transferFromLocationId) }} available</span>
-            }
-          </div>
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">To <span class="tw-text-red-500">*</span></label>
-            <select class="tw-input" [(ngModel)]="transferToLocationId">
-              <option [value]="null" disabled>Select destination…</option>
-              @for (loc of transferableLocations(); track loc.id) {
-                <option [value]="loc.id">{{ loc.name }}</option>
-              }
-            </select>
-          </div>
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">Quantity <span class="tw-text-red-500">*</span></label>
-            <input type="number" class="tw-input" [(ngModel)]="transferQuantity" min="1" step="1">
-          </div>
-          <div class="tw-flex tw-flex-col tw-gap-1">
-            <label class="tw-label">Notes</label>
-            <input type="text" class="tw-input" [(ngModel)]="transferNotes" placeholder="e.g. Moving to pop-up store…" maxlength="500">
-          </div>
-        </div>
-        <div class="tw-flex tw-gap-2">
-          <button class="btn-primary btn-sm" (click)="submitTransfer()" [disabled]="!transferFromLocationId || !transferToLocationId || !transferQuantity || saving">
-            {{ saving ? 'Transferring…' : 'Transfer' }}
-          </button>
-          <button class="btn-secondary btn-sm" (click)="closePanel()">Cancel</button>
-        </div>
-      </div>
-    }
   }
 
   <!-- Transaction history -->
-  <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad">
-    <div class="tw-flex tw-justify-between tw-items-center tw-mb-3">
-      <h5 class="tw-mb-0 tw-font-semibold">Transaction History</h5>
+  <app-paginated-table
+    title="Transaction History"
+    [data]="history"
+    [columns]="historyColumns"
+    [pagination]="historyPagination"
+    [loading]="loadingHistory"
+    [showSortableHeaders]="true"
+    (pageChange)="onHistoryPageChange($event)">
+    <ng-template #customButtons>
       @if (inventory && inventory.locations.length > 1) {
         <select class="tw-input tw-w-auto tw-text-sm" [(ngModel)]="historyLocationId" (ngModelChange)="onHistoryLocationChange()">
           <option [value]="null">All locations</option>
@@ -187,70 +202,38 @@
           }
         </select>
       }
-    </div>
+    </ng-template>
 
-    @if (loadingHistory) {
-      <div class="tw-text-center tw-py-6 tw-text-muted">
-        <app-icon name="spinner" class="tw-animate-spin tw-mr-1" /> Loading…
-      </div>
-    } @else if (history.length === 0) {
-      <div class="tw-text-center tw-py-6 tw-text-muted">
-        <p class="tw-mb-0 tw-text-sm">No transactions recorded yet.</p>
-      </div>
-    } @else {
-      <div class="tw-overflow-x-auto">
-        <table class="table table-sm tw-w-full">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Location</th>
-              <th class="tw-text-right">Change</th>
-              <th class="tw-text-right">After</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (tx of history; track tx.id) {
-              <tr>
-                <td class="tw-text-xs tw-text-muted tw-whitespace-nowrap">
-                  {{ tx.created_at | date:'d MMM y, HH:mm' }}
-                </td>
-                <td>
-                  <span class="tw-inline-flex tw-items-center tw-px-2 tw-py-0.5 tw-rounded-full tw-text-xs tw-font-medium" [ngClass]="transactionBadgeClass(tx.type)">
-                    {{ transactionLabel(tx.type) }}
-                  </span>
-                </td>
-                <td class="tw-text-xs">
-                  {{ tx.location?.name ?? '—' }}
-                  @if (tx.relatedLocation) {
-                    <span class="tw-text-muted"> → {{ tx.relatedLocation.name }}</span>
-                  }
-                </td>
-                <td class="tw-text-right tw-font-medium tw-text-sm"
-                  [class.tw-text-green-700]="tx.quantity_change > 0"
-                  [class.tw-text-red-600]="tx.quantity_change < 0">
-                  {{ tx.quantity_change > 0 ? '+' : '' }}{{ tx.quantity_change }}
-                </td>
-                <td class="tw-text-right tw-text-sm tw-text-muted">{{ tx.quantity_after }}</td>
-                <td class="tw-text-xs tw-text-muted">{{ tx.notes || '—' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Pagination -->
-      @if (historyTotalPages > 1) {
-        <div class="tw-flex tw-justify-between tw-items-center tw-mt-3 tw-text-sm tw-text-muted">
-          <span>Page {{ historyCurrentPage }} of {{ historyTotalPages }}</span>
-          <div class="tw-flex tw-gap-2">
-            <button class="btn btn-sm btn-outline-secondary" (click)="historyPrevPage()" [disabled]="historyOffset === 0">Previous</button>
-            <button class="btn btn-sm btn-outline-secondary" (click)="historyNextPage()" [disabled]="historyCurrentPage >= historyTotalPages">Next</button>
+    <ng-template #mobileRowTemplate let-tx>
+      <div class="tw-flex tw-items-start tw-justify-between tw-gap-3 tw-py-3 tw-px-4 tw-border-b tw-border-gray-100 last:tw-border-b-0">
+        <div class="tw-flex tw-flex-col tw-gap-1 tw-min-w-0">
+          <div class="tw-flex tw-items-center tw-gap-2 tw-flex-wrap">
+            <span class="tw-inline-flex tw-items-center tw-px-2 tw-py-0.5 tw-rounded-full tw-text-xs tw-font-medium" [ngClass]="transactionBadgeClass(tx.type)">
+              {{ transactionLabel(tx.type) }}
+            </span>
+            <span class="tw-text-xs tw-text-muted">{{ tx.created_at | date:'d MMM y, HH:mm' }}</span>
           </div>
+          <div class="tw-text-sm tw-text-gray-700 tw-truncate">
+            {{ tx.location?.name ?? '—' }}
+            @if (tx.relatedLocation) {
+              <span class="tw-text-muted"> → {{ tx.relatedLocation.name }}</span>
+            }
+          </div>
+          @if (tx.notes) {
+            <div class="tw-text-xs tw-text-muted tw-italic tw-truncate">{{ tx.notes }}</div>
+          }
         </div>
-      }
-    }
-  </div>
+        <div class="tw-flex tw-flex-col tw-items-end tw-flex-shrink-0">
+          <span class="tw-font-semibold tw-text-base"
+            [class.tw-text-green-700]="tx.quantity_change > 0"
+            [class.tw-text-red-600]="tx.quantity_change < 0">
+            {{ tx.quantity_change > 0 ? '+' : '' }}{{ tx.quantity_change }}
+          </span>
+          <span class="tw-text-xs tw-text-muted">after: {{ tx.quantity_after }}</span>
+        </div>
+      </div>
+    </ng-template>
+  </app-paginated-table>
+
 
 </div>
