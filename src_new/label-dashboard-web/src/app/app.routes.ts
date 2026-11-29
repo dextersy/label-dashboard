@@ -151,6 +151,7 @@ export const routes: Routes = [
       { path: 'products/:id', component: MerchComponent, data: { tab: 'product-detail' } },
       { path: 'products/:id/gallery', component: MerchComponent, data: { tab: 'product-gallery' } },
       { path: 'products/:id/sales', component: MerchComponent, data: { tab: 'product-sales' } },
+      { path: 'products/:id/variants', component: MerchComponent, data: { tab: 'product-variants' } },
       { path: 'products/:id/inventory', component: MerchComponent, data: { tab: 'product-inventory' } },
       { path: 'products/:id/edit', component: ProductFormComponent, canActivate: [adminGuard] },
       { path: 'categories', component: MerchCategoriesComponent, canActivate: [adminGuard] },

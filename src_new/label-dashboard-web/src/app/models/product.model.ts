@@ -24,6 +24,7 @@ export interface Product {
   release_id?: number | null;
   artist_id?: number | null;
   status: 'active' | 'inactive';
+  has_variants?: boolean;
   release?: {
     id: number;
     title: string;

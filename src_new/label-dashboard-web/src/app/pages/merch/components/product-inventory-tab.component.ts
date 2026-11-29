@@ -8,7 +8,7 @@ import { AuthService } from '../../../services/auth.service';
 import { NotificationService } from '../../../services/notification.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { PaginatedTableComponent, PaginationInfo, TableColumn } from '../../../components/shared/paginated-table/paginated-table.component';
-import { ProductInventorySummary, InventoryTransaction } from '../../../models/location.model';
+import { ProductInventorySummary, InventoryTransaction, ProductVariantInventory } from '../../../models/location.model';
 
 @Component({
   selector: 'app-product-inventory-tab',
@@ -37,8 +37,36 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
   transferPickingDest = false;
   transferDestId: number | null = null;
 
+  // Variant selector (for has_variants products)
+  selectedVariantId: number | null = null;
+
+  get selectedVariantInventory(): ProductVariantInventory | null {
+    if (!this.inventory?.has_variants || !this.selectedVariantId) return null;
+    return this.inventory.variants?.find(v => v.variant.id === this.selectedVariantId) ?? null;
+  }
+
+  get activeLocationList() {
+    if (this.inventory?.has_variants) {
+      return this.selectedVariantInventory?.locations ?? [];
+    }
+    return this.inventory?.locations ?? [];
+  }
+
+  /** All unique locations available across the inventory (for history filter). */
+  get allLocations() {
+    if (this.inventory?.has_variants) {
+      return this.inventory.variants?.[0]?.locations ?? [];
+    }
+    return this.inventory?.locations ?? [];
+  }
+
+  get hasMultipleLocations(): boolean {
+    return this.activeLocationList.length > 1;
+  }
+
   // History filter / pagination
   historyLocationId: number | null = null;
+  historyVariantId: number | null = null;
   historyOffset = 0;
   historyLimit = 10;
   historyPagination: PaginationInfo = { current_page: 1, total_pages: 1, total_count: 0, per_page: 10, has_prev: false, has_next: false };
@@ -87,7 +115,14 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.loadingInventory = true;
     this.locationService.getProductInventory(this.productId).subscribe({
-      next: (data) => { this.inventory = data; this.loadingInventory = false; },
+      next: (data) => {
+        this.inventory = data;
+        this.loadingInventory = false;
+        // Auto-select first variant if none selected
+        if (data.has_variants && !this.selectedVariantId && data.variants?.length) {
+          this.selectedVariantId = data.variants[0].variant.id;
+        }
+      },
       error: () => { this.loadingInventory = false; },
     });
   }
@@ -96,7 +131,8 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.loadingHistory = true;
     const locId = this.historyLocationId || undefined;
-    this.locationService.getInventoryHistory(this.productId, locId, this.historyLimit, this.historyOffset).subscribe({
+    const varId = this.historyVariantId ?? undefined;
+    this.locationService.getInventoryHistory(this.productId, locId, varId, this.historyLimit, this.historyOffset).subscribe({
       next: (data) => {
         this.history = data.transactions;
         this.historyTotal = data.total;
@@ -174,7 +210,8 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
       location_id: this.activeCardId,
       quantity_change: change,
       notes: this.cardNotes.trim() || undefined,
-    }).subscribe({
+      variant_id: this.inventory?.has_variants ? this.selectedVariantId ?? undefined : undefined,
+    } as any).subscribe({
       next: () => {
         this.closeCard();
         this.saving = false;
@@ -197,7 +234,8 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
       to_location_id: this.transferDestId,
       quantity: this.cardQty,
       notes: this.cardNotes.trim() || undefined,
-    }).subscribe({
+      variant_id: this.inventory?.has_variants ? this.selectedVariantId ?? undefined : undefined,
+    } as any).subscribe({
       next: () => {
         this.closeCard();
         this.saving = false;
@@ -215,6 +253,11 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
   // --- History ---
 
   onHistoryLocationChange(): void {
+    this.historyOffset = 0;
+    this.loadHistory();
+  }
+
+  onHistoryVariantChange(): void {
     this.historyOffset = 0;
     this.loadHistory();
   }
@@ -245,13 +288,22 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
   }
 
   getStockAtLocation(locationId: number | null): number {
-    if (!locationId || !this.inventory) return 0;
-    return this.inventory.locations.find(l => l.location.id === locationId)?.quantity ?? 0;
+    if (!locationId) return 0;
+    return this.activeLocationList.find(l => l.location.id === locationId)?.quantity ?? 0;
   }
 
   getLocationName(locationId: number | null): string {
-    if (!locationId || !this.inventory) return '';
-    return this.inventory.locations.find(l => l.location.id === locationId)?.location.name ?? '';
+    if (!locationId) return '';
+    return this.activeLocationList.find(l => l.location.id === locationId)?.location.name ?? '';
+  }
+
+  getVariantLabel(variant: any): string {
+    if (!variant?.attributeValues?.length) return `Variant #${variant.id}`;
+    return variant.attributeValues
+      .slice()
+      .sort((a: any, b: any) => (a.attribute?.name ?? '').localeCompare(b.attribute?.name ?? ''))
+      .map((av: any) => av.value)
+      .join(' / ');
   }
 
   isActiveCard(locationId: number): boolean {

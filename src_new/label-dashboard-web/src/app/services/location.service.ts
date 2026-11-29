@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { Location } from '../models/location.model';
+import { Location, ProductAttribute, ProductVariant } from '../models/location.model';
 import { environment } from '../../environments/environment';
 
 @Injectable({
@@ -48,9 +48,56 @@ export class LocationService {
     return this.http.post<any>(`${this.baseUrl}/products/${productId}/inventory/transfer`, data, { headers: this.getAuthHeaders() });
   }
 
-  getInventoryHistory(productId: number, locationId?: number, limit = 50, offset = 0): Observable<any> {
+  getInventoryHistory(productId: number, locationId?: number, variantId?: number, limit = 50, offset = 0): Observable<any> {
     let params = new HttpParams().set('limit', limit).set('offset', offset);
     if (locationId) params = params.set('location_id', locationId);
+    if (variantId !== undefined) params = params.set('variant_id', variantId);
     return this.http.get<any>(`${this.baseUrl}/products/${productId}/inventory/history`, { headers: this.getAuthHeaders(), params });
+  }
+
+  // Product Attributes
+  getProductAttributes(): Observable<ProductAttribute[]> {
+    return this.http.get<ProductAttribute[]>(`${this.baseUrl}/product-attributes`, { headers: this.getAuthHeaders() });
+  }
+
+  createProductAttribute(data: { name: string; sort_order?: number }): Observable<ProductAttribute> {
+    return this.http.post<ProductAttribute>(`${this.baseUrl}/product-attributes`, data, { headers: this.getAuthHeaders() });
+  }
+
+  updateProductAttribute(id: number, data: Partial<{ name: string; sort_order: number }>): Observable<ProductAttribute> {
+    return this.http.put<ProductAttribute>(`${this.baseUrl}/product-attributes/${id}`, data, { headers: this.getAuthHeaders() });
+  }
+
+  deleteProductAttribute(id: number): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/product-attributes/${id}`, { headers: this.getAuthHeaders() });
+  }
+
+  createAttributeValue(attributeId: number, data: { value: string; sort_order?: number }): Observable<any> {
+    return this.http.post<any>(`${this.baseUrl}/product-attributes/${attributeId}/values`, data, { headers: this.getAuthHeaders() });
+  }
+
+  updateAttributeValue(attributeId: number, valueId: number, data: Partial<{ value: string; sort_order: number }>): Observable<any> {
+    return this.http.put<any>(`${this.baseUrl}/product-attributes/${attributeId}/values/${valueId}`, data, { headers: this.getAuthHeaders() });
+  }
+
+  deleteAttributeValue(attributeId: number, valueId: number): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/product-attributes/${attributeId}/values/${valueId}`, { headers: this.getAuthHeaders() });
+  }
+
+  // Product Variants
+  getProductVariants(productId: number): Observable<ProductVariant[]> {
+    return this.http.get<ProductVariant[]>(`${this.baseUrl}/products/${productId}/variants`, { headers: this.getAuthHeaders() });
+  }
+
+  createProductVariant(productId: number, data: { sku?: string; price_override?: number | null; status?: string; attribute_value_ids: number[] }): Observable<ProductVariant> {
+    return this.http.post<ProductVariant>(`${this.baseUrl}/products/${productId}/variants`, data, { headers: this.getAuthHeaders() });
+  }
+
+  updateProductVariant(productId: number, variantId: number, data: Partial<{ sku: string; price_override: number | null; status: string; attribute_value_ids: number[] }>): Observable<ProductVariant> {
+    return this.http.put<ProductVariant>(`${this.baseUrl}/products/${productId}/variants/${variantId}`, data, { headers: this.getAuthHeaders() });
+  }
+
+  deleteProductVariant(productId: number, variantId: number): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/products/${productId}/variants/${variantId}`, { headers: this.getAuthHeaders() });
   }
 }
