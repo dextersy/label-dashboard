@@ -35,9 +35,7 @@ export class MerchLocationsComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
-    this.authService.currentUser.subscribe(user => {
-      this.isAdmin = user?.is_admin ?? false;
-    });
+    this.isAdmin = this.authService.isAdmin();
     this.loadLocations();
   }
 
