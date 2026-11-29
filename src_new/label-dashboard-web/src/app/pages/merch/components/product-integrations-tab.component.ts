@@ -53,12 +53,8 @@ import { Product } from '../../../models/product.model';
                     (change)="onSyncToggle($event)"
                     [disabled]="saving"
                   />
-                  <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-peer-focus:outline-none tw-rounded-full tw-peer
-                              peer-checked:after:translate-x-full peer-checked:after:border-white
-                              after:content-[''] after:absolute after:top-[2px] after:left-[2px]
-                              after:bg-white after:border-gray-300 after:border after:rounded-full
-                              after:h-5 after:w-5 after:transition-all peer-checked:tw-bg-purple-600
-                              [&.tw-bg-gray-200]:tw-bg-gray-200"></div>
+                  <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
+                              after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
                 </label>
               </div>
             </div>
