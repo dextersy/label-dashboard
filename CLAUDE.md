@@ -125,7 +125,8 @@ Set `TICKETING_PARENT_BRAND_ID` in the API `.env` to the brand ID that acts as t
 
 ## Development Workflow
 
-1. **Backend First**: Check existing APIs in `label-dashboard-api` before creating new endpoints
+1. **Breadcrumb Updates**: Whenever a new route is added to `app.routes.ts` in label-dashboard-web, always add a corresponding entry to the `menuStructure` map in `src_new/label-dashboard-web/src/app/services/breadcrumb.service.ts`. Use the parent path that logically contains the new route. Auth routes, public routes, and error pages do not need breadcrumb entries.
+2. **Backend First**: Check existing APIs in `label-dashboard-api` before creating new endpoints
 2. **Reuse Components**: Look for existing Angular components before creating new ones
 3. **Follow Patterns**: Mimic existing code patterns for consistency
 4. **Styling**: Prefer Tailwind (`tw-*`) utility classes for layout, spacing, and component-level styling. Use Bootstrap classes only for structural components that Bootstrap already owns (e.g. `modal`, `card`, `form-check`, `table`) or where a Bootstrap utility is meaningfully shorter and equivalent. Never mix both on the same element.

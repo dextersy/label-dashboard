@@ -110,6 +110,12 @@ export class BreadcrumbService {
     '/merch/products/:id/edit': { label: 'Edit Product', parent: '/merch/products/:id' },
     '/merch/sales': { label: 'View Sales', parent: '/merch/products' },
     '/merch/products/:id/sales': { label: 'View Sales', parent: '/merch/products/:id' },
+    '/merch/products/:id/inventory': { label: 'Inventory', parent: '/merch/products/:id' },
+    '/merch/categories': { label: 'Categories', parent: '/merch' },
+    '/merch/locations': { label: 'Locations', parent: '/merch' },
+
+    // Campaigns press
+    '/campaigns/press': { label: 'Press', parent: '/campaigns' },
   };
 
   constructor(private router: Router, private activatedRoute: ActivatedRoute) {
