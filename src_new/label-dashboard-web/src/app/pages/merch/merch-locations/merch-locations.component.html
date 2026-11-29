@@ -147,7 +147,7 @@
                   @if (loc.address || loc.city || loc.country) {
                     <span class="tw-text-xs tw-text-muted tw-flex tw-items-center tw-gap-1">
                       <app-icon name="map-pin" class="tw-opacity-60" />
-                      {{ [loc.address, loc.city, loc.country].filter(Boolean).join(', ') }}
+                      {{ locationAddress(loc) }}
                     </span>
                   }
                   @if (loc.contact_person) {

@@ -133,6 +133,10 @@ export class MerchLocationsComponent implements OnInit {
     });
   }
 
+  locationAddress(loc: Location): string {
+    return [loc.address, loc.city, loc.country].filter(v => !!v).join(', ');
+  }
+
   setAsDefault(loc: Location): void {
     if (loc.is_default || this.saving) return;
     this.saving = true;
