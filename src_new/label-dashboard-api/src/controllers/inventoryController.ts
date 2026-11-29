@@ -316,6 +316,11 @@ export const getInventoryHistory = async (req: AuthRequest, res: Response) => {
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
 
+    if (locationId) {
+      const location = await Location.findOne({ where: { id: locationId, brand_id: brandId } });
+      if (!location) return res.status(404).json({ error: 'Location not found' });
+    }
+
     const where: any = { product_id: productId };
     if (locationId) where.location_id = locationId;
     if (variantId !== undefined) where.variant_id = variantId;
