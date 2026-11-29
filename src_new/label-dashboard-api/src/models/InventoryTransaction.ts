@@ -9,6 +9,7 @@ interface InventoryTransactionAttributes {
   location_id: number;
   /** For transfers: the other location involved (source for transfer_in, destination for transfer_out) */
   related_location_id?: number | null;
+  variant_id?: number | null;
   type: InventoryTransactionType;
   /** Positive = added, negative = removed */
   quantity_change: number;
@@ -27,6 +28,7 @@ class InventoryTransaction extends Model<InventoryTransactionAttributes, Invento
   public product_id!: number;
   public location_id!: number;
   public related_location_id?: number | null;
+  public variant_id?: number | null;
   public type!: InventoryTransactionType;
   public quantity_change!: number;
   public quantity_after!: number;
@@ -53,6 +55,10 @@ InventoryTransaction.init(
       allowNull: false,
     },
     related_location_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    variant_id: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },
