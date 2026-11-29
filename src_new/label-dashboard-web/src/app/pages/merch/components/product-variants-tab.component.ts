@@ -1,12 +1,13 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { LocationService } from '../../../services/location.service';
 import { ProductService } from '../../../services/product.service';
 import { AuthService } from '../../../services/auth.service';
 import { NotificationService } from '../../../services/notification.service';
+import { ConfirmationService } from '../../../services/confirmation.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { ProductAttribute, ProductAttributeValue, ProductVariant } from '../../../models/location.model';
 
@@ -59,11 +60,11 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
-    private router: Router,
     private locationService: LocationService,
     private productService: ProductService,
     private authService: AuthService,
     private notificationService: NotificationService,
+    private confirmationService: ConfirmationService,
   ) {}
 
   ngOnInit(): void {
@@ -199,8 +200,16 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteAttribute(attr: ProductAttribute): void {
-    if (!confirm(`Delete attribute "${attr.name}"? This cannot be undone.`)) return;
+  async deleteAttribute(attr: ProductAttribute): Promise<void> {
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Delete Attribute',
+      message: `Delete attribute "${attr.name}"?`,
+      warning: 'This cannot be undone.',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      type: 'danger',
+    });
+    if (!confirmed) return;
     this.locationService.deleteProductAttribute(attr.id).subscribe({
       next: () => { this.attributes = this.attributes.filter(a => a.id !== attr.id); },
       error: (err) => { this.notificationService.showError(err?.error?.error || 'Failed to delete attribute.'); },
@@ -239,8 +248,15 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
     el?.focus();
   }
 
-  deleteValue(attr: ProductAttribute, value: ProductAttributeValue): void {
-    if (!confirm(`Delete value "${value.value}"?`)) return;
+  async deleteValue(attr: ProductAttribute, value: ProductAttributeValue): Promise<void> {
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Delete Value',
+      message: `Delete value "${value.value}"?`,
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      type: 'danger',
+    });
+    if (!confirmed) return;
     this.locationService.deleteAttributeValue(attr.id, value.id).subscribe({
       next: () => {
         const idx = this.attributes.findIndex(a => a.id === attr.id);
@@ -334,8 +350,16 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
     });
   }
 
-  deleteVariant(variant: ProductVariant): void {
-    if (!this.productId || !confirm('Delete this variant?')) return;
+  async deleteVariant(variant: ProductVariant): Promise<void> {
+    if (!this.productId) return;
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Delete Variant',
+      message: 'Delete this variant?',
+      confirmText: 'Delete',
+      cancelText: 'Cancel',
+      type: 'danger',
+    });
+    if (!confirmed) return;
     this.locationService.deleteProductVariant(this.productId, variant.id).subscribe({
       next: () => {
         this.variants = this.variants.filter(v => v.id !== variant.id);
