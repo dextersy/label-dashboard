@@ -10,7 +10,6 @@ import ProductProductCategory from '../models/ProductProductCategory';
 import ProductAttributeValue from '../models/ProductAttributeValue';
 import ProductAttribute from '../models/ProductAttribute';
 import ProductVariantAttribute from '../models/ProductVariantAttribute';
-import { sequelize } from '../config/database';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -84,22 +83,17 @@ async function fetchAllWcPages(baseUrl: string, auth: string): Promise<any[]> {
     items.push(...result.body);
     if (result.body.length < perPage) break;
     page++;
-    if (items.length >= 500) break; // safety cap
+    if (items.length >= 500) break;
   }
   return items;
 }
 
 // ---------------------------------------------------------------------------
-// Fuzzy name matching (strict-ish)
-// Returns a similarity score 0–1 based on normalized Levenshtein distance.
+// Fuzzy name matching
 // ---------------------------------------------------------------------------
 
 function normalizeName(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return s.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function levenshtein(a: string, b: string): number {
@@ -131,35 +125,123 @@ function nameSimilarity(a: string, b: string): number {
 const NAME_SIMILARITY_THRESHOLD = 0.80;
 
 // ---------------------------------------------------------------------------
-// Match dashboard products against WooCommerce products
+// Field analysis helpers
 // ---------------------------------------------------------------------------
 
-type MatchType = 'woocommerce_id' | 'sku' | 'name';
+function isEmpty(v: any): boolean {
+  return v == null || v === '';
+}
 
-interface MatchedPair {
+/**
+ * Determine what should happen with a single field:
+ * - 'fill_dashboard': WC has a value, dashboard is empty → fill dashboard from WC
+ * - 'fill_wc': dashboard has a value, WC is empty → fill WC from dashboard
+ * - 'conflict': both sides have different non-empty values → leave both unchanged
+ * - 'ok': both are in sync or both are empty
+ */
+function fieldStatus(dashVal: any, wcVal: any): 'fill_dashboard' | 'fill_wc' | 'conflict' | 'ok' {
+  const dEmpty = isEmpty(dashVal);
+  const wEmpty = isEmpty(wcVal);
+  if (dEmpty && wEmpty) return 'ok';
+  if (dEmpty && !wEmpty) return 'fill_dashboard';
+  if (!dEmpty && wEmpty) return 'fill_wc';
+  if (String(dashVal).trim() === String(wcVal).trim()) return 'ok';
+  return 'conflict';
+}
+
+function normalizeStatus(dashStatus: string): string {
+  return dashStatus === 'active' ? 'publish' : 'draft';
+}
+
+function stripHtml(html: string): string {
+  return html.replace(/<[^>]*>/g, '');
+}
+
+interface FieldSummary {
+  conflicts: string[];
+  fills_to_dashboard: string[];
+  fills_to_wc: string[];
+}
+
+function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
+  const conflicts: string[] = [];
+  const fills_to_dashboard: string[] = [];
+  const fills_to_wc: string[] = [];
+
+  const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+  const wcPrice = wcp.price ? parseFloat(wcp.price).toFixed(2) : null;
+  const dpStatusWc = dp.status ? normalizeStatus(dp.status) : null;
+
+  const fields: Array<{ key: string; dashVal: any; wcVal: any }> = [
+    { key: 'name', dashVal: dp.name, wcVal: wcp.name },
+    { key: 'sku', dashVal: dp.sku, wcVal: wcp.sku },
+    { key: 'price', dashVal: dpPrice, wcVal: wcPrice },
+    { key: 'description', dashVal: dp.description, wcVal: wcp.description ? stripHtml(wcp.description) : null },
+    { key: 'status', dashVal: dpStatusWc, wcVal: wcp.status },
+  ];
+
+  for (const { key, dashVal, wcVal } of fields) {
+    const status = fieldStatus(dashVal, wcVal);
+    if (status === 'fill_dashboard') fills_to_dashboard.push(key);
+    else if (status === 'fill_wc') fills_to_wc.push(key);
+    else if (status === 'conflict') conflicts.push(key);
+  }
+
+  return { conflicts, fills_to_dashboard, fills_to_wc };
+}
+
+function computeCategoryFieldSummary(dc: any, wcc: any): FieldSummary {
+  const conflicts: string[] = [];
+  const fills_to_dashboard: string[] = [];
+  const fills_to_wc: string[] = [];
+
+  const fields: Array<{ key: string; dashVal: any; wcVal: any }> = [
+    { key: 'name', dashVal: dc.name, wcVal: wcc.name },
+    { key: 'description', dashVal: dc.description, wcVal: wcc.description ? stripHtml(wcc.description) : null },
+    { key: 'slug', dashVal: dc.slug, wcVal: wcc.slug },
+  ];
+
+  for (const { key, dashVal, wcVal } of fields) {
+    const status = fieldStatus(dashVal, wcVal);
+    if (status === 'fill_dashboard') fills_to_dashboard.push(key);
+    else if (status === 'fill_wc') fills_to_wc.push(key);
+    else if (status === 'conflict') conflicts.push(key);
+  }
+
+  return { conflicts, fills_to_dashboard, fills_to_wc };
+}
+
+// ---------------------------------------------------------------------------
+// Product matching
+// ---------------------------------------------------------------------------
+
+type ProductMatchType = 'woocommerce_id' | 'sku' | 'name';
+
+interface MatchedProductPair {
   dashboard_product: any;
   wc_product: any;
-  match_type: MatchType;
+  match_type: ProductMatchType;
+  field_summary: FieldSummary;
 }
 
 function matchProducts(
   dashboardProducts: any[],
   wcProducts: any[],
 ): {
-  matched: MatchedPair[];
+  matched: MatchedProductPair[];
   only_on_dashboard: any[];
   only_on_woocommerce: any[];
 } {
   const matchedWcIds = new Set<number>();
   const matchedDashboardIds = new Set<number>();
-  const matched: MatchedPair[] = [];
+  const matchedPairs: Array<{ dashboard_product: any; wc_product: any; match_type: ProductMatchType }> = [];
 
   // Pass 1: match by woocommerce_id
   for (const dp of dashboardProducts) {
     if (!dp.woocommerce_id) continue;
     const wc = wcProducts.find((w) => w.id === dp.woocommerce_id);
     if (wc) {
-      matched.push({ dashboard_product: dp, wc_product: wc, match_type: 'woocommerce_id' });
+      matchedPairs.push({ dashboard_product: dp, wc_product: wc, match_type: 'woocommerce_id' });
       matchedWcIds.add(wc.id);
       matchedDashboardIds.add(dp.id);
     }
@@ -173,13 +255,13 @@ function matchProducts(
       (w) => !matchedWcIds.has(w.id) && w.sku && w.sku.trim().toLowerCase() === sku,
     );
     if (wc) {
-      matched.push({ dashboard_product: dp, wc_product: wc, match_type: 'sku' });
+      matchedPairs.push({ dashboard_product: dp, wc_product: wc, match_type: 'sku' });
       matchedWcIds.add(wc.id);
       matchedDashboardIds.add(dp.id);
     }
   }
 
-  // Pass 3: fuzzy name match (strict threshold)
+  // Pass 3: fuzzy name match
   for (const dp of dashboardProducts) {
     if (matchedDashboardIds.has(dp.id)) continue;
     let bestWc: any = null;
@@ -187,47 +269,98 @@ function matchProducts(
     for (const wc of wcProducts) {
       if (matchedWcIds.has(wc.id)) continue;
       const score = nameSimilarity(dp.name, wc.name);
-      if (score >= bestScore) {
-        bestScore = score;
-        bestWc = wc;
-      }
+      if (score >= bestScore) { bestScore = score; bestWc = wc; }
     }
     if (bestWc) {
-      matched.push({ dashboard_product: dp, wc_product: bestWc, match_type: 'name' });
+      matchedPairs.push({ dashboard_product: dp, wc_product: bestWc, match_type: 'name' });
       matchedWcIds.add(bestWc.id);
       matchedDashboardIds.add(dp.id);
     }
   }
 
-  const only_on_dashboard = dashboardProducts.filter((dp) => !matchedDashboardIds.has(dp.id));
-  const only_on_woocommerce = wcProducts.filter((w) => !matchedWcIds.has(w.id));
-
-  return { matched, only_on_dashboard, only_on_woocommerce };
+  return {
+    matched: matchedPairs.map((m) => ({
+      ...m,
+      field_summary: computeProductFieldSummary(m.dashboard_product, m.wc_product),
+    })),
+    only_on_dashboard: dashboardProducts.filter((dp) => !matchedDashboardIds.has(dp.id)),
+    only_on_woocommerce: wcProducts.filter((w) => !matchedWcIds.has(w.id)),
+  };
 }
 
 // ---------------------------------------------------------------------------
-// WooCommerce product payload builder
+// Category matching
 // ---------------------------------------------------------------------------
 
-function dashboardStatusToWc(status: string): string {
-  return status === 'active' ? 'publish' : 'draft';
+type CategoryMatchType = 'woocommerce_id' | 'name';
+
+interface MatchedCategoryPair {
+  dashboard_category: any;
+  wc_category: any;
+  match_type: CategoryMatchType;
+  field_summary: FieldSummary;
 }
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, '');
+function matchCategories(
+  dashCategories: any[],
+  wcCategories: any[],
+): {
+  matched: MatchedCategoryPair[];
+  only_on_dashboard: any[];
+  only_on_woocommerce: any[];
+} {
+  const matchedWcIds = new Set<number>();
+  const matchedDashIds = new Set<number>();
+  const matchedPairs: Array<{ dashboard_category: any; wc_category: any; match_type: CategoryMatchType }> = [];
+
+  // Pass 1: by woocommerce_id
+  for (const dc of dashCategories) {
+    if (!dc.woocommerce_id) continue;
+    const wcc = wcCategories.find((w) => w.id === dc.woocommerce_id);
+    if (wcc) {
+      matchedPairs.push({ dashboard_category: dc, wc_category: wcc, match_type: 'woocommerce_id' });
+      matchedWcIds.add(wcc.id);
+      matchedDashIds.add(dc.id);
+    }
+  }
+
+  // Pass 2: by name (exact, case-insensitive)
+  for (const dc of dashCategories) {
+    if (matchedDashIds.has(dc.id)) continue;
+    const name = dc.name?.trim().toLowerCase();
+    if (!name) continue;
+    const wcc = wcCategories.find(
+      (w) => !matchedWcIds.has(w.id) && w.name?.trim().toLowerCase() === name,
+    );
+    if (wcc) {
+      matchedPairs.push({ dashboard_category: dc, wc_category: wcc, match_type: 'name' });
+      matchedWcIds.add(wcc.id);
+      matchedDashIds.add(dc.id);
+    }
+  }
+
+  return {
+    matched: matchedPairs.map((m) => ({
+      ...m,
+      field_summary: computeCategoryFieldSummary(m.dashboard_category, m.wc_category),
+    })),
+    only_on_dashboard: dashCategories.filter((dc) => !matchedDashIds.has(dc.id)),
+    only_on_woocommerce: wcCategories.filter((w) => !matchedWcIds.has(w.id)),
+  };
 }
 
-/** Build a WooCommerce product body from a dashboard product (with its variants/images/categories). */
+// ---------------------------------------------------------------------------
+// WooCommerce product payload builder (for push/create)
+// ---------------------------------------------------------------------------
+
 function buildWcProductPayload(product: any, storeUrl: string): object {
   const isVariable = product.has_variants && product.variants?.length > 1;
   const type = isVariable ? 'variable' : 'simple';
 
-  // Categories: map dashboard woocommerce_id if available
   const categories = (product.categories ?? [])
     .filter((c: any) => c.woocommerce_id)
     .map((c: any) => ({ id: c.woocommerce_id }));
 
-  // Images: use full URL if relative
   const images = (product.images ?? []).map((img: any) => {
     const src = img.path.startsWith('http') ? img.path : `${storeUrl}${img.path}`;
     return { src };
@@ -236,7 +369,7 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
   const base: any = {
     name: product.name,
     type,
-    status: dashboardStatusToWc(product.status),
+    status: product.status === 'active' ? 'publish' : 'draft',
     description: product.description ?? '',
     short_description: '',
     sku: product.sku ?? '',
@@ -246,7 +379,6 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
   };
 
   if (isVariable) {
-    // Build attributes from variants
     const attrMap = new Map<string, Set<string>>();
     for (const variant of product.variants ?? []) {
       for (const av of variant.attributeValues ?? []) {
@@ -271,7 +403,7 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
         ...(v.woocommerce_id ? { id: v.woocommerce_id } : {}),
         sku: v.sku ?? '',
         regular_price: v.price_override != null ? String(v.price_override) : (product.price != null ? String(product.price) : ''),
-        status: dashboardStatusToWc(v.status),
+        status: v.status === 'active' ? 'publish' : 'draft',
         attributes: attrs,
       };
     });
@@ -281,35 +413,24 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
 }
 
 // ---------------------------------------------------------------------------
-// syncVariantsFromWc
-// Syncs the full attribute/variant structure of a WooCommerce variable product
-// into the dashboard. Idempotent — safe to call on both import and update.
-//
-// WooCommerce data expected:
-//   wcProduct.attributes: [{ name: "Color", options: ["Red","Blue"], variation: true }]
-//   wcVariations: [{ id: 101, sku: "X-RED", price: "25", status: "publish",
-//                    attributes: [{ name: "Color", option: "Red" }] }]
+// syncVariantsFromWc — used when importing a new product from WC (overwrites ok)
 // ---------------------------------------------------------------------------
 
 async function syncVariantsFromWc(
-  product: any,         // Dashboard Product instance
+  product: any,
   brandId: number,
-  wcProduct: any,       // Raw WC product JSON
-  wcVariations: any[],  // Raw WC variation JSON array
+  wcProduct: any,
+  wcVariations: any[],
 ): Promise<void> {
-  // ---- 1. Ensure ProductAttribute + ProductAttributeValue rows exist --------
-  // Map: lowercase attribute name → { attribute, valueMap: lowercase value → PAV }
   const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
 
   for (const wcAttr of (wcProduct.attributes ?? []).filter((a: any) => a.variation)) {
     const attrName = wcAttr.name?.trim();
     if (!attrName) continue;
-
     const [attr] = await ProductAttribute.findOrCreate({
       where: { product_id: product.id, name: attrName },
       defaults: { brand_id: brandId, product_id: product.id, name: attrName, sort_order: 0 },
     });
-
     const valueMap = new Map<string, any>();
     for (const optionValue of (wcAttr.options ?? [])) {
       const val = optionValue?.trim();
@@ -320,29 +441,24 @@ async function syncVariantsFromWc(
       });
       valueMap.set(val.toLowerCase(), pav);
     }
-
     attrByName.set(attrName.toLowerCase(), { attr, valueMap });
   }
 
-  // ---- 2. Sync each WC variation -------------------------------------------
   const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id } });
 
   for (const wcv of wcVariations) {
-    // Find existing variant by woocommerce_id, then by SKU
     let variant: any = existingVariants.find((v: any) => v.woocommerce_id === wcv.id);
     if (!variant && wcv.sku) {
       variant = existingVariants.find((v: any) => v.sku && v.sku === wcv.sku);
     }
 
     if (variant) {
-      // Update existing variant fields
       variant.sku = wcv.sku || variant.sku;
       variant.price_override = wcv.price ? parseFloat(wcv.price) : variant.price_override;
       variant.status = wcv.status === 'publish' ? 'active' : 'inactive';
       variant.woocommerce_id = wcv.id;
       await variant.save();
     } else {
-      // Create new variant
       variant = await ProductVariant.create({
         product_id: product.id,
         sku: wcv.sku || null,
@@ -352,27 +468,20 @@ async function syncVariantsFromWc(
       });
     }
 
-    // ---- 3. Sync variant attribute assignments --------------------------------
-    // Resolve the attribute_value_ids for this variation from WC attribute options
     const newAvIds: number[] = [];
     for (const wcAttrOption of (wcv.attributes ?? [])) {
       const attrName = wcAttrOption.name?.trim()?.toLowerCase();
       const optionVal = wcAttrOption.option?.trim();
       if (!attrName || !optionVal) continue;
-
       const entry = attrByName.get(attrName);
       if (!entry) continue;
-
       const pav = entry.valueMap.get(optionVal.toLowerCase());
       if (pav) newAvIds.push(pav.id);
     }
 
     if (newAvIds.length > 0) {
-      // Load existing attribute assignments for this variant
       const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id } });
       const existingAvIds = existing.map((r: any) => r.attribute_value_id);
-
-      // Add only new assignments (avoid unique constraint errors)
       const toAdd = newAvIds.filter((id) => !existingAvIds.includes(id));
       if (toAdd.length > 0) {
         await ProductVariantAttribute.bulkCreate(
@@ -383,7 +492,6 @@ async function syncVariantsFromWc(
     }
   }
 
-  // Ensure has_variants is set
   if (!product.has_variants) {
     product.has_variants = true;
     await product.save();
@@ -391,7 +499,171 @@ async function syncVariantsFromWc(
 }
 
 // ---------------------------------------------------------------------------
-// GET /api/products/woocommerce/sync-preview
+// syncVariantsBidirectional — used for matched products (fill-only per field)
+// ---------------------------------------------------------------------------
+
+async function syncVariantsBidirectional(
+  product: any,
+  brandId: number,
+  wcProduct: any,
+  wcVariations: any[],
+  storeUrl: string,
+  auth: string,
+): Promise<void> {
+  // Ensure attributes exist on dashboard (from WC)
+  const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
+  for (const wcAttr of (wcProduct.attributes ?? []).filter((a: any) => a.variation)) {
+    const attrName = wcAttr.name?.trim();
+    if (!attrName) continue;
+    const [attr] = await ProductAttribute.findOrCreate({
+      where: { product_id: product.id, name: attrName },
+      defaults: { brand_id: brandId, product_id: product.id, name: attrName, sort_order: 0 },
+    });
+    const valueMap = new Map<string, any>();
+    for (const optionValue of (wcAttr.options ?? [])) {
+      const val = optionValue?.trim();
+      if (!val) continue;
+      const [pav] = await ProductAttributeValue.findOrCreate({
+        where: { attribute_id: attr.id, value: val },
+        defaults: { attribute_id: attr.id, value: val, sort_order: 0 },
+      });
+      valueMap.set(val.toLowerCase(), pav);
+    }
+    attrByName.set(attrName.toLowerCase(), { attr, valueMap });
+  }
+
+  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id } });
+  const matchedDashVarIds = new Set<number>();
+
+  // Process WC variations
+  for (const wcv of wcVariations) {
+    let variant: any = existingVariants.find((v: any) => v.woocommerce_id === wcv.id);
+    if (!variant && wcv.sku) {
+      variant = existingVariants.find((v: any) => v.sku && v.sku === wcv.sku);
+    }
+
+    if (variant) {
+      // Matched variant: fill-only per field, skip conflicts
+      matchedDashVarIds.add(variant.id);
+      let changed = false;
+      const wcChanges: any = {};
+
+      const skuStatus = fieldStatus(variant.sku, wcv.sku);
+      if (skuStatus === 'fill_dashboard') { variant.sku = wcv.sku; changed = true; }
+      else if (skuStatus === 'fill_wc') { wcChanges.sku = variant.sku; }
+
+      const dpPrice = variant.price_override != null ? parseFloat(String(variant.price_override)).toFixed(2) : null;
+      const wcPrice = wcv.price ? parseFloat(wcv.price).toFixed(2) : null;
+      const priceStatus = fieldStatus(dpPrice, wcPrice);
+      if (priceStatus === 'fill_dashboard') { variant.price_override = parseFloat(wcv.price); changed = true; }
+      else if (priceStatus === 'fill_wc') { wcChanges.regular_price = String(variant.price_override); }
+
+      const dpStatusWc = variant.status ? normalizeStatus(variant.status) : null;
+      const statusStatus = fieldStatus(dpStatusWc, wcv.status);
+      if (statusStatus === 'fill_dashboard') { variant.status = wcv.status === 'publish' ? 'active' : 'inactive'; changed = true; }
+      else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(variant.status); }
+
+      if (!variant.woocommerce_id) { variant.woocommerce_id = wcv.id; changed = true; }
+
+      if (changed) await variant.save();
+      if (Object.keys(wcChanges).length > 0) {
+        await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations/${wcv.id}`,
+          auth, 'PUT', wcChanges,
+        );
+      }
+
+      // Additive attribute sync
+      const newAvIds: number[] = [];
+      for (const wcAttrOption of (wcv.attributes ?? [])) {
+        const attrName = wcAttrOption.name?.trim()?.toLowerCase();
+        const optionVal = wcAttrOption.option?.trim();
+        if (!attrName || !optionVal) continue;
+        const entry = attrByName.get(attrName);
+        if (!entry) continue;
+        const pav = entry.valueMap.get(optionVal.toLowerCase());
+        if (pav) newAvIds.push(pav.id);
+      }
+      if (newAvIds.length > 0) {
+        const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id } });
+        const existingAvIds = existing.map((r: any) => r.attribute_value_id);
+        const toAdd = newAvIds.filter((id) => !existingAvIds.includes(id));
+        if (toAdd.length > 0) {
+          await ProductVariantAttribute.bulkCreate(
+            toAdd.map((avId) => ({ variant_id: variant.id, attribute_value_id: avId })),
+            { ignoreDuplicates: true },
+          );
+        }
+      }
+    } else {
+      // WC-only variation: create on dashboard
+      const created = await ProductVariant.create({
+        product_id: product.id,
+        sku: wcv.sku || null,
+        price_override: wcv.price ? parseFloat(wcv.price) : null,
+        status: wcv.status === 'publish' ? 'active' : 'inactive',
+        woocommerce_id: wcv.id,
+      });
+
+      const newAvIds: number[] = [];
+      for (const wcAttrOption of (wcv.attributes ?? [])) {
+        const attrName = wcAttrOption.name?.trim()?.toLowerCase();
+        const optionVal = wcAttrOption.option?.trim();
+        if (!attrName || !optionVal) continue;
+        const entry = attrByName.get(attrName);
+        if (!entry) continue;
+        const pav = entry.valueMap.get(optionVal.toLowerCase());
+        if (pav) newAvIds.push(pav.id);
+      }
+      if (newAvIds.length > 0) {
+        await ProductVariantAttribute.bulkCreate(
+          newAvIds.map((avId) => ({ variant_id: created.id, attribute_value_id: avId })),
+          { ignoreDuplicates: true },
+        );
+      }
+    }
+  }
+
+  // Push dashboard-only variants to WC (only if WC product is already variable)
+  if (wcProduct.type === 'variable') {
+    const dashboardOnlyVariants = existingVariants.filter((v: any) => !matchedDashVarIds.has(v.id));
+    for (const dv of dashboardOnlyVariants) {
+      const variantAttrs: any[] = await ProductVariantAttribute.findAll({
+        where: { variant_id: dv.id },
+        include: [{
+          model: ProductAttributeValue, as: 'attributeValue',
+          include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
+        }],
+      } as any);
+      const attrs = variantAttrs.map((va: any) => ({
+        attribute: va.attributeValue?.attribute?.name ?? 'Attribute',
+        option: va.attributeValue?.value ?? '',
+      }));
+
+      const result = await wcRequest(
+        `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations`,
+        auth, 'POST',
+        {
+          sku: dv.sku ?? '',
+          regular_price: dv.price_override != null ? String(dv.price_override) : '',
+          status: normalizeStatus(dv.status ?? 'active'),
+          attributes: attrs,
+        },
+      );
+      if (result.status >= 200 && result.status < 300) {
+        await ProductVariant.update({ woocommerce_id: result.body.id }, { where: { id: dv.id } });
+      }
+    }
+  }
+
+  if (!product.has_variants) {
+    product.has_variants = true;
+    await product.save();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// GET /api/woocommerce-sync/preview
 // ---------------------------------------------------------------------------
 
 export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response) => {
@@ -399,11 +671,9 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
     const brandId = req.user.brand_id;
     const brand = await Brand.findByPk(brandId);
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
-
     if (!brand.woocommerce_enabled) {
       return res.status(400).json({ error: 'WooCommerce integration is not enabled for this brand.' });
     }
-
     const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
     if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
       return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
@@ -412,38 +682,40 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
     const storeUrl = normalizeUrl(woocommerce_url);
     const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
 
-    // Fetch WooCommerce products
-    const wcProducts = await fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, auth);
+    const [wcProducts, wcCategories] = await Promise.all([
+      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, auth),
+      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, auth),
+    ]);
 
-    // Fetch dashboard products that have sync_to_woocommerce enabled
-    const dashboardProducts = await Product.findAll({
-      where: { brand_id: brandId, sync_to_woocommerce: true },
-      include: [
-        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
-        { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
-        {
-          model: ProductVariant, as: 'variants',
-          include: [
-            {
-              model: ProductAttributeValue, as: 'attributeValues',
-              include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
-            },
-          ],
-        },
-      ],
-    });
-
-    const { matched, only_on_dashboard, only_on_woocommerce } = matchProducts(
-      dashboardProducts.map((p) => p.toJSON()),
-      wcProducts,
-    );
+    const [dashboardProducts, dashboardCategories] = await Promise.all([
+      Product.findAll({
+        where: { brand_id: brandId, sync_to_woocommerce: true },
+        include: [
+          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+          { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+          {
+            model: ProductVariant, as: 'variants',
+            include: [
+              {
+                model: ProductAttributeValue, as: 'attributeValues',
+                include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
+              },
+            ],
+          },
+        ],
+      }),
+      ProductCategory.findAll({ where: { brand_id: brandId } }),
+    ]);
 
     return res.json({
-      matched,
-      only_on_dashboard,
-      only_on_woocommerce,
-      wc_total: wcProducts.length,
-      dashboard_total: dashboardProducts.length,
+      products: matchProducts(
+        dashboardProducts.map((p) => p.toJSON()),
+        wcProducts,
+      ),
+      categories: matchCategories(
+        dashboardCategories.map((c) => c.toJSON()),
+        wcCategories,
+      ),
     });
   } catch (err: any) {
     console.error('WooCommerce sync preview error:', err);
@@ -454,16 +726,14 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
 };
 
 // ---------------------------------------------------------------------------
-// POST /api/products/woocommerce/sync
+// POST /api/woocommerce-sync/sync
 // Body: {
-//   pull: boolean,
-//   push: boolean,
-//   // For pull: list of WC product IDs to import or link
-//   wc_products_to_import: number[],       // new WC products to import as dashboard products
-//   wc_to_dashboard_matches: { dashboard_product_id: number; wc_product_id: number }[],  // update dashboard from WC
-//   // For push: list of dashboard product IDs to push
-//   dashboard_products_to_push: number[],  // new/unlinked dashboard products to create on WC
-//   dashboard_to_wc_matches: { dashboard_product_id: number; wc_product_id: number }[],  // update WC from dashboard
+//   matched_products: { dashboard_product_id: number; wc_product_id: number }[],
+//   wc_products_to_import: number[],
+//   dashboard_products_to_push: number[],
+//   matched_categories: { dashboard_category_id: number; wc_category_id: number }[],
+//   wc_categories_to_import: number[],
+//   dashboard_categories_to_push: number[],
 // }
 // ---------------------------------------------------------------------------
 
@@ -472,11 +742,9 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     const brandId = req.user.brand_id;
     const brand = await Brand.findByPk(brandId);
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
-
     if (!brand.woocommerce_enabled) {
       return res.status(400).json({ error: 'WooCommerce integration is not enabled for this brand.' });
     }
-
     const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
     if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
       return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
@@ -486,222 +754,282 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
 
     const {
-      pull = false,
-      push = false,
+      matched_products = [],
       wc_products_to_import = [],
-      wc_to_dashboard_matches = [],
       dashboard_products_to_push = [],
-      dashboard_to_wc_matches = [],
+      matched_categories = [],
+      wc_categories_to_import = [],
+      dashboard_categories_to_push = [],
     } = req.body;
 
     const results = {
-      pulled_created: 0,
-      pulled_updated: 0,
-      pushed_created: 0,
-      pushed_updated: 0,
+      products_synced: 0,
+      products_imported: 0,
+      products_pushed: 0,
+      categories_synced: 0,
+      categories_imported: 0,
+      categories_pushed: 0,
       errors: [] as string[],
     };
 
     // -------------------------------------------------------------------------
-    // PULL: import or update dashboard products from WooCommerce
+    // CATEGORIES — sync first so links are ready for product category mapping
     // -------------------------------------------------------------------------
-    if (pull) {
-      // Update matched dashboard products from WC
-      for (const match of wc_to_dashboard_matches) {
-        try {
-          const wcResult = await wcRequest(
-            `${storeUrl}/wp-json/wc/v3/products/${match.wc_product_id}`,
-            auth,
-            'GET',
-          );
-          if (wcResult.status !== 200) {
-            results.errors.push(`Could not fetch WC product #${match.wc_product_id}`);
-            continue;
-          }
-          const wcp = wcResult.body;
-          const dp = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId } });
-          if (!dp) continue;
-          dp.name = wcp.name ?? dp.name;
-          dp.description = wcp.description ? stripHtml(wcp.description) : dp.description;
-          dp.sku = wcp.sku || dp.sku;
-          dp.price = wcp.price ? parseFloat(wcp.price) : dp.price;
-          dp.status = wcp.status === 'publish' ? 'active' : 'inactive';
-          dp.woocommerce_id = wcp.id;
-          await dp.save();
 
-          // Update variants + attributes if variable product
-          if (wcp.type === 'variable') {
-            const varDetails = await fetchAllWcPages(
-              `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-              auth,
-            );
-            await syncVariantsFromWc(dp, brandId, wcp, varDetails);
-          }
-          results.pulled_updated++;
-        } catch (e: any) {
-          results.errors.push(`Error updating product #${match.dashboard_product_id}: ${e.message}`);
+    for (const match of matched_categories) {
+      try {
+        const wcResult = await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/categories/${match.wc_category_id}`,
+          auth, 'GET',
+        );
+        if (wcResult.status !== 200) {
+          results.errors.push(`Could not fetch WC category #${match.wc_category_id}`);
+          continue;
         }
+        const wcc = wcResult.body;
+        const dc = await ProductCategory.findOne({ where: { id: match.dashboard_category_id, brand_id: brandId } });
+        if (!dc) continue;
+
+        let dashChanged = false;
+        const wcChanges: any = {};
+
+        const nameStatus = fieldStatus(dc.name, wcc.name);
+        if (nameStatus === 'fill_dashboard') { dc.name = wcc.name; dashChanged = true; }
+        else if (nameStatus === 'fill_wc') { wcChanges.name = dc.name; }
+
+        const wcDesc = wcc.description ? stripHtml(wcc.description) : null;
+        const descStatus = fieldStatus(dc.description, wcDesc);
+        if (descStatus === 'fill_dashboard') { dc.description = wcDesc; dashChanged = true; }
+        else if (descStatus === 'fill_wc') { wcChanges.description = dc.description; }
+
+        const slugStatus = fieldStatus(dc.slug, wcc.slug);
+        if (slugStatus === 'fill_dashboard') { dc.slug = wcc.slug; dashChanged = true; }
+        else if (slugStatus === 'fill_wc') { wcChanges.slug = dc.slug; }
+
+        if (!dc.woocommerce_id) { dc.woocommerce_id = wcc.id; dashChanged = true; }
+
+        if (dashChanged) await dc.save();
+        if (Object.keys(wcChanges).length > 0) {
+          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories/${wcc.id}`, auth, 'PUT', wcChanges);
+        }
+        results.categories_synced++;
+      } catch (e: any) {
+        results.errors.push(`Error syncing category #${match.dashboard_category_id}: ${e.message}`);
       }
+    }
 
-      // Import new WC products as dashboard products
-      for (const wcId of wc_products_to_import) {
-        try {
-          const wcResult = await wcRequest(
-            `${storeUrl}/wp-json/wc/v3/products/${wcId}`,
-            auth,
-            'GET',
-          );
-          if (wcResult.status !== 200) {
-            results.errors.push(`Could not fetch WC product #${wcId}`);
-            continue;
-          }
-          const wcp = wcResult.body;
-          const created = await Product.create({
-            brand_id: brandId,
-            name: wcp.name,
-            description: wcp.description ? stripHtml(wcp.description) : null,
-            sku: wcp.sku || null,
-            price: wcp.price ? parseFloat(wcp.price) : null,
-            status: wcp.status === 'publish' ? 'active' : 'inactive',
-            has_variants: wcp.type === 'variable',
-            woocommerce_id: wcp.id,
-            sync_to_woocommerce: true,
-          });
-
-          // Import categories
-          if (Array.isArray(wcp.categories)) {
-            for (const wcCat of wcp.categories) {
-              const dbCat = await ProductCategory.findOne({
-                where: { brand_id: brandId, woocommerce_id: wcCat.id },
-              });
-              if (dbCat) {
-                await ProductProductCategory.create({
-                  product_id: created.id,
-                  category_id: dbCat.id,
-                } as any);
-              }
-            }
-          }
-
-          // Import variants + attributes if variable
-          if (wcp.type === 'variable') {
-            const varDetails = await fetchAllWcPages(
-              `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-              auth,
-            );
-            await syncVariantsFromWc(created, brandId, wcp, varDetails);
-          }
-
-          results.pulled_created++;
-        } catch (e: any) {
-          results.errors.push(`Error importing WC product #${wcId}: ${e.message}`);
+    for (const wcCatId of wc_categories_to_import) {
+      try {
+        const wcResult = await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/categories/${wcCatId}`,
+          auth, 'GET',
+        );
+        if (wcResult.status !== 200) {
+          results.errors.push(`Could not fetch WC category #${wcCatId}`);
+          continue;
         }
+        const wcc = wcResult.body;
+        await ProductCategory.create({
+          brand_id: brandId,
+          name: wcc.name,
+          slug: wcc.slug || null,
+          description: wcc.description ? stripHtml(wcc.description) : null,
+          woocommerce_id: wcc.id,
+        });
+        results.categories_imported++;
+      } catch (e: any) {
+        results.errors.push(`Error importing WC category #${wcCatId}: ${e.message}`);
+      }
+    }
+
+    for (const catId of dashboard_categories_to_push) {
+      try {
+        const dc = await ProductCategory.findOne({ where: { id: catId, brand_id: brandId } });
+        if (!dc) continue;
+        const payload: any = { name: dc.name };
+        if (dc.slug) payload.slug = dc.slug;
+        if (dc.description) payload.description = dc.description;
+        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories`, auth, 'POST', payload);
+        if (result.status >= 200 && result.status < 300) {
+          dc.woocommerce_id = result.body.id;
+          await dc.save();
+          results.categories_pushed++;
+        } else {
+          results.errors.push(`Failed to push category "${dc.name}": HTTP ${result.status}`);
+        }
+      } catch (e: any) {
+        results.errors.push(`Error pushing category: ${e.message}`);
       }
     }
 
     // -------------------------------------------------------------------------
-    // PUSH: create or update WooCommerce products from dashboard
+    // PRODUCTS
     // -------------------------------------------------------------------------
-    if (push) {
-      const fetchProductWithDetails = async (productId: number) => {
-        return Product.findOne({
-          where: { id: productId, brand_id: brandId },
-          include: [
-            { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
-            { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
-            {
-              model: ProductVariant, as: 'variants',
-              include: [
-                {
-                  model: ProductVariantAttribute, as: 'variantAttributes',
-                  include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
-                },
-              ],
-            },
-          ],
-        });
-      };
 
-      // Update matched WC products from dashboard
-      for (const match of dashboard_to_wc_matches) {
-        try {
-          const dp = await fetchProductWithDetails(match.dashboard_product_id);
-          if (!dp) continue;
-          const payload = buildWcProductPayload(dp.toJSON(), storeUrl);
-          const result = await wcRequest(
-            `${storeUrl}/wp-json/wc/v3/products/${match.wc_product_id}`,
-            auth,
-            'PUT',
-            payload,
-          );
-          if (result.status < 200 || result.status >= 300) {
-            results.errors.push(`Failed to update WC product #${match.wc_product_id}: HTTP ${result.status}`);
-            continue;
-          }
-          dp.woocommerce_id = result.body.id;
-          await dp.save();
+    const fetchProductWithDetails = async (productId: number) => {
+      return Product.findOne({
+        where: { id: productId, brand_id: brandId },
+        include: [
+          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+          { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+          {
+            model: ProductVariant, as: 'variants',
+            include: [
+              {
+                model: ProductVariantAttribute, as: 'variantAttributes',
+                include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+              },
+            ],
+          },
+        ],
+      });
+    };
 
-          // After pushing to WC, back-fill woocommerce_ids on variants by SKU
-          if (dp.has_variants) {
-            const varDetails = await fetchAllWcPages(
-              `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
+    // Sync matched products (fill-only per field, skip conflicts)
+    for (const match of matched_products) {
+      try {
+        const wcResult = await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/${match.wc_product_id}`,
+          auth, 'GET',
+        );
+        if (wcResult.status !== 200) {
+          results.errors.push(`Could not fetch WC product #${match.wc_product_id}`);
+          continue;
+        }
+        const wcp = wcResult.body;
+        const dp = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId } });
+        if (!dp) continue;
+
+        let dashChanged = false;
+        const wcChanges: any = {};
+
+        const nameStatus = fieldStatus(dp.name, wcp.name);
+        if (nameStatus === 'fill_dashboard') { dp.name = wcp.name; dashChanged = true; }
+        else if (nameStatus === 'fill_wc') { wcChanges.name = dp.name; }
+
+        const skuStatus = fieldStatus(dp.sku, wcp.sku);
+        if (skuStatus === 'fill_dashboard') { dp.sku = wcp.sku; dashChanged = true; }
+        else if (skuStatus === 'fill_wc') { wcChanges.sku = dp.sku; }
+
+        const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+        const wcPrice = wcp.price ? parseFloat(wcp.price).toFixed(2) : null;
+        const priceStatus = fieldStatus(dpPrice, wcPrice);
+        if (priceStatus === 'fill_dashboard') { dp.price = parseFloat(wcp.price); dashChanged = true; }
+        else if (priceStatus === 'fill_wc') { wcChanges.regular_price = String(dp.price); }
+
+        const wcDesc = wcp.description ? stripHtml(wcp.description) : null;
+        const descStatus = fieldStatus(dp.description, wcDesc);
+        if (descStatus === 'fill_dashboard') { dp.description = wcDesc; dashChanged = true; }
+        else if (descStatus === 'fill_wc') { wcChanges.description = dp.description; }
+
+        const dpStatusWc = dp.status ? normalizeStatus(dp.status) : null;
+        const statusStatus = fieldStatus(dpStatusWc, wcp.status);
+        if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
+        else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(dp.status); }
+
+        if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
+
+        if (dashChanged) await dp.save();
+        if (Object.keys(wcChanges).length > 0) {
+          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, auth, 'PUT', wcChanges);
+        }
+
+        // Bidirectional variant sync
+        if (wcp.type === 'variable' || dp.has_variants) {
+          let wcVariations: any[] = [];
+          if (wcp.type === 'variable') {
+            wcVariations = await fetchAllWcPages(
+              `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
               auth,
             );
-            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
-            for (const v of dbVariants) {
-              const wcv = varDetails.find(
-                (wv: any) => wv.id === v.woocommerce_id || (v.sku && wv.sku === v.sku),
-              );
-              if (wcv && v.woocommerce_id !== wcv.id) {
-                await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
-              }
-            }
           }
-
-          results.pushed_updated++;
-        } catch (e: any) {
-          results.errors.push(`Error pushing product #${match.dashboard_product_id}: ${e.message}`);
+          await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, auth);
         }
+
+        results.products_synced++;
+      } catch (e: any) {
+        results.errors.push(`Error syncing product #${match.dashboard_product_id}: ${e.message}`);
       }
+    }
 
-      // Create new WC products from dashboard
-      for (const productId of dashboard_products_to_push) {
-        try {
-          const dp = await fetchProductWithDetails(productId);
-          if (!dp) continue;
-          const payload = buildWcProductPayload(dp.toJSON(), storeUrl);
-          const result = await wcRequest(
-            `${storeUrl}/wp-json/wc/v3/products`,
-            auth,
-            'POST',
-            payload,
-          );
-          if (result.status < 200 || result.status >= 300) {
-            results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status}`);
-            continue;
-          }
-          dp.woocommerce_id = result.body.id;
-          await dp.save();
+    // Import WC-only products
+    for (const wcId of wc_products_to_import) {
+      try {
+        const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, auth, 'GET');
+        if (wcResult.status !== 200) {
+          results.errors.push(`Could not fetch WC product #${wcId}`);
+          continue;
+        }
+        const wcp = wcResult.body;
+        const created = await Product.create({
+          brand_id: brandId,
+          name: wcp.name,
+          description: wcp.description ? stripHtml(wcp.description) : null,
+          sku: wcp.sku || null,
+          price: wcp.price ? parseFloat(wcp.price) : null,
+          status: wcp.status === 'publish' ? 'active' : 'inactive',
+          has_variants: wcp.type === 'variable',
+          woocommerce_id: wcp.id,
+          sync_to_woocommerce: true,
+        });
 
-          // After creating on WC, back-fill woocommerce_ids on variants by SKU
-          if (dp.has_variants) {
-            const varDetails = await fetchAllWcPages(
-              `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
-              auth,
-            );
-            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
-            for (const v of dbVariants) {
-              const wcv = varDetails.find((wv: any) => v.sku && wv.sku === v.sku);
-              if (wcv) {
-                await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
-              }
+        if (Array.isArray(wcp.categories)) {
+          for (const wcCat of wcp.categories) {
+            const dbCat = await ProductCategory.findOne({
+              where: { brand_id: brandId, woocommerce_id: wcCat.id },
+            });
+            if (dbCat) {
+              await ProductProductCategory.create({
+                product_id: created.id,
+                category_id: dbCat.id,
+              } as any);
             }
           }
-
-          results.pushed_created++;
-        } catch (e: any) {
-          results.errors.push(`Error pushing product "${e.message}"`);
         }
+
+        if (wcp.type === 'variable') {
+          const varDetails = await fetchAllWcPages(
+            `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
+            auth,
+          );
+          await syncVariantsFromWc(created, brandId, wcp, varDetails);
+        }
+
+        results.products_imported++;
+      } catch (e: any) {
+        results.errors.push(`Error importing WC product #${wcId}: ${e.message}`);
+      }
+    }
+
+    // Push dashboard-only products to WC
+    for (const productId of dashboard_products_to_push) {
+      try {
+        const dp = await fetchProductWithDetails(productId);
+        if (!dp) continue;
+        const payload = buildWcProductPayload(dp.toJSON(), storeUrl);
+        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, auth, 'POST', payload);
+        if (result.status < 200 || result.status >= 300) {
+          results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status}`);
+          continue;
+        }
+        dp.woocommerce_id = result.body.id;
+        await dp.save();
+
+        if (dp.has_variants) {
+          const varDetails = await fetchAllWcPages(
+            `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
+            auth,
+          );
+          const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
+          for (const v of dbVariants) {
+            const wcv = varDetails.find((wv: any) => v.sku && wv.sku === v.sku);
+            if (wcv) await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
+          }
+        }
+
+        results.products_pushed++;
+      } catch (e: any) {
+        results.errors.push(`Error pushing product: ${e.message}`);
       }
     }
 
@@ -713,14 +1041,14 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 };
 
 // ---------------------------------------------------------------------------
-// PUT /api/products/:id/woocommerce/settings
+// PUT /api/woocommerce-sync/products/:id/settings
 // ---------------------------------------------------------------------------
 
 export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_woocommerce } = req.body;
+    const { sync_to_woocommerce, woocommerce_inventory_location_id } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
@@ -728,9 +1056,18 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     if (typeof sync_to_woocommerce === 'boolean') {
       product.sync_to_woocommerce = sync_to_woocommerce;
     }
+    if ('woocommerce_inventory_location_id' in req.body) {
+      (product as any).woocommerce_inventory_location_id =
+        woocommerce_inventory_location_id != null ? parseInt(woocommerce_inventory_location_id, 10) : null;
+    }
     await product.save();
 
-    return res.json({ id: product.id, sync_to_woocommerce: product.sync_to_woocommerce, woocommerce_id: product.woocommerce_id });
+    return res.json({
+      id: product.id,
+      sync_to_woocommerce: product.sync_to_woocommerce,
+      woocommerce_id: product.woocommerce_id,
+      woocommerce_inventory_location_id: (product as any).woocommerce_inventory_location_id ?? null,
+    });
   } catch (err) {
     console.error('Update product WooCommerce settings error:', err);
     return res.status(500).json({ error: 'Internal server error' });
