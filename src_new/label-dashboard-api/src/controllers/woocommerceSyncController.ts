@@ -426,6 +426,7 @@ async function syncVariantsFromWc(
   brandId: number,
   wcProduct: any,
   wcVariations: any[],
+  t?: Transaction,
 ): Promise<void> {
   const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
 
@@ -435,6 +436,7 @@ async function syncVariantsFromWc(
     const [attr] = await ProductAttribute.findOrCreate({
       where: { product_id: product.id, name: attrName },
       defaults: { brand_id: brandId, product_id: product.id, name: attrName, sort_order: 0 },
+      transaction: t,
     });
     const valueMap = new Map<string, any>();
     for (const optionValue of (wcAttr.options ?? [])) {
@@ -443,13 +445,14 @@ async function syncVariantsFromWc(
       const [pav] = await ProductAttributeValue.findOrCreate({
         where: { attribute_id: attr.id, value: val },
         defaults: { attribute_id: attr.id, value: val, sort_order: 0 },
+        transaction: t,
       });
       valueMap.set(val.toLowerCase(), pav);
     }
     attrByName.set(attrName.toLowerCase(), { attr, valueMap });
   }
 
-  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id } });
+  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
 
   for (const wcv of wcVariations) {
     let variant: any = existingVariants.find((v: any) => v.woocommerce_id === wcv.id);
@@ -462,7 +465,7 @@ async function syncVariantsFromWc(
       variant.price_override = wcv.price ? parseFloat(wcv.price) : variant.price_override;
       variant.status = wcv.status === 'publish' ? 'active' : 'inactive';
       variant.woocommerce_id = wcv.id;
-      await variant.save();
+      await variant.save({ transaction: t });
     } else {
       variant = await ProductVariant.create({
         product_id: product.id,
@@ -470,7 +473,7 @@ async function syncVariantsFromWc(
         price_override: wcv.price ? parseFloat(wcv.price) : null,
         status: wcv.status === 'publish' ? 'active' : 'inactive',
         woocommerce_id: wcv.id,
-      });
+      } as any, { transaction: t });
     }
 
     const newAvIds: number[] = [];
@@ -485,13 +488,13 @@ async function syncVariantsFromWc(
     }
 
     if (newAvIds.length > 0) {
-      const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id } });
+      const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id }, transaction: t });
       const existingAvIds = existing.map((r: any) => r.attribute_value_id);
       const toAdd = newAvIds.filter((id) => !existingAvIds.includes(id));
       if (toAdd.length > 0) {
         await ProductVariantAttribute.bulkCreate(
           toAdd.map((avId) => ({ variant_id: variant.id, attribute_value_id: avId })),
-          { ignoreDuplicates: true },
+          { ignoreDuplicates: true, transaction: t },
         );
       }
     }
@@ -499,7 +502,7 @@ async function syncVariantsFromWc(
 
   if (!product.has_variants) {
     product.has_variants = true;
-    await product.save();
+    await product.save({ transaction: t });
   }
 }
 
@@ -514,6 +517,7 @@ async function syncVariantsBidirectional(
   wcVariations: any[],
   storeUrl: string,
   auth: string,
+  t?: Transaction,
 ): Promise<void> {
   // Ensure attributes exist on dashboard (from WC)
   const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
@@ -523,6 +527,7 @@ async function syncVariantsBidirectional(
     const [attr] = await ProductAttribute.findOrCreate({
       where: { product_id: product.id, name: attrName },
       defaults: { brand_id: brandId, product_id: product.id, name: attrName, sort_order: 0 },
+      transaction: t,
     });
     const valueMap = new Map<string, any>();
     for (const optionValue of (wcAttr.options ?? [])) {
@@ -531,13 +536,14 @@ async function syncVariantsBidirectional(
       const [pav] = await ProductAttributeValue.findOrCreate({
         where: { attribute_id: attr.id, value: val },
         defaults: { attribute_id: attr.id, value: val, sort_order: 0 },
+        transaction: t,
       });
       valueMap.set(val.toLowerCase(), pav);
     }
     attrByName.set(attrName.toLowerCase(), { attr, valueMap });
   }
 
-  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id } });
+  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
   const matchedDashVarIds = new Set<number>();
 
   // Process WC variations
@@ -570,7 +576,7 @@ async function syncVariantsBidirectional(
 
       if (!variant.woocommerce_id) { variant.woocommerce_id = wcv.id; changed = true; }
 
-      if (changed) await variant.save();
+      if (changed) await variant.save({ transaction: t });
       if (Object.keys(wcChanges).length > 0) {
         await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations/${wcv.id}`,
@@ -590,13 +596,13 @@ async function syncVariantsBidirectional(
         if (pav) newAvIds.push(pav.id);
       }
       if (newAvIds.length > 0) {
-        const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id } });
+        const existing = await ProductVariantAttribute.findAll({ where: { variant_id: variant.id }, transaction: t });
         const existingAvIds = existing.map((r: any) => r.attribute_value_id);
         const toAdd = newAvIds.filter((id) => !existingAvIds.includes(id));
         if (toAdd.length > 0) {
           await ProductVariantAttribute.bulkCreate(
             toAdd.map((avId) => ({ variant_id: variant.id, attribute_value_id: avId })),
-            { ignoreDuplicates: true },
+            { ignoreDuplicates: true, transaction: t },
           );
         }
       }
@@ -608,7 +614,7 @@ async function syncVariantsBidirectional(
         price_override: wcv.price ? parseFloat(wcv.price) : null,
         status: wcv.status === 'publish' ? 'active' : 'inactive',
         woocommerce_id: wcv.id,
-      });
+      } as any, { transaction: t });
 
       const newAvIds: number[] = [];
       for (const wcAttrOption of (wcv.attributes ?? [])) {
@@ -623,7 +629,7 @@ async function syncVariantsBidirectional(
       if (newAvIds.length > 0) {
         await ProductVariantAttribute.bulkCreate(
           newAvIds.map((avId) => ({ variant_id: created.id, attribute_value_id: avId })),
-          { ignoreDuplicates: true },
+          { ignoreDuplicates: true, transaction: t },
         );
       }
     }
@@ -639,6 +645,7 @@ async function syncVariantsBidirectional(
           model: ProductAttributeValue, as: 'attributeValue',
           include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
         }],
+        transaction: t,
       } as any);
       const attrs = variantAttrs.map((va: any) => ({
         attribute: va.attributeValue?.attribute?.name ?? 'Attribute',
@@ -656,14 +663,14 @@ async function syncVariantsBidirectional(
         },
       );
       if (result.status >= 200 && result.status < 300) {
-        await ProductVariant.update({ woocommerce_id: result.body.id }, { where: { id: dv.id } });
+        await ProductVariant.update({ woocommerce_id: result.body.id }, { where: { id: dv.id }, transaction: t });
       }
     }
   }
 
   if (!product.has_variants) {
     product.has_variants = true;
-    await product.save();
+    await product.save({ transaction: t });
   }
 }
 
@@ -914,6 +921,15 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const wcChanges: any = {};
         let dp: any;
 
+        // Pre-fetch WC variations before opening the transaction (external HTTP call)
+        let wcVariations: any[] = [];
+        if (wcp.type === 'variable') {
+          wcVariations = await fetchAllWcPages(
+            `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
+            auth,
+          );
+        }
+
         await sequelize.transaction(async (t: Transaction) => {
           dp = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId }, transaction: t });
           if (!dp) return;
@@ -947,24 +963,17 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
 
           if (dashChanged) await dp.save({ transaction: t });
+
+          // Variant sync inside the same transaction so product + variants are atomic
+          if (wcp.type === 'variable' || dp.has_variants) {
+            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, auth, t);
+          }
         });
 
         if (!dp) continue;
 
         if (Object.keys(wcChanges).length > 0) {
           await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, auth, 'PUT', wcChanges);
-        }
-
-        // Bidirectional variant sync
-        if (wcp.type === 'variable' || dp.has_variants) {
-          let wcVariations: any[] = [];
-          if (wcp.type === 'variable') {
-            wcVariations = await fetchAllWcPages(
-              `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-              auth,
-            );
-          }
-          await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, auth);
         }
 
         results.products_synced++;
@@ -982,6 +991,15 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
         const wcp = wcResult.body;
+
+        // Pre-fetch WC variations before opening the transaction (external HTTP call)
+        let varDetails: any[] = [];
+        if (wcp.type === 'variable') {
+          varDetails = await fetchAllWcPages(
+            `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
+            auth,
+          );
+        }
 
         let created: any;
         await sequelize.transaction(async (t: Transaction) => {
@@ -1011,15 +1029,11 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
               }
             }
           }
-        });
 
-        if (wcp.type === 'variable') {
-          const varDetails = await fetchAllWcPages(
-            `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-            auth,
-          );
-          await syncVariantsFromWc(created, brandId, wcp, varDetails);
-        }
+          if (wcp.type === 'variable') {
+            await syncVariantsFromWc(created, brandId, wcp, varDetails, t);
+          }
+        });
 
         results.products_imported++;
       } catch (e: any) {
@@ -1039,18 +1053,23 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
 
+        // Pre-fetch WC variations before opening the transaction (external HTTP call)
+        let pushedVarDetails: any[] = [];
+        if (dp.has_variants) {
+          pushedVarDetails = await fetchAllWcPages(
+            `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
+            auth,
+          );
+        }
+
         await sequelize.transaction(async (t: Transaction) => {
           dp.woocommerce_id = result.body.id;
           await dp.save({ transaction: t });
 
-          if (dp.has_variants) {
-            const varDetails = await fetchAllWcPages(
-              `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
-              auth,
-            );
+          if (dp.has_variants && pushedVarDetails.length > 0) {
             const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id }, transaction: t });
             for (const v of dbVariants) {
-              const wcv = varDetails.find((wv: any) => v.sku && wv.sku === v.sku);
+              const wcv = pushedVarDetails.find((wv: any) => v.sku && wv.sku === v.sku);
               if (wcv) await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id }, transaction: t });
             }
           }
