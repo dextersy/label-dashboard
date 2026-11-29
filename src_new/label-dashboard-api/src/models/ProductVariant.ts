@@ -9,6 +9,7 @@ interface ProductVariantAttributes {
   sku?: string | null;
   price_override?: number | null;
   status: ProductVariantStatus;
+  woocommerce_id?: number | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -21,6 +22,7 @@ class ProductVariant extends Model<ProductVariantAttributes, ProductVariantCreat
   public sku?: string | null;
   public price_override?: number | null;
   public status!: ProductVariantStatus;
+  public woocommerce_id?: number | null;
 
   // Association properties
   public attributeValues?: any[];
@@ -59,6 +61,10 @@ ProductVariant.init(
       type: DataTypes.ENUM('active', 'inactive'),
       allowNull: false,
       defaultValue: 'active',
+    },
+    woocommerce_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
   },
   {

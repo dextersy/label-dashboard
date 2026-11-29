@@ -181,6 +181,7 @@ const startServer = async () => {
       { name: 'productCategories', path: './routes/productCategory' },
       { name: 'productAttributes', path: './routes/productAttribute' },
       { name: 'locations', path: './routes/location' },
+      { name: 'woocommerceSync', path: './routes/woocommerceSync' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -246,6 +247,7 @@ const startServer = async () => {
     const productCategoryRoutes = routes.productCategories;
     const productAttributeRoutes = routes.productAttributes;
     const locationRoutes = routes.locations;
+    const woocommerceSyncRoutes = routes.woocommerceSync;
 
     console.log(`✅ Successfully loaded ${routeResults.length} route modules`);
 
@@ -275,6 +277,7 @@ const startServer = async () => {
     app.use('/api/product-categories', productCategoryRoutes);
     app.use('/api/product-attributes', productAttributeRoutes);
     app.use('/api/locations', locationRoutes);
+    app.use('/api/woocommerce-sync', woocommerceSyncRoutes);
 
     // Public API Routes (no authentication required)
     app.use('/api/public', publicRoutes);

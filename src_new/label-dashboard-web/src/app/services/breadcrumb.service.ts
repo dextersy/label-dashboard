@@ -114,6 +114,8 @@ export class BreadcrumbService {
     '/merch/products/:id/inventory': { label: 'Inventory', parent: '/merch/products/:id' },
     '/merch/categories': { label: 'Categories', parent: '/merch' },
     '/merch/locations': { label: 'Locations', parent: '/merch' },
+    '/merch/integrations': { label: 'Integrations', parent: '/merch' },
+    '/merch/products/:id/integrations': { label: 'Integrations', parent: '/merch/products/:id' },
 
     // Campaigns press
     '/campaigns/press': { label: 'Press', parent: '/campaigns' },

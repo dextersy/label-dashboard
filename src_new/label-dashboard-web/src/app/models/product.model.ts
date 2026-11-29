@@ -25,6 +25,8 @@ export interface Product {
   artist_id?: number | null;
   status: 'active' | 'inactive';
   has_variants?: boolean;
+  woocommerce_id?: number | null;
+  sync_to_woocommerce?: boolean;
   release?: {
     id: number;
     title: string;
