@@ -206,7 +206,7 @@
                   <td class="tw-px-4 tw-py-3 tw-text-muted">{{ variant.sku || '—' }}</td>
                   <td class="tw-px-4 tw-py-3 tw-text-muted">
                     @if (variant.price_override != null) {
-                      <span class="tw-text-gray-900 tw-font-medium">${{ variant.price_override.toFixed(2) }}</span>
+                      <span class="tw-text-gray-900 tw-font-medium">₱{{ variant.price_override.toFixed(2) }}</span>
                       <span class="tw-text-xs tw-text-muted tw-ml-1">(override)</span>
                     } @else {
                       <span class="tw-text-xs tw-italic tw-text-muted">Product price</span>
