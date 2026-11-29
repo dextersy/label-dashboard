@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
+import http from 'http';
 import https from 'https';
 import { URL } from 'url';
+import { Transaction } from 'sequelize';
 import Brand from '../models/Brand';
 import Product from '../models/Product';
 import ProductVariant from '../models/ProductVariant';
@@ -10,6 +12,7 @@ import ProductProductCategory from '../models/ProductProductCategory';
 import ProductAttributeValue from '../models/ProductAttributeValue';
 import ProductAttribute from '../models/ProductAttribute';
 import ProductVariantAttribute from '../models/ProductVariantAttribute';
+import { sequelize } from '../config/database';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -40,9 +43,11 @@ function wcRequest(
   return new Promise((resolve, reject) => {
     const parsed = new URL(urlStr);
     const bodyStr = body ? JSON.stringify(body) : undefined;
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
     const options = {
       hostname: parsed.hostname,
-      port: parsed.port || 443,
+      port: parsed.port || (isHttps ? 443 : 80),
       path: parsed.pathname + parsed.search,
       method,
       headers: {
@@ -54,7 +59,7 @@ function wcRequest(
       timeout: 15000,
     };
 
-    const req = https.request(options, (res) => {
+    const req = transport.request(options, (res) => {
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
@@ -787,28 +792,32 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
         const wcc = wcResult.body;
-        const dc = await ProductCategory.findOne({ where: { id: match.dashboard_category_id, brand_id: brandId } });
-        if (!dc) continue;
 
         let dashChanged = false;
         const wcChanges: any = {};
 
-        const nameStatus = fieldStatus(dc.name, wcc.name);
-        if (nameStatus === 'fill_dashboard') { dc.name = wcc.name; dashChanged = true; }
-        else if (nameStatus === 'fill_wc') { wcChanges.name = dc.name; }
+        await sequelize.transaction(async (t: Transaction) => {
+          const dc = await ProductCategory.findOne({ where: { id: match.dashboard_category_id, brand_id: brandId }, transaction: t });
+          if (!dc) return;
 
-        const wcDesc = wcc.description ? stripHtml(wcc.description) : null;
-        const descStatus = fieldStatus(dc.description, wcDesc);
-        if (descStatus === 'fill_dashboard') { dc.description = wcDesc; dashChanged = true; }
-        else if (descStatus === 'fill_wc') { wcChanges.description = dc.description; }
+          const nameStatus = fieldStatus(dc.name, wcc.name);
+          if (nameStatus === 'fill_dashboard') { dc.name = wcc.name; dashChanged = true; }
+          else if (nameStatus === 'fill_wc') { wcChanges.name = dc.name; }
 
-        const slugStatus = fieldStatus(dc.slug, wcc.slug);
-        if (slugStatus === 'fill_dashboard') { dc.slug = wcc.slug; dashChanged = true; }
-        else if (slugStatus === 'fill_wc') { wcChanges.slug = dc.slug; }
+          const wcDesc = wcc.description ? stripHtml(wcc.description) : null;
+          const descStatus = fieldStatus(dc.description, wcDesc);
+          if (descStatus === 'fill_dashboard') { dc.description = wcDesc; dashChanged = true; }
+          else if (descStatus === 'fill_wc') { wcChanges.description = dc.description; }
 
-        if (!dc.woocommerce_id) { dc.woocommerce_id = wcc.id; dashChanged = true; }
+          const slugStatus = fieldStatus(dc.slug, wcc.slug);
+          if (slugStatus === 'fill_dashboard') { dc.slug = wcc.slug; dashChanged = true; }
+          else if (slugStatus === 'fill_wc') { wcChanges.slug = dc.slug; }
 
-        if (dashChanged) await dc.save();
+          if (!dc.woocommerce_id) { dc.woocommerce_id = wcc.id; dashChanged = true; }
+
+          if (dashChanged) await dc.save({ transaction: t });
+        });
+
         if (Object.keys(wcChanges).length > 0) {
           await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories/${wcc.id}`, auth, 'PUT', wcChanges);
         }
@@ -829,12 +838,14 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
         const wcc = wcResult.body;
-        await ProductCategory.create({
-          brand_id: brandId,
-          name: wcc.name,
-          slug: wcc.slug || null,
-          description: wcc.description ? stripHtml(wcc.description) : null,
-          woocommerce_id: wcc.id,
+        await sequelize.transaction(async (t: Transaction) => {
+          await ProductCategory.create({
+            brand_id: brandId,
+            name: wcc.name,
+            slug: wcc.slug || null,
+            description: wcc.description ? stripHtml(wcc.description) : null,
+            woocommerce_id: wcc.id,
+          } as any, { transaction: t });
         });
         results.categories_imported++;
       } catch (e: any) {
@@ -851,8 +862,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         if (dc.description) payload.description = dc.description;
         const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories`, auth, 'POST', payload);
         if (result.status >= 200 && result.status < 300) {
-          dc.woocommerce_id = result.body.id;
-          await dc.save();
+          await sequelize.transaction(async (t: Transaction) => {
+            dc.woocommerce_id = result.body.id;
+            await dc.save({ transaction: t });
+          });
           results.categories_pushed++;
         } else {
           results.errors.push(`Failed to push category "${dc.name}": HTTP ${result.status}`);
@@ -897,39 +910,47 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
         const wcp = wcResult.body;
-        const dp = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId } });
+
+        const wcChanges: any = {};
+        let dp: any;
+
+        await sequelize.transaction(async (t: Transaction) => {
+          dp = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId }, transaction: t });
+          if (!dp) return;
+
+          let dashChanged = false;
+
+          const nameStatus = fieldStatus(dp.name, wcp.name);
+          if (nameStatus === 'fill_dashboard') { dp.name = wcp.name; dashChanged = true; }
+          else if (nameStatus === 'fill_wc') { wcChanges.name = dp.name; }
+
+          const skuStatus = fieldStatus(dp.sku, wcp.sku);
+          if (skuStatus === 'fill_dashboard') { dp.sku = wcp.sku; dashChanged = true; }
+          else if (skuStatus === 'fill_wc') { wcChanges.sku = dp.sku; }
+
+          const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+          const wcPrice = wcp.price ? parseFloat(wcp.price).toFixed(2) : null;
+          const priceStatus = fieldStatus(dpPrice, wcPrice);
+          if (priceStatus === 'fill_dashboard') { dp.price = parseFloat(wcp.price); dashChanged = true; }
+          else if (priceStatus === 'fill_wc') { wcChanges.regular_price = String(dp.price); }
+
+          const wcDesc = wcp.description ? stripHtml(wcp.description) : null;
+          const descStatus = fieldStatus(dp.description, wcDesc);
+          if (descStatus === 'fill_dashboard') { dp.description = wcDesc; dashChanged = true; }
+          else if (descStatus === 'fill_wc') { wcChanges.description = dp.description; }
+
+          const dpStatusWc = dp.status ? normalizeStatus(dp.status) : null;
+          const statusStatus = fieldStatus(dpStatusWc, wcp.status);
+          if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
+          else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(dp.status); }
+
+          if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
+
+          if (dashChanged) await dp.save({ transaction: t });
+        });
+
         if (!dp) continue;
 
-        let dashChanged = false;
-        const wcChanges: any = {};
-
-        const nameStatus = fieldStatus(dp.name, wcp.name);
-        if (nameStatus === 'fill_dashboard') { dp.name = wcp.name; dashChanged = true; }
-        else if (nameStatus === 'fill_wc') { wcChanges.name = dp.name; }
-
-        const skuStatus = fieldStatus(dp.sku, wcp.sku);
-        if (skuStatus === 'fill_dashboard') { dp.sku = wcp.sku; dashChanged = true; }
-        else if (skuStatus === 'fill_wc') { wcChanges.sku = dp.sku; }
-
-        const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
-        const wcPrice = wcp.price ? parseFloat(wcp.price).toFixed(2) : null;
-        const priceStatus = fieldStatus(dpPrice, wcPrice);
-        if (priceStatus === 'fill_dashboard') { dp.price = parseFloat(wcp.price); dashChanged = true; }
-        else if (priceStatus === 'fill_wc') { wcChanges.regular_price = String(dp.price); }
-
-        const wcDesc = wcp.description ? stripHtml(wcp.description) : null;
-        const descStatus = fieldStatus(dp.description, wcDesc);
-        if (descStatus === 'fill_dashboard') { dp.description = wcDesc; dashChanged = true; }
-        else if (descStatus === 'fill_wc') { wcChanges.description = dp.description; }
-
-        const dpStatusWc = dp.status ? normalizeStatus(dp.status) : null;
-        const statusStatus = fieldStatus(dpStatusWc, wcp.status);
-        if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
-        else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(dp.status); }
-
-        if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
-
-        if (dashChanged) await dp.save();
         if (Object.keys(wcChanges).length > 0) {
           await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, auth, 'PUT', wcChanges);
         }
@@ -961,31 +982,36 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
         const wcp = wcResult.body;
-        const created = await Product.create({
-          brand_id: brandId,
-          name: wcp.name,
-          description: wcp.description ? stripHtml(wcp.description) : null,
-          sku: wcp.sku || null,
-          price: wcp.price ? parseFloat(wcp.price) : null,
-          status: wcp.status === 'publish' ? 'active' : 'inactive',
-          has_variants: wcp.type === 'variable',
-          woocommerce_id: wcp.id,
-          sync_to_woocommerce: true,
-        });
 
-        if (Array.isArray(wcp.categories)) {
-          for (const wcCat of wcp.categories) {
-            const dbCat = await ProductCategory.findOne({
-              where: { brand_id: brandId, woocommerce_id: wcCat.id },
-            });
-            if (dbCat) {
-              await ProductProductCategory.create({
-                product_id: created.id,
-                category_id: dbCat.id,
-              } as any);
+        let created: any;
+        await sequelize.transaction(async (t: Transaction) => {
+          created = await Product.create({
+            brand_id: brandId,
+            name: wcp.name,
+            description: wcp.description ? stripHtml(wcp.description) : null,
+            sku: wcp.sku || null,
+            price: wcp.price ? parseFloat(wcp.price) : null,
+            status: wcp.status === 'publish' ? 'active' : 'inactive',
+            has_variants: wcp.type === 'variable',
+            woocommerce_id: wcp.id,
+            sync_to_woocommerce: true,
+          } as any, { transaction: t });
+
+          if (Array.isArray(wcp.categories)) {
+            for (const wcCat of wcp.categories) {
+              const dbCat = await ProductCategory.findOne({
+                where: { brand_id: brandId, woocommerce_id: wcCat.id },
+                transaction: t,
+              });
+              if (dbCat) {
+                await ProductProductCategory.create({
+                  product_id: created.id,
+                  category_id: dbCat.id,
+                } as any, { transaction: t });
+              }
             }
           }
-        }
+        });
 
         if (wcp.type === 'variable') {
           const varDetails = await fetchAllWcPages(
@@ -1012,20 +1038,23 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status}`);
           continue;
         }
-        dp.woocommerce_id = result.body.id;
-        await dp.save();
 
-        if (dp.has_variants) {
-          const varDetails = await fetchAllWcPages(
-            `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
-            auth,
-          );
-          const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
-          for (const v of dbVariants) {
-            const wcv = varDetails.find((wv: any) => v.sku && wv.sku === v.sku);
-            if (wcv) await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id } });
+        await sequelize.transaction(async (t: Transaction) => {
+          dp.woocommerce_id = result.body.id;
+          await dp.save({ transaction: t });
+
+          if (dp.has_variants) {
+            const varDetails = await fetchAllWcPages(
+              `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
+              auth,
+            );
+            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id }, transaction: t });
+            for (const v of dbVariants) {
+              const wcv = varDetails.find((wv: any) => v.sku && wv.sku === v.sku);
+              if (wcv) await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id }, transaction: t });
+            }
           }
-        }
+        });
 
         results.products_pushed++;
       } catch (e: any) {
