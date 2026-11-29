@@ -1,17 +1,30 @@
 import { Request, Response } from 'express';
-import { ProductAttribute, ProductAttributeValue, ProductVariantAttribute } from '../models';
+import { ProductAttribute, ProductAttributeValue, ProductVariantAttribute, Product } from '../models';
 
 interface AuthRequest extends Request {
   user?: any;
 }
 
-// GET /product-attributes — list all attributes for the brand (with values)
+// Helper: verify the product exists and belongs to the brand. Returns the product or null.
+async function resolveProduct(productId: number, brandId: number) {
+  return Product.findOne({ where: { id: productId, brand_id: brandId } });
+}
+
+// GET /product-attributes?product_id=:productId — list attributes for a product (with values)
 export const getProductAttributes = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
+    const productId = req.query.product_id ? parseInt(req.query.product_id as string, 10) : null;
+
+    if (!productId) {
+      return res.status(400).json({ error: 'product_id query parameter is required' });
+    }
+
+    const product = await resolveProduct(productId, brandId);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
 
     const attributes = await ProductAttribute.findAll({
-      where: { brand_id: brandId },
+      where: { product_id: productId },
       include: [{ model: ProductAttributeValue, as: 'values', order: [['sort_order', 'ASC'], ['value', 'ASC']] }],
       order: [['sort_order', 'ASC'], ['name', 'ASC']],
     });
@@ -23,18 +36,26 @@ export const getProductAttributes = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// POST /product-attributes — create an attribute
+// POST /product-attributes — create an attribute for a product
 export const createProductAttribute = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
-    const { name, sort_order } = req.body;
+    const { product_id, name, sort_order } = req.body;
 
+    if (!product_id) {
+      return res.status(400).json({ error: 'product_id is required' });
+    }
     if (!name?.trim()) {
       return res.status(400).json({ error: 'Attribute name is required' });
     }
 
+    const productId = parseInt(product_id, 10);
+    const product = await resolveProduct(productId, brandId);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
     const attribute = await ProductAttribute.create({
       brand_id: brandId,
+      product_id: productId,
       name: name.trim(),
       sort_order: sort_order ?? 0,
     });
@@ -42,7 +63,7 @@ export const createProductAttribute = async (req: AuthRequest, res: Response) =>
     res.status(201).json({ ...attribute.toJSON(), values: [] });
   } catch (error: any) {
     if (error?.name === 'SequelizeUniqueConstraintError') {
-      return res.status(409).json({ error: 'An attribute with this name already exists' });
+      return res.status(409).json({ error: 'An attribute with this name already exists for this product' });
     }
     console.error('Create product attribute error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -56,7 +77,11 @@ export const updateProductAttribute = async (req: AuthRequest, res: Response) =>
     const attributeId = parseInt(req.params.id as string, 10);
     const { name, sort_order } = req.body;
 
-    const attribute = await ProductAttribute.findOne({ where: { id: attributeId, brand_id: brandId } });
+    // Verify via join through product → brand
+    const attribute = await ProductAttribute.findOne({
+      where: { id: attributeId },
+      include: [{ model: Product, as: 'product', where: { brand_id: brandId }, attributes: ['id'] }],
+    });
     if (!attribute) {
       return res.status(404).json({ error: 'Attribute not found' });
     }
@@ -68,7 +93,7 @@ export const updateProductAttribute = async (req: AuthRequest, res: Response) =>
     res.json(attribute);
   } catch (error: any) {
     if (error?.name === 'SequelizeUniqueConstraintError') {
-      return res.status(409).json({ error: 'An attribute with this name already exists' });
+      return res.status(409).json({ error: 'An attribute with this name already exists for this product' });
     }
     console.error('Update product attribute error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -82,8 +107,11 @@ export const deleteProductAttribute = async (req: AuthRequest, res: Response) =>
     const attributeId = parseInt(req.params.id as string, 10);
 
     const attribute = await ProductAttribute.findOne({
-      where: { id: attributeId, brand_id: brandId },
-      include: [{ model: ProductAttributeValue, as: 'values' }],
+      where: { id: attributeId },
+      include: [
+        { model: Product, as: 'product', where: { brand_id: brandId }, attributes: ['id'] },
+        { model: ProductAttributeValue, as: 'values' },
+      ],
     });
     if (!attribute) {
       return res.status(404).json({ error: 'Attribute not found' });
@@ -117,8 +145,11 @@ export const createAttributeValue = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Value is required' });
     }
 
-    // Verify attribute belongs to brand
-    const attribute = await ProductAttribute.findOne({ where: { id: attributeId, brand_id: brandId } });
+    // Verify attribute belongs to this brand (via product)
+    const attribute = await ProductAttribute.findOne({
+      where: { id: attributeId },
+      include: [{ model: Product, as: 'product', where: { brand_id: brandId }, attributes: ['id'] }],
+    });
     if (!attribute) {
       return res.status(404).json({ error: 'Attribute not found' });
     }
@@ -147,8 +178,10 @@ export const updateAttributeValue = async (req: AuthRequest, res: Response) => {
     const valueId = parseInt(req.params.id as string, 10);
     const { value, sort_order } = req.body;
 
-    // Verify attribute belongs to brand
-    const attribute = await ProductAttribute.findOne({ where: { id: attributeId, brand_id: brandId } });
+    const attribute = await ProductAttribute.findOne({
+      where: { id: attributeId },
+      include: [{ model: Product, as: 'product', where: { brand_id: brandId }, attributes: ['id'] }],
+    });
     if (!attribute) {
       return res.status(404).json({ error: 'Attribute not found' });
     }
@@ -179,8 +212,10 @@ export const deleteAttributeValue = async (req: AuthRequest, res: Response) => {
     const attributeId = parseInt(req.params.attrId as string, 10);
     const valueId = parseInt(req.params.id as string, 10);
 
-    // Verify attribute belongs to brand
-    const attribute = await ProductAttribute.findOne({ where: { id: attributeId, brand_id: brandId } });
+    const attribute = await ProductAttribute.findOne({
+      where: { id: attributeId },
+      include: [{ model: Product, as: 'product', where: { brand_id: brandId }, attributes: ['id'] }],
+    });
     if (!attribute) {
       return res.status(404).json({ error: 'Attribute not found' });
     }

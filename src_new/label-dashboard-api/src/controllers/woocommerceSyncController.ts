@@ -306,8 +306,8 @@ async function syncVariantsFromWc(
     if (!attrName) continue;
 
     const [attr] = await ProductAttribute.findOrCreate({
-      where: { brand_id: brandId, name: attrName },
-      defaults: { brand_id: brandId, name: attrName, sort_order: 0 },
+      where: { product_id: product.id, name: attrName },
+      defaults: { brand_id: brandId, product_id: product.id, name: attrName, sort_order: 0 },
     });
 
     const valueMap = new Map<string, any>();
