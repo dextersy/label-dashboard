@@ -187,30 +187,56 @@ export class BreadcrumbService {
     return regex.test(url);
   }
 
-  private buildBreadcrumbHierarchy(url: string, breadcrumbs: BreadcrumbItem[]): void {
+  private extractParams(url: string, pattern: string): Record<string, string> {
+    const urlParts = url.split('/');
+    const patternParts = pattern.split('/');
+    const params: Record<string, string> = {};
+    for (let i = 0; i < patternParts.length; i++) {
+      if (patternParts[i].startsWith(':')) {
+        params[patternParts[i].slice(1)] = urlParts[i] ?? '';
+      }
+    }
+    return params;
+  }
+
+  private substituteParams(pattern: string, params: Record<string, string>): string {
+    return pattern.replace(/:([^/]+)/g, (_, key) => params[key] ?? `:${key}`);
+  }
+
+  private buildBreadcrumbHierarchy(url: string, breadcrumbs: BreadcrumbItem[], params: Record<string, string> = {}): void {
     // First try exact match for the URL
     let menuItem = this.menuStructure[url];
-    
+    let resolvedUrl = url;
+
     // If no exact match, try to match parameterized routes
     if (!menuItem) {
       for (const routePattern of Object.keys(this.menuStructure)) {
         if (this.matchesRoutePattern(url, routePattern)) {
           menuItem = this.menuStructure[routePattern];
+          // Extract params from the actual URL so we can resolve parent patterns
+          const extracted = this.extractParams(url, routePattern);
+          params = { ...params, ...extracted };
           break;
         }
       }
+    } else {
+      // Exact match — URL may itself be a pattern (e.g. when called via parent lookup).
+      // Substitute any known params so the route link is a real URL.
+      resolvedUrl = this.substituteParams(url, params);
     }
-    
+
     if (menuItem) {
-      // If this item has a parent, recursively add the parent hierarchy first
+      // If this item has a parent, recursively add the parent hierarchy first.
+      // Substitute accumulated params into the parent pattern before recursing.
       if (menuItem.parent) {
-        this.buildBreadcrumbHierarchy(menuItem.parent, breadcrumbs);
+        const resolvedParent = this.substituteParams(menuItem.parent, params);
+        this.buildBreadcrumbHierarchy(resolvedParent, breadcrumbs, params);
       }
 
       // Add the current item
       breadcrumbs.push({
         label: menuItem.label,
-        route: url,
+        route: resolvedUrl,
         icon: menuItem.icon
       });
     }
