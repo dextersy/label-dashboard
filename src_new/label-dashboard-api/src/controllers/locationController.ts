@@ -127,14 +127,26 @@ export const deleteLocation = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Cannot delete the default location. Set another location as default first.' });
     }
 
-    // Prevent deletion if there is inventory at this location
-    const inventoryRows = await ProductInventory.findAll({ where: { location_id: locationId } });
-    const hasStock = inventoryRows.some((row: any) => row.quantity > 0);
-    if (hasStock) {
-      return res.status(400).json({ error: 'Cannot delete a location that has stock. Transfer all inventory out first.' });
+    // Prevent deletion if there is inventory at this location.
+    // Lock inventory rows inside a transaction to prevent a TOCTOU race where
+    // stock could be added between the check and the destroy.
+    let stockError: { status: number; message: string } | null = null;
+    await sequelize.transaction(async (t) => {
+      const inventoryRows = await ProductInventory.findAll({
+        where: { location_id: locationId },
+        lock: t.LOCK.UPDATE,
+        transaction: t,
+      });
+      const hasStock = inventoryRows.some((row: any) => row.quantity > 0);
+      if (hasStock) {
+        stockError = { status: 400, message: 'Cannot delete a location that has stock. Transfer all inventory out first.' };
+        return;
+      }
+      await location.destroy({ transaction: t });
+    });
+    if (stockError) {
+      return res.status((stockError as any).status).json({ error: (stockError as any).message });
     }
-
-    await location.destroy();
 
     res.json({ message: 'Location deleted' });
   } catch (error) {
