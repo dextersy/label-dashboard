@@ -1,18 +1,24 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
-import { WoocommerceSyncService, SyncPreview, SyncMatchedPair, SyncOptions, SyncResults } from '../../../services/woocommerce-sync.service';
+import {
+  WoocommerceSyncService,
+  SyncPreview,
+  SyncMatchedProductPair,
+  SyncMatchedCategoryPair,
+  SyncOptions,
+  SyncResults,
+} from '../../../services/woocommerce-sync.service';
 import { NotificationService } from '../../../services/notification.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 
-type SyncStep = 'options' | 'preview' | 'syncing' | 'results';
+type SyncStep = 'preview' | 'syncing' | 'results';
 
 @Component({
   selector: 'app-merch-integrations',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, IconComponent, BreadcrumbComponent],
   templateUrl: './merch-integrations.component.html',
 })
 export class MerchIntegrationsComponent implements OnInit {
@@ -21,18 +27,21 @@ export class MerchIntegrationsComponent implements OnInit {
 
   // Sync modal state
   showSyncModal = false;
-  syncStep: SyncStep = 'options';
-  syncPull = true;
-  syncPush = true;
+  syncStep: SyncStep = 'preview';
   loadingPreview = false;
   preview: SyncPreview | null = null;
   syncing = false;
   syncResults: SyncResults | null = null;
 
-  // User selections in preview step
-  selectedWcToImport = new Set<number>();       // wc product ids to import into dashboard
-  selectedDashboardToPush = new Set<number>();  // dashboard product ids to push to wc
-  confirmedMatches: SyncMatchedPair[] = [];     // matched pairs to sync bidirectionally
+  // Product selections
+  selectedMatchedProducts = new Set<number>();       // dashboard_product_id
+  selectedWcProductsToImport = new Set<number>();    // wc_product_id
+  selectedDashProductsToPush = new Set<number>();    // dashboard_product_id
+
+  // Category selections
+  selectedMatchedCategories = new Set<number>();     // dashboard_category_id
+  selectedWcCategoriesToImport = new Set<number>();  // wc_category_id
+  selectedDashCategoriesToPush = new Set<number>();  // dashboard_category_id
 
   constructor(
     private adminService: AdminService,
@@ -42,10 +51,7 @@ export class MerchIntegrationsComponent implements OnInit {
 
   ngOnInit(): void {
     this.adminService.getBrandSettings().subscribe({
-      next: (settings) => {
-        this.brandSettings = settings;
-        this.loading = false;
-      },
+      next: (settings) => { this.brandSettings = settings; this.loading = false; },
       error: () => { this.loading = false; },
     });
   }
@@ -55,99 +61,102 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   openSyncModal(): void {
-    this.syncStep = 'options';
-    this.syncPull = true;
-    this.syncPush = true;
+    this.syncStep = 'preview';
     this.preview = null;
     this.syncResults = null;
-    this.selectedWcToImport.clear();
-    this.selectedDashboardToPush.clear();
-    this.confirmedMatches = [];
+    this.selectedMatchedProducts.clear();
+    this.selectedWcProductsToImport.clear();
+    this.selectedDashProductsToPush.clear();
+    this.selectedMatchedCategories.clear();
+    this.selectedWcCategoriesToImport.clear();
+    this.selectedDashCategoriesToPush.clear();
     this.showSyncModal = true;
+    this.loadPreview();
   }
 
   closeSyncModal(): void {
     this.showSyncModal = false;
   }
 
-  proceedFromOptions(): void {
-    if (!this.syncPull && !this.syncPush) {
-      this.notificationService.showError('Select at least one sync direction.');
-      return;
-    }
+  private loadPreview(): void {
     this.loadingPreview = true;
-    this.syncStep = 'preview';
     this.woocommerceSyncService.getSyncPreview().subscribe({
       next: (data) => {
         this.preview = data;
         this.loadingPreview = false;
-
-        // Pre-select everything by default
-        if (this.syncPull) {
-          data.only_on_woocommerce.forEach((p) => this.selectedWcToImport.add(p.id));
-        }
-        if (this.syncPush) {
-          data.only_on_dashboard.forEach((p) => this.selectedDashboardToPush.add(p.id));
-        }
-        this.confirmedMatches = [...data.matched];
+        // Pre-select everything
+        data.products.matched.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
+        data.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.add(p.id));
+        data.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.add(p.id));
+        data.categories.matched.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
+        data.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.add(c.id));
+        data.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.add(c.id));
       },
       error: (err) => {
         this.loadingPreview = false;
-        this.syncStep = 'options';
+        this.closeSyncModal();
         this.notificationService.showError(err?.error?.error ?? 'Failed to load sync preview.');
       },
     });
   }
 
-  toggleWcImport(id: number): void {
-    if (this.selectedWcToImport.has(id)) {
-      this.selectedWcToImport.delete(id);
-    } else {
-      this.selectedWcToImport.add(id);
-    }
+  toggleMatchedProduct(dashId: number): void {
+    if (this.selectedMatchedProducts.has(dashId)) this.selectedMatchedProducts.delete(dashId);
+    else this.selectedMatchedProducts.add(dashId);
   }
 
-  toggleDashboardPush(id: number): void {
-    if (this.selectedDashboardToPush.has(id)) {
-      this.selectedDashboardToPush.delete(id);
-    } else {
-      this.selectedDashboardToPush.add(id);
-    }
+  toggleWcProductImport(wcId: number): void {
+    if (this.selectedWcProductsToImport.has(wcId)) this.selectedWcProductsToImport.delete(wcId);
+    else this.selectedWcProductsToImport.add(wcId);
   }
 
-  toggleMatch(match: SyncMatchedPair): void {
-    const idx = this.confirmedMatches.findIndex(
-      (m) => m.dashboard_product.id === match.dashboard_product.id,
+  toggleDashProductPush(dashId: number): void {
+    if (this.selectedDashProductsToPush.has(dashId)) this.selectedDashProductsToPush.delete(dashId);
+    else this.selectedDashProductsToPush.add(dashId);
+  }
+
+  toggleMatchedCategory(dashId: number): void {
+    if (this.selectedMatchedCategories.has(dashId)) this.selectedMatchedCategories.delete(dashId);
+    else this.selectedMatchedCategories.add(dashId);
+  }
+
+  toggleWcCategoryImport(wcId: number): void {
+    if (this.selectedWcCategoriesToImport.has(wcId)) this.selectedWcCategoriesToImport.delete(wcId);
+    else this.selectedWcCategoriesToImport.add(wcId);
+  }
+
+  toggleDashCategoryPush(dashId: number): void {
+    if (this.selectedDashCategoriesToPush.has(dashId)) this.selectedDashCategoriesToPush.delete(dashId);
+    else this.selectedDashCategoriesToPush.add(dashId);
+  }
+
+  get totalSelected(): number {
+    return (
+      this.selectedMatchedProducts.size +
+      this.selectedWcProductsToImport.size +
+      this.selectedDashProductsToPush.size +
+      this.selectedMatchedCategories.size +
+      this.selectedWcCategoriesToImport.size +
+      this.selectedDashCategoriesToPush.size
     );
-    if (idx >= 0) {
-      this.confirmedMatches.splice(idx, 1);
-    } else {
-      this.confirmedMatches.push(match);
-    }
-  }
-
-  isMatchSelected(match: SyncMatchedPair): boolean {
-    return this.confirmedMatches.some((m) => m.dashboard_product.id === match.dashboard_product.id);
   }
 
   confirmSync(): void {
+    if (!this.preview) return;
+
     const options: SyncOptions = {
-      pull: this.syncPull,
-      push: this.syncPush,
-      wc_products_to_import: this.syncPull ? Array.from(this.selectedWcToImport) : [],
-      wc_to_dashboard_matches: this.syncPull
-        ? this.confirmedMatches.map((m) => ({
-            dashboard_product_id: m.dashboard_product.id,
-            wc_product_id: m.wc_product.id,
-          }))
-        : [],
-      dashboard_products_to_push: this.syncPush ? Array.from(this.selectedDashboardToPush) : [],
-      dashboard_to_wc_matches: this.syncPush
-        ? this.confirmedMatches.map((m) => ({
-            dashboard_product_id: m.dashboard_product.id,
-            wc_product_id: m.wc_product.id,
-          }))
-        : [],
+      matched_products: Array.from(this.selectedMatchedProducts).map((dashId) => {
+        const match = this.preview!.products.matched.find((m) => m.dashboard_product.id === dashId)!;
+        return { dashboard_product_id: dashId, wc_product_id: match.wc_product.id };
+      }),
+      wc_products_to_import: Array.from(this.selectedWcProductsToImport),
+      dashboard_products_to_push: Array.from(this.selectedDashProductsToPush),
+      matched_categories: Array.from(this.selectedMatchedCategories).map((dashId) => {
+        const match = this.preview!.categories.matched.find((m) => m.dashboard_category.id === dashId)!;
+        return { dashboard_category_id: dashId, wc_category_id: match.wc_category.id };
+      }),
+      wc_categories_to_import: Array.from(this.selectedWcCategoriesToImport),
+      dashboard_categories_to_push: Array.from(this.selectedDashCategoriesToPush),
     };
 
     this.syncStep = 'syncing';
@@ -182,5 +191,36 @@ export class MerchIntegrationsComponent implements OnInit {
       case 'name': return 'tw-bg-yellow-100 tw-text-yellow-700';
       default: return 'tw-bg-gray-100 tw-text-gray-700';
     }
+  }
+
+  hasAnySyncWork(preview: SyncPreview): boolean {
+    return (
+      preview.products.matched.length > 0 ||
+      preview.products.only_on_woocommerce.length > 0 ||
+      preview.products.only_on_dashboard.length > 0 ||
+      preview.categories.matched.length > 0 ||
+      preview.categories.only_on_woocommerce.length > 0 ||
+      preview.categories.only_on_dashboard.length > 0
+    );
+  }
+
+  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc: string[] }): string {
+    const parts: string[] = [];
+    const total = fs.fills_to_dashboard.length + fs.fills_to_wc.length;
+    if (total > 0) parts.push(`${total} field${total > 1 ? 's' : ''} to fill`);
+    if (fs.conflicts.length > 0) parts.push(`${fs.conflicts.length} conflict${fs.conflicts.length > 1 ? 's' : ''}`);
+    return parts.length > 0 ? parts.join(' · ') : 'In sync';
+  }
+
+  get syncResultsTotal(): number {
+    if (!this.syncResults) return 0;
+    return (
+      this.syncResults.products_synced +
+      this.syncResults.products_imported +
+      this.syncResults.products_pushed +
+      this.syncResults.categories_synced +
+      this.syncResults.categories_imported +
+      this.syncResults.categories_pushed
+    );
   }
 }

@@ -12,34 +12,67 @@ export interface WcProduct {
   type: string;
 }
 
-export interface SyncMatchedPair {
+export interface WcCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  count: number;
+}
+
+export interface FieldSummary {
+  conflicts: string[];
+  fills_to_dashboard: string[];
+  fills_to_wc: string[];
+}
+
+export interface SyncMatchedProductPair {
   dashboard_product: any;
   wc_product: WcProduct;
   match_type: 'woocommerce_id' | 'sku' | 'name';
+  field_summary: FieldSummary;
+}
+
+export interface SyncMatchedCategoryPair {
+  dashboard_category: any;
+  wc_category: WcCategory;
+  match_type: 'woocommerce_id' | 'name';
+  field_summary: FieldSummary;
+}
+
+export interface SyncProductGroup {
+  matched: SyncMatchedProductPair[];
+  only_on_dashboard: any[];
+  only_on_woocommerce: WcProduct[];
+}
+
+export interface SyncCategoryGroup {
+  matched: SyncMatchedCategoryPair[];
+  only_on_dashboard: any[];
+  only_on_woocommerce: WcCategory[];
 }
 
 export interface SyncPreview {
-  matched: SyncMatchedPair[];
-  only_on_dashboard: any[];
-  only_on_woocommerce: WcProduct[];
-  wc_total: number;
-  dashboard_total: number;
+  products: SyncProductGroup;
+  categories: SyncCategoryGroup;
 }
 
 export interface SyncOptions {
-  pull: boolean;
-  push: boolean;
+  matched_products: { dashboard_product_id: number; wc_product_id: number }[];
   wc_products_to_import: number[];
-  wc_to_dashboard_matches: { dashboard_product_id: number; wc_product_id: number }[];
   dashboard_products_to_push: number[];
-  dashboard_to_wc_matches: { dashboard_product_id: number; wc_product_id: number }[];
+  matched_categories: { dashboard_category_id: number; wc_category_id: number }[];
+  wc_categories_to_import: number[];
+  dashboard_categories_to_push: number[];
 }
 
 export interface SyncResults {
-  pulled_created: number;
-  pulled_updated: number;
-  pushed_created: number;
-  pushed_updated: number;
+  products_synced: number;
+  products_imported: number;
+  products_pushed: number;
+  categories_synced: number;
+  categories_imported: number;
+  categories_pushed: number;
   errors: string[];
 }
 
@@ -68,7 +101,7 @@ export class WoocommerceSyncService {
     );
   }
 
-  updateProductSyncSettings(productId: number, settings: { sync_to_woocommerce: boolean }): Observable<any> {
+  updateProductSyncSettings(productId: number, settings: Record<string, any>): Observable<any> {
     return this.http.put(
       `${this.baseUrl}/woocommerce-sync/products/${productId}/settings`,
       settings,
