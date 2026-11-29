@@ -41,7 +41,7 @@ export class MerchComponent implements OnInit {
   }
 
   get isProductView(): boolean {
-    return this.activeTab === 'product-detail' || this.activeTab === 'product-gallery' || this.activeTab === 'product-sales' || this.activeTab === 'product-inventory' || this.activeTab === 'product-variants';
+    return this.activeTab?.startsWith('product-') ?? false;
   }
 
   onProductTabChange(tabId: string): void {
