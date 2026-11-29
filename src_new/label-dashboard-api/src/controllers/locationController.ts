@@ -70,35 +70,43 @@ export const updateLocation = async (req: AuthRequest, res: Response) => {
     const locationId = parseInt(req.params.id as string, 10);
     const { name, description, address, city, country, contact_person, contact_phone, contact_email, is_default } = req.body;
 
-    const location = await Location.findOne({ where: { id: locationId, brand_id: brandId } });
-    if (!location) {
+    const updated = await sequelize.transaction(async (t) => {
+      const location = await Location.findOne({ where: { id: locationId, brand_id: brandId }, transaction: t, lock: t.LOCK.UPDATE });
+      if (!location) return null;
+
+      // Cannot un-default without setting another as default
+      if (is_default === false && location.is_default) {
+        throw Object.assign(new Error('Cannot remove default status. Set another location as default first.'), { status: 400 });
+      }
+
+      // If setting as default, unset current default inside the same transaction
+      if (is_default && !location.is_default) {
+        await Location.update({ is_default: false }, { where: { brand_id: brandId, is_default: true }, transaction: t });
+        location.is_default = true;
+      }
+
+      if (name !== undefined) location.name = name.trim();
+      if (description !== undefined) location.description = description?.trim() || null;
+      if (address !== undefined) location.address = address?.trim() || null;
+      if (city !== undefined) location.city = city?.trim() || null;
+      if (country !== undefined) location.country = country?.trim() || null;
+      if (contact_person !== undefined) location.contact_person = contact_person?.trim() || null;
+      if (contact_phone !== undefined) location.contact_phone = contact_phone?.trim() || null;
+      if (contact_email !== undefined) location.contact_email = contact_email?.trim() || null;
+
+      await location.save({ transaction: t });
+      return location;
+    });
+
+    if (!updated) {
       return res.status(404).json({ error: 'Location not found' });
     }
 
-    // If setting as default, unset current default (unless this is already the default)
-    if (is_default && !location.is_default) {
-      await Location.update({ is_default: false }, { where: { brand_id: brandId, is_default: true } });
-      location.is_default = true;
+    res.json(updated);
+  } catch (error: any) {
+    if (error.status === 400) {
+      return res.status(400).json({ error: error.message });
     }
-
-    // Cannot un-default without setting another as default
-    if (is_default === false && location.is_default) {
-      return res.status(400).json({ error: 'Cannot remove default status. Set another location as default first.' });
-    }
-
-    if (name !== undefined) location.name = name.trim();
-    if (description !== undefined) location.description = description?.trim() || null;
-    if (address !== undefined) location.address = address?.trim() || null;
-    if (city !== undefined) location.city = city?.trim() || null;
-    if (country !== undefined) location.country = country?.trim() || null;
-    if (contact_person !== undefined) location.contact_person = contact_person?.trim() || null;
-    if (contact_phone !== undefined) location.contact_phone = contact_phone?.trim() || null;
-    if (contact_email !== undefined) location.contact_email = contact_email?.trim() || null;
-
-    await location.save();
-
-    res.json(location);
-  } catch (error) {
     console.error('Update location error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
-import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory } from '../models';
+import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
@@ -265,7 +265,6 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
 
     // Guard: cannot enable variants if product already has non-variant inventory
     if (has_variants === true && !(product as any).has_variants) {
-      const { ProductInventory } = await import('../models');
       const existingStock = await (ProductInventory as any).findOne({
         where: { product_id: productId, variant_id: null },
       });
@@ -278,7 +277,6 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
 
     // Guard: cannot disable variants if product has variant inventory
     if (has_variants === false && (product as any).has_variants) {
-      const { ProductInventory } = await import('../models');
       const variantStock = await (ProductInventory as any).findOne({
         where: { product_id: productId, variant_id: { [Op.ne]: null } },
       });
