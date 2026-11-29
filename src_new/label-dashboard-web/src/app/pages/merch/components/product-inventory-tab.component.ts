@@ -1,7 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { LocationService } from '../../../services/location.service';
 import { AuthService } from '../../../services/auth.service';
 import { NotificationService } from '../../../services/notification.service';
@@ -15,7 +16,7 @@ import { ProductInventorySummary, InventoryTransaction } from '../../../models/l
   imports: [CommonModule, FormsModule, IconComponent, PaginatedTableComponent],
   templateUrl: './product-inventory-tab.component.html',
 })
-export class ProductInventoryTabComponent implements OnInit {
+export class ProductInventoryTabComponent implements OnInit, OnDestroy {
   productId: number | null = null;
   inventory: ProductInventorySummary | null = null;
   history: InventoryTransaction[] = [];
@@ -40,6 +41,9 @@ export class ProductInventoryTabComponent implements OnInit {
   historyLocationId: number | null = null;
   historyOffset = 0;
   historyLimit = 10;
+  historyPagination: PaginationInfo = { current_page: 1, total_pages: 1, total_count: 0, per_page: 10, has_prev: false, has_next: false };
+
+  private routeSub: Subscription | null = null;
 
   historyColumns: TableColumn[] = [
     { key: 'created_at', label: 'Date', type: 'date' },
@@ -66,13 +70,17 @@ export class ProductInventoryTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    this.route.params.subscribe(params => {
+    this.routeSub = this.route.params.subscribe(params => {
       if (params['id']) {
         this.productId = parseInt(params['id'] as string, 10);
         this.loadInventory();
         this.loadHistory();
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
   }
 
   loadInventory(): void {
@@ -89,7 +97,21 @@ export class ProductInventoryTabComponent implements OnInit {
     this.loadingHistory = true;
     const locId = this.historyLocationId || undefined;
     this.locationService.getInventoryHistory(this.productId, locId, this.historyLimit, this.historyOffset).subscribe({
-      next: (data) => { this.history = data.transactions; this.historyTotal = data.total; this.loadingHistory = false; },
+      next: (data) => {
+        this.history = data.transactions;
+        this.historyTotal = data.total;
+        this.loadingHistory = false;
+        const current = Math.floor(this.historyOffset / this.historyLimit) + 1;
+        const total = Math.ceil(data.total / this.historyLimit) || 1;
+        this.historyPagination = {
+          current_page: current,
+          total_pages: total,
+          total_count: data.total,
+          per_page: this.historyLimit,
+          has_prev: current > 1,
+          has_next: current < total,
+        };
+      },
       error: () => { this.loadingHistory = false; },
     });
   }
@@ -195,25 +217,6 @@ export class ProductInventoryTabComponent implements OnInit {
   onHistoryLocationChange(): void {
     this.historyOffset = 0;
     this.loadHistory();
-  }
-
-  historyNextPage(): void { this.historyOffset += this.historyLimit; this.loadHistory(); }
-  historyPrevPage(): void { this.historyOffset = Math.max(0, this.historyOffset - this.historyLimit); this.loadHistory(); }
-
-  get historyCurrentPage(): number { return Math.floor(this.historyOffset / this.historyLimit) + 1; }
-  get historyTotalPages(): number { return Math.ceil(this.historyTotal / this.historyLimit); }
-
-  get historyPagination(): PaginationInfo {
-    const current = this.historyCurrentPage;
-    const total = this.historyTotalPages || 1;
-    return {
-      current_page: current,
-      total_pages: total,
-      total_count: this.historyTotal,
-      per_page: this.historyLimit,
-      has_prev: current > 1,
-      has_next: current < total,
-    };
   }
 
   onHistoryPageChange(page: number): void {

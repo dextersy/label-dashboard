@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Location } from '../models';
+import { Location, ProductInventory, sequelize } from '../models';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -32,26 +32,28 @@ export const createLocation = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Location name is required' });
     }
 
-    // If making this the default, unset any existing default first
-    if (is_default) {
-      await Location.update({ is_default: false }, { where: { brand_id: brandId, is_default: true } });
-    }
+    const location = await sequelize.transaction(async (t) => {
+      // If this is the first location for the brand, make it the default automatically
+      const existingCount = await Location.count({ where: { brand_id: brandId }, transaction: t });
+      const shouldBeDefault = is_default || existingCount === 0;
 
-    // If this is the first location for the brand, make it the default automatically
-    const existingCount = await Location.count({ where: { brand_id: brandId } });
-    const shouldBeDefault = is_default || existingCount === 0;
+      // If making this the default, unset any existing default first
+      if (shouldBeDefault) {
+        await Location.update({ is_default: false }, { where: { brand_id: brandId, is_default: true }, transaction: t });
+      }
 
-    const location = await Location.create({
-      brand_id: brandId,
-      name: name.trim(),
-      description: description?.trim() || null,
-      address: address?.trim() || null,
-      city: city?.trim() || null,
-      country: country?.trim() || null,
-      contact_person: contact_person?.trim() || null,
-      contact_phone: contact_phone?.trim() || null,
-      contact_email: contact_email?.trim() || null,
-      is_default: shouldBeDefault,
+      return Location.create({
+        brand_id: brandId,
+        name: name.trim(),
+        description: description?.trim() || null,
+        address: address?.trim() || null,
+        city: city?.trim() || null,
+        country: country?.trim() || null,
+        contact_person: contact_person?.trim() || null,
+        contact_phone: contact_phone?.trim() || null,
+        contact_email: contact_email?.trim() || null,
+        is_default: shouldBeDefault,
+      }, { transaction: t });
     });
 
     res.status(201).json(location);
@@ -118,7 +120,6 @@ export const deleteLocation = async (req: AuthRequest, res: Response) => {
     }
 
     // Prevent deletion if there is inventory at this location
-    const { ProductInventory } = await import('../models');
     const inventoryRows = await ProductInventory.findAll({ where: { location_id: locationId } });
     const hasStock = inventoryRows.some((row: any) => row.quantity > 0);
     if (hasStock) {

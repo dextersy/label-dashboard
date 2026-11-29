@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { Transaction } from 'sequelize';
 import { sequelize, Product, Location, ProductInventory, InventoryTransaction } from '../models';
 
 interface AuthRequest extends Request {
@@ -6,10 +7,11 @@ interface AuthRequest extends Request {
 }
 
 /** Ensure a ProductInventory row exists for product+location; return it. */
-async function getOrCreateInventory(productId: number, locationId: number): Promise<InstanceType<typeof ProductInventory>> {
+async function getOrCreateInventory(productId: number, locationId: number, t: Transaction): Promise<InstanceType<typeof ProductInventory>> {
   const [row] = await (ProductInventory as any).findOrCreate({
     where: { product_id: productId, location_id: locationId },
     defaults: { product_id: productId, location_id: locationId, quantity: 0 },
+    transaction: t,
   });
   return row;
 }
@@ -80,7 +82,7 @@ export const adjustInventory = async (req: AuthRequest, res: Response) => {
     }
 
     const result = await sequelize.transaction(async (t) => {
-      const inventory = await getOrCreateInventory(productId, location_id);
+      const inventory = await getOrCreateInventory(productId, location_id, t);
       const newQuantity = (inventory as any).quantity + change;
 
       if (newQuantity < 0) {
@@ -152,8 +154,8 @@ export const transferInventory = async (req: AuthRequest, res: Response) => {
     if (!toLocation) return res.status(404).json({ error: 'Destination location not found' });
 
     const result = await sequelize.transaction(async (t) => {
-      const fromInventory = await getOrCreateInventory(productId, from_location_id);
-      const toInventory = await getOrCreateInventory(productId, to_location_id);
+      const fromInventory = await getOrCreateInventory(productId, from_location_id, t);
+      const toInventory = await getOrCreateInventory(productId, to_location_id, t);
 
       const fromQty = (fromInventory as any).quantity;
       if (fromQty < qty) {
