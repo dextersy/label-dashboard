@@ -562,10 +562,12 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
   if (isVariable) {
     const attrMap = new Map<string, Set<string>>();
     for (const variant of product.variants ?? []) {
-      for (const av of variant.attributeValues ?? []) {
-        const attrName = av.attribute?.name ?? 'Attribute';
+      for (const va of variant.variantAttributes ?? []) {
+        const attrName = va.attributeValue?.attribute?.name ?? 'Attribute';
+        const attrValue = va.attributeValue?.value ?? '';
+        if (!attrValue) continue;
         if (!attrMap.has(attrName)) attrMap.set(attrName, new Set());
-        attrMap.get(attrName)!.add(av.value);
+        attrMap.get(attrName)!.add(attrValue);
       }
     }
     base.attributes = Array.from(attrMap.entries()).map(([name, values]) => ({
