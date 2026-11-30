@@ -433,6 +433,10 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
             console.log(`[woocommerceWebhook] order ${orderId}: no dashboard product matched wcProductId=${wcProductId}`);
             continue;
           }
+          if (!(product as any).track_inventory) {
+            console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} track_inventory=false, skipping`);
+            continue;
+          }
           if (!(product as any).sync_inventory_to_woocommerce) {
             console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} sync_inventory_to_woocommerce=false, skipping`);
             continue;

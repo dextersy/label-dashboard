@@ -180,6 +180,10 @@ export async function pushInventoryToChannels(
       return;
     }
 
+    if (!(product as any).track_inventory) {
+      console.log(`[inventorySync] product ${productId} track_inventory=false, skipping`);
+      return;
+    }
     if (!(product as any).sync_inventory_to_woocommerce) {
       console.log(`[inventorySync] product ${productId} sync_inventory_to_woocommerce=false, skipping`);
       return;

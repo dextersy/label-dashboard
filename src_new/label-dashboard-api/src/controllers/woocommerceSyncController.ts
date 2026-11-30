@@ -10,6 +10,7 @@ import {
   Brand,
   Product,
   ProductVariant,
+  ProductInventory,
   ProductImage,
   ProductCategory,
   ProductProductCategory,
@@ -526,7 +527,22 @@ function matchCategories(
 // WooCommerce product payload builder (for push/create)
 // ---------------------------------------------------------------------------
 
-function buildWcProductPayload(product: any, storeUrl: string): object {
+/** Resolve the effective sync location ID for a product (uses product override or brand default). */
+async function getSyncLocationId(productLocationId: number | null | undefined, brandId: number): Promise<number | null> {
+  if (productLocationId != null) return productLocationId;
+  const defaultLoc = await Location.findOne({ where: { brand_id: brandId, is_default: true } });
+  return defaultLoc ? (defaultLoc as any).id : null;
+}
+
+/** Get the inventory quantity for a product at a specific location and optional variant. Returns 0 if no row exists. */
+async function getInventoryQty(productId: number, locationId: number, variantId: number | null): Promise<number> {
+  const row = await (ProductInventory as any).findOne({
+    where: { product_id: productId, location_id: locationId, variant_id: variantId ?? null },
+  });
+  return row ? (row as any).quantity : 0;
+}
+
+function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
   const isVariable = product.has_variants && product.variants?.length > 1;
   const type = isVariable ? 'variable' : 'simple';
 
@@ -558,6 +574,11 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
     categories,
     images,
   };
+
+  if (inventoryQty != null) {
+    base.manage_stock = true;
+    base.stock_quantity = inventoryQty;
+  }
 
   if (isVariable) {
     const attrMap = new Map<string, Set<string>>();
@@ -683,7 +704,9 @@ async function syncVariantsBidirectional(
   wcKey: string,
   wcSecret: string,
   t?: Transaction,
+  syncLocationId?: number | null,
 ): Promise<void> {
+  const trackInventory: boolean = !!product.track_inventory;
   // Ensure attributes exist on dashboard (from WC)
   const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
   for (const wcAttr of (wcProduct.attributes ?? []).filter((a: any) => a.variation)) {
@@ -742,6 +765,13 @@ async function syncVariantsBidirectional(
       if (!variant.woocommerce_id) { variant.woocommerce_id = wcv.id; changed = true; }
 
       if (changed) await variant.save({ transaction: t });
+
+      if (trackInventory && syncLocationId != null) {
+        const varQty = await getInventoryQty(product.id, syncLocationId, variant.id);
+        wcChanges.manage_stock = true;
+        wcChanges.stock_quantity = varQty;
+      }
+
       if (Object.keys(wcChanges).length > 0) {
         await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations/${wcv.id}`,
@@ -817,15 +847,20 @@ async function syncVariantsBidirectional(
         option: va.attributeValue?.value ?? '',
       }));
 
+      const dvPayload: any = {
+        sku: dv.sku ?? '',
+        regular_price: dv.price_override != null ? String(dv.price_override) : '',
+        status: normalizeStatus(dv.status ?? 'active'),
+        attributes: attrs,
+      };
+      if (trackInventory && syncLocationId != null) {
+        const dvQty = await getInventoryQty(product.id, syncLocationId, dv.id);
+        dvPayload.manage_stock = true;
+        dvPayload.stock_quantity = dvQty;
+      }
       const result = await wcRequest(
         `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations`,
-        wcKey, wcSecret, 'POST',
-        {
-          sku: dv.sku ?? '',
-          regular_price: dv.price_override != null ? String(dv.price_override) : '',
-          status: normalizeStatus(dv.status ?? 'active'),
-          attributes: attrs,
-        },
+        wcKey, wcSecret, 'POST', dvPayload,
       );
       if (result.status >= 200 && result.status < 300) {
         await ProductVariant.update({ woocommerce_id: result.body.id }, { where: { id: dv.id }, transaction: t });
@@ -1175,11 +1210,24 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           // Variant sync inside the same transaction so product + variants are atomic
           if (wcp.type === 'variable' || dp.has_variants) {
-            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, wcKey, wcSecret, t);
+            const varSyncLocId = dp.track_inventory
+              ? await getSyncLocationId((dp as any).woocommerce_inventory_location_id, brandId)
+              : null;
+            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, wcKey, wcSecret, t, varSyncLocId);
           }
         });
 
         if (!dp) continue;
+
+        // If track_inventory is enabled, push the dashboard inventory to WC
+        if ((dp as any).track_inventory) {
+          const syncLocId = await getSyncLocationId((dp as any).woocommerce_inventory_location_id, brandId);
+          if (syncLocId != null) {
+            const qty = await getInventoryQty((dp as any).id, syncLocId, null);
+            wcChanges.manage_stock = true;
+            wcChanges.stock_quantity = qty;
+          }
+        }
 
         if (Object.keys(wcChanges).length > 0) {
           await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, wcKey, wcSecret, 'PUT', wcChanges);
@@ -1281,7 +1329,19 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const dp = await fetchProductWithDetails(productId);
         if (!dp) continue;
-        const payload = buildWcProductPayload(dp.toJSON(), storeUrl);
+        const dpJson = dp.toJSON() as any;
+
+        // Fetch inventory for the product's sync location if track_inventory is enabled
+        let syncLocationId: number | null = null;
+        let productInventoryQty: number | null = null;
+        if (dpJson.track_inventory) {
+          syncLocationId = await getSyncLocationId(dpJson.woocommerce_inventory_location_id, brandId);
+          if (syncLocationId != null) {
+            productInventoryQty = await getInventoryQty(dpJson.id, syncLocationId, null);
+          }
+        }
+
+        const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
         const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
         if (result.status < 200 || result.status >= 300) {
           const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
@@ -1292,7 +1352,6 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const wcProductId: number = result.body.id;
 
         // Push each variant via separate POST /products/:id/variations (WC ignores variations in product body)
-        const dpJson = dp.toJSON() as any;
         const variantWcIdMap = new Map<number, number>(); // dashVariantId -> wcVariationId
         if (dpJson.has_variants && dpJson.variants?.length > 0) {
           for (const v of dpJson.variants) {
@@ -1300,12 +1359,17 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
               name: va.attributeValue?.attribute?.name ?? 'Attribute',
               option: va.attributeValue?.value ?? '',
             }));
-            const varPayload = {
+            const varPayload: any = {
               sku: v.sku ?? '',
               regular_price: v.price_override != null ? String(v.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
               status: v.status === 'active' ? 'publish' : 'draft',
               attributes: attrs,
             };
+            if (dpJson.track_inventory && syncLocationId != null) {
+              const varQty = await getInventoryQty(dpJson.id, syncLocationId, v.id);
+              varPayload.manage_stock = true;
+              varPayload.stock_quantity = varQty;
+            }
             const varResult = await wcRequest(
               `${storeUrl}/wp-json/wc/v3/products/${wcProductId}/variations`,
               wcKey, wcSecret, 'POST', varPayload,
@@ -1350,13 +1414,16 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_woocommerce, woocommerce_inventory_location_id } = req.body;
+    const { sync_to_woocommerce, woocommerce_inventory_location_id, track_inventory } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
 
     if (typeof sync_to_woocommerce === 'boolean') {
       product.sync_to_woocommerce = sync_to_woocommerce;
+    }
+    if (typeof track_inventory === 'boolean') {
+      product.track_inventory = track_inventory;
     }
     if ('woocommerce_inventory_location_id' in req.body) {
       const locationId = woocommerce_inventory_location_id != null
@@ -1373,6 +1440,7 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     return res.json({
       id: product.id,
       sync_to_woocommerce: product.sync_to_woocommerce,
+      track_inventory: product.track_inventory,
       woocommerce_id: product.woocommerce_id,
       woocommerce_inventory_location_id: (product as any).woocommerce_inventory_location_id ?? null,
     });

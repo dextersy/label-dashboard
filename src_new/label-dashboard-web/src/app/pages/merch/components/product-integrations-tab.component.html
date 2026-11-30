@@ -49,7 +49,7 @@
                 (ngModelChange)="onInventoryLocationChange($event)"
                 [disabled]="saving || loadingLocations"
               >
-                <option [ngValue]="null">— Don't sync inventory —</option>
+                <option [ngValue]="null">Brand default location</option>
                 @for (loc of locations; track loc.id) {
                   <option [ngValue]="loc.id">{{ loc.name }}{{ loc.is_default ? ' (default)' : '' }}</option>
                 }
