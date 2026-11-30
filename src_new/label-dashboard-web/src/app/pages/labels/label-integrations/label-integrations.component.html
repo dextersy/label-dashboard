@@ -290,23 +290,42 @@
 
             </ng-container>
 
-            <!-- Test connection -->
-            <div *ngIf="editingSettings.woocommerce_enabled" class="tw-flex tw-items-center tw-gap-3 tw-pt-1">
-              <button type="button"
-                      class="btn btn-sm btn-secondary"
-                      [disabled]="testingIntegration === 'woocommerce' || !editingSettings.woocommerce_url || !editingSettings.woocommerce_consumer_key || !editingSettings.woocommerce_consumer_secret"
-                      (click)="testConnection('woocommerce')">
-                <span *ngIf="testingIntegration === 'woocommerce'" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
-                <app-icon *ngIf="testingIntegration !== 'woocommerce'" name="plug" />
-                {{ testingIntegration === 'woocommerce' ? 'Testing…' : 'Test connection' }}
-              </button>
-              <span *ngIf="testResults['woocommerce']"
-                    class="tw-text-xs tw-flex tw-items-center tw-gap-1"
-                    [class.tw-text-green-600]="testResults['woocommerce']!.success"
-                    [class.tw-text-red-600]="!testResults['woocommerce']!.success">
-                <app-icon [name]="testResults['woocommerce']!.success ? 'check-circle' : 'x-circle'" iconOnly />
-                {{ testResults['woocommerce']!.message }}
-              </span>
+            <!-- Test connection + webhook status -->
+            <div *ngIf="editingSettings.woocommerce_enabled" class="tw-flex tw-flex-col tw-gap-2 tw-pt-1">
+              <div class="tw-flex tw-items-center tw-gap-3">
+                <button type="button"
+                        class="btn btn-sm btn-secondary"
+                        [disabled]="testingIntegration === 'woocommerce' || !editingSettings.woocommerce_url || !editingSettings.woocommerce_consumer_key || !editingSettings.woocommerce_consumer_secret"
+                        (click)="testConnection('woocommerce')">
+                  <span *ngIf="testingIntegration === 'woocommerce'" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <app-icon *ngIf="testingIntegration !== 'woocommerce'" name="plug" />
+                  {{ testingIntegration === 'woocommerce' ? 'Testing…' : 'Test connection' }}
+                </button>
+                <span *ngIf="testResults['woocommerce']"
+                      class="tw-text-xs tw-flex tw-items-center tw-gap-1"
+                      [class.tw-text-green-600]="testResults['woocommerce']!.success"
+                      [class.tw-text-red-600]="!testResults['woocommerce']!.success">
+                  <app-icon [name]="testResults['woocommerce']!.success ? 'check-circle' : 'x-circle'" iconOnly />
+                  {{ testResults['woocommerce']!.message }}
+                </span>
+              </div>
+
+              <!-- Webhook status (shown after test or on load) -->
+              <div class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
+                <ng-container *ngIf="webhookRegistering">
+                  <span class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <span class="tw-text-muted">Registering inventory webhook…</span>
+                </ng-container>
+                <ng-container *ngIf="!webhookRegistering && webhookStatus !== null">
+                  <app-icon [name]="webhookStatus.registered ? 'check-circle' : 'x-circle'" iconOnly
+                            [class.tw-text-green-600]="webhookStatus.registered"
+                            [class.tw-text-red-500]="!webhookStatus.registered" />
+                  <span [class.tw-text-green-600]="webhookStatus.registered"
+                        [class.tw-text-red-500]="!webhookStatus.registered">
+                    {{ webhookStatus.registered ? 'Inventory webhook active (ID ' + webhookStatus.webhook_id + ')' : 'Inventory webhook not registered' }}
+                  </span>
+                </ng-container>
+              </div>
             </div>
 
           </div>

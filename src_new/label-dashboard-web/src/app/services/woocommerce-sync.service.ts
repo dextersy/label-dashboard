@@ -109,4 +109,26 @@ export class WoocommerceSyncService {
       { headers: this.getAuthHeaders() },
     );
   }
+
+  getWebhookStatus(): Observable<{ registered: boolean; webhook_id: number | null }> {
+    return this.http.get<{ registered: boolean; webhook_id: number | null }>(
+      `${this.baseUrl}/woocommerce-sync/webhooks/status`,
+      { headers: this.getAuthHeaders() },
+    );
+  }
+
+  registerWebhook(): Observable<{ message: string; webhook_id: number; delivery_url: string }> {
+    return this.http.post<{ message: string; webhook_id: number; delivery_url: string }>(
+      `${this.baseUrl}/woocommerce-sync/webhooks/register`,
+      {},
+      { headers: this.getAuthHeaders() },
+    );
+  }
+
+  unregisterWebhook(): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(
+      `${this.baseUrl}/woocommerce-sync/webhooks`,
+      { headers: this.getAuthHeaders() },
+    );
+  }
 }
