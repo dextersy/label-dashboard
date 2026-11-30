@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import Brand from '../models/Brand';
 import Product from '../models/Product';
 import ProductVariant from '../models/ProductVariant';
@@ -716,7 +716,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
           },
         ],
       }),
-      ProductCategory.findAll({ where: { brand_id: brandId } }),
+      ProductCategory.findAll({ where: { brand_id: brandId, deleted_at: { [Op.is as any]: null } } }),
     ]);
 
     return res.json({
@@ -846,13 +846,27 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         }
         const wcc = wcResult.body;
         await sequelize.transaction(async (t: Transaction) => {
-          await ProductCategory.create({
-            brand_id: brandId,
-            name: wcc.name,
-            slug: wcc.slug || null,
-            description: wcc.description ? stripHtml(wcc.description) : null,
-            woocommerce_id: wcc.id,
-          } as any, { transaction: t });
+          // If a soft-deleted record with this woocommerce_id already exists, restore it
+          const existing = await ProductCategory.findOne({
+            where: { brand_id: brandId, woocommerce_id: wcc.id },
+            transaction: t,
+          });
+          if (existing) {
+            await existing.update({
+              name: wcc.name,
+              slug: wcc.slug || null,
+              description: wcc.description ? stripHtml(wcc.description) : null,
+              deleted_at: null,
+            } as any, { transaction: t });
+          } else {
+            await ProductCategory.create({
+              brand_id: brandId,
+              name: wcc.name,
+              slug: wcc.slug || null,
+              description: wcc.description ? stripHtml(wcc.description) : null,
+              woocommerce_id: wcc.id,
+            } as any, { transaction: t });
+          }
         });
         results.categories_imported++;
       } catch (e: any) {
@@ -1018,7 +1032,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (Array.isArray(wcp.categories)) {
             for (const wcCat of wcp.categories) {
               const dbCat = await ProductCategory.findOne({
-                where: { brand_id: brandId, woocommerce_id: wcCat.id },
+                where: { brand_id: brandId, woocommerce_id: wcCat.id, deleted_at: { [Op.is as any]: null } },
                 transaction: t,
               });
               if (dbCat) {
