@@ -565,8 +565,8 @@ export class OnboardingService {
       {
         id: 'admin-integrations',
         wizardId,
-        title: 'Integrations',
-        description: 'Connect third-party services and configure platform integrations to extend the dashboard\'s capabilities.',
+        title: 'Channels',
+        description: 'Connect third-party services and configure platform channels to extend the dashboard\'s capabilities.',
         targetElement: '.nav-menu-integrations',
         position: 'right',
         workspace: 'admin',

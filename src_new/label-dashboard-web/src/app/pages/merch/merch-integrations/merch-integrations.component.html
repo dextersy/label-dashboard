@@ -4,7 +4,7 @@
 
   <div class="tw-flex tw-items-center tw-justify-between tw-mb-6">
     <div>
-      <h2 class="tw-text-xl tw-font-semibold">Integrations</h2>
+      <h2 class="tw-text-xl tw-font-semibold">Channels</h2>
       <p class="tw-text-sm tw-text-gray-500 tw-mt-0.5">Connect your store to third-party platforms.</p>
     </div>
   </div>
@@ -32,7 +32,7 @@
                 Store: <span class="tw-font-medium">{{ brandSettings!.woocommerce_url }}</span>
               </p>
             } @else {
-              <p class="tw-text-sm tw-text-gray-400 tw-mb-3">No store URL configured. Set it up in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Integrations</a>.</p>
+              <p class="tw-text-sm tw-text-gray-400 tw-mb-3">No store URL configured. Set it up in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Channels</a>.</p>
             }
 
             @if (wcEnabled) {
@@ -45,7 +45,7 @@
               </div>
             } @else {
               <p class="tw-text-xs tw-text-gray-400">
-                Enable WooCommerce in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Integrations</a> to use sync.
+                Enable WooCommerce in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Channels</a> to use sync.
               </p>
             }
           </div>

@@ -144,7 +144,7 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         this.dirtyFields.clear();
         this.editingFields.clear();
         this.fieldOriginals.clear();
-        this.notificationService.showSuccess('Integrations saved successfully');
+        this.notificationService.showSuccess('Channels saved successfully');
         this.saving = false;
 
         if (wcFieldsDirty) {
@@ -152,7 +152,7 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         }
       },
       error: (err) => {
-        const message = err?.error?.error || 'Error saving integrations';
+        const message = err?.error?.error || 'Error saving channels';
         this.notificationService.showError(message);
         this.saving = false;
       }
