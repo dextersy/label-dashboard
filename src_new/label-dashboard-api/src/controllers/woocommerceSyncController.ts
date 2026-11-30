@@ -1186,13 +1186,13 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const wcProductId: number = result.body.id;
 
         // Push each variant via separate POST /products/:id/variations (WC ignores variations in product body)
-        const dpJson = dp.toJSON();
+        const dpJson = dp.toJSON() as any;
         const variantWcIdMap = new Map<number, number>(); // dashVariantId -> wcVariationId
         if (dpJson.has_variants && dpJson.variants?.length > 0) {
           for (const v of dpJson.variants) {
-            const attrs = (v.attributeValues ?? []).map((av: any) => ({
-              name: av.attribute?.name ?? 'Attribute',
-              option: av.value,
+            const attrs = (v.variantAttributes ?? []).map((va: any) => ({
+              name: va.attributeValue?.attribute?.name ?? 'Attribute',
+              option: va.attributeValue?.value ?? '',
             }));
             const varPayload = {
               sku: v.sku ?? '',
