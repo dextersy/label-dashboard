@@ -85,13 +85,12 @@ export class MerchIntegrationsComponent implements OnInit {
       next: (data) => {
         this.preview = data;
         this.loadingPreview = false;
-        // Pre-select everything
+        // Pre-select matched items and WC-only imports; leave dashboard-push unchecked
+        // (pushing to WooCommerce is a public-facing change and requires explicit opt-in)
         data.products.matched.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
         data.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.add(p.id));
-        data.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.add(p.id));
         data.categories.matched.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
         data.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.add(c.id));
-        data.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.add(c.id));
       },
       error: (err) => {
         this.loadingPreview = false;
