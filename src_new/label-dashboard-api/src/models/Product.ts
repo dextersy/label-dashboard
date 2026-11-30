@@ -18,7 +18,6 @@ interface ProductAttributes {
   sync_to_woocommerce?: boolean;
   woocommerce_inventory_location_id?: number | null;
   track_inventory?: boolean;
-  sync_inventory_to_woocommerce?: boolean;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -38,7 +37,6 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public sync_to_woocommerce?: boolean;
   public woocommerce_inventory_location_id?: number | null;
   public track_inventory?: boolean;
-  public sync_inventory_to_woocommerce?: boolean;
 
   // Association properties
   public brand?: any;
@@ -121,11 +119,6 @@ Product.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
-    },
-    sync_inventory_to_woocommerce: {
-      type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
     },
   },
   {
