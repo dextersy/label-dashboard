@@ -15,12 +15,12 @@ const router = Router();
 
 // Public routes (no authentication required)
 router.post('/process', authRateLimit, processInvite);
-router.get('/data/:hash', getInviteData);
+router.get('/data/:hash', authRateLimit, getInviteData);
 router.post('/setup-profile', authRateLimit, setupUserProfile);
 
 // Admin invite routes (public - no authentication required)
 router.post('/admin/process', authRateLimit, processAdminInvite);
-router.get('/admin/:hash', getAdminInviteData);
+router.get('/admin/:hash', authRateLimit, getAdminInviteData);
 router.post('/admin/setup', authRateLimit, setupAdminProfile);
 
 // Authenticated routes

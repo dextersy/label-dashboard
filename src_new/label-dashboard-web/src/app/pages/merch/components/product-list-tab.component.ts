@@ -50,12 +50,15 @@ export class ProductListTabComponent implements OnInit {
         const chipsHtml = item.categories?.length
           ? item.categories.map(c => `<span class="category-chip" style="margin-left:6px;">${c.name}</span>`).join('')
           : '';
+        const wooHtml = item.woocommerce_id
+          ? `<span class="woo-badge" style="margin-left:6px;" title="Synced to WooCommerce">✓ WC</span>`
+          : '';
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:10px;">
             ${imgHtml}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0;">
-                <span style="font-weight:600;color:#111827;">${item.name}</span>${chipsHtml}
+                <span style="font-weight:600;color:#111827;">${item.name}</span>${chipsHtml}${wooHtml}
               </div>
               ${skuHtml}
             </div>

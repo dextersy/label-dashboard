@@ -1515,6 +1515,15 @@ svg {
   align-items: center;
 }
 
+// WooCommerce sync indicator — subtle checkmark, no border
+.woo-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
 // Quick-add suggestion chip (categories page)
 .category-suggestion-chip {
   display: inline-flex;

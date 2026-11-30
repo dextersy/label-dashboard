@@ -97,8 +97,9 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
   }
 
   loadAttributes(): void {
+    if (!this.productId) return;
     this.loadingAttributes = true;
-    this.locationService.getProductAttributes().subscribe({
+    this.locationService.getProductAttributes(this.productId).subscribe({
       next: (attrs) => { this.attributes = attrs; this.loadingAttributes = false; },
       error: () => { this.loadingAttributes = false; },
     });
@@ -162,9 +163,9 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
   // --- Attribute management ---
 
   addAttribute(): void {
-    if (!this.newAttributeName.trim() || this.saving) return;
+    if (!this.productId || !this.newAttributeName.trim() || this.saving) return;
     this.saving = true;
-    this.locationService.createProductAttribute({ name: this.newAttributeName.trim() }).subscribe({
+    this.locationService.createProductAttribute(this.productId, { name: this.newAttributeName.trim() }).subscribe({
       next: (attr) => {
         this.attributes.push(attr);
         this.newAttributeName = '';

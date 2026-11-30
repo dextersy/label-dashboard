@@ -4,6 +4,7 @@ import { sequelize } from '../config/database';
 interface ProductAttributeAttributes {
   id: number;
   brand_id: number;
+  product_id?: number | null;
   name: string;
   sort_order: number;
   created_at?: Date;
@@ -15,6 +16,7 @@ interface ProductAttributeCreationAttributes extends Optional<ProductAttributeAt
 class ProductAttribute extends Model<ProductAttributeAttributes, ProductAttributeCreationAttributes> implements ProductAttributeAttributes {
   public id!: number;
   public brand_id!: number;
+  public product_id?: number | null;
   public name!: string;
   public sort_order!: number;
 
@@ -34,6 +36,10 @@ ProductAttribute.init(
     brand_id: {
       type: DataTypes.INTEGER,
       allowNull: false,
+    },
+    product_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
     name: {
       type: DataTypes.STRING(100),
@@ -55,8 +61,8 @@ ProductAttribute.init(
       { fields: ['brand_id'] },
       {
         unique: true,
-        fields: ['brand_id', 'name'],
-        name: 'product_attribute_brand_name_unique',
+        fields: ['product_id', 'name'],
+        name: 'product_attribute_product_name_unique',
       },
     ],
   }

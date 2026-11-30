@@ -7,29 +7,39 @@ import { ProductGalleryTabComponent } from './components/product-gallery-tab.com
 import { ProductSalesTabComponent } from './components/product-sales-tab.component';
 import { ProductInventoryTabComponent } from './components/product-inventory-tab.component';
 import { ProductVariantsTabComponent } from './components/product-variants-tab.component';
+import { ProductIntegrationsTabComponent } from './components/product-integrations-tab.component';
 import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-page-nav/in-page-nav.component';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
+import { AuthService } from '../../services/auth.service';
 
 @Component({
   selector: 'app-merch',
   standalone: true,
-  imports: [CommonModule, ProductListTabComponent, ProductDetailTabComponent, ProductGalleryTabComponent, ProductSalesTabComponent, ProductInventoryTabComponent, ProductVariantsTabComponent, InPageNavComponent, BreadcrumbComponent],
+  imports: [CommonModule, ProductListTabComponent, ProductDetailTabComponent, ProductGalleryTabComponent, ProductSalesTabComponent, ProductInventoryTabComponent, ProductVariantsTabComponent, ProductIntegrationsTabComponent, InPageNavComponent, BreadcrumbComponent],
   templateUrl: './merch.component.html',
 })
 export class MerchComponent implements OnInit {
   activeTab: string = 'products';
   productId: number | null = null;
+  isAdmin = false;
 
-  productNavTabs: InPageNavTab[] = [
-    { id: 'product-detail', label: 'Details', icon: 'info' },
-    { id: 'product-gallery', label: 'Gallery', icon: 'images' },
-    { id: 'product-variants', label: 'Variants', icon: 'layers' },
-    { id: 'product-inventory', label: 'Inventory', icon: 'package' },
-  ];
+  get productNavTabs(): InPageNavTab[] {
+    const tabs: InPageNavTab[] = [
+      { id: 'product-detail', label: 'Details', icon: 'info' },
+      { id: 'product-gallery', label: 'Gallery', icon: 'images' },
+      { id: 'product-variants', label: 'Variants', icon: 'layers' },
+      { id: 'product-inventory', label: 'Inventory', icon: 'package' },
+    ];
+    if (this.isAdmin) {
+      tabs.push({ id: 'product-integrations', label: 'Integrations', icon: 'link' });
+    }
+    return tabs;
+  }
 
-  constructor(private route: ActivatedRoute, private router: Router) {}
+  constructor(private route: ActivatedRoute, private router: Router, private authService: AuthService) {}
 
   ngOnInit(): void {
+    this.isAdmin = this.authService.isAdmin();
     this.route.data.subscribe(data => {
       this.activeTab = data['tab'] || 'products';
     });
@@ -54,6 +64,8 @@ export class MerchComponent implements OnInit {
       this.router.navigate(['/merch/products', this.productId, 'variants']);
     } else if (tabId === 'product-inventory') {
       this.router.navigate(['/merch/products', this.productId, 'inventory']);
+    } else if (tabId === 'product-integrations') {
+      this.router.navigate(['/merch/products', this.productId, 'integrations']);
     }
   }
 }

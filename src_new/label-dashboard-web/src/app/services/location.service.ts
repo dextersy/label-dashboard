@@ -56,12 +56,13 @@ export class LocationService {
   }
 
   // Product Attributes
-  getProductAttributes(): Observable<ProductAttribute[]> {
-    return this.http.get<ProductAttribute[]>(`${this.baseUrl}/product-attributes`, { headers: this.getAuthHeaders() });
+  getProductAttributes(productId: number): Observable<ProductAttribute[]> {
+    const params = new HttpParams().set('product_id', productId);
+    return this.http.get<ProductAttribute[]>(`${this.baseUrl}/product-attributes`, { headers: this.getAuthHeaders(), params });
   }
 
-  createProductAttribute(data: { name: string; sort_order?: number }): Observable<ProductAttribute> {
-    return this.http.post<ProductAttribute>(`${this.baseUrl}/product-attributes`, data, { headers: this.getAuthHeaders() });
+  createProductAttribute(productId: number, data: { name: string; sort_order?: number }): Observable<ProductAttribute> {
+    return this.http.post<ProductAttribute>(`${this.baseUrl}/product-attributes`, { ...data, product_id: productId }, { headers: this.getAuthHeaders() });
   }
 
   updateProductAttribute(id: number, data: Partial<{ name: string; sort_order: number }>): Observable<ProductAttribute> {

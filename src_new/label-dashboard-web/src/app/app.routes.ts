@@ -53,6 +53,7 @@ import { ProductFormComponent } from './pages/merch/product-form/product-form.co
 import { MerchSalesComponent } from './pages/merch/merch-sales/merch-sales.component';
 import { MerchCategoriesComponent } from './pages/merch/merch-categories/merch-categories.component';
 import { MerchLocationsComponent } from './pages/merch/merch-locations/merch-locations.component';
+import { MerchIntegrationsComponent } from './pages/merch/merch-integrations/merch-integrations.component';
 import { campaignsAccessGuard } from './guards/campaigns-access.guard';
 import { WristbandOrderReviewComponent } from './pages/events/wristband-order-review/wristband-order-review.component';
 import { EventInviteComponent } from './pages/event-invite/event-invite.component';
@@ -153,9 +154,11 @@ export const routes: Routes = [
       { path: 'products/:id/sales', component: MerchComponent, data: { tab: 'product-sales' } },
       { path: 'products/:id/variants', component: MerchComponent, data: { tab: 'product-variants' } },
       { path: 'products/:id/inventory', component: MerchComponent, data: { tab: 'product-inventory' } },
+      { path: 'products/:id/integrations', component: MerchComponent, canActivate: [adminGuard], data: { tab: 'product-integrations' } },
       { path: 'products/:id/edit', component: ProductFormComponent, canActivate: [adminGuard] },
       { path: 'categories', component: MerchCategoriesComponent, canActivate: [adminGuard] },
       { path: 'locations', component: MerchLocationsComponent, canActivate: [adminGuard] },
+      { path: 'integrations', component: MerchIntegrationsComponent, canActivate: [adminGuard] },
     ]
   },
 

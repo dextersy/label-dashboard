@@ -330,6 +330,8 @@ Artist.belongsToMany(Product, {
 // ProductAttribute relationships
 ProductAttribute.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
 Brand.hasMany(ProductAttribute, { foreignKey: 'brand_id', as: 'productAttributes' });
+ProductAttribute.belongsTo(Product, { foreignKey: 'product_id', as: 'product' });
+Product.hasMany(ProductAttribute, { foreignKey: 'product_id', as: 'attributes' });
 ProductAttribute.hasMany(ProductAttributeValue, { foreignKey: 'attribute_id', as: 'values', onDelete: 'CASCADE' });
 ProductAttributeValue.belongsTo(ProductAttribute, { foreignKey: 'attribute_id', as: 'attribute' });
 

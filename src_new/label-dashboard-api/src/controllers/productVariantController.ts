@@ -72,19 +72,19 @@ export const createProductVariant = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Product does not have variants enabled' });
     }
 
-    // Validate attribute_value_ids: must be an array, all must belong to this brand's attributes
+    // Validate attribute_value_ids: must be an array, all must belong to this product's attributes
     if (!Array.isArray(attribute_value_ids) || attribute_value_ids.length === 0) {
       return res.status(400).json({ error: 'attribute_value_ids must be a non-empty array' });
     }
 
-    // Load all provided attribute values and verify they belong to the brand
+    // Load all provided attribute values and verify they belong to this product
     const attrValues = await ProductAttributeValue.findAll({
       where: { id: attribute_value_ids },
-      include: [{ model: ProductAttribute, as: 'attribute', where: { brand_id: brandId }, attributes: ['id', 'name', 'brand_id'] }],
+      include: [{ model: ProductAttribute, as: 'attribute', where: { product_id: productId }, attributes: ['id', 'name', 'product_id'] }],
     });
 
     if (attrValues.length !== attribute_value_ids.length) {
-      return res.status(400).json({ error: 'One or more attribute values not found or do not belong to this brand' });
+      return res.status(400).json({ error: 'One or more attribute values not found or do not belong to this product' });
     }
 
     // Ensure at most one value per attribute
@@ -145,11 +145,11 @@ export const updateProductVariant = async (req: AuthRequest, res: Response) => {
 
       const attrValues = await ProductAttributeValue.findAll({
         where: { id: attribute_value_ids },
-        include: [{ model: ProductAttribute, as: 'attribute', where: { brand_id: brandId }, attributes: ['id', 'name'] }],
+        include: [{ model: ProductAttribute, as: 'attribute', where: { product_id: productId }, attributes: ['id', 'name', 'product_id'] }],
       });
 
       if (attrValues.length !== attribute_value_ids.length) {
-        return res.status(400).json({ error: 'One or more attribute values not found or do not belong to this brand' });
+        return res.status(400).json({ error: 'One or more attribute values not found or do not belong to this product' });
       }
 
       const attributeIds = attrValues.map((v: any) => v.attribute_id);

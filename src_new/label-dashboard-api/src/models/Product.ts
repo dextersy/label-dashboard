@@ -14,6 +14,9 @@ interface ProductAttributes {
   artist_id?: number | null;
   status: ProductStatus;
   has_variants: boolean;
+  woocommerce_id?: number | null;
+  sync_to_woocommerce?: boolean;
+  woocommerce_inventory_location_id?: number | null;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -29,6 +32,9 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public artist_id?: number | null;
   public status!: ProductStatus;
   public has_variants!: boolean;
+  public woocommerce_id?: number | null;
+  public sync_to_woocommerce?: boolean;
+  public woocommerce_inventory_location_id?: number | null;
 
   // Association properties
   public brand?: any;
@@ -93,6 +99,19 @@ Product.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
+    },
+    woocommerce_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    sync_to_woocommerce: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    woocommerce_inventory_location_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
   },
   {
