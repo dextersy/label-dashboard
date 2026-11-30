@@ -30,6 +30,7 @@ import {
   ProductVariant,
   ProductInventory,
   InventoryTransaction,
+  Location,
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
 
@@ -437,10 +438,18 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
             continue;
           }
 
-          const locationId: number | null | undefined = (product as any).woocommerce_inventory_location_id;
+          let locationId: number | null | undefined = (product as any).woocommerce_inventory_location_id;
           if (!locationId) {
-            console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} has no woocommerce_inventory_location_id, skipping`);
-            continue;
+            const defaultLocation = await Location.findOne({
+              where: { brand_id: brandId, is_default: true },
+              transaction: t,
+            });
+            if (!defaultLocation) {
+              console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} has no woocommerce_inventory_location_id and brand has no default location, skipping`);
+              continue;
+            }
+            locationId = (defaultLocation as any).id;
+            console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} using default location ${locationId}`);
           }
 
           let variantId: number | null = null;
