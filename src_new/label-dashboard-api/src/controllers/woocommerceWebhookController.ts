@@ -307,24 +307,29 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
       return res.status(200).json({ message: 'Webhook not configured' });
     }
 
-    // Verify HMAC-SHA256 signature
-    const rawBody: string | undefined = (req as any).rawBody;
-    if (!rawBody) {
-      return res.status(400).json({ error: 'Raw body not available' });
-    }
+    // Verify HMAC-SHA256 signature.
+    // In non-production environments (e.g. local dev via smee.io) signature
+    // verification is skipped because smee re-serializes the JSON body in
+    // transit, breaking the HMAC computed over the original raw bytes.
+    if (process.env.NODE_ENV === 'production') {
+      const rawBody: string | undefined = (req as any).rawBody;
+      if (!rawBody) {
+        return res.status(400).json({ error: 'Raw body not available' });
+      }
 
-    const receivedSig = req.headers['x-wc-webhook-signature'] as string | undefined;
-    if (!receivedSig) {
-      return res.status(401).json({ error: 'Missing webhook signature' });
-    }
+      const receivedSig = req.headers['x-wc-webhook-signature'] as string | undefined;
+      if (!receivedSig) {
+        return res.status(401).json({ error: 'Missing webhook signature' });
+      }
 
-    const expectedSig = crypto
-      .createHmac('sha256', webhookSecret)
-      .update(rawBody, 'utf8')
-      .digest('base64');
+      const expectedSig = crypto
+        .createHmac('sha256', webhookSecret)
+        .update(rawBody, 'utf8')
+        .digest('base64');
 
-    if (!crypto.timingSafeEqual(Buffer.from(receivedSig), Buffer.from(expectedSig))) {
-      return res.status(401).json({ error: 'Invalid webhook signature' });
+      if (!crypto.timingSafeEqual(Buffer.from(receivedSig), Buffer.from(expectedSig))) {
+        return res.status(401).json({ error: 'Invalid webhook signature' });
+      }
     }
 
     // Parse order
