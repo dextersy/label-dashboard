@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
 import {
   WoocommerceSyncService,
@@ -18,7 +19,7 @@ type SyncStep = 'preview' | 'syncing' | 'results';
 @Component({
   selector: 'app-merch-integrations',
   standalone: true,
-  imports: [CommonModule, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, RouterLink, IconComponent, BreadcrumbComponent],
   templateUrl: './merch-integrations.component.html',
 })
 export class MerchIntegrationsComponent implements OnInit {
