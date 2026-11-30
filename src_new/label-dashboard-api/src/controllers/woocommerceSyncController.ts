@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
+import dns from 'dns';
 import crypto from 'crypto';
 import { Op, Transaction } from 'sequelize';
 import Brand from '../models/Brand';
@@ -15,6 +16,7 @@ import ProductAttribute from '../models/ProductAttribute';
 import ProductVariantAttribute from '../models/ProductVariantAttribute';
 import { sequelize } from '../config/database';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
+import Location from '../models/Location';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -24,6 +26,51 @@ interface AuthRequest extends Request {
 // Helpers
 // ---------------------------------------------------------------------------
 
+// Private/loopback ranges that must never be reached via SSRF.
+const PRIVATE_IP_PATTERNS = [
+  /^127\./,
+  /^10\./,
+  /^172\.(1[6-9]|2\d|3[01])\./,
+  /^192\.168\./,
+  /^169\.254\./,   // link-local (AWS metadata, etc.)
+  /^::1$/,         // IPv6 loopback
+  /^fc00:/i,       // IPv6 ULA
+  /^fe80:/i,       // IPv6 link-local
+];
+
+async function validateAndNormalizeUrl(raw: string): Promise<string> {
+  let url = raw.trim().replace(/\/$/, '');
+  if (!url.startsWith('https://')) {
+    throw new Error('WooCommerce URL must use HTTPS.');
+  }
+  const parsed = new URL(url);
+  const hostname = parsed.hostname;
+
+  // Reject bare IP addresses pointing to private ranges immediately.
+  if (PRIVATE_IP_PATTERNS.some((re) => re.test(hostname))) {
+    throw new Error('WooCommerce URL hostname resolves to a private address.');
+  }
+
+  // Resolve the hostname and confirm all resulting IPs are public.
+  const addresses = await dns.promises.resolve(hostname).catch(() => {
+    // resolve() only handles A records; try resolve4 + resolve6 fallback.
+    return dns.promises.resolve4(hostname).catch(() =>
+      dns.promises.resolve6(hostname).catch(() => {
+        throw new Error(`Unable to resolve WooCommerce URL hostname: ${hostname}`);
+      }),
+    );
+  });
+
+  for (const addr of addresses) {
+    if (PRIVATE_IP_PATTERNS.some((re) => re.test(addr))) {
+      throw new Error('WooCommerce URL hostname resolves to a private address.');
+    }
+  }
+
+  return url;
+}
+
+/** @deprecated Use validateAndNormalizeUrl for new call sites. */
 function normalizeUrl(raw: string): string {
   let url = raw.trim().replace(/\/$/, '');
   if (!url.startsWith('http://') && !url.startsWith('https://')) {
@@ -769,7 +816,12 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
     }
 
-    const storeUrl = normalizeUrl(woocommerce_url);
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
     const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
 
     const [wcProducts, wcCategories] = await Promise.all([
@@ -840,7 +892,12 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
     }
 
-    const storeUrl = normalizeUrl(woocommerce_url);
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
     const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
 
     const {
@@ -1249,8 +1306,14 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       product.sync_to_woocommerce = sync_to_woocommerce;
     }
     if ('woocommerce_inventory_location_id' in req.body) {
-      (product as any).woocommerce_inventory_location_id =
-        woocommerce_inventory_location_id != null ? parseInt(woocommerce_inventory_location_id, 10) : null;
+      const locationId = woocommerce_inventory_location_id != null
+        ? parseInt(woocommerce_inventory_location_id, 10)
+        : null;
+      if (locationId != null) {
+        const location = await Location.findOne({ where: { id: locationId, brand_id: brandId } });
+        if (!location) return res.status(400).json({ error: 'Invalid location.' });
+      }
+      (product as any).woocommerce_inventory_location_id = locationId;
     }
     await product.save();
 
