@@ -241,7 +241,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
               ]
             },
             { route: '/admin/subscription', title: 'Billing', adminOnly: true },
-            { route: '/admin/integrations', title: 'Channels', adminOnly: true },
+            { route: '/admin/integrations', title: 'Integrations', adminOnly: true },
             { route: '/admin/users', title: 'Users', adminOnly: true },
             {
               route: '/admin/tools',
