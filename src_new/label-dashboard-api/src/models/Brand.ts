@@ -41,6 +41,8 @@ interface BrandAttributes {
   woocommerce_url?: string;
   woocommerce_consumer_key?: string;
   woocommerce_consumer_secret?: string;
+  woocommerce_webhook_secret?: string | null;
+  woocommerce_webhook_id?: number | null;
   payout_schedule?: '1st_and_16th' | '1st_of_month' | 'every_friday' | null;
   payout_on_event_close?: boolean;
   payout_threshold?: number | null;
@@ -91,6 +93,8 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public woocommerce_url?: string;
   public woocommerce_consumer_key?: string;
   public woocommerce_consumer_secret?: string;
+  public woocommerce_webhook_secret?: string | null;
+  public woocommerce_webhook_id?: number | null;
   public payout_schedule?: '1st_and_16th' | '1st_of_month' | 'every_friday' | null;
   public payout_on_event_close?: boolean;
   public payout_threshold?: number | null;
@@ -348,6 +352,14 @@ Brand.init(
     },
     woocommerce_consumer_secret: {
       type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    woocommerce_webhook_secret: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    woocommerce_webhook_id: {
+      type: DataTypes.INTEGER,
       allowNull: true,
     },
     payout_schedule: {

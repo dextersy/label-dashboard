@@ -4,6 +4,11 @@ import {
   executeWoocommerceSync,
   updateProductWoocommerceSettings,
 } from '../controllers/woocommerceSyncController';
+import {
+  registerWooCommerceWebhook,
+  unregisterWooCommerceWebhook,
+  getWooCommerceWebhookStatus,
+} from '../controllers/woocommerceWebhookController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 
 const router = Router();
@@ -16,5 +21,10 @@ router.post('/sync', requireAdmin, executeWoocommerceSync as any);
 
 // Per-product WooCommerce settings (admin only); :id = product id
 router.put('/products/:id/settings', requireAdmin, updateProductWoocommerceSettings as any);
+
+// Webhook registration (admin only)
+router.get('/webhooks/status', requireAdmin, getWooCommerceWebhookStatus as any);
+router.post('/webhooks/register', requireAdmin, registerWooCommerceWebhook as any);
+router.delete('/webhooks', requireAdmin, unregisterWooCommerceWebhook as any);
 
 export default router;

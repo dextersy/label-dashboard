@@ -142,6 +142,14 @@ const startServer = async () => {
         req.rawBody = buf.toString('utf8');
       },
     }));
+
+    // Preserve raw body for WooCommerce order webhooks (HMAC-SHA256 verification)
+    app.use('/api/public/webhook/woocommerce', express.json({
+      limit: '1mb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    }));
     app.use(express.json({ limit: '50mb' }));
     app.use(express.urlencoded({ extended: true, limit: '50mb' }));
     app.use(cookieParser());
@@ -182,6 +190,7 @@ const startServer = async () => {
       { name: 'productAttributes', path: './routes/productAttribute' },
       { name: 'locations', path: './routes/location' },
       { name: 'woocommerceSync', path: './routes/woocommerceSync' },
+      { name: 'woocommerceWebhook', path: './routes/woocommerceWebhook' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -248,6 +257,7 @@ const startServer = async () => {
     const productAttributeRoutes = routes.productAttributes;
     const locationRoutes = routes.locations;
     const woocommerceSyncRoutes = routes.woocommerceSync;
+    const woocommerceWebhookRoutes = routes.woocommerceWebhook;
 
     console.log(`✅ Successfully loaded ${routeResults.length} route modules`);
 
@@ -278,6 +288,9 @@ const startServer = async () => {
     app.use('/api/product-attributes', productAttributeRoutes);
     app.use('/api/locations', locationRoutes);
     app.use('/api/woocommerce-sync', woocommerceSyncRoutes);
+
+    // WooCommerce webhook receiver (public — no auth, verified by HMAC signature)
+    app.use('/api/public/webhook/woocommerce', woocommerceWebhookRoutes);
 
     // Public API Routes (no authentication required)
     app.use('/api/public', publicRoutes);

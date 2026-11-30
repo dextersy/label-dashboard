@@ -1,0 +1,434 @@
+/**
+ * woocommerceWebhookController.ts
+ *
+ * Handles WooCommerce webhook registration and inbound order webhooks.
+ *
+ * Registration (admin):
+ *   POST /api/woocommerce-sync/webhooks/register
+ *   Creates (or replaces) a webhook on the brand's WooCommerce store that
+ *   fires on order.updated events. Stores the generated secret for later
+ *   signature verification.
+ *
+ * Receiver (public):
+ *   POST /api/webhooks/woocommerce/:brandId
+ *   Receives order events from WooCommerce. Verifies HMAC-SHA256 signature,
+ *   then decrements dashboard inventory for each line item. After updating
+ *   the dashboard, pushes the new counts to any other configured channels
+ *   (currently none, but designed for future expansion like Loyverse).
+ */
+
+import { Request, Response } from 'express';
+import crypto from 'crypto';
+import https from 'https';
+import http from 'http';
+import { URL } from 'url';
+import { Op } from 'sequelize';
+import {
+  sequelize,
+  Brand,
+  Product,
+  ProductVariant,
+  ProductInventory,
+  InventoryTransaction,
+} from '../models/index';
+import { pushInventoryToChannels } from '../utils/inventorySync';
+
+interface AuthRequest extends Request {
+  user: { id: number; brand_id: number; is_admin: boolean };
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function wcRequest(
+  urlStr: string,
+  key: string,
+  secret: string,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  body?: object,
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    // Over plain HTTP, the Authorization header is often stripped by nginx/Apache
+    // before reaching PHP. Use query-string auth instead, which always works.
+    const isHttp = urlStr.startsWith('http://');
+    let resolvedUrl = urlStr;
+    const extraHeaders: Record<string, string> = {};
+    if (isHttp) {
+      const sep = urlStr.includes('?') ? '&' : '?';
+      resolvedUrl = `${urlStr}${sep}consumer_key=${encodeURIComponent(key)}&consumer_secret=${encodeURIComponent(secret)}`;
+    } else {
+      extraHeaders['Authorization'] = `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
+    }
+
+    const parsed = new URL(resolvedUrl);
+    const bodyStr = body ? JSON.stringify(body) : undefined;
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const isLocalDev = parsed.hostname === 'localhost'
+      || /^127\./.test(parsed.hostname)
+      || parsed.hostname.endsWith('.local');
+    const options: any = {
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: parsed.pathname + parsed.search,
+      method,
+      headers: {
+        ...extraHeaders,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
+      },
+      timeout: 15000,
+      ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
+    };
+
+    const req = transport.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        let parsed: any = {};
+        try { parsed = JSON.parse(data); } catch { parsed = {}; }
+        resolve({ status: res.statusCode ?? 0, body: parsed });
+      });
+    });
+
+    req.on('timeout', () => { req.destroy(); reject(new Error('WC request timed out')); });
+    req.on('error', reject);
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
+
+/** Find or create a ProductInventory row; return it locked for update. */
+async function getOrCreateInventoryLocked(
+  productId: number,
+  locationId: number,
+  variantId: number | null,
+  t: any,
+): Promise<InstanceType<typeof ProductInventory>> {
+  let row = await (ProductInventory as any).findOne({
+    where: { product_id: productId, location_id: locationId, variant_id: variantId ?? null },
+    transaction: t,
+    lock: t.LOCK.UPDATE,
+  });
+  if (!row) {
+    row = await (ProductInventory as any).create(
+      { product_id: productId, location_id: locationId, variant_id: variantId ?? null, quantity: 0 },
+      { transaction: t },
+    );
+  }
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// POST /api/woocommerce-sync/webhooks/register
+// ---------------------------------------------------------------------------
+
+/**
+ * Registers a WooCommerce order webhook pointing at this API server.
+ * Requires API_PUBLIC_URL env var so WooCommerce knows where to send events.
+ *
+ * If a webhook was previously registered (brand.woocommerce_webhook_id is set),
+ * the old webhook is deleted from WooCommerce before creating a new one.
+ */
+export const registerWooCommerceWebhook = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+
+    const wcUrl: string | undefined = (brand as any).woocommerce_url;
+    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+
+    if (!(brand as any).woocommerce_enabled || !wcUrl || !wcKey || !wcSecret) {
+      return res.status(400).json({ error: 'WooCommerce is not configured for this brand' });
+    }
+
+    const apiPublicUrl = process.env.SERVER_URL;
+    if (!apiPublicUrl) {
+      return res.status(500).json({ error: 'SERVER_URL environment variable is not set' });
+    }
+
+    const deliveryUrl = `${apiPublicUrl}/api/public/webhook/woocommerce/${brandId}`;
+
+    // Delete previous webhook if one exists
+    const existingWebhookId = (brand as any).woocommerce_webhook_id;
+    if (existingWebhookId) {
+      await wcRequest(
+        `${wcUrl}/wp-json/wc/v3/webhooks/${existingWebhookId}?force=true`,
+        wcKey,
+        wcSecret,
+        'DELETE',
+      ).catch(() => {
+        // Non-fatal: webhook may have been deleted manually from WC side
+        console.warn(`[woocommerceWebhook] Could not delete old webhook ${existingWebhookId} from WC`);
+      });
+    }
+
+    // Generate a fresh secret and register the webhook
+    const webhookSecret = crypto.randomBytes(32).toString('hex');
+
+    const createResult = await wcRequest(
+      `${wcUrl}/wp-json/wc/v3/webhooks`,
+      wcKey,
+      wcSecret,
+      'POST',
+      {
+        name: 'Dashboard Inventory Sync',
+        topic: 'order.updated',
+        delivery_url: deliveryUrl,
+        secret: webhookSecret,
+        status: 'active',
+      },
+    );
+
+    if (createResult.status < 200 || createResult.status >= 300) {
+      console.error('[woocommerceWebhook] WC webhook creation failed:', JSON.stringify(createResult.body));
+      return res.status(502).json({
+        error: 'WooCommerce webhook creation failed',
+        details: createResult.body,
+      });
+    }
+
+    const wcWebhookId: number = createResult.body.id;
+
+    await (brand as any).update({
+      woocommerce_webhook_secret: webhookSecret,
+      woocommerce_webhook_id: wcWebhookId,
+    });
+
+    res.json({
+      message: 'Webhook registered successfully',
+      webhook_id: wcWebhookId,
+      delivery_url: deliveryUrl,
+    });
+  } catch (error) {
+    console.error('Register WooCommerce webhook error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// DELETE /api/woocommerce-sync/webhooks (unregister)
+// ---------------------------------------------------------------------------
+
+export const unregisterWooCommerceWebhook = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+
+    const existingWebhookId = (brand as any).woocommerce_webhook_id;
+    if (!existingWebhookId) {
+      return res.status(400).json({ error: 'No webhook is currently registered for this brand' });
+    }
+
+    const wcUrl: string | undefined = (brand as any).woocommerce_url;
+    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+
+    if (wcUrl && wcKey && wcSecret) {
+      await wcRequest(
+        `${wcUrl}/wp-json/wc/v3/webhooks/${existingWebhookId}?force=true`,
+        wcKey,
+        wcSecret,
+        'DELETE',
+      ).catch(() => {
+        console.warn(`[woocommerceWebhook] Could not delete webhook ${existingWebhookId} from WC`);
+      });
+    }
+
+    await (brand as any).update({
+      woocommerce_webhook_secret: null,
+      woocommerce_webhook_id: null,
+    });
+
+    res.json({ message: 'Webhook unregistered' });
+  } catch (error) {
+    console.error('Unregister WooCommerce webhook error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/woocommerce-sync/webhooks/status
+// ---------------------------------------------------------------------------
+
+export const getWooCommerceWebhookStatus = async (req: AuthRequest, res: Response) => {
+  try {
+    const brand = await Brand.findByPk(req.user.brand_id);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+
+    const webhookId = (brand as any).woocommerce_webhook_id;
+    res.json({
+      registered: !!webhookId,
+      webhook_id: webhookId ?? null,
+    });
+  } catch (error) {
+    console.error('Get WooCommerce webhook status error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/webhooks/woocommerce/:brandId  (public — no auth middleware)
+// ---------------------------------------------------------------------------
+
+/**
+ * Receives order.updated events from WooCommerce.
+ *
+ * Security:
+ *   - Verifies HMAC-SHA256 signature (X-WC-Webhook-Signature header).
+ *   - Only processes orders whose status is 'processing' or 'completed'
+ *     (i.e., payment confirmed).
+ *   - Uses source_reference = `wc_order_{orderId}` to deduplicate: an order
+ *     is only applied once even if WC sends multiple updates for it.
+ *
+ * Inventory logic:
+ *   - For each order line item, finds the matching dashboard product by
+ *     woocommerce_id (and variant by woocommerce_id if present).
+ *   - If the product has sync_inventory=true and woocommerce_inventory_location_id
+ *     is set, decrements that location's inventory by the ordered quantity.
+ *   - After all DB changes, pushes new quantities to other channels
+ *     (skipWooCommerce=true to avoid loops).
+ */
+export const handleWooCommerceOrderWebhook = async (req: Request, res: Response) => {
+  try {
+    const brandId = parseInt(req.params.brandId as string, 10);
+    if (isNaN(brandId)) return res.status(400).json({ error: 'Invalid brandId' });
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+
+    const webhookSecret: string | null | undefined = (brand as any).woocommerce_webhook_secret;
+    if (!webhookSecret) {
+      // Webhook not configured; return 200 to prevent WC from retrying
+      return res.status(200).json({ message: 'Webhook not configured' });
+    }
+
+    // Verify HMAC-SHA256 signature
+    const rawBody: string | undefined = (req as any).rawBody;
+    if (!rawBody) {
+      return res.status(400).json({ error: 'Raw body not available' });
+    }
+
+    const receivedSig = req.headers['x-wc-webhook-signature'] as string | undefined;
+    if (!receivedSig) {
+      return res.status(401).json({ error: 'Missing webhook signature' });
+    }
+
+    const expectedSig = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(rawBody, 'utf8')
+      .digest('base64');
+
+    if (!crypto.timingSafeEqual(Buffer.from(receivedSig), Buffer.from(expectedSig))) {
+      return res.status(401).json({ error: 'Invalid webhook signature' });
+    }
+
+    // Parse order
+    const order = req.body;
+    const topic = req.headers['x-wc-webhook-topic'] as string | undefined;
+
+    // Only process order.updated (and order.created as fallback)
+    if (topic && !topic.startsWith('order.')) {
+      return res.status(200).json({ message: 'Topic ignored' });
+    }
+
+    // Only process when payment is confirmed
+    const processableStatuses = ['processing', 'completed'];
+    if (!processableStatuses.includes(order.status)) {
+      return res.status(200).json({ message: `Order status '${order.status}' ignored` });
+    }
+
+    const orderId: number = order.id;
+    if (!orderId) return res.status(400).json({ error: 'Missing order ID' });
+
+    const sourceRef = `wc_order_${orderId}`;
+
+    // Check idempotency: have we already processed this order?
+    const existing = await InventoryTransaction.findOne({
+      where: { source_reference: sourceRef } as any,
+    });
+    if (existing) {
+      return res.status(200).json({ message: 'Order already processed' });
+    }
+
+    const lineItems: any[] = order.line_items ?? [];
+    if (lineItems.length === 0) {
+      return res.status(200).json({ message: 'No line items' });
+    }
+
+    // Collect post-change quantities to push to other channels after all DB work
+    const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number }> = [];
+
+    await sequelize.transaction(async (t) => {
+      for (const item of lineItems) {
+        const wcProductId: number = item.product_id;
+        const wcVariationId: number | null = item.variation_id || null;
+        const quantity: number = item.quantity ?? 0;
+        if (quantity <= 0) continue;
+
+        // Find matching dashboard product
+        const product = await Product.findOne({
+          where: { woocommerce_id: wcProductId, brand_id: brandId } as any,
+          transaction: t,
+        });
+        if (!product) continue;
+        if (!(product as any).sync_inventory_to_woocommerce) continue;
+
+        const locationId: number | null | undefined = (product as any).woocommerce_inventory_location_id;
+        if (!locationId) continue;
+
+        // Resolve variant if present
+        let variantId: number | null = null;
+        if (wcVariationId) {
+          const variant = await ProductVariant.findOne({
+            where: { woocommerce_id: wcVariationId, product_id: (product as any).id } as any,
+            transaction: t,
+          });
+          if (!variant) continue; // Cannot match variant — skip item
+          variantId = (variant as any).id;
+        }
+
+        const inventory = await getOrCreateInventoryLocked((product as any).id, locationId, variantId, t);
+        const currentQty: number = (inventory as any).quantity;
+        const newQty = Math.max(0, currentQty - quantity);
+
+        (inventory as any).quantity = newQty;
+        await (inventory as any).save({ transaction: t });
+
+        await InventoryTransaction.create({
+          product_id: (product as any).id,
+          location_id: locationId,
+          variant_id: variantId,
+          type: 'sale',
+          quantity_change: -(currentQty - newQty),
+          quantity_after: newQty,
+          notes: `WooCommerce order #${orderId}`,
+          source: 'woocommerce_order',
+          source_reference: sourceRef,
+        } as any, { transaction: t });
+
+        channelPushQueue.push({ productId: (product as any).id, locationId, variantId, newQty });
+      }
+    });
+
+    // Push to other channels (skip WooCommerce to avoid loops)
+    for (const item of channelPushQueue) {
+      pushInventoryToChannels(item.productId, item.locationId, item.variantId, item.newQty, {
+        skipWooCommerce: true,
+      });
+    }
+
+    res.status(200).json({ message: 'Webhook processed', items_processed: channelPushQueue.length });
+  } catch (error) {
+    console.error('WooCommerce order webhook error:', error);
+    // Return 200 to prevent WC from flooding retries on server errors
+    res.status(200).json({ error: 'Internal server error (logged)' });
+  }
+};
