@@ -1193,6 +1193,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(dp.status); }
 
           if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
+          if (!dp.sync_to_woocommerce) { dp.sync_to_woocommerce = true; dashChanged = true; }
 
           if (dashChanged) await dp.save({ transaction: t });
 
@@ -1382,6 +1383,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         await sequelize.transaction(async (t: Transaction) => {
           dp.woocommerce_id = wcProductId;
+          dp.sync_to_woocommerce = true;
           await dp.save({ transaction: t });
 
           // Clear all stale variant woocommerce_ids first (handles store reconnections
