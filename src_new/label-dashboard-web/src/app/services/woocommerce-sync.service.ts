@@ -131,4 +131,19 @@ export class WoocommerceSyncService {
       { headers: this.getAuthHeaders() },
     );
   }
+
+  matchProduct(productId: number): Observable<{ match: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null }> {
+    return this.http.get<{ match: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null }>(
+      `${this.baseUrl}/woocommerce-sync/products/${productId}/match`,
+      { headers: this.getAuthHeaders() },
+    );
+  }
+
+  pushProduct(productId: number, wcProductId?: number): Observable<{ woocommerce_id: number; sync_to_woocommerce: boolean }> {
+    return this.http.post<{ woocommerce_id: number; sync_to_woocommerce: boolean }>(
+      `${this.baseUrl}/woocommerce-sync/products/${productId}/push`,
+      wcProductId != null ? { wc_product_id: wcProductId } : {},
+      { headers: this.getAuthHeaders() },
+    );
+  }
 }

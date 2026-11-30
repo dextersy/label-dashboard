@@ -1451,3 +1451,173 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     return res.status(500).json({ error: 'Internal server error' });
   }
 };
+
+// ---------------------------------------------------------------------------
+// GET /api/woocommerce-sync/products/:id/match
+// Try to match a single dashboard product against WooCommerce by SKU or name.
+// Returns { match: { wc_id, wc_name, wc_sku, match_type } | null }
+// ---------------------------------------------------------------------------
+
+export const matchProductAgainstWoocommerce = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const productId = parseInt(req.params.id as string, 10);
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.woocommerce_enabled) return res.status(400).json({ error: 'WooCommerce is not enabled for this brand.' });
+    const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
+    if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+      return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
+    }
+
+    const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
+
+    const wcResult = await fetchAllWcPages(
+      `${storeUrl}/wp-json/wc/v3/products`,
+      woocommerce_consumer_key,
+      woocommerce_consumer_secret,
+    );
+    const wcProducts = wcResult.items;
+
+    // Try to match by SKU first, then by name
+    let match: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null = null;
+
+    if (product.sku) {
+      const bySkuWc = wcProducts.find((w: any) => w.sku && w.sku === product.sku);
+      if (bySkuWc) {
+        match = { wc_id: bySkuWc.id, wc_name: bySkuWc.name, wc_sku: bySkuWc.sku, match_type: 'sku' };
+      }
+    }
+
+    if (!match && product.name) {
+      let best: { item: any; score: number } | null = null;
+      for (const w of wcProducts) {
+        const score = nameSimilarity(product.name, w.name ?? '');
+        if (score >= NAME_SIMILARITY_THRESHOLD && (!best || score > best.score)) {
+          best = { item: w, score };
+        }
+      }
+      if (best) {
+        match = { wc_id: best.item.id, wc_name: best.item.name, wc_sku: best.item.sku ?? '', match_type: 'name' };
+      }
+    }
+
+    return res.json({ match });
+  } catch (err: any) {
+    console.error('Match product error:', err);
+    const isTimeout = err?.message?.includes('timed out');
+    if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
+    return res.status(500).json({ error: 'Failed to match product against WooCommerce.' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/woocommerce-sync/products/:id/push
+// Push a single dashboard product to WooCommerce.
+// If product has no woocommerce_id, creates it on WC.
+// If product already has woocommerce_id, updates it on WC.
+// Optionally accepts { wc_product_id } in body to link to a specific WC product before pushing.
+// Sets sync_to_woocommerce = true on success.
+// ---------------------------------------------------------------------------
+
+export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const productId = parseInt(req.params.id as string, 10);
+    const { wc_product_id: wcIdOverride } = req.body ?? {};
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.woocommerce_enabled) return res.status(400).json({ error: 'WooCommerce is not enabled for this brand.' });
+    const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
+    if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+      return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
+    }
+
+    const product = await Product.findOne({
+      where: { id: productId, brand_id: brandId },
+      include: [
+        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+        { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+        {
+          model: ProductVariant, as: 'variants',
+          include: [
+            {
+              model: ProductVariantAttribute, as: 'variantAttributes',
+              include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+            },
+          ],
+        },
+      ],
+    } as any);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
+
+    const wcKey = woocommerce_consumer_key;
+    const wcSecret = woocommerce_consumer_secret;
+    const dpJson = (product as any).toJSON();
+
+    let syncLocationId: number | null = null;
+    let productInventoryQty: number | null = null;
+    if (dpJson.track_inventory) {
+      syncLocationId = await getSyncLocationId(dpJson.woocommerce_inventory_location_id, brandId);
+      if (syncLocationId != null) {
+        productInventoryQty = await getInventoryQty(dpJson.id, syncLocationId, null);
+      }
+    }
+
+    const targetWcId: number | null = wcIdOverride ?? product.woocommerce_id ?? null;
+
+    if (targetWcId) {
+      // Update existing WC product
+      const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      const result = await wcRequest(
+        `${storeUrl}/wp-json/wc/v3/products/${targetWcId}`,
+        wcKey, wcSecret, 'PUT', payload,
+      );
+      if (result.status < 200 || result.status >= 300) {
+        const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+        return res.status(502).json({ error: `WooCommerce returned HTTP ${result.status}: ${wcMsg}` });
+      }
+      product.woocommerce_id = targetWcId;
+      product.sync_to_woocommerce = true;
+      await product.save();
+    } else {
+      // Create new WC product
+      const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
+      if (result.status < 200 || result.status >= 300) {
+        const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+        return res.status(502).json({ error: `WooCommerce returned HTTP ${result.status}: ${wcMsg}` });
+      }
+      product.woocommerce_id = result.body.id;
+      product.sync_to_woocommerce = true;
+      await product.save();
+    }
+
+    return res.json({
+      woocommerce_id: product.woocommerce_id,
+      sync_to_woocommerce: product.sync_to_woocommerce,
+    });
+  } catch (err: any) {
+    console.error('Push product to WooCommerce error:', err);
+    const isTimeout = err?.message?.includes('timed out');
+    if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
+    return res.status(500).json({ error: 'Failed to push product to WooCommerce.' });
+  }
+};
