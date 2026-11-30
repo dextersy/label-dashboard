@@ -1,7 +1,7 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
 
-export type InventoryTransactionType = 'adjustment' | 'transfer_out' | 'transfer_in';
+export type InventoryTransactionType = 'adjustment' | 'transfer_out' | 'transfer_in' | 'sale';
 
 interface InventoryTransactionAttributes {
   id: number;
@@ -17,6 +17,10 @@ interface InventoryTransactionAttributes {
   quantity_after: number;
   notes?: string | null;
   created_by_user_id?: number | null;
+  /** Channel that originated this transaction, e.g. 'manual' or 'woocommerce_order' */
+  source?: string | null;
+  /** External reference, e.g. the WooCommerce order ID, for idempotency checks */
+  source_reference?: string | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -34,6 +38,8 @@ class InventoryTransaction extends Model<InventoryTransactionAttributes, Invento
   public quantity_after!: number;
   public notes?: string | null;
   public created_by_user_id?: number | null;
+  public source?: string | null;
+  public source_reference?: string | null;
 
   public readonly created_at!: Date;
   public readonly updated_at!: Date;
@@ -63,7 +69,7 @@ InventoryTransaction.init(
       allowNull: true,
     },
     type: {
-      type: DataTypes.ENUM('adjustment', 'transfer_out', 'transfer_in'),
+      type: DataTypes.ENUM('adjustment', 'transfer_out', 'transfer_in', 'sale'),
       allowNull: false,
     },
     quantity_change: {
@@ -80,6 +86,14 @@ InventoryTransaction.init(
     },
     created_by_user_id: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    source: {
+      type: DataTypes.STRING(50),
+      allowNull: true,
+    },
+    source_reference: {
+      type: DataTypes.STRING(255),
       allowNull: true,
     },
   },
