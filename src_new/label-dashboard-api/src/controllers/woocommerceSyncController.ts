@@ -366,10 +366,9 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
     .filter((c: any) => c.woocommerce_id)
     .map((c: any) => ({ id: c.woocommerce_id }));
 
-  const images = (product.images ?? []).map((img: any) => {
-    const src = img.path.startsWith('http') ? img.path : `${storeUrl}${img.path}`;
-    return { src };
-  });
+  const images = (product.images ?? [])
+    .filter((img: any) => img.path?.startsWith('http'))
+    .map((img: any) => ({ src: img.path }));
 
   const base: any = {
     name: product.name,
