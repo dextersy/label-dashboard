@@ -1318,6 +1318,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           dp.woocommerce_id = wcProductId;
           await dp.save({ transaction: t });
 
+          // Clear all stale variant woocommerce_ids first (handles store reconnections
+          // where old IDs from the previous store are no longer valid), then apply
+          // the new IDs for variants that were successfully pushed.
+          await ProductVariant.update({ woocommerce_id: null }, { where: { product_id: dp.id }, transaction: t });
           for (const [dashVarId, wcVarId] of variantWcIdMap.entries()) {
             await ProductVariant.update({ woocommerce_id: wcVarId }, { where: { id: dashVarId }, transaction: t });
           }
