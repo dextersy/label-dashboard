@@ -100,6 +100,14 @@
                   Deselect any items you don't want to sync, then confirm.
                 </p>
 
+                @if (preview!.warnings?.length) {
+                  <div class="tw-rounded-lg tw-border tw-border-amber-200 tw-bg-amber-50 tw-px-4 tw-py-3 tw-mb-5">
+                    @for (w of preview!.warnings; track $index) {
+                      <p class="tw-text-xs tw-text-amber-800 tw-m-0">⚠ {{ w }}</p>
+                    }
+                  </div>
+                }
+
                 <!-- Three-column layout on desktop -->
                 <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
 

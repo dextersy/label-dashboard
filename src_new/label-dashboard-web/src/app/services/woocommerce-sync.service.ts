@@ -53,6 +53,7 @@ export interface SyncCategoryGroup {
 }
 
 export interface SyncPreview {
+  warnings: string[];
   products: SyncProductGroup;
   categories: SyncCategoryGroup;
 }
