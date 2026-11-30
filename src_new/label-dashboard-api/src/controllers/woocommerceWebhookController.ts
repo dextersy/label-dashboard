@@ -343,96 +343,142 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
       return res.status(200).json({ message: 'Topic ignored' });
     }
 
-    // Only process when payment is confirmed
-    const processableStatuses = ['processing', 'completed'];
-    if (!processableStatuses.includes(order.status)) {
-      return res.status(200).json({ message: `Order status '${order.status}' ignored` });
-    }
-
     const orderId: number = order.id;
     if (!orderId) return res.status(400).json({ error: 'Missing order ID' });
 
-    const sourceRef = `wc_order_${orderId}`;
+    const isCancellation = order.status === 'cancelled';
+    // WooCommerce reduces stock on 'on-hold' (pending payment) as well as 'processing'/'completed'
+    const isProcessable = ['processing', 'completed', 'on-hold'].includes(order.status);
 
-    // Check idempotency: have we already processed this order?
-    const existing = await InventoryTransaction.findOne({
-      where: { source_reference: sourceRef } as any,
-    });
-    if (existing) {
-      return res.status(200).json({ message: 'Order already processed' });
-    }
-
-    const lineItems: any[] = order.line_items ?? [];
-    if (lineItems.length === 0) {
-      return res.status(200).json({ message: 'No line items' });
+    if (!isProcessable && !isCancellation) {
+      return res.status(200).json({ message: `Order status '${order.status}' ignored` });
     }
 
     // Collect post-change quantities to push to other channels after all DB work
     const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number }> = [];
 
-    await sequelize.transaction(async (t) => {
-      for (const item of lineItems) {
-        const wcProductId: number = item.product_id;
-        const wcVariationId: number | null = item.variation_id || null;
-        const quantity: number = item.quantity ?? 0;
-        if (quantity <= 0) continue;
+    if (isCancellation) {
+      // Reverse the deduction from the original sale, if we processed it
+      const cancelRef = `wc_order_${orderId}_cancelled`;
+      const alreadyReversed = await InventoryTransaction.findOne({ where: { source_reference: cancelRef } as any });
+      if (alreadyReversed) {
+        return res.status(200).json({ message: 'Cancellation already processed' });
+      }
 
-        // Find matching dashboard product
-        const product = await Product.findOne({
-          where: { woocommerce_id: wcProductId, brand_id: brandId } as any,
-          transaction: t,
-        });
-        if (!product) {
-          console.log(`[woocommerceWebhook] order ${orderId}: no dashboard product matched wcProductId=${wcProductId}`);
-          continue;
-        }
-        if (!(product as any).sync_inventory_to_woocommerce) {
-          console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} sync_inventory_to_woocommerce=false, skipping`);
-          continue;
-        }
+      const saleTransactions = await InventoryTransaction.findAll({
+        where: { source_reference: `wc_order_${orderId}`, source: 'woocommerce_order' } as any,
+      });
+      if (saleTransactions.length === 0) {
+        return res.status(200).json({ message: 'No matching sale transactions to reverse' });
+      }
 
-        const locationId: number | null | undefined = (product as any).woocommerce_inventory_location_id;
-        if (!locationId) {
-          console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} has no woocommerce_inventory_location_id, skipping`);
-          continue;
-        }
+      await sequelize.transaction(async (t) => {
+        for (const saleTx of saleTransactions) {
+          const restoreQty = Math.abs((saleTx as any).quantity_change);
+          if (restoreQty <= 0) continue;
 
-        // Resolve variant if present
-        let variantId: number | null = null;
-        if (wcVariationId) {
-          const variant = await ProductVariant.findOne({
-            where: { woocommerce_id: wcVariationId, product_id: (product as any).id } as any,
+          const inventory = await getOrCreateInventoryLocked(
+            (saleTx as any).product_id, (saleTx as any).location_id, (saleTx as any).variant_id, t,
+          );
+          const newQty = (inventory as any).quantity + restoreQty;
+          (inventory as any).quantity = newQty;
+          await (inventory as any).save({ transaction: t });
+
+          await InventoryTransaction.create({
+            product_id: (saleTx as any).product_id,
+            location_id: (saleTx as any).location_id,
+            variant_id: (saleTx as any).variant_id,
+            type: 'return',
+            quantity_change: restoreQty,
+            quantity_after: newQty,
+            notes: `WooCommerce order #${orderId} cancelled`,
+            source: 'woocommerce_order',
+            source_reference: cancelRef,
+          } as any, { transaction: t });
+
+          channelPushQueue.push({
+            productId: (saleTx as any).product_id,
+            locationId: (saleTx as any).location_id,
+            variantId: (saleTx as any).variant_id,
+            newQty,
+          });
+        }
+      });
+    } else {
+      // Normal sale — deduct stock
+      const sourceRef = `wc_order_${orderId}`;
+      const existing = await InventoryTransaction.findOne({ where: { source_reference: sourceRef } as any });
+      if (existing) {
+        return res.status(200).json({ message: 'Order already processed' });
+      }
+
+      const lineItems: any[] = order.line_items ?? [];
+      if (lineItems.length === 0) {
+        return res.status(200).json({ message: 'No line items' });
+      }
+
+      await sequelize.transaction(async (t) => {
+        for (const item of lineItems) {
+          const wcProductId: number = item.product_id;
+          const wcVariationId: number | null = item.variation_id || null;
+          const quantity: number = item.quantity ?? 0;
+          if (quantity <= 0) continue;
+
+          const product = await Product.findOne({
+            where: { woocommerce_id: wcProductId, brand_id: brandId } as any,
             transaction: t,
           });
-          if (!variant) {
-            console.log(`[woocommerceWebhook] order ${orderId}: no variant matched wcVariationId=${wcVariationId} for product ${(product as any).id}, skipping item`);
+          if (!product) {
+            console.log(`[woocommerceWebhook] order ${orderId}: no dashboard product matched wcProductId=${wcProductId}`);
             continue;
           }
-          variantId = (variant as any).id;
+          if (!(product as any).sync_inventory_to_woocommerce) {
+            console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} sync_inventory_to_woocommerce=false, skipping`);
+            continue;
+          }
+
+          const locationId: number | null | undefined = (product as any).woocommerce_inventory_location_id;
+          if (!locationId) {
+            console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} has no woocommerce_inventory_location_id, skipping`);
+            continue;
+          }
+
+          let variantId: number | null = null;
+          if (wcVariationId) {
+            const variant = await ProductVariant.findOne({
+              where: { woocommerce_id: wcVariationId, product_id: (product as any).id } as any,
+              transaction: t,
+            });
+            if (!variant) {
+              console.log(`[woocommerceWebhook] order ${orderId}: no variant matched wcVariationId=${wcVariationId} for product ${(product as any).id}, skipping item`);
+              continue;
+            }
+            variantId = (variant as any).id;
+          }
+
+          const inventory = await getOrCreateInventoryLocked((product as any).id, locationId, variantId, t);
+          const currentQty: number = (inventory as any).quantity;
+          const newQty = Math.max(0, currentQty - quantity);
+
+          (inventory as any).quantity = newQty;
+          await (inventory as any).save({ transaction: t });
+
+          await InventoryTransaction.create({
+            product_id: (product as any).id,
+            location_id: locationId,
+            variant_id: variantId,
+            type: 'sale',
+            quantity_change: -(currentQty - newQty),
+            quantity_after: newQty,
+            notes: `WooCommerce order #${orderId}`,
+            source: 'woocommerce_order',
+            source_reference: sourceRef,
+          } as any, { transaction: t });
+
+          channelPushQueue.push({ productId: (product as any).id, locationId, variantId, newQty });
         }
-
-        const inventory = await getOrCreateInventoryLocked((product as any).id, locationId, variantId, t);
-        const currentQty: number = (inventory as any).quantity;
-        const newQty = Math.max(0, currentQty - quantity);
-
-        (inventory as any).quantity = newQty;
-        await (inventory as any).save({ transaction: t });
-
-        await InventoryTransaction.create({
-          product_id: (product as any).id,
-          location_id: locationId,
-          variant_id: variantId,
-          type: 'sale',
-          quantity_change: -(currentQty - newQty),
-          quantity_after: newQty,
-          notes: `WooCommerce order #${orderId}`,
-          source: 'woocommerce_order',
-          source_reference: sourceRef,
-        } as any, { transaction: t });
-
-        channelPushQueue.push({ productId: (product as any).id, locationId, variantId, newQty });
-      }
-    });
+      });
+    }
 
     // Push to other channels (skip WooCommerce to avoid loops)
     for (const item of channelPushQueue) {
