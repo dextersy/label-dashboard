@@ -336,6 +336,8 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
     const order = req.body;
     const topic = req.headers['x-wc-webhook-topic'] as string | undefined;
 
+    console.log(`[woocommerceWebhook] brandId=${brandId} topic=${topic} orderId=${order?.id} status=${order?.status} lineItems=${order?.line_items?.length ?? 0}`);
+
     // Only process order.updated (and order.created as fallback)
     if (topic && !topic.startsWith('order.')) {
       return res.status(200).json({ message: 'Topic ignored' });
@@ -380,11 +382,20 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
           where: { woocommerce_id: wcProductId, brand_id: brandId } as any,
           transaction: t,
         });
-        if (!product) continue;
-        if (!(product as any).sync_inventory_to_woocommerce) continue;
+        if (!product) {
+          console.log(`[woocommerceWebhook] order ${orderId}: no dashboard product matched wcProductId=${wcProductId}`);
+          continue;
+        }
+        if (!(product as any).sync_inventory_to_woocommerce) {
+          console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} sync_inventory_to_woocommerce=false, skipping`);
+          continue;
+        }
 
         const locationId: number | null | undefined = (product as any).woocommerce_inventory_location_id;
-        if (!locationId) continue;
+        if (!locationId) {
+          console.log(`[woocommerceWebhook] order ${orderId}: product ${(product as any).id} has no woocommerce_inventory_location_id, skipping`);
+          continue;
+        }
 
         // Resolve variant if present
         let variantId: number | null = null;
@@ -393,7 +404,10 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
             where: { woocommerce_id: wcVariationId, product_id: (product as any).id } as any,
             transaction: t,
           });
-          if (!variant) continue; // Cannot match variant — skip item
+          if (!variant) {
+            console.log(`[woocommerceWebhook] order ${orderId}: no variant matched wcVariationId=${wcVariationId} for product ${(product as any).id}, skipping item`);
+            continue;
+          }
           variantId = (variant as any).id;
         }
 
