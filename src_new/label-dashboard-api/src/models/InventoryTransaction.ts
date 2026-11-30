@@ -1,7 +1,7 @@
 import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
 
-export type InventoryTransactionType = 'adjustment' | 'transfer_out' | 'transfer_in' | 'sale';
+export type InventoryTransactionType = 'adjustment' | 'transfer_out' | 'transfer_in' | 'sale' | 'return';
 
 interface InventoryTransactionAttributes {
   id: number;
@@ -69,7 +69,7 @@ InventoryTransaction.init(
       allowNull: true,
     },
     type: {
-      type: DataTypes.ENUM('adjustment', 'transfer_out', 'transfer_in', 'sale'),
+      type: DataTypes.ENUM('adjustment', 'transfer_out', 'transfer_in', 'sale', 'return'),
       allowNull: false,
     },
     quantity_change: {
