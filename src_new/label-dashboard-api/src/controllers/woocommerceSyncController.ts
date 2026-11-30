@@ -70,15 +70,6 @@ async function validateAndNormalizeUrl(raw: string): Promise<string> {
   return url;
 }
 
-/** @deprecated Use validateAndNormalizeUrl for new call sites. */
-function normalizeUrl(raw: string): string {
-  let url = raw.trim().replace(/\/$/, '');
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    url = `https://${url}`;
-  }
-  return url;
-}
-
 function basicAuthHeader(key: string, secret: string): string {
   return `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
 }
@@ -125,8 +116,13 @@ function wcRequest(
   });
 }
 
-/** Fetch all pages from a WooCommerce paginated endpoint (up to 500 items). */
-async function fetchAllWcPages(baseUrl: string, auth: string): Promise<any[]> {
+const WC_PAGE_LIMIT = 500;
+
+/**
+ * Fetch all pages from a WooCommerce paginated endpoint (up to WC_PAGE_LIMIT items).
+ * Returns an object with the items and a flag indicating whether the result was truncated.
+ */
+async function fetchAllWcPages(baseUrl: string, auth: string): Promise<{ items: any[]; truncated: boolean }> {
   const items: any[] = [];
   let page = 1;
   const perPage = 100;
@@ -137,9 +133,9 @@ async function fetchAllWcPages(baseUrl: string, auth: string): Promise<any[]> {
     items.push(...result.body);
     if (result.body.length < perPage) break;
     page++;
-    if (items.length >= 500) break;
+    if (items.length >= WC_PAGE_LIMIT) return { items, truncated: true };
   }
-  return items;
+  return { items, truncated: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -176,9 +172,17 @@ async function downloadImageToS3(
       };
 
       const req = transport.request(options, (res) => {
-        // Follow redirects
-        if ((res.statusCode === 301 || res.statusCode === 302) && res.headers.location) {
-          fetchImage(res.headers.location, redirects + 1);
+        // Follow redirects — validate the redirect target to prevent SSRF
+        if ((res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 307 || res.statusCode === 308) && res.headers.location) {
+          const location = res.headers.location;
+          res.resume();
+          let redirectParsed: URL;
+          try { redirectParsed = new URL(location, url); } catch { resolve(null); return; }
+          if (PRIVATE_IP_PATTERNS.some((re) => re.test(redirectParsed.hostname))) {
+            resolve(null);
+            return;
+          }
+          fetchImage(redirectParsed.href, redirects + 1);
           return;
         }
         if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
@@ -824,7 +828,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
     }
     const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
 
-    const [wcProducts, wcCategories] = await Promise.all([
+    const [wcProductsResult, wcCategoriesResult] = await Promise.all([
       fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, auth),
       fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, auth),
     ]);
@@ -849,14 +853,23 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       ProductCategory.findAll({ where: { brand_id: brandId, deleted_at: { [Op.is as any]: null } } }),
     ]);
 
+    const warnings: string[] = [];
+    if (wcProductsResult.truncated) {
+      warnings.push(`Only the first ${WC_PAGE_LIMIT} WooCommerce products were loaded. Some products may not appear in the preview.`);
+    }
+    if (wcCategoriesResult.truncated) {
+      warnings.push(`Only the first ${WC_PAGE_LIMIT} WooCommerce categories were loaded. Some categories may not appear in the preview.`);
+    }
+
     return res.json({
+      warnings,
       products: matchProducts(
         dashboardProducts.map((p) => p.toJSON()),
-        wcProducts,
+        wcProductsResult.items,
       ),
       categories: matchCategories(
         dashboardCategories.map((c) => c.toJSON()),
-        wcCategories,
+        wcCategoriesResult.items,
       ),
     });
   } catch (err: any) {
@@ -1073,10 +1086,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         // Pre-fetch WC variations before opening the transaction (external HTTP call)
         let wcVariations: any[] = [];
         if (wcp.type === 'variable') {
-          wcVariations = await fetchAllWcPages(
+          wcVariations = (await fetchAllWcPages(
             `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
             auth,
-          );
+          )).items;
         }
 
         await sequelize.transaction(async (t: Transaction) => {
@@ -1170,10 +1183,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         // Pre-fetch WC variations before opening the transaction (external HTTP call)
         let varDetails: any[] = [];
         if (wcp.type === 'variable') {
-          varDetails = await fetchAllWcPages(
+          varDetails = (await fetchAllWcPages(
             `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
             auth,
-          );
+          )).items;
         }
 
         let created: any;
