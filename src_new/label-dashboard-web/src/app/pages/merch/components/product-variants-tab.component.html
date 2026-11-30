@@ -244,8 +244,8 @@
 
   } <!-- end @else (not loading) -->
 
-  <!-- Attributes section (always shown when admin) -->
-  @if (isAdmin) {
+  <!-- Attributes section (shown when admin and variants are enabled) -->
+  @if (isAdmin && hasVariants) {
     <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad">
       <div class="tw-flex tw-items-center tw-justify-between tw-mb-4">
         <div>
