@@ -147,7 +147,7 @@ export const registerWooCommerceWebhook = async (req: AuthRequest, res: Response
       return res.status(400).json({ error: 'WooCommerce is not configured for this brand' });
     }
 
-    const apiPublicUrl = process.env.SERVER_URL;
+    const apiPublicUrl = process.env.WEBHOOK_DELIVERY_BASE_URL || process.env.SERVER_URL;
     if (!apiPublicUrl) {
       return res.status(500).json({ error: 'SERVER_URL environment variable is not set' });
     }
