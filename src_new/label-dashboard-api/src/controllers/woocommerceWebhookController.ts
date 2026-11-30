@@ -147,12 +147,12 @@ export const registerWooCommerceWebhook = async (req: AuthRequest, res: Response
       return res.status(400).json({ error: 'WooCommerce is not configured for this brand' });
     }
 
-    const apiPublicUrl = process.env.WEBHOOK_DELIVERY_BASE_URL || process.env.SERVER_URL;
-    if (!apiPublicUrl) {
-      return res.status(500).json({ error: 'SERVER_URL environment variable is not set' });
-    }
-
-    const deliveryUrl = `${apiPublicUrl}/api/public/webhook/woocommerce/${brandId}`;
+    const deliveryUrl = process.env.WOOCOMMERCE_WEBHOOK_DELIVERY_URL
+      || (() => {
+        const base = process.env.SERVER_URL;
+        if (!base) throw new Error('SERVER_URL environment variable is not set');
+        return `${base}/api/public/webhook/woocommerce/${brandId}`;
+      })();
 
     // Delete previous webhook if one exists
     const existingWebhookId = (brand as any).woocommerce_webhook_id;
