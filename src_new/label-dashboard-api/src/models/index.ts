@@ -350,6 +350,7 @@ ProductAttributeValue.belongsToMany(ProductVariant, {
   otherKey: 'variant_id',
   as: 'variants',
 });
+ProductVariant.hasMany(ProductVariantAttribute, { foreignKey: 'variant_id', as: 'variantAttributes' });
 ProductVariantAttribute.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
 ProductVariantAttribute.belongsTo(ProductAttributeValue, { foreignKey: 'attribute_value_id', as: 'attributeValue' });
 

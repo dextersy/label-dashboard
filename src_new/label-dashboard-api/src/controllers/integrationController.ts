@@ -1,11 +1,14 @@
 import { Request, Response } from 'express';
-import https from 'https';
+import https, { AgentOptions } from 'https';
 import http from 'http';
 import { URL } from 'url';
 import Brand from '../models/Brand';
 
-// Reject URLs pointing at private/loopback ranges or non-HTTPS schemes
+// Reject URLs pointing at private/loopback ranges or non-HTTPS schemes.
+// In development (NODE_ENV !== 'production') these checks are skipped so that
+// local WordPress instances (http://localhost/...) can be tested.
 function assertPublicHttpsUrl(urlStr: string): void {
+  if (process.env.NODE_ENV !== 'production') return;
   const parsed = new URL(urlStr);
   if (parsed.protocol !== 'https:') throw new Error('Only HTTPS URLs are allowed.');
   const h = parsed.hostname.toLowerCase();
@@ -20,28 +23,45 @@ function assertPublicHttpsUrl(urlStr: string): void {
   ) throw new Error('URL resolves to a private or reserved address.');
 }
 
-// Generic helper: make an outbound HTTPS GET and resolve with { status, body }
-function fetchJson(urlStr: string, headers: Record<string, string>): Promise<{ status: number; body: any }> {
+// Generic helper: make an outbound HTTP/HTTPS GET and resolve with { status, body }.
+// Follows up to 5 redirects. In development, disables TLS verification for
+// localhost/127.x targets so Local by Flywheel (and similar) self-signed certs work.
+function fetchJson(urlStr: string, headers: Record<string, string>, redirects = 0): Promise<{ status: number; body: any }> {
   assertPublicHttpsUrl(urlStr);
   return new Promise((resolve, reject) => {
     const parsed = new URL(urlStr);
-    const lib = parsed.protocol === 'https:' ? https : http;
-    const options = {
+    const isHttps = parsed.protocol === 'https:';
+    const lib = isHttps ? https : http;
+    const isLocalhost = parsed.hostname === 'localhost' || /^127\./.test(parsed.hostname) || parsed.hostname.endsWith('.local');
+
+    const agentOptions: AgentOptions = (isLocalhost && isHttps)
+      ? { rejectUnauthorized: false }
+      : {};
+
+    const options: any = {
       hostname: parsed.hostname,
-      port: parsed.port || (parsed.protocol === 'https:' ? 443 : 80),
+      port: parsed.port || (isHttps ? 443 : 80),
       path: parsed.pathname + parsed.search,
       method: 'GET',
       headers,
       timeout: 10000,
+      ...(isHttps ? { agent: new https.Agent(agentOptions) } : {}),
     };
 
     const req = lib.request(options, (res) => {
+      const status = res.statusCode ?? 0;
+      if ([301, 302, 307, 308].includes(status) && res.headers.location && redirects < 5) {
+        res.resume();
+        const location = new URL(res.headers.location, urlStr).toString();
+        fetchJson(location, headers, redirects + 1).then(resolve).catch(reject);
+        return;
+      }
       let data = '';
       res.on('data', (chunk) => { data += chunk; });
       res.on('end', () => {
         let body: any = {};
         try { body = JSON.parse(data); } catch { body = {}; }
-        resolve({ status: res.statusCode ?? 0, body });
+        resolve({ status, body });
       });
     });
 
@@ -106,10 +126,17 @@ export const testWoocommerceConnection = async (req: Request, res: Response) => 
     }
 
     // GET /wp-json/wc/v3/system_status requires auth and proves both connectivity + credentials.
+    // Over HTTP, Apache/nginx often strips the Authorization header before it reaches PHP,
+    // so fall back to query-string auth which always works regardless of protocol.
+    const isHttp = storeUrl.startsWith('http://');
+    const authQuery = isHttp
+      ? `?consumer_key=${encodeURIComponent(consumerKey)}&consumer_secret=${encodeURIComponent(consumerSecret)}`
+      : '';
     const encoded = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
-    const result = await fetchJson(`${storeUrl}/wp-json/wc/v3/system_status`, {
-      'Authorization': `Basic ${encoded}`,
+    const result = await fetchJson(`${storeUrl}/wp-json/wc/v3/system_status${authQuery}`, {
+      ...(isHttp ? {} : { 'Authorization': `Basic ${encoded}` }),
       'Accept': 'application/json',
+      'User-Agent': 'Mozilla/5.0',
     });
 
     if (result.status === 200 && result.body?.environment) {
@@ -127,6 +154,7 @@ export const testWoocommerceConnection = async (req: Request, res: Response) => 
       return res.json({ success: false, message: `WooCommerce returned an unexpected response (HTTP ${result.status}).` });
     }
   } catch (err: any) {
+    console.log('[wc catch]', err?.code, JSON.stringify(err?.message));
     const isTimeout = err?.message?.includes('timed out');
     if (isTimeout) return res.json({ success: false, message: 'Connection to the WooCommerce store timed out.' });
     const isUnreachable = err?.code === 'ECONNREFUSED' || err?.code === 'ENOTFOUND';

@@ -5,18 +5,20 @@ import { URL } from 'url';
 import dns from 'dns';
 import crypto from 'crypto';
 import { Op, Transaction } from 'sequelize';
-import Brand from '../models/Brand';
-import Product from '../models/Product';
-import ProductVariant from '../models/ProductVariant';
-import ProductImage from '../models/ProductImage';
-import ProductCategory from '../models/ProductCategory';
-import ProductProductCategory from '../models/ProductProductCategory';
-import ProductAttributeValue from '../models/ProductAttributeValue';
-import ProductAttribute from '../models/ProductAttribute';
-import ProductVariantAttribute from '../models/ProductVariantAttribute';
-import { sequelize } from '../config/database';
+import {
+  sequelize,
+  Brand,
+  Product,
+  ProductVariant,
+  ProductImage,
+  ProductCategory,
+  ProductProductCategory,
+  ProductAttributeValue,
+  ProductAttribute,
+  ProductVariantAttribute,
+  Location,
+} from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
-import Location from '../models/Location';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -40,9 +42,18 @@ const PRIVATE_IP_PATTERNS = [
 
 async function validateAndNormalizeUrl(raw: string): Promise<string> {
   let url = raw.trim().replace(/\/$/, '');
-  if (!url.startsWith('https://')) {
+  const isDev = process.env.NODE_ENV !== 'production';
+
+  if (!isDev && !url.startsWith('https://')) {
     throw new Error('WooCommerce URL must use HTTPS.');
   }
+  if (!url.startsWith('https://') && !url.startsWith('http://')) {
+    throw new Error('WooCommerce URL must start with http:// or https://.');
+  }
+
+  // In development, skip SSRF checks so local WordPress instances work.
+  if (isDev) return url;
+
   const parsed = new URL(url);
   const hostname = parsed.hostname;
 
@@ -70,33 +81,46 @@ async function validateAndNormalizeUrl(raw: string): Promise<string> {
   return url;
 }
 
-function basicAuthHeader(key: string, secret: string): string {
-  return `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
-}
-
 function wcRequest(
   urlStr: string,
-  auth: string,
+  key: string,
+  secret: string,
   method: 'GET' | 'POST' | 'PUT',
   body?: object,
 ): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
-    const parsed = new URL(urlStr);
+    // Over plain HTTP, the Authorization header is often stripped by nginx/Apache
+    // before reaching PHP. Use query-string auth instead, which always works.
+    const isHttp = urlStr.startsWith('http://');
+    let resolvedUrl = urlStr;
+    const extraHeaders: Record<string, string> = {};
+    if (isHttp) {
+      const sep = urlStr.includes('?') ? '&' : '?';
+      resolvedUrl = `${urlStr}${sep}consumer_key=${encodeURIComponent(key)}&consumer_secret=${encodeURIComponent(secret)}`;
+    } else {
+      extraHeaders['Authorization'] = `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
+    }
+
+    const parsed = new URL(resolvedUrl);
     const bodyStr = body ? JSON.stringify(body) : undefined;
     const isHttps = parsed.protocol === 'https:';
     const transport = isHttps ? https : http;
-    const options = {
+    const isLocalDev = parsed.hostname === 'localhost'
+      || /^127\./.test(parsed.hostname)
+      || parsed.hostname.endsWith('.local');
+    const options: any = {
       hostname: parsed.hostname,
       port: parsed.port || (isHttps ? 443 : 80),
       path: parsed.pathname + parsed.search,
       method,
       headers: {
-        Authorization: auth,
+        ...extraHeaders,
         Accept: 'application/json',
         'Content-Type': 'application/json',
         ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
       },
       timeout: 15000,
+      ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
     };
 
     const req = transport.request(options, (res) => {
@@ -122,13 +146,13 @@ const WC_PAGE_LIMIT = 500;
  * Fetch all pages from a WooCommerce paginated endpoint (up to WC_PAGE_LIMIT items).
  * Returns an object with the items and a flag indicating whether the result was truncated.
  */
-async function fetchAllWcPages(baseUrl: string, auth: string): Promise<{ items: any[]; truncated: boolean }> {
+async function fetchAllWcPages(baseUrl: string, key: string, secret: string): Promise<{ items: any[]; truncated: boolean }> {
   const items: any[] = [];
   let page = 1;
   const perPage = 100;
   while (true) {
     const url = `${baseUrl}?per_page=${perPage}&page=${page}`;
-    const result = await wcRequest(url, auth, 'GET');
+    const result = await wcRequest(url, key, secret, 'GET');
     if (result.status !== 200 || !Array.isArray(result.body) || result.body.length === 0) break;
     items.push(...result.body);
     if (result.body.length < perPage) break;
@@ -511,7 +535,16 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
     .map((c: any) => ({ id: c.woocommerce_id }));
 
   const images = (product.images ?? [])
-    .filter((img: any) => img.path?.startsWith('http'))
+    .filter((img: any) => {
+      if (!img.path?.startsWith('http')) return false;
+      try {
+        const h = new URL(img.path).hostname.toLowerCase();
+        if (h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) ||
+            /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+            h.endsWith('.local')) return false;
+      } catch { return false; }
+      return true;
+    })
     .map((img: any) => ({ src: img.path }));
 
   const base: any = {
@@ -645,7 +678,8 @@ async function syncVariantsBidirectional(
   wcProduct: any,
   wcVariations: any[],
   storeUrl: string,
-  auth: string,
+  wcKey: string,
+  wcSecret: string,
   t?: Transaction,
 ): Promise<void> {
   // Ensure attributes exist on dashboard (from WC)
@@ -709,7 +743,7 @@ async function syncVariantsBidirectional(
       if (Object.keys(wcChanges).length > 0) {
         await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations/${wcv.id}`,
-          auth, 'PUT', wcChanges,
+          wcKey, wcSecret, 'PUT', wcChanges,
         );
       }
 
@@ -783,7 +817,7 @@ async function syncVariantsBidirectional(
 
       const result = await wcRequest(
         `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations`,
-        auth, 'POST',
+        wcKey, wcSecret, 'POST',
         {
           sku: dv.sku ?? '',
           regular_price: dv.price_override != null ? String(dv.price_override) : '',
@@ -826,11 +860,9 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
     } catch (urlErr: any) {
       return res.status(400).json({ error: urlErr.message });
     }
-    const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
-
     const [wcProductsResult, wcCategoriesResult] = await Promise.all([
-      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, auth),
-      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, auth),
+      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, woocommerce_consumer_key, woocommerce_consumer_secret),
+      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, woocommerce_consumer_key, woocommerce_consumer_secret),
     ]);
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
@@ -911,7 +943,8 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     } catch (urlErr: any) {
       return res.status(400).json({ error: urlErr.message });
     }
-    const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
+    const wcKey = woocommerce_consumer_key;
+    const wcSecret = woocommerce_consumer_secret;
 
     const {
       matched_products = [],
@@ -940,7 +973,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/categories/${match.wc_category_id}`,
-          auth, 'GET',
+          wcKey, wcSecret, 'GET',
         );
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC category #${match.wc_category_id}`);
@@ -974,7 +1007,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         });
 
         if (Object.keys(wcChanges).length > 0) {
-          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories/${wcc.id}`, auth, 'PUT', wcChanges);
+          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories/${wcc.id}`, wcKey, wcSecret, 'PUT', wcChanges);
         }
         results.categories_synced++;
       } catch (e: any) {
@@ -986,7 +1019,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/categories/${wcCatId}`,
-          auth, 'GET',
+          wcKey, wcSecret, 'GET',
         );
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC category #${wcCatId}`);
@@ -1029,7 +1062,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const payload: any = { name: dc.name };
         if (dc.slug) payload.slug = dc.slug;
         if (dc.description) payload.description = dc.description;
-        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories`, auth, 'POST', payload);
+        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories`, wcKey, wcSecret, 'POST', payload);
         if (result.status >= 200 && result.status < 300) {
           await sequelize.transaction(async (t: Transaction) => {
             dc.woocommerce_id = result.body.id;
@@ -1072,7 +1105,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${match.wc_product_id}`,
-          auth, 'GET',
+          wcKey, wcSecret, 'GET',
         );
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC product #${match.wc_product_id}`);
@@ -1088,7 +1121,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         if (wcp.type === 'variable') {
           wcVariations = (await fetchAllWcPages(
             `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-            auth,
+            wcKey, wcSecret,
           )).items;
         }
 
@@ -1140,14 +1173,14 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           // Variant sync inside the same transaction so product + variants are atomic
           if (wcp.type === 'variable' || dp.has_variants) {
-            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, auth, t);
+            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, wcKey, wcSecret, t);
           }
         });
 
         if (!dp) continue;
 
         if (Object.keys(wcChanges).length > 0) {
-          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, auth, 'PUT', wcChanges);
+          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, wcKey, wcSecret, 'PUT', wcChanges);
         }
 
         // Download WC images to S3 (done outside transaction to avoid long-running tx)
@@ -1173,7 +1206,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     // Import WC-only products
     for (const wcId of wc_products_to_import) {
       try {
-        const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, auth, 'GET');
+        const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, wcKey, wcSecret, 'GET');
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC product #${wcId}`);
           continue;
@@ -1185,7 +1218,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         if (wcp.type === 'variable') {
           varDetails = (await fetchAllWcPages(
             `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-            auth,
+            wcKey, wcSecret,
           )).items;
         }
 
@@ -1247,9 +1280,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const dp = await fetchProductWithDetails(productId);
         if (!dp) continue;
         const payload = buildWcProductPayload(dp.toJSON(), storeUrl);
-        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, auth, 'POST', payload);
+        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
         if (result.status < 200 || result.status >= 300) {
-          results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status}`);
+          const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+          results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status} — ${wcMsg}`);
           continue;
         }
 
@@ -1272,7 +1306,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             };
             const varResult = await wcRequest(
               `${storeUrl}/wp-json/wc/v3/products/${wcProductId}/variations`,
-              auth, 'POST', varPayload,
+              wcKey, wcSecret, 'POST', varPayload,
             );
             if (varResult.status >= 200 && varResult.status < 300) {
               variantWcIdMap.set(v.id, varResult.body.id);
