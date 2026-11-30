@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
+import crypto from 'crypto';
 import { Op, Transaction } from 'sequelize';
 import Brand from '../models/Brand';
 import Product from '../models/Product';
@@ -13,6 +14,7 @@ import ProductAttributeValue from '../models/ProductAttributeValue';
 import ProductAttribute from '../models/ProductAttribute';
 import ProductVariantAttribute from '../models/ProductVariantAttribute';
 import { sequelize } from '../config/database';
+import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -91,6 +93,91 @@ async function fetchAllWcPages(baseUrl: string, auth: string): Promise<any[]> {
     if (items.length >= 500) break;
   }
   return items;
+}
+
+// ---------------------------------------------------------------------------
+// Image download + S3 upload helper
+// ---------------------------------------------------------------------------
+
+/**
+ * Download an image from a remote URL and upload it to S3 under the same
+ * path pattern used by manual product image uploads:
+ *   products/{brandId}/{productId}/{uuid}.{ext}
+ *
+ * Returns the public S3 URL, or null if the download/upload fails.
+ */
+async function downloadImageToS3(
+  imageUrl: string,
+  brandId: number,
+  productId: number,
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const fetchImage = (url: string, redirects = 0): void => {
+      if (redirects > 5) { resolve(null); return; }
+      let parsed: URL;
+      try { parsed = new URL(url); } catch { resolve(null); return; }
+
+      const isHttps = parsed.protocol === 'https:';
+      const transport = isHttps ? https : http;
+      const options = {
+        hostname: parsed.hostname,
+        port: parsed.port || (isHttps ? 443 : 80),
+        path: parsed.pathname + parsed.search,
+        method: 'GET' as const,
+        headers: { Accept: 'image/*,*/*' },
+        timeout: 20000,
+      };
+
+      const req = transport.request(options, (res) => {
+        // Follow redirects
+        if ((res.statusCode === 301 || res.statusCode === 302) && res.headers.location) {
+          fetchImage(res.headers.location, redirects + 1);
+          return;
+        }
+        if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          resolve(null);
+          return;
+        }
+
+        const contentType = res.headers['content-type'] || 'image/jpeg';
+        const mimeToExt: Record<string, string> = {
+          'image/jpeg': '.jpg', 'image/jpg': '.jpg', 'image/png': '.png',
+          'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg',
+        };
+        // Try to get extension from URL path first, fall back to content-type
+        const urlExt = parsed.pathname.match(/\.[a-zA-Z0-9]+$/)?.[0]?.toLowerCase() ?? '';
+        const ext = ['.jpg','.jpeg','.png','.gif','.webp','.svg'].includes(urlExt)
+          ? urlExt
+          : (mimeToExt[contentType.split(';')[0].trim()] ?? '.jpg');
+
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+        res.on('end', async () => {
+          const buffer = Buffer.concat(chunks);
+          const key = `products/${brandId}/${productId}/${crypto.randomUUID()}${ext}`;
+          try {
+            const s3Result = await uploadToS3({
+              Bucket: process.env.S3_BUCKET!,
+              Key: key,
+              Body: buffer,
+              ContentType: contentType.split(';')[0].trim(),
+            });
+            resolve(s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key));
+          } catch {
+            resolve(null);
+          }
+        });
+        res.on('error', () => resolve(null));
+      });
+
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+      req.on('error', () => resolve(null));
+      req.end();
+    };
+
+    fetchImage(imageUrl);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -191,6 +278,12 @@ function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
     else if (status === 'fill_wc') fills_to_wc.push(key);
     else if (status === 'conflict') conflicts.push(key);
   }
+
+  // Images: fill additively — no conflict, just note which direction is missing
+  const dashHasImages = Array.isArray(dp.images) && dp.images.length > 0;
+  const wcHasImages = Array.isArray(wcp.images) && wcp.images.length > 0;
+  if (!dashHasImages && wcHasImages) fills_to_dashboard.push('images');
+  else if (dashHasImages && !wcHasImages) fills_to_wc.push('images');
 
   return { conflicts, fills_to_dashboard, fills_to_wc };
 }
@@ -963,6 +1056,18 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           if (dashChanged) await dp.save({ transaction: t });
 
+          // Images fill (download to S3 outside the transaction below; collect here)
+          const existingImages = await ProductImage.findAll({ where: { product_id: dp.id }, transaction: t });
+          if (existingImages.length === 0 && Array.isArray(wcp.images) && wcp.images.length > 0) {
+            // Will download after transaction — store wcp.images reference for post-tx processing
+            (dp as any).__wcImagesToDownload = wcp.images;
+          } else if (existingImages.length > 0 && (!wcp.images || wcp.images.length === 0)) {
+            // WC has no images — push dashboard images
+            wcChanges.images = existingImages
+              .filter((img: any) => img.path?.startsWith('http'))
+              .map((img: any) => ({ src: img.path }));
+          }
+
           // Variant sync inside the same transaction so product + variants are atomic
           if (wcp.type === 'variable' || dp.has_variants) {
             await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, auth, t);
@@ -973,6 +1078,20 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         if (Object.keys(wcChanges).length > 0) {
           await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, auth, 'PUT', wcChanges);
+        }
+
+        // Download WC images to S3 (done outside transaction to avoid long-running tx)
+        if (dp && (dp as any).__wcImagesToDownload?.length > 0) {
+          const wcImages: any[] = (dp as any).__wcImagesToDownload;
+          const sortBase = await ProductImage.max<number, ProductImage>('sort_order', { where: { product_id: dp.id } }) ?? -1;
+          for (let i = 0; i < wcImages.length; i++) {
+            const img = wcImages[i];
+            if (!img.src?.startsWith('http')) continue;
+            const s3Url = await downloadImageToS3(img.src, brandId, dp.id);
+            if (s3Url) {
+              await ProductImage.create({ product_id: dp.id, path: s3Url, sort_order: (sortBase as number) + 1 + i } as any);
+            }
+          }
         }
 
         results.products_synced++;
@@ -1033,6 +1152,18 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             await syncVariantsFromWc(created, brandId, wcp, varDetails, t);
           }
         });
+
+        // Download WC images to S3 after the transaction (external side effect)
+        if (Array.isArray(wcp.images) && wcp.images.length > 0) {
+          for (let i = 0; i < wcp.images.length; i++) {
+            const img = wcp.images[i];
+            if (!img.src?.startsWith('http')) continue;
+            const s3Url = await downloadImageToS3(img.src, brandId, created.id);
+            if (s3Url) {
+              await ProductImage.create({ product_id: created.id, path: s3Url, sort_order: i } as any);
+            }
+          }
+        }
 
         results.products_imported++;
       } catch (e: any) {
