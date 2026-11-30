@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
 import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
+import { pushProductChangesToWooCommerce, pushProductImagesToWooCommerce } from '../utils/inventorySync';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
 import path from 'path';
@@ -325,6 +326,15 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       has_variants: has_variants !== undefined ? Boolean(has_variants) : (product as any).has_variants,
     });
 
+    // Push only the changed fields to WooCommerce (best-effort, non-blocking)
+    const wcChanges: Parameters<typeof pushProductChangesToWooCommerce>[1] = {};
+    if (name !== undefined) wcChanges.name = name;
+    if (sku !== undefined) wcChanges.sku = sku || null;
+    if (description !== undefined) wcChanges.description = description || null;
+    if (price !== undefined) wcChanges.price = price != null ? price : null;
+    if (status !== undefined) wcChanges.status = status;
+    pushProductChangesToWooCommerce(productId, wcChanges);
+
     // If the release link changed, cascade release_id to all financial records for this product
     // so their recuperable pool and report queries reflect the new state.
     if (newReleaseId !== prevReleaseId) {
@@ -564,6 +574,9 @@ export const addProductImage = async (req: AuthRequest, res: Response) => {
       sort_order: sortOrder,
     });
 
+    // Push updated image list to WooCommerce (best-effort, non-blocking)
+    pushProductImagesToWooCommerce(productId);
+
     res.status(201).json(image);
   } catch (error) {
     console.error('Add product image error:', error);
@@ -600,6 +613,10 @@ export const deleteProductImage = async (req: AuthRequest, res: Response) => {
     }
 
     await image.destroy();
+
+    // Push updated image list to WooCommerce (best-effort, non-blocking)
+    pushProductImagesToWooCommerce(productId);
+
     res.json({ message: 'Image deleted' });
   } catch (error) {
     console.error('Delete product image error:', error);
@@ -639,6 +656,9 @@ export const reorderProductImages = async (req: AuthRequest, res: Response) => {
       where: { product_id: productId },
       order: [['sort_order', 'ASC']],
     });
+
+    // Push reordered image list to WooCommerce (best-effort, non-blocking)
+    pushProductImagesToWooCommerce(productId);
 
     res.json(images);
   } catch (error) {
