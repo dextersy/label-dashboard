@@ -397,20 +397,6 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
       variation: true,
       options: Array.from(values),
     }));
-
-    base.variations = (product.variants ?? []).map((v: any) => {
-      const attrs = (v.attributeValues ?? []).map((av: any) => ({
-        attribute: av.attribute?.name ?? 'Attribute',
-        option: av.value,
-      }));
-      return {
-        ...(v.woocommerce_id ? { id: v.woocommerce_id } : {}),
-        sku: v.sku ?? '',
-        regular_price: v.price_override != null ? String(v.price_override) : (product.price != null ? String(product.price) : ''),
-        status: v.status === 'active' ? 'publish' : 'draft',
-        attributes: attrs,
-      };
-    });
   }
 
   return base;
@@ -1066,25 +1052,39 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           continue;
         }
 
-        // Pre-fetch WC variations before opening the transaction (external HTTP call)
-        let pushedVarDetails: any[] = [];
-        if (dp.has_variants) {
-          pushedVarDetails = await fetchAllWcPages(
-            `${storeUrl}/wp-json/wc/v3/products/${result.body.id}/variations`,
-            auth,
-          );
+        const wcProductId: number = result.body.id;
+
+        // Push each variant via separate POST /products/:id/variations (WC ignores variations in product body)
+        const dpJson = dp.toJSON();
+        const variantWcIdMap = new Map<number, number>(); // dashVariantId -> wcVariationId
+        if (dpJson.has_variants && dpJson.variants?.length > 0) {
+          for (const v of dpJson.variants) {
+            const attrs = (v.attributeValues ?? []).map((av: any) => ({
+              name: av.attribute?.name ?? 'Attribute',
+              option: av.value,
+            }));
+            const varPayload = {
+              sku: v.sku ?? '',
+              regular_price: v.price_override != null ? String(v.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
+              status: v.status === 'active' ? 'publish' : 'draft',
+              attributes: attrs,
+            };
+            const varResult = await wcRequest(
+              `${storeUrl}/wp-json/wc/v3/products/${wcProductId}/variations`,
+              auth, 'POST', varPayload,
+            );
+            if (varResult.status >= 200 && varResult.status < 300) {
+              variantWcIdMap.set(v.id, varResult.body.id);
+            }
+          }
         }
 
         await sequelize.transaction(async (t: Transaction) => {
-          dp.woocommerce_id = result.body.id;
+          dp.woocommerce_id = wcProductId;
           await dp.save({ transaction: t });
 
-          if (dp.has_variants && pushedVarDetails.length > 0) {
-            const dbVariants = await ProductVariant.findAll({ where: { product_id: dp.id }, transaction: t });
-            for (const v of dbVariants) {
-              const wcv = pushedVarDetails.find((wv: any) => v.sku && wv.sku === v.sku);
-              if (wcv) await ProductVariant.update({ woocommerce_id: wcv.id }, { where: { id: v.id }, transaction: t });
-            }
+          for (const [dashVarId, wcVarId] of variantWcIdMap.entries()) {
+            await ProductVariant.update({ woocommerce_id: wcVarId }, { where: { id: dashVarId }, transaction: t });
           }
         });
 
