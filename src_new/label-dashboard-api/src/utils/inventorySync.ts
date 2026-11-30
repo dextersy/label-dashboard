@@ -18,26 +18,40 @@ import Location from '../models/Location';
 // controller to keep this utility self-contained and testable in isolation)
 // ---------------------------------------------------------------------------
 
-function wcPut(urlStr: string, auth: string, body: object): Promise<{ status: number; body: any }> {
+function wcPut(urlStr: string, key: string, secret: string, body: object): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
-    const parsed = new URL(urlStr);
+    // Over plain HTTP, the Authorization header is often stripped by nginx/Apache
+    // before reaching PHP. Use query-string auth instead, which always works.
+    const isHttp = urlStr.startsWith('http://');
+    let resolvedUrl = urlStr;
+    const extraHeaders: Record<string, string> = {};
+    if (isHttp) {
+      const sep = urlStr.includes('?') ? '&' : '?';
+      resolvedUrl = `${urlStr}${sep}consumer_key=${encodeURIComponent(key)}&consumer_secret=${encodeURIComponent(secret)}`;
+    } else {
+      extraHeaders['Authorization'] = `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
+    }
+
+    const parsed = new URL(resolvedUrl);
     const bodyStr = JSON.stringify(body);
     const isHttps = parsed.protocol === 'https:';
     const transport = isHttps ? https : http;
+    const isLocalDev = parsed.hostname === 'localhost'
+      || /^127\./.test(parsed.hostname)
+      || parsed.hostname.endsWith('.local');
     const options: any = {
       hostname: parsed.hostname,
       port: parsed.port || (isHttps ? 443 : 80),
       path: parsed.pathname + parsed.search,
       method: 'PUT' as const,
       headers: {
-        Authorization: auth,
+        ...extraHeaders,
         Accept: 'application/json',
         'Content-Type': 'application/json',
         'Content-Length': Buffer.byteLength(bodyStr),
       },
       timeout: 15000,
-      // Allow self-signed certificates (common on local/dev WooCommerce stores)
-      rejectUnauthorized: false,
+      ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
     };
 
     const req = transport.request(options, (res) => {
@@ -57,9 +71,6 @@ function wcPut(urlStr: string, auth: string, body: object): Promise<{ status: nu
   });
 }
 
-function basicAuth(key: string, secret: string): string {
-  return `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
-}
 
 // ---------------------------------------------------------------------------
 // Channel push helpers
@@ -98,7 +109,6 @@ async function pushToWooCommerce(
     return;
   }
 
-  const auth = basicAuth(wcKey, wcSecret);
   const payload = { stock_quantity: quantity, manage_stock: true };
 
   if (variantId !== null) {
@@ -114,7 +124,7 @@ async function pushToWooCommerce(
 
     const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
     console.log(`[inventorySync] PUT variation ${url} qty=${quantity}`);
-    const result = await wcPut(url, auth, payload);
+    const result = await wcPut(url, wcKey, wcSecret, payload);
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC variation PUT failed (${result.status}):`, result.body);
     } else {
@@ -124,7 +134,7 @@ async function pushToWooCommerce(
     // Push to the main product
     const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
     console.log(`[inventorySync] PUT product ${url} qty=${quantity}`);
-    const result = await wcPut(url, auth, payload);
+    const result = await wcPut(url, wcKey, wcSecret, payload);
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC product PUT failed (${result.status}):`, result.body);
     } else {

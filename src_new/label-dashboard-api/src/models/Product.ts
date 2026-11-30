@@ -36,7 +36,7 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public woocommerce_id?: number | null;
   public sync_to_woocommerce?: boolean;
   public woocommerce_inventory_location_id?: number | null;
-  public sync_inventory?: boolean;
+  public sync_inventory_to_woocommerce?: boolean;
 
   // Association properties
   public brand?: any;

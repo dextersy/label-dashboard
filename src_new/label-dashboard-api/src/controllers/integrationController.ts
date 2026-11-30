@@ -167,7 +167,6 @@ export const testWoocommerceConnection = async (req: Request, res: Response) => 
       return res.json({ success: false, message: `WooCommerce returned an unexpected response (HTTP ${result.status}).` });
     }
   } catch (err: any) {
-    console.log('[wc catch]', err?.code, JSON.stringify(err?.message));
     const isTimeout = err?.message?.includes('timed out');
     if (isTimeout) return res.json({ success: false, message: 'Connection to the WooCommerce store timed out.' });
     const isUnreachable = err?.code === 'ECONNREFUSED' || err?.code === 'ENOTFOUND';
