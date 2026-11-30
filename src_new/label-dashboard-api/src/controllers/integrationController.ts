@@ -3,6 +3,7 @@ import https, { AgentOptions } from 'https';
 import http from 'http';
 import { URL } from 'url';
 import Brand from '../models/Brand';
+import { registerWebhookForBrand } from './woocommerceWebhookController';
 
 // Reject URLs pointing at private/loopback ranges or non-HTTPS schemes.
 // In development (NODE_ENV !== 'production') these checks are skipped so that
@@ -143,6 +144,18 @@ export const testWoocommerceConnection = async (req: Request, res: Response) => 
       const wpVersion = result.body.environment?.wp_version;
       const wcVersion = result.body.environment?.wc_version;
       const versionStr = wpVersion && wcVersion ? ` (WP ${wpVersion}, WooCommerce ${wcVersion})` : '';
+
+      // Re-register the webhook if one was previously set up, so the delivery
+      // URL stays in sync whenever credentials or the server URL change.
+      if ((brand as any).woocommerce_webhook_id && (brand as any).woocommerce_enabled) {
+        try {
+          await registerWebhookForBrand(brand);
+        } catch (webhookErr) {
+          console.warn('[testWoocommerceConnection] Webhook re-registration failed:', webhookErr);
+          // Non-fatal — connection test still succeeded
+        }
+      }
+
       return res.json({ success: true, message: `Connected to WooCommerce store successfully${versionStr}.` });
     } else if (result.status === 401) {
       return res.json({ success: false, message: 'WooCommerce rejected the credentials. Verify your consumer key and secret, and ensure the API user has Administrator role.' });

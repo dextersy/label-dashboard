@@ -122,6 +122,62 @@ async function getOrCreateInventoryLocked(
 }
 
 // ---------------------------------------------------------------------------
+// Shared webhook registration logic
+// ---------------------------------------------------------------------------
+
+/**
+ * Registers (or replaces) the WooCommerce order webhook for a brand.
+ * Returns the new webhook ID and delivery URL on success, or throws on failure.
+ */
+export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: number; deliveryUrl: string }> {
+  const wcUrl: string = brand.woocommerce_url;
+  const wcKey: string = brand.woocommerce_consumer_key;
+  const wcSecret: string = brand.woocommerce_consumer_secret;
+
+  const deliveryUrl = process.env.WOOCOMMERCE_WEBHOOK_DELIVERY_URL
+    || (() => {
+      const base = process.env.SERVER_URL;
+      if (!base) throw new Error('SERVER_URL environment variable is not set');
+      return `${base}/api/public/webhook/woocommerce/${brand.id}`;
+    })();
+
+  // Delete previous webhook if one exists
+  if (brand.woocommerce_webhook_id) {
+    await wcRequest(
+      `${wcUrl}/wp-json/wc/v3/webhooks/${brand.woocommerce_webhook_id}?force=true`,
+      wcKey, wcSecret, 'DELETE',
+    ).catch(() => {
+      console.warn(`[woocommerceWebhook] Could not delete old webhook ${brand.woocommerce_webhook_id} from WC`);
+    });
+  }
+
+  const webhookSecret = crypto.randomBytes(32).toString('hex');
+  const createResult = await wcRequest(
+    `${wcUrl}/wp-json/wc/v3/webhooks`,
+    wcKey, wcSecret, 'POST',
+    {
+      name: 'Dashboard Inventory Sync',
+      topic: 'order.updated',
+      delivery_url: deliveryUrl,
+      secret: webhookSecret,
+      status: 'active',
+    },
+  );
+
+  if (createResult.status < 200 || createResult.status >= 300) {
+    throw Object.assign(new Error('WooCommerce webhook creation failed'), { wcBody: createResult.body });
+  }
+
+  const wcWebhookId: number = createResult.body.id;
+  await brand.update({
+    woocommerce_webhook_secret: webhookSecret,
+    woocommerce_webhook_id: wcWebhookId,
+  });
+
+  return { webhookId: wcWebhookId, deliveryUrl };
+}
+
+// ---------------------------------------------------------------------------
 // POST /api/woocommerce-sync/webhooks/register
 // ---------------------------------------------------------------------------
 
@@ -139,74 +195,15 @@ export const registerWooCommerceWebhook = async (req: AuthRequest, res: Response
     const brand = await Brand.findByPk(brandId);
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
 
-    const wcUrl: string | undefined = (brand as any).woocommerce_url;
-    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
-    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
-
-    if (!(brand as any).woocommerce_enabled || !wcUrl || !wcKey || !wcSecret) {
+    if (!(brand as any).woocommerce_enabled || !(brand as any).woocommerce_url || !(brand as any).woocommerce_consumer_key || !(brand as any).woocommerce_consumer_secret) {
       return res.status(400).json({ error: 'WooCommerce is not configured for this brand' });
     }
 
-    const deliveryUrl = process.env.WOOCOMMERCE_WEBHOOK_DELIVERY_URL
-      || (() => {
-        const base = process.env.SERVER_URL;
-        if (!base) throw new Error('SERVER_URL environment variable is not set');
-        return `${base}/api/public/webhook/woocommerce/${brandId}`;
-      })();
-
-    // Delete previous webhook if one exists
-    const existingWebhookId = (brand as any).woocommerce_webhook_id;
-    if (existingWebhookId) {
-      await wcRequest(
-        `${wcUrl}/wp-json/wc/v3/webhooks/${existingWebhookId}?force=true`,
-        wcKey,
-        wcSecret,
-        'DELETE',
-      ).catch(() => {
-        // Non-fatal: webhook may have been deleted manually from WC side
-        console.warn(`[woocommerceWebhook] Could not delete old webhook ${existingWebhookId} from WC`);
-      });
-    }
-
-    // Generate a fresh secret and register the webhook
-    const webhookSecret = crypto.randomBytes(32).toString('hex');
-
-    const createResult = await wcRequest(
-      `${wcUrl}/wp-json/wc/v3/webhooks`,
-      wcKey,
-      wcSecret,
-      'POST',
-      {
-        name: 'Dashboard Inventory Sync',
-        topic: 'order.updated',
-        delivery_url: deliveryUrl,
-        secret: webhookSecret,
-        status: 'active',
-      },
-    );
-
-    if (createResult.status < 200 || createResult.status >= 300) {
-      console.error('[woocommerceWebhook] WC webhook creation failed:', JSON.stringify(createResult.body));
-      return res.status(502).json({
-        error: 'WooCommerce webhook creation failed',
-        details: createResult.body,
-      });
-    }
-
-    const wcWebhookId: number = createResult.body.id;
-
-    await (brand as any).update({
-      woocommerce_webhook_secret: webhookSecret,
-      woocommerce_webhook_id: wcWebhookId,
-    });
-
-    res.json({
-      message: 'Webhook registered successfully',
-      webhook_id: wcWebhookId,
-      delivery_url: deliveryUrl,
-    });
-  } catch (error) {
+    const { webhookId, deliveryUrl } = await registerWebhookForBrand(brand);
+    res.json({ message: 'Webhook registered successfully', webhook_id: webhookId, delivery_url: deliveryUrl });
+  } catch (error: any) {
     console.error('Register WooCommerce webhook error:', error);
+    if (error.wcBody) return res.status(502).json({ error: 'WooCommerce webhook creation failed', details: error.wcBody });
     res.status(500).json({ error: 'Internal server error' });
   }
 };
