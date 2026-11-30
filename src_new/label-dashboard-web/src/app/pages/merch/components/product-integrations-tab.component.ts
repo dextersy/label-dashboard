@@ -24,7 +24,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   brandSettings: BrandSettings | null = null;
   loading = true;
   saving = false;
-  syncEnabled = true;
+  syncEnabled = false;
   inventoryLocationId: number | null = null;
   locations: Location[] = [];
   loadingLocations = false;
@@ -76,7 +76,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     this.productService.getProduct(this.productId).subscribe({
       next: (p) => {
         this.product = p;
-        this.syncEnabled = p.sync_to_woocommerce !== false; // default true
+        this.syncEnabled = p.sync_to_woocommerce === true;
         this.inventoryLocationId = (p as any).woocommerce_inventory_location_id ?? null;
         this.loading = false;
       },

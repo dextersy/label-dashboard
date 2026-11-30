@@ -109,7 +109,7 @@ Product.init(
     sync_to_woocommerce: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
-      defaultValue: true,
+      defaultValue: false,
     },
     woocommerce_inventory_location_id: {
       type: DataTypes.INTEGER,
