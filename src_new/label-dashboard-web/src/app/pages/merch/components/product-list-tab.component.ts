@@ -53,12 +53,15 @@ export class ProductListTabComponent implements OnInit {
         const wooHtml = item.woocommerce_id
           ? `<span class="woo-badge" style="margin-left:6px;" title="Synced to WooCommerce">✓ WC</span>`
           : '';
+        const loyHtml = item.loyverse_id
+          ? `<span class="loy-badge" style="margin-left:6px;" title="Synced to Loyverse">✓ LV</span>`
+          : '';
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:10px;">
             ${imgHtml}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0;">
-                <span style="font-weight:600;color:#111827;">${item.name}</span>${chipsHtml}${wooHtml}
+                <span style="font-weight:600;color:#111827;">${item.name}</span>${chipsHtml}${wooHtml}${loyHtml}
               </div>
               ${skuHtml}
             </div>

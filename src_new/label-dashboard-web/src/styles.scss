@@ -1524,6 +1524,15 @@ svg {
   white-space: nowrap;
 }
 
+// Loyverse sync indicator
+.loy-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  color: #a78bfa;
+  white-space: nowrap;
+}
+
 // Quick-add suggestion chip (categories page)
 .category-suggestion-chip {
   display: inline-flex;
