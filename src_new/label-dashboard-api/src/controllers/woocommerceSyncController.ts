@@ -910,7 +910,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
       Product.findAll({
-        where: { brand_id: brandId, sync_to_woocommerce: true },
+        where: { brand_id: brandId },
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },

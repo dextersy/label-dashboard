@@ -649,7 +649,7 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
       Product.findAll({
-        where: { brand_id: brandId, sync_to_loyverse: true } as any,
+        where: { brand_id: brandId } as any,
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'loyverse_id'], through: { attributes: [] } },
