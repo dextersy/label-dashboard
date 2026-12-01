@@ -108,11 +108,12 @@ async function getOrCreateInventoryLocked(
 export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: string; deliveryUrl: string }> {
   const apiKey: string = brand.loyverse_api_key;
 
-  const deliveryUrl = (() => {
-    const base = process.env.SERVER_URL;
-    if (!base) throw new Error('SERVER_URL environment variable is not set');
-    return `${base}/api/public/webhook/loyverse/${brand.id}`;
-  })();
+  const deliveryUrl = process.env.LOYVERSE_WEBHOOK_DELIVERY_URL
+    || (() => {
+      const base = process.env.SERVER_URL;
+      if (!base) throw new Error('SERVER_URL environment variable is not set');
+      return `${base}/api/public/webhook/loyverse/${brand.id}`;
+    })();
 
   // Delete previous webhooks if they exist (stored as comma-separated IDs)
   const existingIds: string[] = brand.loyverse_webhook_id
