@@ -547,11 +547,21 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
     payload.id = existingLoyverseId;
   }
 
-  // Build variants array — Loyverse requires at least 1 variant per item
+  if (product.track_inventory != null) {
+    payload.track_stock = !!product.track_inventory;
+  }
+
+  // Set category — Loyverse supports one category per item; use the first linked category that has a loyverse_id
+  const linkedCategory = (product.categories ?? []).find((c: any) => c.loyverse_id);
+  payload.category_id = linkedCategory ? linkedCategory.loyverse_id : null;
+
+  // Build variants array — Loyverse requires at least 1 variant per item.
+  // Loyverse uses default_pricing_type + default_price (not a bare "price" field).
   if (product.has_variants && product.variants?.length > 0) {
     const rawVariants = product.variants.map((v: any) => {
       const varPayload: any = {
-        price: v.price_override ?? product.price ?? 0,
+        default_pricing_type: 'FIXED',
+        default_price: v.price_override ?? product.price ?? 0,
       };
       const sku = loyTruncate(v.sku ?? '', LOY_MAX_SKU_LEN);
       if (sku) varPayload.sku = sku; // omit entirely if empty — Loyverse rejects ""
@@ -562,7 +572,8 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
   } else {
     // Simple product: single default variant
     const varPayload: any = {
-      price: product.price ?? 0,
+      default_pricing_type: 'FIXED',
+      default_price: product.price ?? 0,
     };
     const sku = loyTruncate(product.sku ?? '', LOY_MAX_SKU_LEN);
     if (sku) varPayload.sku = sku; // omit entirely if empty
@@ -620,10 +631,10 @@ async function syncVariantsBidirectional(
   apiKey: string,
   t?: Transaction,
   syncLocationId?: number | null,
-): Promise<void> {
-  const trackInventory: boolean = !!product.track_inventory;
+): Promise<any[]> {
   const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
   const matchedDashVarIds = new Set<number>();
+  const variantLoyChanges: any[] = [];
 
   for (const loyv of (loyItem.variants ?? [])) {
     let variant: any = existingVariants.find((v: any) => v.loyverse_id === loyv.variant_id);
@@ -649,7 +660,8 @@ async function syncVariantsBidirectional(
       if (!variant.loyverse_id) { variant.loyverse_id = loyv.variant_id; changed = true; }
       if (changed) await variant.save({ transaction: t });
 
-      // Inventory is pushed outside the transaction after all DB changes
+      // Collect variant changes to push to Loyverse outside the transaction
+      if (Object.keys(loyChanges).length > 1) variantLoyChanges.push(loyChanges);
     } else {
       // Loyverse-only variant: create on dashboard
       await ProductVariant.create({
@@ -667,6 +679,8 @@ async function syncVariantsBidirectional(
     product.has_variants = true;
     await product.save({ transaction: t });
   }
+
+  return variantLoyChanges;
 }
 
 // ---------------------------------------------------------------------------
@@ -939,11 +953,17 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
             (dp as any).__loyImageToDownload = loyItem.image_url;
           }
 
-          // Variant sync
-          await syncVariantsBidirectional(dp, loyItem, apiKey, t);
+          // Variant sync — returns variant-level changes to push to Loyverse
+          (dp as any).__variantLoyChanges = await syncVariantsBidirectional(dp, loyItem, apiKey, t);
         });
 
         if (!dp) continue;
+
+        // Include variant-level price/sku changes in the item push
+        const variantLoyChanges: any[] = (dp as any).__variantLoyChanges ?? [];
+        if (variantLoyChanges.length > 0) {
+          loyChanges.variants = variantLoyChanges;
+        }
 
         // Push field changes to Loyverse
         if (Object.keys(loyChanges).length > 1) {
@@ -955,6 +975,27 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           } else if (pushResult.status < 200 || pushResult.status >= 300) {
             const msg = pushResult.body?.message || pushResult.body?.error || JSON.stringify(pushResult.body);
             results.errors.push(`Failed to push changes to Loyverse item ${loyChanges.id}: HTTP ${pushResult.status} — ${msg}`);
+          }
+        }
+
+        // Push inventory levels if the product tracks stock
+        if ((dp as any).track_inventory && (dp as any).loyverse_id) {
+          const storeId: string | undefined = (brand as any).loyverse_store_id;
+          if (storeId) {
+            const syncLocId = await getSyncLocationId((dp as any).loyverse_inventory_location_id, brandId);
+            if (syncLocId != null) {
+              const dpVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
+              const inventoryLevels: any[] = [];
+              for (const v of dpVariants) {
+                const loyVariantId: string | null = (v as any).loyverse_id ?? null;
+                if (!loyVariantId) continue;
+                const qty = await getInventoryQty(dp.id, syncLocId, (v as any).id);
+                inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, stock_after: qty });
+              }
+              if (inventoryLevels.length > 0) {
+                await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
+              }
+            }
           }
         }
 
@@ -1055,14 +1096,41 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           // Map dashboard variants to Loyverse variant IDs
           const loyVariants: any[] = loyItem.variants ?? [];
           await ProductVariant.update({ loyverse_id: null }, { where: { product_id: dp.id }, transaction: t });
-          for (const loyv of loyVariants) {
-            if (!loyv.sku) continue;
-            const dashVariant = await ProductVariant.findOne({ where: { product_id: dp.id, sku: loyv.sku }, transaction: t });
+          const allDpVariants = await ProductVariant.findAll({ where: { product_id: dp.id }, transaction: t });
+          for (let i = 0; i < loyVariants.length; i++) {
+            const loyv = loyVariants[i];
+            // Match by SKU if available, otherwise by position (simple products have no SKU)
+            const dashVariant = loyv.sku
+              ? allDpVariants.find((v: any) => v.sku && v.sku === loyv.sku)
+              : allDpVariants[i];
             if (dashVariant) {
               await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: (dashVariant as any).id }, transaction: t });
+              (dashVariant as any).loyverse_id = loyv.variant_id;
             }
           }
         });
+
+        // Push inventory levels if the product tracks stock
+        if ((dp as any).track_inventory && (dp as any).loyverse_id) {
+          const storeId: string | undefined = (brand as any).loyverse_store_id;
+          if (storeId) {
+            const syncLocId = await getSyncLocationId((dp as any).loyverse_inventory_location_id, brandId);
+            if (syncLocId != null) {
+              const freshVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
+              const inventoryLevels: any[] = [];
+              for (const v of freshVariants) {
+                const loyVariantId: string | null = (v as any).loyverse_id ?? null;
+                if (!loyVariantId) continue;
+                const qty = await getInventoryQty(dp.id, syncLocId, (v as any).id);
+                inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, stock_after: qty });
+              }
+              if (inventoryLevels.length > 0) {
+                const invResult = await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
+                console.log(`[pushProductToLoyverse] inventory push status: ${invResult.status}, body:`, JSON.stringify(invResult.body));
+              }
+            }
+          }
+        }
 
         results.products_pushed++;
       } catch (e: any) {
@@ -1128,6 +1196,7 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
       trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff ||
       (loyLocationChanged && product.track_inventory)
     );
+    console.log(`[updateProductLoyverseSettings] product #${productId} shouldPush=${shouldPushToLoyverse} loyverse_id=${(product as any).loyverse_id} sync_to_loyverse=${(product as any).sync_to_loyverse} trackOnSwitched=${trackInventoryBeingSwitchedOn} trackOffSwitched=${trackInventoryBeingSwitchedOff} loyLocationChanged=${loyLocationChanged}`);
     if (shouldPushToLoyverse) {
       try {
         const brand = await Brand.findByPk(brandId);
@@ -1135,27 +1204,61 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
           const apiKey: string | undefined = (brand as any).loyverse_api_key;
           const storeId: string | undefined = (brand as any).loyverse_store_id;
           if (apiKey) {
-            // Always push track_stock when toggling; on location change keep it on
+            // Always push track_stock when toggling; on location change keep it on.
+            // Loyverse requires a full item payload (including variants) on every POST.
             const trackStock = !trackInventoryBeingSwitchedOff;
-            await loyverseRequest(apiKey, 'POST', '/items', {
-              id: (product as any).loyverse_id,
-              track_stock: trackStock,
-            });
+            const fullProduct = await Product.findOne({
+              where: { id: productId, brand_id: brandId },
+              include: [
+                { model: ProductCategory, as: 'categories', attributes: ['id', 'loyverse_id'], through: { attributes: [] } },
+                { model: ProductVariant, as: 'variants' },
+              ],
+            } as any);
+            const fullProductJson = fullProduct ? (fullProduct as any).toJSON() : (product as any);
+            const itemPayload = { ...buildLoyverseItemPayload(fullProductJson, (product as any).loyverse_id), track_stock: trackStock };
+            const itemPushResult = await loyverseRequest(apiKey, 'POST', '/items', itemPayload);
+            console.log(`[updateProductLoyverseSettings] track_stock=${trackStock} push status=${itemPushResult.status} body=${JSON.stringify(itemPushResult.body?.id ?? itemPushResult.body?.errors ?? itemPushResult.body)}`);
 
-            // If tracking is on (or being turned on), push current quantities from the new location
-            if (trackStock && storeId) {
+            // If tracking is on (or being turned on), push current quantities from the new location.
+            // Use store IDs from the Loyverse item response (avoids stale brand.loyverse_store_id).
+            if (trackStock && itemPushResult.status >= 200 && itemPushResult.status < 300) {
               const syncLocId = await getSyncLocationId((product as any).loyverse_inventory_location_id, brandId);
               if (syncLocId != null) {
-                const variants = await ProductVariant.findAll({ where: { product_id: product.id } });
-                const inventoryLevels: any[] = [];
-                for (const v of variants) {
-                  const loyVariantId: string | null = (v as any).loyverse_id ?? null;
-                  if (!loyVariantId) continue;
-                  const qty = await getInventoryQty(product.id, syncLocId, (v as any).id);
-                  inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, in_stock: qty });
+                const loyItemVariants: any[] = itemPushResult.body?.variants ?? [];
+                const storeIds: string[] = [];
+                for (const v of loyItemVariants) {
+                  for (const s of (v.stores ?? [])) {
+                    if (s.store_id && !storeIds.includes(s.store_id)) storeIds.push(s.store_id);
+                  }
                 }
-                if (inventoryLevels.length > 0) {
-                  await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
+
+                if (storeIds.length > 0) {
+                  const localVariants = await ProductVariant.findAll({ where: { product_id: product.id } });
+                  const inventoryLevels: any[] = [];
+
+                  if (localVariants.length > 0) {
+                    for (const v of localVariants) {
+                      const loyVariantId: string | null = (v as any).loyverse_id ?? null;
+                      if (!loyVariantId) continue;
+                      const qty = await getInventoryQty(product.id, syncLocId, (v as any).id);
+                      for (const sid of storeIds) {
+                        inventoryLevels.push({ variant_id: loyVariantId, store_id: sid, stock_after: qty });
+                      }
+                    }
+                  } else {
+                    // Simple product with no local variant rows — query inventory with variant_id = null
+                    const firstLoyVariantId: string | null = loyItemVariants[0]?.variant_id ?? null;
+                    if (firstLoyVariantId) {
+                      const qty = await getInventoryQty(product.id, syncLocId, null);
+                      for (const sid of storeIds) {
+                        inventoryLevels.push({ variant_id: firstLoyVariantId, store_id: sid, stock_after: qty });
+                      }
+                    }
+                  }
+
+                  if (inventoryLevels.length > 0) {
+                    await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
+                  }
                 }
               }
             }
@@ -1264,7 +1367,10 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     const targetLoyId: string | null = loyIdOverride ?? (product as any).loyverse_id ?? null;
 
     const payload = buildLoyverseItemPayload(dpJson, targetLoyId);
+    console.log(`[pushProductToLoyverse] product #${productId} payload:`, JSON.stringify(payload));
+
     const result = await loyverseRequest(apiKey, 'POST', '/items', payload);
+    console.log(`[pushProductToLoyverse] Loyverse response status: ${result.status}, body:`, JSON.stringify(result.body));
 
     if (result.status < 200 || result.status >= 300) {
       const msg = result.body?.message || result.body?.error || JSON.stringify(result.body);
@@ -1279,6 +1385,67 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     (product as any).loyverse_id = loyItem.id;
     (product as any).sync_to_loyverse = true;
     await product.save();
+
+    // Map dashboard variants to the Loyverse variant IDs returned by the API
+    const dpVariants: any[] = (product as any).variants ?? [];
+    const loyVariants: any[] = loyItem.variants ?? [];
+    console.log(`[pushProductToLoyverse] local variants:`, JSON.stringify(dpVariants.map((v: any) => ({ id: v.id, sku: v.sku, loyverse_id: v.loyverse_id, price_override: v.price_override }))));
+    console.log(`[pushProductToLoyverse] loyverse returned variants:`, JSON.stringify(loyVariants));
+
+    for (const loyv of loyVariants) {
+      // Match by sku first, then by position for simple (SKU-less) products
+      const dv: any = loyv.sku
+        ? dpVariants.find((v: any) => v.sku && v.sku === loyv.sku)
+        : dpVariants[0];
+      if (dv && !dv.loyverse_id) {
+        await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: dv.id } });
+        dv.loyverse_id = loyv.variant_id;
+      }
+    }
+
+    // Push inventory levels if the product tracks stock.
+    // Use store IDs from the Loyverse item response (more reliable than brand.loyverse_store_id).
+    console.log(`[pushProductToLoyverse] track_inventory=${(product as any).track_inventory}, loyverse_inventory_location_id=${(product as any).loyverse_inventory_location_id}`);
+    if ((product as any).track_inventory && loyVariants.length > 0) {
+      const syncLocId = await getSyncLocationId((product as any).loyverse_inventory_location_id, brandId);
+      console.log(`[pushProductToLoyverse] resolved syncLocId=${syncLocId}`);
+      if (syncLocId != null) {
+        const inventoryLevels: any[] = [];
+
+        // Collect all store IDs from the loyItem variant stores
+        const loyStoreIds: string[] = [];
+        for (const loyv of loyVariants) {
+          for (const s of (loyv.stores ?? [])) {
+            if (s.store_id && !loyStoreIds.includes(s.store_id)) loyStoreIds.push(s.store_id);
+          }
+        }
+        console.log(`[pushProductToLoyverse] store IDs from loyItem:`, loyStoreIds);
+
+        if (dpVariants.length > 0) {
+          // Product has local variants — look up inventory per variant per store
+          for (const v of dpVariants) {
+            const loyVariantId: string | null = (v as any).loyverse_id ?? null;
+            if (!loyVariantId) continue;
+            const qty = await getInventoryQty(productId, syncLocId, (v as any).id);
+            for (const sid of loyStoreIds) {
+              inventoryLevels.push({ variant_id: loyVariantId, store_id: sid, stock_after: qty });
+            }
+          }
+        } else {
+          // Simple product with no local variant rows — inventory stored with variant_id = null
+          const qty = await getInventoryQty(productId, syncLocId, null);
+          for (const sid of loyStoreIds) {
+            inventoryLevels.push({ variant_id: loyVariants[0].variant_id, store_id: sid, stock_after: qty });
+          }
+        }
+
+        console.log(`[pushProductToLoyverse] inventory levels to push:`, JSON.stringify(inventoryLevels));
+        if (inventoryLevels.length > 0) {
+          const invResult = await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
+          console.log(`[pushProductToLoyverse] inventory push status: ${invResult.status}, body:`, JSON.stringify(invResult.body));
+        }
+      }
+    }
 
     return res.json({
       loyverse_id: (product as any).loyverse_id,
