@@ -145,13 +145,13 @@ export const testWoocommerceConnection = async (req: Request, res: Response) => 
       const wcVersion = result.body.environment?.wc_version;
       const versionStr = wpVersion && wcVersion ? ` (WP ${wpVersion}, WooCommerce ${wcVersion})` : '';
 
-      // Re-register the webhook if one was previously set up, so the delivery
-      // URL stays in sync whenever credentials or the server URL change.
-      if ((brand as any).woocommerce_webhook_id && (brand as any).woocommerce_enabled) {
+      // Register (or re-register) the webhook on every successful connection test
+      // so it is always set up after credentials are saved/changed.
+      if ((brand as any).woocommerce_enabled) {
         try {
           await registerWebhookForBrand(brand);
         } catch (webhookErr) {
-          console.warn('[testWoocommerceConnection] Webhook re-registration failed:', webhookErr);
+          console.warn('[testWoocommerceConnection] Webhook registration failed:', webhookErr);
           // Non-fatal — connection test still succeeded
         }
       }
