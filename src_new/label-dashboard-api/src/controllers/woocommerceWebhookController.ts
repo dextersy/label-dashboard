@@ -359,21 +359,26 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
     const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number }> = [];
 
     if (isCancellation) {
-      // Reverse the deduction from the original sale, if we processed it
+      // Reverse the deduction from the original sale, if we processed it.
+      // Both the idempotency check and the reversal writes happen inside the
+      // same transaction so concurrent webhook deliveries cannot both pass the
+      // check before either has written the cancellation row.
       const cancelRef = `wc_order_${orderId}_cancelled`;
-      const alreadyReversed = await InventoryTransaction.findOne({ where: { source_reference: cancelRef } as any });
-      if (alreadyReversed) {
-        return res.status(200).json({ message: 'Cancellation already processed' });
-      }
-
-      const saleTransactions = await InventoryTransaction.findAll({
-        where: { source_reference: `wc_order_${orderId}`, source: 'woocommerce_order' } as any,
-      });
-      if (saleTransactions.length === 0) {
-        return res.status(200).json({ message: 'No matching sale transactions to reverse' });
-      }
 
       await sequelize.transaction(async (t) => {
+        const alreadyReversed = await InventoryTransaction.findOne({
+          where: { source_reference: cancelRef } as any,
+          transaction: t,
+          lock: t.LOCK.UPDATE,
+        });
+        if (alreadyReversed) return; // idempotent — another delivery already handled this
+
+        const saleTransactions = await InventoryTransaction.findAll({
+          where: { source_reference: `wc_order_${orderId}`, source: 'woocommerce_order' } as any,
+          transaction: t,
+        });
+        if (saleTransactions.length === 0) return; // no sale to reverse
+
         for (const saleTx of saleTransactions) {
           const restoreQty = Math.abs((saleTx as any).quantity_change);
           if (restoreQty <= 0) continue;
@@ -406,12 +411,11 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
         }
       });
     } else {
-      // Normal sale — deduct stock
+      // Normal sale — deduct stock.
+      // The idempotency check happens inside the transaction so concurrent
+      // deliveries of the same order cannot both pass the check before either
+      // has written the sale row.
       const sourceRef = `wc_order_${orderId}`;
-      const existing = await InventoryTransaction.findOne({ where: { source_reference: sourceRef } as any });
-      if (existing) {
-        return res.status(200).json({ message: 'Order already processed' });
-      }
 
       const lineItems: any[] = order.line_items ?? [];
       if (lineItems.length === 0) {
@@ -419,6 +423,16 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
       }
 
       await sequelize.transaction(async (t) => {
+        // Re-check idempotency inside the transaction with a lock so that a
+        // concurrent delivery for the same order blocks here until the first
+        // one commits, at which point it will find the existing row and bail.
+        const existing = await InventoryTransaction.findOne({
+          where: { source_reference: sourceRef } as any,
+          transaction: t,
+          lock: t.LOCK.UPDATE,
+        });
+        if (existing) return; // already processed — idempotent exit
+
         for (const item of lineItems) {
           const wcProductId: number = item.product_id;
           const wcVariationId: number | null = item.variation_id || null;
