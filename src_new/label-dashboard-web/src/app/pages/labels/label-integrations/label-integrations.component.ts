@@ -37,7 +37,7 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   showWoocommerceConsumerSecret = false;
 
   testingIntegration: 'loyverse' | 'woocommerce' | null = null;
-  testResults: Record<string, { success: boolean; message: string } | null> = {
+  testResults: Record<string, { success: boolean; message: string; webhook_status?: 'active' | 'reregistered' | 'failed' | 'not_configured' } | null> = {
     loyverse: null,
     woocommerce: null,
   };
@@ -207,8 +207,12 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
       next: (result) => {
         this.testResults[integration] = result;
         this.testingIntegration = null;
-        if (integration === 'woocommerce' && result.success) {
-          this.loadWebhookStatus();
+        if (integration === 'woocommerce' && result.success && result.webhook_status) {
+          if (result.webhook_status === 'active' || result.webhook_status === 'reregistered') {
+            this.loadWebhookStatus();
+          } else if (result.webhook_status === 'failed') {
+            this.webhookStatus = { registered: false, webhook_id: null };
+          }
         }
       },
       error: () => {

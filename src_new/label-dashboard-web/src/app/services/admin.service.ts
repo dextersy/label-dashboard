@@ -615,11 +615,11 @@ export class AdminService {
     });
   }
 
-  testIntegration(integration: 'loyverse' | 'woocommerce', values: Partial<BrandSettings>): Observable<{ success: boolean; message: string }> {
+  testIntegration(integration: 'loyverse' | 'woocommerce', values: Partial<BrandSettings>): Observable<{ success: boolean; message: string; webhook_status?: 'active' | 'reregistered' | 'failed' | 'not_configured' }> {
     const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
     const brandId = currentUser.brand_id;
     if (!brandId) throw new Error('No brand ID found for current user');
-    return this.http.post<{ success: boolean; message: string }>(
+    return this.http.post<{ success: boolean; message: string; webhook_status?: 'active' | 'reregistered' | 'failed' | 'not_configured' }>(
       `${environment.apiUrl}/brands/${brandId}/integrations/test/${integration}`,
       values,
       { headers: this.getAuthHeaders() }

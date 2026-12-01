@@ -13,6 +13,7 @@ import { promisify } from 'util';
 import { createSubdomainARecord, deleteSubdomainARecord } from '../utils/dnsService';
 import { addDomainToSSL, removeDomainFromSSL, triggerLegoRun, shouldAutoAddToSSL, logSSLOperation, isMeltRecordsSubdomain } from '../utils/sslManagementService';
 import { clearOriginsCache } from '../middleware/csrf';
+import { registerWebhookForBrand } from './woocommerceWebhookController';
 import { cancelPayPalSubscription } from '../services/subscriptionService';
 import { sendSubscriptionPlanAssignedEmail } from '../utils/emailService';
 
@@ -184,6 +185,8 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       }
     }
 
+    const wasWoocommerceEnabled = brand.woocommerce_enabled;
+
     // Update brand settings
     await brand.update({
       brand_name: name,
@@ -205,6 +208,19 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       billing_address: billing_address !== undefined ? (billing_address || null) : brand.billing_address,
       billing_tin: billing_tin !== undefined ? (billing_tin || null) : brand.billing_tin,
     });
+
+    // Register (or re-register) the WooCommerce webhook when WooCommerce is
+    // being enabled for the first time, or when credentials change while already enabled.
+    const nowEnabled = brand.woocommerce_enabled;
+    const credentialsChanged = woocommerce_url !== undefined || woocommerce_consumer_key !== undefined || woocommerce_consumer_secret !== undefined;
+    if (nowEnabled && (credentialsChanged || !wasWoocommerceEnabled)) {
+      try {
+        await registerWebhookForBrand(brand);
+      } catch (webhookErr) {
+        console.warn('[updateBrand] WooCommerce webhook registration failed:', webhookErr);
+        // Non-fatal — settings saved successfully
+      }
+    }
 
     res.json({
       message: 'Brand settings updated successfully',

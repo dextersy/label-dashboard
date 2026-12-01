@@ -145,18 +145,37 @@ export const testWoocommerceConnection = async (req: Request, res: Response) => 
       const wcVersion = result.body.environment?.wc_version;
       const versionStr = wpVersion && wcVersion ? ` (WP ${wpVersion}, WooCommerce ${wcVersion})` : '';
 
-      // Register (or re-register) the webhook on every successful connection test
-      // so it is always set up after credentials are saved/changed.
+      // If WooCommerce is enabled, verify the webhook is still active on the store.
+      // Re-register it if it's missing or inactive.
+      let webhookStatus: 'active' | 'reregistered' | 'failed' | 'not_configured' = 'not_configured';
       if ((brand as any).woocommerce_enabled) {
-        try {
-          await registerWebhookForBrand(brand);
-        } catch (webhookErr) {
-          console.warn('[testWoocommerceConnection] Webhook registration failed:', webhookErr);
-          // Non-fatal — connection test still succeeded
+        const webhookId = (brand as any).woocommerce_webhook_id;
+        const encoded = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
+        let needsReregister = !webhookId;
+
+        if (webhookId) {
+          const whResult = await fetchJson(
+            `${storeUrl}/wp-json/wc/v3/webhooks/${webhookId}`,
+            { 'Authorization': `Basic ${encoded}`, 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' },
+          );
+          if (whResult.status === 404 || whResult.body?.status !== 'active') {
+            needsReregister = true;
+          } else {
+            webhookStatus = 'active';
+          }
+        }
+
+        if (needsReregister) {
+          try {
+            await registerWebhookForBrand(brand);
+            webhookStatus = 'reregistered';
+          } catch {
+            webhookStatus = 'failed';
+          }
         }
       }
 
-      return res.json({ success: true, message: `Connected to WooCommerce store successfully${versionStr}.` });
+      return res.json({ success: true, message: `Connected to WooCommerce store successfully${versionStr}.`, webhook_status: webhookStatus });
     } else if (result.status === 401) {
       return res.json({ success: false, message: 'WooCommerce rejected the credentials. Verify your consumer key and secret, and ensure the API user has Administrator role.' });
     } else if (result.status === 403) {
