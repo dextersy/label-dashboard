@@ -53,18 +53,52 @@
       </div>
     </div>
 
+    <!-- Loyverse card -->
+    <div class="card tw-mb-4">
+      <div class="card-body tw-p-5">
+        <div class="tw-flex tw-items-start tw-gap-4">
+          <img src="assets/img/integrations/loyverse.svg" alt="Loyverse" class="tw-shrink-0" style="width:36px;height:36px;"
+               onerror="this.style.display='none'" />
+          <div class="tw-flex-1 tw-min-w-0">
+            <div class="tw-flex tw-items-center tw-gap-2 tw-mb-0.5">
+              <span class="tw-font-semibold">Loyverse POS</span>
+              @if (loyverseEnabled) {
+                <span class="status-badge status-success tw-text-xs">Enabled</span>
+              } @else {
+                <span class="status-badge status-secondary tw-text-xs">Disabled</span>
+              }
+            </div>
+            <p class="tw-text-sm tw-text-gray-400 tw-mb-3">Sync products and inventory with your Loyverse POS account.</p>
+
+            @if (loyverseEnabled) {
+              <div class="tw-flex tw-items-center tw-gap-3">
+                <button class="btn btn-sm btn-primary" (click)="openLoyverseSyncModal()">
+                  <app-icon name="refresh-cw" class="tw-mr-1" />
+                  Sync Now
+                </button>
+                <a [routerLink]="['/admin/integrations']" class="tw-text-xs tw-text-purple-600 tw-underline">Change Loyverse settings</a>
+              </div>
+            } @else {
+              <p class="tw-text-xs tw-text-gray-400">
+                Enable Loyverse in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Integrations</a> to use sync.
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
   }
 </div>
 
 <!-- ============================================================
-     SYNC MODAL
+     WOOCOMMERCE SYNC MODAL
      ============================================================ -->
 @if (showSyncModal) {
   <div class="modal show d-block" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-dialog-centered modal-xl" role="document">
       <div class="modal-content">
 
-        <!-- Header -->
         <div class="modal-header">
           <h5 class="modal-title">
             @if (syncStep === 'preview') { Sync with WooCommerce }
@@ -76,10 +110,8 @@
           }
         </div>
 
-        <!-- Body -->
         <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
 
-          <!-- PREVIEW -->
           @if (syncStep === 'preview') {
             @if (loadingPreview) {
               <div class="tw-text-sm tw-text-gray-500 tw-py-10 tw-text-center">
@@ -108,17 +140,14 @@
                   </div>
                 }
 
-                <!-- Three-column layout on desktop -->
                 <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
 
-                  <!-- ===================== COL 1: MATCHED ===================== -->
                   <div>
                     <h6 class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-purple-600 tw-mb-3 tw-flex tw-items-center tw-gap-1.5">
                       <span class="tw-inline-block tw-w-2 tw-h-2 tw-rounded-full tw-bg-purple-400"></span>
                       Matched
                     </h6>
 
-                    <!-- Matched categories -->
                     @if (preview.categories.matched.length > 0) {
                       <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
                         <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
@@ -138,20 +167,14 @@
                             <div class="tw-min-w-0">
                               <div class="tw-font-medium tw-truncate">{{ match.dashboard_category.name }}</div>
                               <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
-                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium"
-                                      [class]="matchTypeBadgeClass(match.match_type)">
-                                  {{ matchTypeLabel(match.match_type) }}
-                                </span>
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(match.match_type)">{{ matchTypeLabel(match.match_type) }}</span>
                                 @if (match.field_summary.conflicts.length > 0) {
-                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium"
-                                        [title]="'Conflicting fields: ' + match.field_summary.conflicts.join(', ')">
-                                    {{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}
-                                  </span>
+                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium" [title]="'Conflicting fields: ' + match.field_summary.conflicts.join(', ')">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
                                 }
-                                @if (match.field_summary.fills_to_dashboard.length + match.field_summary.fills_to_wc.length > 0) {
+                                @if (match.field_summary.fills_to_dashboard.length + (match.field_summary.fills_to_wc?.length ?? 0) > 0) {
                                   <span class="tw-text-xs tw-text-gray-400">{{ fieldSummaryText(match.field_summary) }}</span>
                                 }
-                                @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && match.field_summary.fills_to_wc.length === 0) {
+                                @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && (match.field_summary.fills_to_wc?.length ?? 0) === 0) {
                                   <span class="tw-text-xs tw-text-gray-400">In sync</span>
                                 }
                               </div>
@@ -161,7 +184,6 @@
                       </div>
                     }
 
-                    <!-- Matched products -->
                     @if (preview.products.matched.length > 0) {
                       <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
                         <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
@@ -181,20 +203,14 @@
                             <div class="tw-min-w-0">
                               <div class="tw-font-medium tw-truncate">{{ match.dashboard_product.name }}</div>
                               <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
-                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium"
-                                      [class]="matchTypeBadgeClass(match.match_type)">
-                                  {{ matchTypeLabel(match.match_type) }}
-                                </span>
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(match.match_type)">{{ matchTypeLabel(match.match_type) }}</span>
                                 @if (match.field_summary.conflicts.length > 0) {
-                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium"
-                                        [title]="'Conflicting fields: ' + match.field_summary.conflicts.join(', ')">
-                                    {{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}
-                                  </span>
+                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium" [title]="'Conflicting fields: ' + match.field_summary.conflicts.join(', ')">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
                                 }
-                                @if (match.field_summary.fills_to_dashboard.length + match.field_summary.fills_to_wc.length > 0) {
+                                @if (match.field_summary.fills_to_dashboard.length + (match.field_summary.fills_to_wc?.length ?? 0) > 0) {
                                   <span class="tw-text-xs tw-text-gray-400">{{ fieldSummaryText(match.field_summary) }}</span>
                                 }
-                                @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && match.field_summary.fills_to_wc.length === 0) {
+                                @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && (match.field_summary.fills_to_wc?.length ?? 0) === 0) {
                                   <span class="tw-text-xs tw-text-gray-400">In sync</span>
                                 }
                               </div>
@@ -209,7 +225,6 @@
                     }
                   </div>
 
-                  <!-- =============== COL 2: ONLY ON WOOCOMMERCE =============== -->
                   <div>
                     <h6 class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-blue-600 tw-mb-3 tw-flex tw-items-center tw-gap-1.5">
                       <span class="tw-inline-block tw-w-2 tw-h-2 tw-rounded-full tw-bg-blue-400"></span>
@@ -217,7 +232,6 @@
                     </h6>
                     <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be imported into the dashboard.</p>
 
-                    <!-- WC-only categories -->
                     @if (preview.categories.only_on_woocommerce.length > 0) {
                       <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
                         <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
@@ -241,7 +255,6 @@
                       </div>
                     }
 
-                    <!-- WC-only products -->
                     @if (preview.products.only_on_woocommerce.length > 0) {
                       <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
                         <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
@@ -273,7 +286,6 @@
                     }
                   </div>
 
-                  <!-- =============== COL 3: ONLY ON DASHBOARD =============== -->
                   <div>
                     <h6 class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-green-600 tw-mb-3 tw-flex tw-items-center tw-gap-1.5">
                       <span class="tw-inline-block tw-w-2 tw-h-2 tw-rounded-full tw-bg-green-400"></span>
@@ -281,7 +293,6 @@
                     </h6>
                     <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be pushed to WooCommerce.</p>
 
-                    <!-- Dashboard-only categories -->
                     @if (preview.categories.only_on_dashboard.length > 0) {
                       <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
                         <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
@@ -304,7 +315,6 @@
                       </div>
                     }
 
-                    <!-- Dashboard-only products -->
                     @if (preview.products.only_on_dashboard.length > 0) {
                       <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
                         <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
@@ -341,7 +351,6 @@
             }
           }
 
-          <!-- SYNCING -->
           @if (syncStep === 'syncing') {
             <div class="tw-text-center tw-py-10">
               <div class="tw-animate-spin tw-inline-block tw-w-8 tw-h-8 tw-border-4 tw-border-purple-500 tw-border-t-transparent tw-rounded-full tw-mb-4"></div>
@@ -349,11 +358,8 @@
             </div>
           }
 
-          <!-- RESULTS -->
           @if (syncStep === 'results' && syncResults) {
             <div class="tw-py-2">
-
-              <!-- Summary grid -->
               <div class="tw-grid tw-grid-cols-3 tw-gap-3 tw-mb-5">
                 <div class="tw-rounded-xl tw-border tw-border-purple-100 tw-bg-purple-50 tw-p-3 tw-text-center">
                   <div class="tw-text-2xl tw-font-bold tw-text-purple-700">{{ syncResults.products_synced }}</div>
@@ -385,9 +391,7 @@
                 <div class="tw-rounded-lg tw-border tw-border-red-200 tw-bg-red-50 tw-p-3">
                   <p class="tw-text-xs tw-font-semibold tw-text-red-700 tw-mb-1">{{ syncResults.errors.length }} error(s) occurred:</p>
                   <ul class="tw-text-xs tw-text-red-600 tw-list-disc tw-list-inside tw-space-y-0.5">
-                    @for (err of syncResults.errors; track $index) {
-                      <li>{{ err }}</li>
-                    }
+                    @for (err of syncResults.errors; track $index) { <li>{{ err }}</li> }
                   </ul>
                 </div>
               } @else {
@@ -401,7 +405,6 @@
 
         </div>
 
-        <!-- Footer -->
         <div class="modal-footer">
           @if (syncStep === 'preview' && !loadingPreview) {
             <button type="button" class="btn btn-secondary" (click)="closeSyncModal()">Cancel</button>
@@ -417,6 +420,339 @@
           }
           @if (syncStep === 'results') {
             <button type="button" class="btn btn-secondary" (click)="closeSyncModal()">Close</button>
+          }
+        </div>
+
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop show"></div>
+}
+
+<!-- ============================================================
+     LOYVERSE SYNC MODAL
+     ============================================================ -->
+@if (showLoyverseSyncModal) {
+  <div class="modal show d-block" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-xl" role="document">
+      <div class="modal-content">
+
+        <div class="modal-header">
+          <h5 class="modal-title">
+            @if (loyverseSyncStep === 'preview') { Sync with Loyverse POS }
+            @if (loyverseSyncStep === 'syncing') { Syncing… }
+            @if (loyverseSyncStep === 'results') { Sync Complete }
+          </h5>
+          @if (loyverseSyncStep !== 'syncing') {
+            <button type="button" class="btn-close" (click)="closeLoyverseSyncModal()"></button>
+          }
+        </div>
+
+        <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+
+          @if (loyverseSyncStep === 'preview') {
+            @if (loadingLoyversePreview) {
+              <div class="tw-text-sm tw-text-gray-500 tw-py-10 tw-text-center">
+                <div class="tw-animate-spin tw-inline-block tw-w-5 tw-h-5 tw-border-2 tw-border-current tw-border-t-transparent tw-rounded-full tw-mr-2"></div>
+                Fetching data from Loyverse…
+              </div>
+            } @else if (loyversePreview) {
+
+              @if (!hasAnyLoyverseSyncWork(loyversePreview)) {
+                <div class="tw-text-sm tw-text-gray-500 tw-text-center tw-py-10">
+                  <app-icon name="check-circle" class="tw-text-green-500 tw-w-8 tw-h-8 tw-mb-2 tw-block tw-mx-auto" />
+                  Everything is up to date — no changes found.
+                </div>
+              } @else {
+
+                <p class="tw-text-sm tw-text-gray-500 tw-mb-5">
+                  Review the findings below. For matched items, only empty fields will be filled in from the other side — fields with values on both sides are left unchanged.
+                  Deselect any items you don't want to sync, then confirm.
+                </p>
+
+                @if (loyversePreview!.warnings?.length) {
+                  <div class="tw-rounded-lg tw-border tw-border-amber-200 tw-bg-amber-50 tw-px-4 tw-py-3 tw-mb-5">
+                    @for (w of loyversePreview!.warnings; track $index) {
+                      <p class="tw-text-xs tw-text-amber-800 tw-m-0">⚠ {{ w }}</p>
+                    }
+                  </div>
+                }
+
+                <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
+
+                  <!-- Matched -->
+                  <div>
+                    <h6 class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-purple-600 tw-mb-3 tw-flex tw-items-center tw-gap-1.5">
+                      <span class="tw-inline-block tw-w-2 tw-h-2 tw-rounded-full tw-bg-purple-400"></span>
+                      Matched
+                    </h6>
+
+                    @if (loyversePreview.categories.matched.length > 0) {
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
+                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseMatchedCategories()">
+                          {{ allLoyverseMatchedCategoriesSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
+                      <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
+                        @for (match of loyversePreview.categories.matched; track match.dashboard_category.id) {
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                                 [class.tw-border-purple-300]="selectedLoyverseMatchedCategories.has(match.dashboard_category.id)"
+                                 [class.tw-bg-purple-50]="selectedLoyverseMatchedCategories.has(match.dashboard_category.id)"
+                                 [class.tw-border-gray-100]="!selectedLoyverseMatchedCategories.has(match.dashboard_category.id)">
+                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
+                                   [checked]="selectedLoyverseMatchedCategories.has(match.dashboard_category.id)"
+                                   (change)="toggleLoyverseMatchedCategory(match.dashboard_category.id)" />
+                            <div class="tw-min-w-0">
+                              <div class="tw-font-medium tw-truncate">{{ match.dashboard_category.name }}</div>
+                              <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(match.match_type)">{{ matchTypeLabel(match.match_type) }}</span>
+                                @if (match.field_summary.conflicts.length > 0) {
+                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
+                                }
+                                @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && match.field_summary.fills_to_loyverse.length === 0) {
+                                  <span class="tw-text-xs tw-text-gray-400">In sync</span>
+                                }
+                              </div>
+                            </div>
+                          </label>
+                        }
+                      </div>
+                    }
+
+                    @if (loyversePreview.products.matched.length > 0) {
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
+                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseMatchedProducts()">
+                          {{ allLoyverseMatchedProductsSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
+                      <div class="tw-flex tw-flex-col tw-gap-1">
+                        @for (match of loyversePreview.products.matched; track match.dashboard_product.id) {
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                                 [class.tw-border-purple-300]="selectedLoyverseMatchedProducts.has(match.dashboard_product.id)"
+                                 [class.tw-bg-purple-50]="selectedLoyverseMatchedProducts.has(match.dashboard_product.id)"
+                                 [class.tw-border-gray-100]="!selectedLoyverseMatchedProducts.has(match.dashboard_product.id)">
+                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
+                                   [checked]="selectedLoyverseMatchedProducts.has(match.dashboard_product.id)"
+                                   (change)="toggleLoyverseMatchedProduct(match.dashboard_product.id)" />
+                            <div class="tw-min-w-0">
+                              <div class="tw-font-medium tw-truncate">{{ match.dashboard_product.name }}</div>
+                              <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(match.match_type)">{{ matchTypeLabel(match.match_type) }}</span>
+                                @if (match.field_summary.conflicts.length > 0) {
+                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
+                                }
+                                @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && match.field_summary.fills_to_loyverse.length === 0) {
+                                  <span class="tw-text-xs tw-text-gray-400">In sync</span>
+                                }
+                              </div>
+                            </div>
+                          </label>
+                        }
+                      </div>
+                    }
+
+                    @if (loyversePreview.categories.matched.length === 0 && loyversePreview.products.matched.length === 0) {
+                      <p class="tw-text-xs tw-text-gray-400 tw-italic">None found</p>
+                    }
+                  </div>
+
+                  <!-- Only on Loyverse -->
+                  <div>
+                    <h6 class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-blue-600 tw-mb-3 tw-flex tw-items-center tw-gap-1.5">
+                      <span class="tw-inline-block tw-w-2 tw-h-2 tw-rounded-full tw-bg-blue-400"></span>
+                      Only on Loyverse
+                    </h6>
+                    <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be imported into the dashboard.</p>
+
+                    @if (loyversePreview.categories.only_on_loyverse.length > 0) {
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
+                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseCategoriesToImport()">
+                          {{ allLoyverseCategoriesToImportSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
+                      <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
+                        @for (loyc of loyversePreview.categories.only_on_loyverse; track loyc.id) {
+                          <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                                 [class.tw-border-blue-300]="selectedLoyverseCategoriesToImport.has(loyc.id)"
+                                 [class.tw-bg-blue-50]="selectedLoyverseCategoriesToImport.has(loyc.id)"
+                                 [class.tw-border-gray-100]="!selectedLoyverseCategoriesToImport.has(loyc.id)">
+                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
+                                   [checked]="selectedLoyverseCategoriesToImport.has(loyc.id)"
+                                   (change)="toggleLoyverseCategoryImport(loyc.id)" />
+                            <span class="tw-font-medium tw-truncate">{{ loyc.name }}</span>
+                          </label>
+                        }
+                      </div>
+                    }
+
+                    @if (loyversePreview.products.only_on_loyverse.length > 0) {
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
+                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseProductsToImport()">
+                          {{ allLoyverseProductsToImportSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
+                      <div class="tw-flex tw-flex-col tw-gap-1">
+                        @for (loyp of loyversePreview.products.only_on_loyverse; track loyp.id) {
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                                 [class.tw-border-blue-300]="selectedLoyverseProductsToImport.has(loyp.id)"
+                                 [class.tw-bg-blue-50]="selectedLoyverseProductsToImport.has(loyp.id)"
+                                 [class.tw-border-gray-100]="!selectedLoyverseProductsToImport.has(loyp.id)">
+                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
+                                   [checked]="selectedLoyverseProductsToImport.has(loyp.id)"
+                                   (change)="toggleLoyverseProductImport(loyp.id)" />
+                            <div class="tw-min-w-0 tw-flex-1">
+                              <div class="tw-font-medium tw-truncate">{{ loyp.item_name }}</div>
+                              @if (loyp.reference_id) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ loyp.reference_id }}</div> }
+                            </div>
+                          </label>
+                        }
+                      </div>
+                    }
+
+                    @if (loyversePreview.categories.only_on_loyverse.length === 0 && loyversePreview.products.only_on_loyverse.length === 0) {
+                      <p class="tw-text-xs tw-text-gray-400 tw-italic">None found</p>
+                    }
+                  </div>
+
+                  <!-- Only on Dashboard -->
+                  <div>
+                    <h6 class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-green-600 tw-mb-3 tw-flex tw-items-center tw-gap-1.5">
+                      <span class="tw-inline-block tw-w-2 tw-h-2 tw-rounded-full tw-bg-green-400"></span>
+                      Only on Dashboard
+                    </h6>
+                    <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be pushed to Loyverse.</p>
+
+                    @if (loyversePreview.categories.only_on_dashboard.length > 0) {
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
+                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashCategoriesToPushToLoyverse()">
+                          {{ allDashCategoriesToPushToLoyverseSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
+                      <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
+                        @for (dc of loyversePreview.categories.only_on_dashboard; track dc.id) {
+                          <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                                 [class.tw-border-green-300]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
+                                 [class.tw-bg-green-50]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
+                                 [class.tw-border-gray-100]="!selectedDashCategoriesToPushToLoyverse.has(dc.id)">
+                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
+                                   [checked]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
+                                   (change)="toggleDashCategoryPushToLoyverse(dc.id)" />
+                            <span class="tw-font-medium tw-truncate">{{ dc.name }}</span>
+                          </label>
+                        }
+                      </div>
+                    }
+
+                    @if (loyversePreview.products.only_on_dashboard.length > 0) {
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
+                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashProductsToPushToLoyverse()">
+                          {{ allDashProductsToPushToLoyverseSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
+                      <div class="tw-flex tw-flex-col tw-gap-1">
+                        @for (dp of loyversePreview.products.only_on_dashboard; track dp.id) {
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                                 [class.tw-border-green-300]="selectedDashProductsToPushToLoyverse.has(dp.id)"
+                                 [class.tw-bg-green-50]="selectedDashProductsToPushToLoyverse.has(dp.id)"
+                                 [class.tw-border-gray-100]="!selectedDashProductsToPushToLoyverse.has(dp.id)">
+                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
+                                   [checked]="selectedDashProductsToPushToLoyverse.has(dp.id)"
+                                   (change)="toggleDashProductPushToLoyverse(dp.id)" />
+                            <div class="tw-min-w-0">
+                              <div class="tw-font-medium tw-truncate">{{ dp.name }}</div>
+                              @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
+                            </div>
+                          </label>
+                        }
+                      </div>
+                    }
+
+                    @if (loyversePreview.categories.only_on_dashboard.length === 0 && loyversePreview.products.only_on_dashboard.length === 0) {
+                      <p class="tw-text-xs tw-text-gray-400 tw-italic">None found</p>
+                    }
+                  </div>
+
+                </div>
+
+              }
+            }
+          }
+
+          @if (loyverseSyncStep === 'syncing') {
+            <div class="tw-text-center tw-py-10">
+              <div class="tw-animate-spin tw-inline-block tw-w-8 tw-h-8 tw-border-4 tw-border-purple-500 tw-border-t-transparent tw-rounded-full tw-mb-4"></div>
+              <p class="tw-text-sm tw-text-gray-600">Syncing with Loyverse…</p>
+            </div>
+          }
+
+          @if (loyverseSyncStep === 'results' && loyverseSyncResults) {
+            <div class="tw-py-2">
+              <div class="tw-grid tw-grid-cols-3 tw-gap-3 tw-mb-5">
+                <div class="tw-rounded-xl tw-border tw-border-purple-100 tw-bg-purple-50 tw-p-3 tw-text-center">
+                  <div class="tw-text-2xl tw-font-bold tw-text-purple-700">{{ loyverseSyncResults.products_synced }}</div>
+                  <div class="tw-text-xs tw-text-purple-600 tw-mt-0.5">Products synced</div>
+                </div>
+                <div class="tw-rounded-xl tw-border tw-border-blue-100 tw-bg-blue-50 tw-p-3 tw-text-center">
+                  <div class="tw-text-2xl tw-font-bold tw-text-blue-700">{{ loyverseSyncResults.products_imported }}</div>
+                  <div class="tw-text-xs tw-text-blue-600 tw-mt-0.5">Products imported</div>
+                </div>
+                <div class="tw-rounded-xl tw-border tw-border-green-100 tw-bg-green-50 tw-p-3 tw-text-center">
+                  <div class="tw-text-2xl tw-font-bold tw-text-green-700">{{ loyverseSyncResults.products_pushed }}</div>
+                  <div class="tw-text-xs tw-text-green-600 tw-mt-0.5">Products pushed</div>
+                </div>
+                <div class="tw-rounded-xl tw-border tw-border-purple-100 tw-bg-purple-50 tw-p-3 tw-text-center">
+                  <div class="tw-text-2xl tw-font-bold tw-text-purple-700">{{ loyverseSyncResults.categories_synced }}</div>
+                  <div class="tw-text-xs tw-text-purple-600 tw-mt-0.5">Categories synced</div>
+                </div>
+                <div class="tw-rounded-xl tw-border tw-border-blue-100 tw-bg-blue-50 tw-p-3 tw-text-center">
+                  <div class="tw-text-2xl tw-font-bold tw-text-blue-700">{{ loyverseSyncResults.categories_imported }}</div>
+                  <div class="tw-text-xs tw-text-blue-600 tw-mt-0.5">Categories imported</div>
+                </div>
+                <div class="tw-rounded-xl tw-border tw-border-green-100 tw-bg-green-50 tw-p-3 tw-text-center">
+                  <div class="tw-text-2xl tw-font-bold tw-text-green-700">{{ loyverseSyncResults.categories_pushed }}</div>
+                  <div class="tw-text-xs tw-text-green-600 tw-mt-0.5">Categories pushed</div>
+                </div>
+              </div>
+
+              @if (loyverseSyncResults.errors.length > 0) {
+                <div class="tw-rounded-lg tw-border tw-border-red-200 tw-bg-red-50 tw-p-3">
+                  <p class="tw-text-xs tw-font-semibold tw-text-red-700 tw-mb-1">{{ loyverseSyncResults.errors.length }} error(s) occurred:</p>
+                  <ul class="tw-text-xs tw-text-red-600 tw-list-disc tw-list-inside tw-space-y-0.5">
+                    @for (err of loyverseSyncResults.errors; track $index) { <li>{{ err }}</li> }
+                  </ul>
+                </div>
+              } @else {
+                <p class="tw-text-sm tw-text-green-700 tw-flex tw-items-center tw-gap-2">
+                  <app-icon name="check-circle" class="tw-shrink-0" />
+                  Sync completed successfully with no errors.
+                </p>
+              }
+            </div>
+          }
+
+        </div>
+
+        <div class="modal-footer">
+          @if (loyverseSyncStep === 'preview' && !loadingLoyversePreview) {
+            <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Cancel</button>
+            @if (loyversePreview && hasAnyLoyverseSyncWork(loyversePreview)) {
+              <button type="button" class="btn btn-primary" (click)="confirmLoyverseSync()" [disabled]="loyverseTotalSelected === 0">
+                Confirm &amp; Sync
+                @if (loyverseTotalSelected > 0) { <span class="tw-ml-1 tw-opacity-70">({{ loyverseTotalSelected }})</span> }
+              </button>
+            }
+          }
+          @if (loyverseSyncStep === 'preview' && loadingLoyversePreview) {
+            <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Cancel</button>
+          }
+          @if (loyverseSyncStep === 'results') {
+            <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Close</button>
           }
         </div>
 
