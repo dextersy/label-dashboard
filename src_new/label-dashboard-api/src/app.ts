@@ -150,6 +150,14 @@ const startServer = async () => {
         req.rawBody = buf.toString('utf8');
       },
     }));
+
+    // Preserve raw body for Loyverse webhooks (HMAC-SHA1 verification)
+    app.use('/api/public/webhook/loyverse', express.json({
+      limit: '1mb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    }));
     app.use(express.json({ limit: '50mb' }));
     app.use(express.urlencoded({ extended: true, limit: '50mb' }));
     app.use(cookieParser());
@@ -191,6 +199,8 @@ const startServer = async () => {
       { name: 'locations', path: './routes/location' },
       { name: 'woocommerceSync', path: './routes/woocommerceSync' },
       { name: 'woocommerceWebhook', path: './routes/woocommerceWebhook' },
+      { name: 'loyverseSync', path: './routes/loyverseSync' },
+      { name: 'loyverseWebhook', path: './routes/loyverseWebhook' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -258,6 +268,8 @@ const startServer = async () => {
     const locationRoutes = routes.locations;
     const woocommerceSyncRoutes = routes.woocommerceSync;
     const woocommerceWebhookRoutes = routes.woocommerceWebhook;
+    const loyverseSyncRoutes = routes.loyverseSync;
+    const loyverseWebhookRoutes = routes.loyverseWebhook;
 
     console.log(`✅ Successfully loaded ${routeResults.length} route modules`);
 
@@ -288,9 +300,13 @@ const startServer = async () => {
     app.use('/api/product-attributes', productAttributeRoutes);
     app.use('/api/locations', locationRoutes);
     app.use('/api/woocommerce-sync', woocommerceSyncRoutes);
+    app.use('/api/loyverse-sync', loyverseSyncRoutes);
 
     // WooCommerce webhook receiver (public — no auth, verified by HMAC signature)
     app.use('/api/public/webhook/woocommerce', woocommerceWebhookRoutes);
+
+    // Loyverse webhook receiver (public — no auth, verified by HMAC signature)
+    app.use('/api/public/webhook/loyverse', loyverseWebhookRoutes);
 
     // Public API Routes (no authentication required)
     app.use('/api/public', publicRoutes);

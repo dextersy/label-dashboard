@@ -10,6 +10,7 @@ interface ProductVariantAttributes {
   price_override?: number | null;
   status: ProductVariantStatus;
   woocommerce_id?: number | null;
+  loyverse_id?: string | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -23,6 +24,7 @@ class ProductVariant extends Model<ProductVariantAttributes, ProductVariantCreat
   public price_override?: number | null;
   public status!: ProductVariantStatus;
   public woocommerce_id?: number | null;
+  public loyverse_id?: string | null;
 
   // Association properties
   public attributeValues?: any[];
@@ -64,6 +66,10 @@ ProductVariant.init(
     },
     woocommerce_id: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    loyverse_id: {
+      type: DataTypes.STRING(255),
       allowNull: true,
     },
   },
