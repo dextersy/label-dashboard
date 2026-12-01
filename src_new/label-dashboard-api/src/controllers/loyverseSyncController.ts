@@ -1063,6 +1063,8 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
     if (typeof sync_to_loyverse === 'boolean') {
       (product as any).sync_to_loyverse = sync_to_loyverse;
     }
+    const trackInventoryBeingSwitchedOn = typeof track_inventory === 'boolean' && track_inventory === true && !product.track_inventory;
+    const trackInventoryBeingSwitchedOff = typeof track_inventory === 'boolean' && track_inventory === false && !!product.track_inventory;
     if (typeof track_inventory === 'boolean') {
       product.track_inventory = track_inventory;
     }
@@ -1077,6 +1079,26 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
       (product as any).loyverse_inventory_location_id = locationId;
     }
     await product.save();
+
+    // When track_inventory is toggled and the product is linked + synced,
+    // push the track_stock change to Loyverse immediately.
+    if ((trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff) && (product as any).loyverse_id && (product as any).sync_to_loyverse) {
+      try {
+        const brand = await Brand.findByPk(brandId);
+        if (brand && (brand as any).loyverse_enabled) {
+          const apiKey: string | undefined = (brand as any).loyverse_api_key;
+          if (apiKey) {
+            const trackStock = trackInventoryBeingSwitchedOn;
+            await loyverseRequest(apiKey, 'POST', '/items', {
+              id: (product as any).loyverse_id,
+              track_stock: trackStock,
+            });
+          }
+        }
+      } catch (pushErr) {
+        console.warn('[updateProductLoyverseSettings] track_stock push to Loyverse failed (non-fatal):', pushErr);
+      }
+    }
 
     return res.json({
       id: product.id,
