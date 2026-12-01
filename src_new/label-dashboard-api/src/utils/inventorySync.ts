@@ -170,6 +170,38 @@ async function pushToWooCommerce(
 // Loyverse inventory push helper
 // ---------------------------------------------------------------------------
 
+function loyverseGet(apiKey: string, path: string): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const { URL: NodeURL } = require('url');
+    const parsed = new NodeURL(`https://api.loyverse.com/v1.0${path}`);
+    const options: any = {
+      hostname: parsed.hostname,
+      port: 443,
+      path: parsed.pathname + parsed.search,
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: 'application/json',
+      },
+      timeout: 15000,
+    };
+
+    const req = https.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        let parsed: any = {};
+        try { parsed = JSON.parse(data); } catch { parsed = {}; }
+        resolve({ status: res.statusCode ?? 0, body: parsed });
+      });
+    });
+
+    req.on('timeout', () => { req.destroy(); reject(new Error('Loyverse GET timed out')); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 function loyversePost(apiKey: string, path: string, body: object): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
     const { URL: NodeURL } = require('url');
@@ -208,8 +240,9 @@ function loyversePost(apiKey: string, path: string, body: object): Promise<{ sta
 
 /**
  * Push the new quantity for a product (or variant) to Loyverse.
- * No-op if the brand has Loyverse disabled, the product is not synced,
- * or the brand has no loyverse_store_id configured.
+ * No-op if the brand has Loyverse disabled or the product is not synced.
+ * Store IDs and variant IDs are resolved from the Loyverse item when not
+ * available locally, so a stale/missing brand.loyverse_store_id is tolerated.
  */
 async function pushToLoyverse(
   product: InstanceType<typeof Product>,
@@ -230,9 +263,8 @@ async function pushToLoyverse(
   }
 
   const apiKey: string | undefined = (brand as any).loyverse_api_key;
-  const storeId: string | undefined = (brand as any).loyverse_store_id;
-  if (!apiKey || !storeId) {
-    console.warn(`[inventorySync] brand ${(brand as any).id} missing Loyverse credentials (apiKey=${!!apiKey} storeId=${!!storeId}), skipping`);
+  if (!apiKey) {
+    console.warn(`[inventorySync] brand ${(brand as any).id} missing Loyverse API key, skipping`);
     return;
   }
 
@@ -254,25 +286,46 @@ async function pushToLoyverse(
       order: [['id', 'ASC']],
     });
     loyVariantId = firstVariant ? (firstVariant as any).loyverse_id ?? null : null;
+  }
+
+  // Fetch the Loyverse item to get store IDs (and variant ID if still unresolved)
+  const itemResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
+  if (itemResult.status !== 200 || !itemResult.body?.variants?.length) {
+    console.warn(`[inventorySync] could not fetch Loyverse item ${loyProductId} (${itemResult.status}), skipping`);
+    return;
+  }
+  const loyItem = itemResult.body;
+
+  if (!loyVariantId) {
+    // No local variant with loyverse_id — use the first variant from the item
+    loyVariantId = loyItem.variants[0]?.variant_id ?? null;
     if (!loyVariantId) {
-      console.warn(`[inventorySync] product ${(product as any).id} has no variant with loyverse_id, skipping Loyverse push`);
+      console.warn(`[inventorySync] product ${(product as any).id} Loyverse item has no variants, skipping`);
       return;
     }
   }
 
-  // POST /v1.0/inventory — sets absolute inventory for a variant at a store
-  const payload = {
-    inventory_levels: [
-      {
-        variant_id: loyVariantId,
-        store_id: storeId,
-        in_stock: quantity,
-      },
-    ],
-  };
+  // Collect all store IDs from the item (more reliable than brand.loyverse_store_id)
+  const storeIds: string[] = [];
+  for (const v of loyItem.variants) {
+    for (const s of (v.stores ?? [])) {
+      if (s.store_id && !storeIds.includes(s.store_id)) storeIds.push(s.store_id);
+    }
+  }
+  if (storeIds.length === 0) {
+    console.warn(`[inventorySync] Loyverse item ${loyProductId} has no stores, skipping`);
+    return;
+  }
 
-  console.log(`[inventorySync] POST Loyverse inventory variantId=${loyVariantId} storeId=${storeId} qty=${quantity}`);
-  const result = await loyversePost(apiKey, '/inventory', payload);
+  // POST /v1.0/inventory — sets absolute inventory for a variant at each store
+  const inventoryLevels = storeIds.map((sid) => ({
+    variant_id: loyVariantId,
+    store_id: sid,
+    stock_after: quantity,
+  }));
+
+  console.log(`[inventorySync] POST Loyverse inventory variantId=${loyVariantId} stores=${storeIds.join(',')} qty=${quantity}`);
+  const result = await loyversePost(apiKey, '/inventory', { inventory_levels: inventoryLevels });
   if (result.status < 200 || result.status >= 300) {
     console.warn(`[inventorySync] Loyverse inventory POST failed (${result.status}):`, result.body);
   } else {
@@ -332,18 +385,23 @@ export async function pushInventoryToChannels(
 
     // --- WooCommerce ---
     if (!opts.skipWooCommerce && (product as any).sync_to_woocommerce) {
-      const syncLocId = await resolveSyncLocation((product as any).woocommerce_inventory_location_id);
-      if (syncLocId == null) {
-        console.warn(`[inventorySync] product ${productId} WC: no sync location, skipping WC push`);
-      } else if (syncLocId !== locationId) {
-        console.log(`[inventorySync] product ${productId} WC: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping WC push`);
-      } else {
-        await pushToWooCommerce(product, variantId, newQuantity);
+      try {
+        const syncLocId = await resolveSyncLocation((product as any).woocommerce_inventory_location_id);
+        if (syncLocId == null) {
+          console.warn(`[inventorySync] product ${productId} WC: no sync location, skipping WC push`);
+        } else if (syncLocId !== locationId) {
+          console.log(`[inventorySync] product ${productId} WC: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping WC push`);
+        } else {
+          await pushToWooCommerce(product, variantId, newQuantity);
+        }
+      } catch (wcErr) {
+        console.warn(`[inventorySync] WooCommerce push failed (non-fatal):`, wcErr);
       }
     }
 
     // --- Loyverse ---
     if (!opts.skipLoyverse && (product as any).sync_to_loyverse) {
+      try {
       const syncLocId = await resolveSyncLocation((product as any).loyverse_inventory_location_id);
       if (syncLocId == null) {
         console.warn(`[inventorySync] product ${productId} Loyverse: no sync location, skipping Loyverse push`);
@@ -351,6 +409,9 @@ export async function pushInventoryToChannels(
         console.log(`[inventorySync] product ${productId} Loyverse: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping Loyverse push`);
       } else {
         await pushToLoyverse(product, variantId, newQuantity);
+      }
+      } catch (loyErr) {
+        console.warn(`[inventorySync] Loyverse push failed (non-fatal):`, loyErr);
       }
     }
   } catch (err) {
