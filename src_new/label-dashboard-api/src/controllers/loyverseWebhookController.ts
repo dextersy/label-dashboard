@@ -114,29 +114,35 @@ export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: 
       return `${base}/api/public/webhook/loyverse/${brand.id}`;
     })();
 
-  // Delete previous webhook if one exists
-  if (brand.loyverse_webhook_id) {
-    await loyverseRequest(apiKey, 'DELETE', `/webhooks/${brand.loyverse_webhook_id}`).catch(() => {
-      console.warn(`[loyverseWebhook] Could not delete old webhook ${brand.loyverse_webhook_id} from Loyverse`);
+  // Delete previous webhooks if they exist (stored as comma-separated IDs)
+  const existingIds: string[] = brand.loyverse_webhook_id
+    ? String(brand.loyverse_webhook_id).split(',').map((s: string) => s.trim()).filter(Boolean)
+    : [];
+  for (const wid of existingIds) {
+    await loyverseRequest(apiKey, 'DELETE', `/webhooks/${wid}`).catch(() => {
+      console.warn(`[loyverseWebhook] Could not delete old webhook ${wid} from Loyverse`);
     });
   }
 
-  // Loyverse returns a secret in the response that is used for HMAC verification
-  const createResult = await loyverseRequest(apiKey, 'POST', '/webhooks', {
-    service_endpoint: deliveryUrl,
-    topics: ['items.update', 'inventory_levels.update'],
-  });
-
-  if (createResult.status < 200 || createResult.status >= 300) {
-    throw Object.assign(new Error('Loyverse webhook creation failed'), { loyBody: createResult.body });
+  // Loyverse requires one webhook per event type
+  const eventTypes = ['items.update', 'inventory_levels.update'];
+  const webhookIds: string[] = [];
+  for (const type of eventTypes) {
+    const createResult = await loyverseRequest(apiKey, 'POST', '/webhooks', {
+      url: deliveryUrl,
+      type,
+    });
+    if (createResult.status < 200 || createResult.status >= 300) {
+      console.error(`[loyverseWebhook] Webhook creation failed for ${type}: HTTP ${createResult.status}`, createResult.body);
+      throw Object.assign(new Error('Loyverse webhook creation failed'), { loyStatus: createResult.status, loyBody: createResult.body });
+    }
+    webhookIds.push(createResult.body.id);
   }
 
-  const webhookId: string = createResult.body.id;
-  // Loyverse includes the HMAC secret in the webhook object
-  const webhookSecret: string | null = createResult.body.secret ?? null;
+  const webhookId = webhookIds.join(',');
 
   await brand.update({
-    loyverse_webhook_secret: webhookSecret,
+    loyverse_webhook_secret: null, // Access token webhooks do not include a signature secret
     loyverse_webhook_id: webhookId,
   });
 
@@ -183,9 +189,12 @@ export const unregisterLoyverseWebhook = async (req: AuthRequest, res: Response)
 
     const apiKey: string | undefined = (brand as any).loyverse_api_key;
     if (apiKey) {
-      await loyverseRequest(apiKey, 'DELETE', `/webhooks/${existingWebhookId}`).catch(() => {
-        console.warn(`[loyverseWebhook] Could not delete webhook ${existingWebhookId} from Loyverse`);
-      });
+      const ids = String(existingWebhookId).split(',').map((s: string) => s.trim()).filter(Boolean);
+      for (const wid of ids) {
+        await loyverseRequest(apiKey, 'DELETE', `/webhooks/${wid}`).catch(() => {
+          console.warn(`[loyverseWebhook] Could not delete webhook ${wid} from Loyverse`);
+        });
+      }
     }
 
     await (brand as any).update({
