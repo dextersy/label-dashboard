@@ -125,14 +125,25 @@ export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: 
     });
   }
 
+  // Loyverse requires a publicly reachable HTTPS URL — skip registration in local dev
+  const parsedDelivery = new URL(deliveryUrl);
+  const isLocalUrl =
+    parsedDelivery.protocol !== 'https:' ||
+    parsedDelivery.hostname === 'localhost' ||
+    /^127\./.test(parsedDelivery.hostname) ||
+    parsedDelivery.hostname.endsWith('.local');
+
+  if (isLocalUrl) {
+    console.warn(`[loyverseWebhook] Skipping webhook registration — delivery URL is not a public HTTPS endpoint: ${deliveryUrl}`);
+    return { webhookId: '', deliveryUrl };
+  }
+
   // Loyverse requires one webhook per event type
   const eventTypes = ['items.update', 'inventory_levels.update'];
   const webhookIds: string[] = [];
   for (const type of eventTypes) {
     const payload = { id: randomUUID(), url: deliveryUrl, type, status: 'ENABLED' };
-    console.log(`[loyverseWebhook] Creating webhook:`, JSON.stringify(payload));
     const createResult = await loyverseRequest(apiKey, 'POST', '/webhooks', payload);
-    console.log(`[loyverseWebhook] Response ${createResult.status}:`, JSON.stringify(createResult.body));
     if (createResult.status < 200 || createResult.status >= 300) {
       console.error(`[loyverseWebhook] Webhook creation failed for ${type}: HTTP ${createResult.status}`, createResult.body);
       throw Object.assign(new Error('Loyverse webhook creation failed'), { loyStatus: createResult.status, loyBody: createResult.body });
