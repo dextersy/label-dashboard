@@ -1218,12 +1218,17 @@ async function processEarningRoyalties(earning: any) {
     brandId = release.brand_id;
   }
 
-  // Calculate current recuperable expense balance
+  // Calculate current recuperable expense balance using the release pool when available.
+  // Falls back to product-scoped pool if the earning has no release_id.
+  if (!earning.release_id && !earning.product_id) {
+    return { recuperatedAmount: 0, remainingRecuperableBalance: 0, totalRoyalties: 0 };
+  }
+
   const expenseWhere: any = { brand_id: brandId };
-  if (earning.product_id) {
-    expenseWhere.product_id = earning.product_id;
-  } else {
+  if (earning.release_id) {
     expenseWhere.release_id = earning.release_id;
+  } else {
+    expenseWhere.product_id = earning.product_id;
   }
 
   const recuperableExpenses = await RecuperableExpense.findAll({ where: expenseWhere });
