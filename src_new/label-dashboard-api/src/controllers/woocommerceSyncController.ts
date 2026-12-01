@@ -1434,6 +1434,7 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     if (typeof sync_to_woocommerce === 'boolean') {
       product.sync_to_woocommerce = sync_to_woocommerce;
     }
+    const trackInventoryBeingSwitchedOn = typeof track_inventory === 'boolean' && track_inventory === true && !product.track_inventory;
     if (typeof track_inventory === 'boolean') {
       product.track_inventory = track_inventory;
     }
@@ -1448,6 +1449,33 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       (product as any).woocommerce_inventory_location_id = locationId;
     }
     await product.save();
+
+    // When track_inventory is turned on and the product is linked + synced, push
+    // manage_stock: true to WooCommerce immediately (stock_quantity will be 0
+    // until stock is added, at which point the inventory push will update it).
+    if (trackInventoryBeingSwitchedOn && product.woocommerce_id && product.sync_to_woocommerce) {
+      try {
+        const brand = await Brand.findByPk(brandId);
+        if (brand && (brand as any).woocommerce_enabled) {
+          const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand as any;
+          if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
+            const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
+            if (storeUrl) {
+              const syncLocId = await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId);
+              const qty = syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : 0;
+              await wcRequest(
+                `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+                woocommerce_consumer_key, woocommerce_consumer_secret,
+                'PUT', { manage_stock: true, stock_quantity: qty },
+              );
+            }
+          }
+        }
+      } catch (wcErr) {
+        // Best-effort — log but don't fail the settings save
+        console.warn('[updateProductWoocommerceSettings] failed to push manage_stock to WC:', wcErr);
+      }
+    }
 
     return res.json({
       id: product.id,
