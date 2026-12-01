@@ -39,6 +39,16 @@ interface AuthRequest extends Request {
 const LOYVERSE_API_BASE = 'https://api.loyverse.com/v1.0';
 const LOYVERSE_PAGE_LIMIT = 2500; // max items to fetch in total
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class LoyverseRateLimitError extends Error {
+  retryAfter: number;
+  constructor(retryAfter: number) {
+    super(`Loyverse rate limit reached. Please wait ${retryAfter} seconds and try again.`);
+    this.retryAfter = retryAfter;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // HTTP helper
 // ---------------------------------------------------------------------------
@@ -73,7 +83,11 @@ function loyverseRequest(
       res.on('end', () => {
         let parsed: any = {};
         try { parsed = JSON.parse(data); } catch { parsed = {}; }
-        resolve({ status: res.statusCode ?? 0, body: parsed });
+        const status = res.statusCode ?? 0;
+        if (status === 429) {
+          return reject(new LoyverseRateLimitError(300));
+        }
+        resolve({ status, body: parsed });
       });
     });
 
@@ -712,6 +726,18 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
       dashboard_categories_to_push = [],
     } = req.body;
 
+    // Fetch all Loyverse items and categories upfront to avoid per-item GET calls
+    const [allLoyItemsResult, allLoyCategoriesResult] = await Promise.all([
+      fetchAllLoyversePages(apiKey, '/items'),
+      fetchAllLoyversePages(apiKey, '/categories'),
+    ]);
+    const loyItemsMap = new Map<string, any>(
+      allLoyItemsResult.items.filter((i: any) => !i.deleted_at).map((i: any) => [i.id, i]),
+    );
+    const loyCategoriesMap = new Map<string, any>(
+      allLoyCategoriesResult.items.filter((c: any) => !c.deleted_at).map((c: any) => [c.id, c]),
+    );
+
     const results = {
       products_synced: 0,
       products_imported: 0,
@@ -728,12 +754,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
     for (const match of matched_categories) {
       try {
-        const loyResult = await loyverseRequest(apiKey, 'GET', `/categories/${match.loyverse_category_id}`);
-        if (loyResult.status !== 200) {
-          results.errors.push(`Could not fetch Loyverse category ${match.loyverse_category_id}`);
+        const loyc = loyCategoriesMap.get(match.loyverse_category_id);
+        if (!loyc) {
+          results.errors.push(`Could not find Loyverse category ${match.loyverse_category_id}`);
           continue;
         }
-        const loyc = loyResult.body;
         const loyChanges: any = { id: loyc.id };
         let dashChanged = false;
 
@@ -762,18 +787,18 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         }
         results.categories_synced++;
       } catch (e: any) {
+        if (e instanceof LoyverseRateLimitError) throw e;
         results.errors.push(`Error syncing category #${match.dashboard_category_id}: ${e.message}`);
       }
     }
 
     for (const loyCatId of loyverse_categories_to_import) {
       try {
-        const loyResult = await loyverseRequest(apiKey, 'GET', `/categories/${loyCatId}`);
-        if (loyResult.status !== 200) {
-          results.errors.push(`Could not fetch Loyverse category ${loyCatId}`);
+        const loyc = loyCategoriesMap.get(loyCatId);
+        if (!loyc) {
+          results.errors.push(`Could not find Loyverse category ${loyCatId}`);
           continue;
         }
-        const loyc = loyResult.body;
         await sequelize.transaction(async (t: Transaction) => {
           const existing = await ProductCategory.findOne({
             where: { brand_id: brandId, loyverse_id: loyc.id } as any,
@@ -791,6 +816,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         });
         results.categories_imported++;
       } catch (e: any) {
+        if (e instanceof LoyverseRateLimitError) throw e;
         results.errors.push(`Error importing Loyverse category ${loyCatId}: ${e.message}`);
       }
     }
@@ -811,6 +837,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           results.errors.push(`Failed to push category "${dc.name}": HTTP ${result.status}`);
         }
       } catch (e: any) {
+        if (e instanceof LoyverseRateLimitError) throw e;
         results.errors.push(`Error pushing category: ${e.message}`);
       }
     }
@@ -833,12 +860,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     // Sync matched products (fill-only per field, skip conflicts)
     for (const match of matched_products) {
       try {
-        const loyResult = await loyverseRequest(apiKey, 'GET', `/items/${match.loyverse_item_id}`);
-        if (loyResult.status !== 200) {
-          results.errors.push(`Could not fetch Loyverse item ${match.loyverse_item_id}`);
+        const loyItem = loyItemsMap.get(match.loyverse_item_id);
+        if (!loyItem) {
+          results.errors.push(`Could not find Loyverse item ${match.loyverse_item_id}`);
           continue;
         }
-        const loyItem = loyResult.body;
         const loyChanges: any = { id: loyItem.id };
         let dp: any;
 
@@ -909,6 +935,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_synced++;
       } catch (e: any) {
+        if (e instanceof LoyverseRateLimitError) throw e;
         results.errors.push(`Error syncing product #${match.dashboard_product_id}: ${e.message}`);
       }
     }
@@ -916,12 +943,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     // Import Loyverse-only items
     for (const loyItemId of loyverse_products_to_import) {
       try {
-        const loyResult = await loyverseRequest(apiKey, 'GET', `/items/${loyItemId}`);
-        if (loyResult.status !== 200) {
-          results.errors.push(`Could not fetch Loyverse item ${loyItemId}`);
+        const loyItem = loyItemsMap.get(loyItemId);
+        if (!loyItem) {
+          results.errors.push(`Could not find Loyverse item ${loyItemId}`);
           continue;
         }
-        const loyItem = loyResult.body;
         const isMultiVariant = (loyItem.variants?.length ?? 0) > 1;
 
         let created: any;
@@ -965,6 +991,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_imported++;
       } catch (e: any) {
+        if (e instanceof LoyverseRateLimitError) throw e;
         results.errors.push(`Error importing Loyverse item ${loyItemId}: ${e.message}`);
       }
     }
@@ -1005,12 +1032,16 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_pushed++;
       } catch (e: any) {
+        if (e instanceof LoyverseRateLimitError) throw e;
         results.errors.push(`Error pushing product: ${e.message}`);
       }
     }
 
     return res.json({ success: true, results });
   } catch (err: any) {
+    if (err instanceof LoyverseRateLimitError) {
+      return res.status(429).json({ error: err.message, retry_after: err.retryAfter });
+    }
     console.error('Loyverse sync execute error:', err);
     return res.status(500).json({ error: 'Failed to execute Loyverse sync.' });
   }
