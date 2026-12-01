@@ -15,6 +15,7 @@
 
 import { Request, Response } from 'express';
 import crypto from 'crypto';
+import { randomUUID } from 'crypto';
 import https from 'https';
 import { URL } from 'url';
 import {
@@ -128,10 +129,10 @@ export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: 
   const eventTypes = ['items.update', 'inventory_levels.update'];
   const webhookIds: string[] = [];
   for (const type of eventTypes) {
-    const createResult = await loyverseRequest(apiKey, 'POST', '/webhooks', {
-      url: deliveryUrl,
-      type,
-    });
+    const payload = { id: randomUUID(), url: deliveryUrl, type, status: 'ENABLED' };
+    console.log(`[loyverseWebhook] Creating webhook:`, JSON.stringify(payload));
+    const createResult = await loyverseRequest(apiKey, 'POST', '/webhooks', payload);
+    console.log(`[loyverseWebhook] Response ${createResult.status}:`, JSON.stringify(createResult.body));
     if (createResult.status < 200 || createResult.status >= 300) {
       console.error(`[loyverseWebhook] Webhook creation failed for ${type}: HTTP ${createResult.status}`, createResult.body);
       throw Object.assign(new Error('Loyverse webhook creation failed'), { loyStatus: createResult.status, loyBody: createResult.body });
