@@ -555,6 +555,12 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
   const linkedCategory = (product.categories ?? []).find((c: any) => c.loyverse_id);
   payload.category_id = linkedCategory ? linkedCategory.loyverse_id : null;
 
+  // Push first image if available
+  const firstImage = (product.images ?? []).slice().sort((a: any, b: any) => a.sort_order - b.sort_order)[0];
+  if (firstImage?.path) {
+    payload.image_url = firstImage.path;
+  }
+
   // Build variants array — Loyverse requires at least 1 variant per item.
   // Loyverse uses default_pricing_type + default_price (not a bare "price" field).
   if (product.has_variants && product.variants?.length > 0) {
@@ -566,6 +572,23 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
       const sku = loyTruncate(v.sku ?? '', LOY_MAX_SKU_LEN);
       if (sku) varPayload.sku = sku; // omit entirely if empty — Loyverse rejects ""
       if (v.loyverse_id) varPayload.variant_id = v.loyverse_id;
+      // Loyverse requires at least one option per variant on multi-variant items
+      const options = (v.attributeValues ?? []).map((av: any) => ({
+        name: av.attribute?.name ?? 'Option',
+        value: av.value,
+      }));
+      if (options.length > 0) {
+        varPayload.option1_name = options[0].name;
+        varPayload.option1_val = options[0].value;
+      }
+      if (options.length > 1) {
+        varPayload.option2_name = options[1].name;
+        varPayload.option2_val = options[1].value;
+      }
+      if (options.length > 2) {
+        varPayload.option3_name = options[2].name;
+        varPayload.option3_val = options[2].value;
+      }
       return varPayload;
     });
     payload.variants = deduplicateVariantSkus(rawVariants);
