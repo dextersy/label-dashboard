@@ -108,8 +108,9 @@ async function getOrCreateInventoryLocked(
 export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: string; deliveryUrl: string }> {
   const apiKey: string = brand.loyverse_api_key;
 
-  const deliveryUrl = process.env.LOYVERSE_WEBHOOK_DELIVERY_URL
-    || (() => {
+  const deliveryUrl = process.env.WOOCOMMERCE_WEBHOOK_DELIVERY_URL
+    ? process.env.WOOCOMMERCE_WEBHOOK_DELIVERY_URL.replace('/woocommerce/', '/loyverse/')
+    : (() => {
       const base = process.env.SERVER_URL;
       if (!base) throw new Error('SERVER_URL environment variable is not set');
       return `${base}/api/public/webhook/loyverse/${brand.id}`;
@@ -123,19 +124,6 @@ export async function registerWebhookForBrand(brand: any): Promise<{ webhookId: 
     await loyverseRequest(apiKey, 'DELETE', `/webhooks/${wid}`).catch(() => {
       console.warn(`[loyverseWebhook] Could not delete old webhook ${wid} from Loyverse`);
     });
-  }
-
-  // Loyverse requires a publicly reachable HTTPS URL — skip registration in local dev
-  const parsedDelivery = new URL(deliveryUrl);
-  const isLocalUrl =
-    parsedDelivery.protocol !== 'https:' ||
-    parsedDelivery.hostname === 'localhost' ||
-    /^127\./.test(parsedDelivery.hostname) ||
-    parsedDelivery.hostname.endsWith('.local');
-
-  if (isLocalUrl) {
-    console.warn(`[loyverseWebhook] Skipping webhook registration — delivery URL is not a public HTTPS endpoint: ${deliveryUrl}`);
-    return { webhookId: '', deliveryUrl };
   }
 
   // Loyverse requires one webhook per event type
