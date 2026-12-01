@@ -437,14 +437,16 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
           (inventory as any).quantity = newQty;
           await (inventory as any).save({ transaction: t });
 
+          const quantityChange = newQty - previousQty;
+          const transactionType = quantityChange >= 0 ? 'return' : 'sale';
           await InventoryTransaction.create({
             product_id: (product as any).id,
             location_id: locationId,
             variant_id: variantId,
-            type: 'sale',
-            quantity_change: newQty - previousQty,
+            type: transactionType,
+            quantity_change: quantityChange,
             quantity_after: newQty,
-            notes: `Loyverse sale (variant ${variantLoyverseId})`,
+            notes: `Loyverse ${transactionType} (variant ${variantLoyverseId})`,
             source: 'loyverse_webhook',
             source_reference: `loyverse_inv_${variantLoyverseId}`,
           } as any, { transaction: t });
