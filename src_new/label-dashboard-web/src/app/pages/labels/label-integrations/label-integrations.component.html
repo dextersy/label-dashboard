@@ -160,6 +160,11 @@
                 </span>
               </div>
 
+              <!-- Store ID (shown after successful test) -->
+              <div *ngIf="testResults['loyverse']?.success && testResults['loyverse']?.store_id" class="tw-text-xs tw-text-muted">
+                Store ID: <span class="tw-font-mono">{{ testResults['loyverse']!.store_id }}</span>
+              </div>
+
               <!-- Webhook status (shown after test or on load) -->
               <div class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
                 <ng-container *ngIf="loyverseWebhookRegistering">

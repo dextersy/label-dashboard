@@ -38,7 +38,7 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   showWoocommerceConsumerSecret = false;
 
   testingIntegration: 'loyverse' | 'woocommerce' | null = null;
-  testResults: Record<string, { success: boolean; message: string } | null> = {
+  testResults: Record<string, { success: boolean; message: string; store_id?: string | null } | null> = {
     loyverse: null,
     woocommerce: null,
   };
