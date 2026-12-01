@@ -508,7 +508,7 @@
                               <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(match.match_type)">{{ matchTypeLabel(match.match_type) }}</span>
                                 @if (match.field_summary.conflicts.length > 0) {
-                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
+                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium" [title]="'Conflicting fields: ' + match.field_summary.conflicts.join(', ')">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
                                 }
                                 @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && match.field_summary.fills_to_loyverse.length === 0) {
                                   <span class="tw-text-xs tw-text-gray-400">In sync</span>
@@ -541,7 +541,7 @@
                               <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(match.match_type)">{{ matchTypeLabel(match.match_type) }}</span>
                                 @if (match.field_summary.conflicts.length > 0) {
-                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
+                                  <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium" [title]="'Conflicting fields: ' + match.field_summary.conflicts.join(', ')">{{ match.field_summary.conflicts.length }} conflict{{ match.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
                                 }
                                 @if (match.field_summary.conflicts.length === 0 && match.field_summary.fills_to_dashboard.length === 0 && match.field_summary.fills_to_loyverse.length === 0) {
                                   <span class="tw-text-xs tw-text-gray-400">In sync</span>
