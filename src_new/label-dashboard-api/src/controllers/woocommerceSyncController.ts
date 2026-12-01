@@ -187,13 +187,17 @@ async function downloadImageToS3(
 
       const isHttps = parsed.protocol === 'https:';
       const transport = isHttps ? https : http;
-      const options = {
+      const isLocalDev = parsed.hostname === 'localhost'
+        || /^127\./.test(parsed.hostname)
+        || parsed.hostname.endsWith('.local');
+      const options: any = {
         hostname: parsed.hostname,
         port: parsed.port || (isHttps ? 443 : 80),
         path: parsed.pathname + parsed.search,
         method: 'GET' as const,
         headers: { Accept: 'image/*,*/*' },
         timeout: 20000,
+        ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
       };
 
       const req = transport.request(options, (res) => {
@@ -211,6 +215,7 @@ async function downloadImageToS3(
           return;
         }
         if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+          console.warn(`[downloadImageToS3] HTTP ${res.statusCode} for ${url}`);
           res.resume();
           resolve(null);
           return;
@@ -240,15 +245,16 @@ async function downloadImageToS3(
               ContentType: contentType.split(';')[0].trim(),
             });
             resolve(s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key));
-          } catch {
+          } catch (s3Err) {
+            console.warn(`[downloadImageToS3] S3 upload failed for ${url}:`, s3Err);
             resolve(null);
           }
         });
-        res.on('error', () => resolve(null));
+        res.on('error', (err) => { console.warn(`[downloadImageToS3] response error for ${url}:`, err.message); resolve(null); });
       });
 
-      req.on('timeout', () => { req.destroy(); resolve(null); });
-      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); console.warn(`[downloadImageToS3] timeout for ${url}`); resolve(null); });
+      req.on('error', (err) => { console.warn(`[downloadImageToS3] request error for ${url}:`, err.message); resolve(null); });
       req.end();
     };
 
