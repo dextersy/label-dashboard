@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
+import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
 import { LocationService } from '../../../services/location.service';
 import { Location } from '../../../models/location.model';
@@ -37,9 +38,20 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   locations: Location[] = [];
   loadingLocations = false;
 
-  // Sync enable confirmation flow
+  // WooCommerce sync confirmation flow
   syncToggleStep: SyncToggleStep = 'idle';
   pendingWcMatch: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null = null;
+
+  // Loyverse sync state
+  loySyncEnabled = false;
+  loySyncToggleStep: SyncToggleStep = 'idle';
+  pendingLoyMatch: { loyverse_id: string; loyverse_name: string; loyverse_sku: string | null; match_type: string } | null = null;
+  loyInventoryLocationId: number | null = null;
+
+  get effectiveLoyLocationId(): number | null {
+    if (this.loyInventoryLocationId != null) return this.loyInventoryLocationId;
+    return this.locations.find((l) => l.is_default)?.id ?? null;
+  }
 
   /** The location shown in the dropdown: the product's explicit location, or the brand default if none is set. */
   get effectiveLocationId(): number | null {
@@ -54,6 +66,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private productService: ProductService,
     private woocommerceSyncService: WoocommerceSyncService,
+    private loyverseSyncService: LoyverseSyncService,
     private adminService: AdminService,
     private locationService: LocationService,
     private notificationService: NotificationService,
@@ -90,6 +103,8 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.product = p;
         this.syncEnabled = p.sync_to_woocommerce === true;
         this.inventoryLocationId = (p as any).woocommerce_inventory_location_id ?? null;
+        this.loySyncEnabled = p.sync_to_loyverse === true;
+        this.loyInventoryLocationId = (p as any).loyverse_inventory_location_id ?? null;
         this.loading = false;
       },
       error: () => { this.loading = false; },
@@ -221,6 +236,130 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Loyverse sync toggle
+  // ---------------------------------------------------------------------------
+
+  onLoySyncToggle(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (!this.productId) return;
+
+    if (!checked) {
+      this.saving = true;
+      this.loyverseSyncService.updateProductSyncSettings(this.productId, { sync_to_loyverse: false }).subscribe({
+        next: () => {
+          this.loySyncEnabled = false;
+          this.saving = false;
+          this.notificationService.showSuccess('Product excluded from Loyverse syncs.');
+        },
+        error: () => {
+          this.saving = false;
+          this.loySyncEnabled = true;
+          this.notificationService.showError('Failed to update Loyverse sync settings.');
+        },
+      });
+      return;
+    }
+
+    if (this.product?.loyverse_id) {
+      this.loySyncToggleStep = 'confirm-update';
+    } else {
+      this.loySyncToggleStep = 'matching';
+      this.loyverseSyncService.matchProduct(this.productId).subscribe({
+        next: (data) => {
+          if (data.match) {
+            this.pendingLoyMatch = data.match;
+            this.loySyncToggleStep = 'confirm-match';
+          } else {
+            this.loySyncToggleStep = 'confirm-push';
+          }
+        },
+        error: (err) => {
+          this.loySyncToggleStep = 'idle';
+          this.loySyncEnabled = false;
+          this.notificationService.showError(err?.error?.error ?? 'Failed to check Loyverse for a match.');
+        },
+      });
+    }
+  }
+
+  cancelLoySyncToggle(): void {
+    this.loySyncToggleStep = 'idle';
+    this.pendingLoyMatch = null;
+    this.loySyncEnabled = false;
+  }
+
+  confirmLoyLinkAndSync(): void {
+    if (!this.productId || !this.pendingLoyMatch) return;
+    this.loySyncToggleStep = 'saving';
+    this.saving = true;
+    this.loyverseSyncService.pushProduct(this.productId, this.pendingLoyMatch.loyverse_id).subscribe({
+      next: (data) => {
+        this.loySyncEnabled = data.sync_to_loyverse;
+        if (this.product) {
+          this.product = { ...this.product, loyverse_id: data.loyverse_id } as any;
+        }
+        this.pendingLoyMatch = null;
+        this.loySyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product linked to Loyverse and sync enabled.');
+      },
+      error: (err) => {
+        this.loySyncToggleStep = 'idle';
+        this.pendingLoyMatch = null;
+        this.loySyncEnabled = false;
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to link product to Loyverse.');
+      },
+    });
+  }
+
+  confirmPushToLoyverse(): void {
+    if (!this.productId) return;
+    this.loySyncToggleStep = 'saving';
+    this.saving = true;
+    this.loyverseSyncService.pushProduct(this.productId).subscribe({
+      next: (data) => {
+        this.loySyncEnabled = data.sync_to_loyverse;
+        if (this.product) {
+          this.product = { ...this.product, loyverse_id: data.loyverse_id } as any;
+        }
+        this.loySyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product pushed to Loyverse and sync enabled.');
+      },
+      error: (err) => {
+        this.loySyncToggleStep = 'idle';
+        this.loySyncEnabled = false;
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Loyverse.');
+      },
+    });
+  }
+
+  confirmUpdateLoyverse(): void {
+    if (!this.productId) return;
+    this.loySyncToggleStep = 'saving';
+    this.saving = true;
+    this.loyverseSyncService.pushProduct(this.productId).subscribe({
+      next: (data) => {
+        this.loySyncEnabled = data.sync_to_loyverse;
+        this.loySyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product pushed to Loyverse and sync enabled.');
+      },
+      error: (err) => {
+        this.loySyncToggleStep = 'idle';
+        this.loySyncEnabled = false;
+        this.saving = false;
+        if (err?.status === 404 && this.product) {
+          this.product = { ...this.product, loyverse_id: null } as any;
+        }
+        this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Loyverse.');
+      },
+    });
+  }
+
   onInventoryLocationChange(locationId: number | null): void {
     if (!this.productId) return;
     // If the user picks the default location, store null (meaning "use brand default")
@@ -236,6 +375,24 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
       error: () => {
         this.saving = false;
         this.notificationService.showError('Failed to update inventory location.');
+      },
+    });
+  }
+
+  onLoyInventoryLocationChange(locationId: number | null): void {
+    if (!this.productId) return;
+    const defaultLocationId = this.locations.find((l) => l.is_default)?.id ?? null;
+    const valueToSave = locationId === defaultLocationId ? null : locationId;
+    this.saving = true;
+    this.loyverseSyncService.updateProductSyncSettings(this.productId, { loyverse_inventory_location_id: valueToSave }).subscribe({
+      next: (data) => {
+        this.loyInventoryLocationId = data.loyverse_inventory_location_id ?? null;
+        this.saving = false;
+        this.notificationService.showSuccess(locationId ? 'Inventory location saved.' : 'Reverted to brand default location.');
+      },
+      error: () => {
+        this.saving = false;
+        this.notificationService.showError('Failed to update Loyverse inventory location.');
       },
     });
   }
