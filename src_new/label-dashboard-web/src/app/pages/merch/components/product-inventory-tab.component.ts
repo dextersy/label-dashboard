@@ -2,12 +2,14 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { LocationService } from '../../../services/location.service';
 import { AuthService } from '../../../services/auth.service';
 import { NotificationService } from '../../../services/notification.service';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
+import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { PaginatedTableComponent, PaginationInfo, TableColumn } from '../../../components/shared/paginated-table/paginated-table.component';
 import { ProductInventorySummary, InventoryTransaction, ProductVariantInventory } from '../../../models/location.model';
@@ -101,6 +103,7 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     private notificationService: NotificationService,
     private productService: ProductService,
     private woocommerceSyncService: WoocommerceSyncService,
+    private loyverseSyncService: LoyverseSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -135,16 +138,25 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     if (!this.productId || this.savingTrackInventory) return;
     const newValue = !this.trackInventory;
     this.savingTrackInventory = true;
-    this.woocommerceSyncService.updateProductSyncSettings(this.productId, { track_inventory: newValue }).subscribe({
-      next: (data) => {
-        this.trackInventory = data.track_inventory;
-        this.savingTrackInventory = false;
-        this.notificationService.showSuccess(newValue ? 'Inventory tracking enabled.' : 'Inventory tracking disabled.');
-      },
-      error: () => {
-        this.savingTrackInventory = false;
+    const label = newValue ? 'enabled' : 'disabled';
+    forkJoin({
+      wc: this.woocommerceSyncService.updateProductSyncSettings(this.productId, { track_inventory: newValue }).pipe(catchError(() => of(null))),
+      loy: this.loyverseSyncService.updateProductSyncSettings(this.productId, { track_inventory: newValue }).pipe(catchError(() => of(null))),
+    }).subscribe(({ wc, loy }) => {
+      this.savingTrackInventory = false;
+      if (wc) this.trackInventory = wc.track_inventory;
+      const wcOk = !!wc;
+      const loyOk = !!loy;
+      if (wcOk && loyOk) {
+        this.notificationService.showSuccess(`Inventory tracking ${label}.`);
+      } else if (wcOk && !loyOk) {
+        this.notificationService.showSuccess(`Inventory tracking ${label} (WooCommerce). Loyverse sync failed.`);
+      } else if (!wcOk && loyOk) {
+        this.trackInventory = newValue;
+        this.notificationService.showSuccess(`Inventory tracking ${label} (Loyverse). WooCommerce sync failed.`);
+      } else {
         this.notificationService.showError('Failed to update inventory tracking.');
-      },
+      }
     });
   }
 
