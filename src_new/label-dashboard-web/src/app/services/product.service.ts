@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { Product, ProductArtistSplit, ProductCategory, ProductImage } from '../models/product.model';
+import { ProductInventorySummary } from '../models/location.model';
 import { environment } from '../../environments/environment';
 
 @Injectable({
@@ -91,6 +92,10 @@ export class ProductService {
 
   getMerchExpenses(): Observable<{ total_expenses: number; expenses: any[] }> {
     return this.http.get<any>(`${this.baseUrl}/products/sales/expenses`, { headers: this.getAuthHeaders() });
+  }
+
+  getProductInventory(productId: number): Observable<ProductInventorySummary> {
+    return this.http.get<ProductInventorySummary>(`${this.baseUrl}/products/${productId}/inventory`, { headers: this.getAuthHeaders() });
   }
 
   // Category management

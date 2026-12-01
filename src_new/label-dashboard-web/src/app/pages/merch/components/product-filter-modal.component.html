@@ -1,0 +1,165 @@
+@if (show) {
+<div class="modal" (click)="onBackdropClick($event)" style="background-color:rgba(0,0,0,0.5);display:block;">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+
+      <div class="modal-header">
+        <h5 class="modal-title">{{ title }}</h5>
+        <button type="button" class="btn-close" aria-label="Close" (click)="close.emit()"></button>
+      </div>
+
+      <!-- Search bar -->
+      <div class="tw-px-4 tw-pt-3 tw-pb-2 tw-border-b tw-border-gray-100">
+        <div class="tw-relative">
+          <app-icon name="search" [iconOnly]="true" class="tw-absolute tw-left-3 tw-top-1/2 -tw-translate-y-1/2 tw-text-muted tw-pointer-events-none" />
+          <input
+            type="text"
+            class="tw-input tw-pl-9"
+            placeholder="Search products…"
+            [value]="searchInput"
+            (input)="onSearchInput($any($event.target).value)">
+        </div>
+      </div>
+
+      <div class="modal-body tw-p-0">
+
+        <!-- Loading -->
+        @if (loading) {
+          <div class="tw-flex tw-justify-center tw-py-10">
+            <div class="loading-dots"><div></div><div></div><div></div></div>
+          </div>
+
+        <!-- Empty -->
+        } @else if (products.length === 0) {
+          <div class="tw-text-center tw-py-12 tw-text-muted">
+            <app-icon name="package" class="tw-mb-2" style="font-size:2rem;" />
+            <p class="tw-mb-0 tw-text-sm">No products found.</p>
+          </div>
+
+        <!-- Table -->
+        } @else {
+          <div class="table-responsive">
+            <table class="table tw-mb-0">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th class="tw-text-right" style="width:90px;">Stock</th>
+                  <th style="width:48px;"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (product of products; track product.id) {
+                  <!-- Product row -->
+                  <tr class="tw-cursor-pointer hover:tw-bg-gray-50 tw-transition-colors" (click)="navigateToProduct(product)">
+                    <td>
+                      <div class="tw-flex tw-items-center tw-gap-3">
+                        @if (product.images?.[0]?.path) {
+                          <img [src]="product.images![0].path" alt="" class="tw-w-10 tw-h-10 tw-object-cover tw-rounded-md tw-flex-shrink-0">
+                        } @else {
+                          <div class="tw-w-10 tw-h-10 tw-rounded-md tw-bg-gray-100 tw-flex-shrink-0"></div>
+                        }
+                        <div class="tw-min-w-0">
+                          <div class="tw-font-semibold tw-text-sm tw-truncate">{{ product.name }}</div>
+                          @if (product.description) {
+                            <div class="tw-text-xs tw-text-muted tw-truncate tw-max-w-xs">{{ product.description }}</div>
+                          }
+                          @if (product.sku) {
+                            <div class="tw-text-xs tw-text-muted tw-font-mono">{{ product.sku }}</div>
+                          }
+                        </div>
+                      </div>
+                    </td>
+                    <td class="tw-text-right tw-align-middle">
+                      @if (product.track_inventory === false) {
+                        <app-icon name="minus-circle" [iconOnly]="true" class="tw-text-muted" title="Inventory tracking off" />
+                      } @else {
+                        <span class="tw-font-semibold tw-text-sm">{{ product.stock_count ?? '—' }}</span>
+                      }
+                    </td>
+                    <td class="tw-align-middle tw-text-center" (click)="$event.stopPropagation()">
+                      @if (product.has_variants) {
+                        <button
+                          class="tw-p-1 tw-rounded hover:tw-bg-gray-100 tw-text-muted hover:tw-text-gray-700 tw-transition-colors"
+                          (click)="toggleExpand(product, $event)"
+                          [title]="expandedIds.has(product.id) ? 'Collapse variants' : 'Expand variants'">
+                          <app-icon [name]="expandedIds.has(product.id) ? 'chevron-up' : 'chevron-down'" [iconOnly]="true" />
+                        </button>
+                      }
+                    </td>
+                  </tr>
+
+                  <!-- Variant sub-rows -->
+                  @if (product.has_variants && expandedIds.has(product.id)) {
+                    @if (loadingVariants.has(product.id)) {
+                      <tr>
+                        <td colspan="3" class="tw-py-3 tw-pl-16 tw-text-muted tw-text-xs">
+                          <app-icon name="spinner" class="tw-animate-spin tw-mr-1" /> Loading variants…
+                        </td>
+                      </tr>
+                    } @else if (variantInventory.get(product.id)?.variants?.length) {
+                      @for (vi of variantInventory.get(product.id)!.variants!; track vi.variant.id) {
+                        <tr class="tw-bg-gray-50">
+                          <td class="tw-pl-16">
+                            <div class="tw-flex tw-items-center tw-gap-2">
+                              <app-icon name="corner-down-right" [iconOnly]="true" class="tw-text-muted tw-flex-shrink-0" />
+                              <div>
+                                <span class="tw-text-sm">{{ variantLabel(vi) }}</span>
+                                @if (vi.variant.sku) {
+                                  <span class="tw-text-xs tw-text-muted tw-font-mono tw-ml-2">{{ vi.variant.sku }}</span>
+                                }
+                              </div>
+                            </div>
+                          </td>
+                          <td class="tw-text-right tw-align-middle">
+                            @if (product.track_inventory === false) {
+                              <app-icon name="minus-circle" [iconOnly]="true" class="tw-text-muted" title="Inventory tracking off" />
+                            } @else {
+                              <span class="tw-text-sm tw-font-medium">{{ variantStockCount(vi) }}</span>
+                            }
+                          </td>
+                          <td></td>
+                        </tr>
+                      }
+                    } @else {
+                      <tr>
+                        <td colspan="3" class="tw-py-2 tw-pl-16 tw-text-muted tw-text-xs tw-bg-gray-50">No variant inventory data.</td>
+                      </tr>
+                    }
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination -->
+          @if (totalPages > 1 || totalCount > 0) {
+            <div class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2 tw-px-4 tw-py-3 tw-border-t tw-border-gray-100">
+              <small class="tw-text-muted">
+                Showing {{ showingFrom }}–{{ showingTo }} of {{ totalCount }}
+              </small>
+              @if (totalPages > 1) {
+                <nav>
+                  <ul class="pagination tw-mb-0 tw-text-sm">
+                    <li class="page-item" [class.disabled]="currentPage === 1">
+                      <button class="page-link" (click)="goToPage(currentPage - 1)" [disabled]="currentPage === 1">Previous</button>
+                    </li>
+                    @for (p of pageNumbers; track p) {
+                      <li class="page-item" [class.active]="p === currentPage">
+                        <button class="page-link" (click)="goToPage(p)">{{ p }}</button>
+                      </li>
+                    }
+                    <li class="page-item" [class.disabled]="currentPage === totalPages">
+                      <button class="page-link" (click)="goToPage(currentPage + 1)" [disabled]="currentPage === totalPages">Next</button>
+                    </li>
+                  </ul>
+                </nav>
+              }
+            </div>
+          }
+        }
+
+      </div><!-- /modal-body -->
+    </div>
+  </div>
+</div>
+}

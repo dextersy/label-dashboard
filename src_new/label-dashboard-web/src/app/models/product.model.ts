@@ -43,6 +43,7 @@ export interface Product {
   images?: ProductImage[];
   productArtists?: ProductArtistSplit[];
   categories?: ProductCategory[];
+  stock_count?: number;
 }
 
 export interface ProductImage {

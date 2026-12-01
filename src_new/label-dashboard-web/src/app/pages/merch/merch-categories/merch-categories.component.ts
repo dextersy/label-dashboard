@@ -7,13 +7,14 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { NotificationService } from '../../../services/notification.service';
+import { ProductFilterModalComponent } from '../components/product-filter-modal.component';
 
 const SUGGESTED_CATEGORIES = ['Vinyl', 'Cassette', 'CD', 'Apparel'];
 
 @Component({
   selector: 'app-merch-categories',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent, ProductFilterModalComponent],
   templateUrl: './merch-categories.component.html',
 })
 export class MerchCategoriesComponent implements OnInit {
@@ -28,6 +29,16 @@ export class MerchCategoriesComponent implements OnInit {
   editingId: number | null = null;
   editName = '';
   editDescription = '';
+
+  productsModalShow = false;
+  productsModalTitle = '';
+  productsModalCategoryId?: number;
+
+  openProductsModal(cat: ProductCategory): void {
+    this.productsModalTitle = `Products in ${cat.name}`;
+    this.productsModalCategoryId = cat.id;
+    this.productsModalShow = true;
+  }
 
   get suggestedToAdd(): string[] {
     const existing = new Set(this.categories.map(c => c.name.toLowerCase()));

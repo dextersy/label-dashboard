@@ -83,6 +83,9 @@
                 }
               </div>
               <div class="tw-flex tw-gap-2 tw-flex-shrink-0">
+                <button class="btn btn-sm btn-outline-secondary" (click)="openProductsModal(cat)" title="View products">
+                  <app-icon name="package" />
+                </button>
                 <button class="btn btn-sm btn-outline-secondary" (click)="startEdit(cat)" title="Edit">
                   <app-icon name="edit" />
                 </button>
@@ -98,3 +101,10 @@
   </div>
 
 </div>
+
+<app-product-filter-modal
+  [show]="productsModalShow"
+  [title]="productsModalTitle"
+  [categoryId]="productsModalCategoryId"
+  (close)="productsModalShow = false">
+</app-product-filter-modal>

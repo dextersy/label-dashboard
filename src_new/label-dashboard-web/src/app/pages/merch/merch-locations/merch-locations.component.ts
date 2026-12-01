@@ -8,11 +8,12 @@ import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.compo
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { NotificationService } from '../../../services/notification.service';
 import { AuthService } from '../../../services/auth.service';
+import { ProductFilterModalComponent } from '../components/product-filter-modal.component';
 
 @Component({
   selector: 'app-merch-locations',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent, ProductFilterModalComponent],
   templateUrl: './merch-locations.component.html',
 })
 export class MerchLocationsComponent implements OnInit {
@@ -26,6 +27,10 @@ export class MerchLocationsComponent implements OnInit {
 
   editingId: number | null = null;
   editForm: Partial<Location> = {};
+
+  productsModalShow = false;
+  productsModalTitle = '';
+  productsModalLocationId?: number;
 
   constructor(
     private locationService: LocationService,
@@ -129,6 +134,12 @@ export class MerchLocationsComponent implements OnInit {
       },
       error: (err) => this.notificationService.showError(err?.error?.error || 'Failed to delete location.'),
     });
+  }
+
+  openProductsModal(loc: Location): void {
+    this.productsModalTitle = `Products at ${loc.name}`;
+    this.productsModalLocationId = loc.id;
+    this.productsModalShow = true;
   }
 
   locationAddress(loc: Location): string {

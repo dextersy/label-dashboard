@@ -189,8 +189,8 @@
             </div>
 
             <!-- Card footer actions -->
-            @if (isAdmin) {
-              <div class="tw-flex tw-items-center tw-gap-2 tw-mt-3 tw-pt-3 tw-border-t tw-border-gray-100">
+            <div class="tw-flex tw-items-center tw-gap-2 tw-mt-3 tw-pt-3 tw-border-t tw-border-gray-100">
+              @if (isAdmin) {
                 @if (!loc.is_default) {
                   <button class="tw-text-xs tw-text-muted hover:tw-text-gray-700 tw-font-medium tw-flex-1 tw-text-left" (click)="setAsDefault(loc)" [disabled]="saving">
                     Set as default
@@ -198,6 +198,13 @@
                 } @else {
                   <span class="tw-flex-1"></span>
                 }
+              } @else {
+                <span class="tw-flex-1"></span>
+              }
+              <button class="tw-p-1.5 tw-rounded hover:tw-bg-blue-50 tw-text-muted hover:tw-text-blue-600 tw-transition-colors" (click)="openProductsModal(loc)" title="View products">
+                <app-icon name="package" [iconOnly]="true" />
+              </button>
+              @if (isAdmin) {
                 <button class="tw-p-1.5 tw-rounded hover:tw-bg-gray-100 tw-text-muted hover:tw-text-gray-700 tw-transition-colors" (click)="startEdit(loc)" title="Edit">
                   <app-icon name="edit" [iconOnly]="true" />
                 </button>
@@ -206,8 +213,8 @@
                     <app-icon name="trash" [iconOnly]="true" />
                   </button>
                 }
-              </div>
-            }
+              }
+            </div>
 
           </div>
         }
@@ -217,3 +224,10 @@
   }
 
 </div>
+
+<app-product-filter-modal
+  [show]="productsModalShow"
+  [title]="productsModalTitle"
+  [locationId]="productsModalLocationId"
+  (close)="productsModalShow = false">
+</app-product-filter-modal>

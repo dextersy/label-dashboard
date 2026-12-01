@@ -87,7 +87,7 @@ export const productImageUpload = multer({
 export const getProducts = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
-    const { artist_id, release_id, status, search, page = '1', limit = '25' } = req.query;
+    const { artist_id, release_id, status, search, page = '1', limit = '25', category_id, location_id } = req.query;
 
     const where: any = { brand_id: brandId };
 
@@ -110,20 +110,66 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
 
     const offset = (parseInt(page as string, 10) - 1) * parseInt(limit as string, 10);
 
+    const categoriesInclude: any = {
+      model: ProductCategory,
+      as: 'categories',
+      attributes: ['id', 'name', 'color'],
+      through: { attributes: [] },
+    };
+    if (category_id) {
+      categoriesInclude.where = { id: parseInt(category_id as string, 10) };
+      categoriesInclude.required = true;
+    }
+
+    const includes: any[] = [
+      { model: Release, as: 'release', attributes: ['id', 'title', 'catalog_no', 'cover_art'] },
+      { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo'] },
+      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], order: [['sort_order', 'ASC']], limit: 1, separate: true },
+      categoriesInclude,
+    ];
+
+    // Filter by location: only products with inventory at that location
+    if (location_id) {
+      includes.push({
+        model: ProductInventory,
+        as: 'inventory',
+        attributes: [],
+        where: { location_id: parseInt(location_id as string, 10) },
+        required: true,
+      });
+    }
+
     const { rows, count } = await Product.findAndCountAll({
       where,
-      include: [
-        { model: Release, as: 'release', attributes: ['id', 'title', 'catalog_no', 'cover_art'] },
-        { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo'] },
-        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], order: [['sort_order', 'ASC']], limit: 1, separate: true },
-        { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
-      ],
+      include: includes,
       order: [['id', 'DESC']],
       limit: parseInt(limit as string, 10),
       offset,
+      distinct: true,
     });
 
-    res.json({ products: rows, total: count });
+    // Attach stock_count only when filtering by location or category (modal use cases)
+    let products: any[];
+    if ((location_id || category_id) && rows.length > 0) {
+      const productIds = rows.map((p: any) => p.id);
+      const inventoryWhere: any = { product_id: { [Op.in]: productIds } };
+      if (location_id) inventoryWhere.location_id = parseInt(location_id as string, 10);
+      const inventoryRows = await ProductInventory.findAll({
+        where: inventoryWhere,
+        attributes: ['product_id', [fn('SUM', col('quantity')), 'total']],
+        group: ['product_id'],
+        raw: true,
+      });
+      const stockMap: Record<number, number> = {};
+      for (const row of inventoryRows as any[]) {
+        stockMap[(row as any).product_id] = parseInt((row as any).total, 10) || 0;
+      }
+      products = rows.map((p: any) => ({ ...p.toJSON(), stock_count: stockMap[p.id] ?? 0 }));
+    } else {
+      products = rows.map((p: any) => p.toJSON());
+    }
+
+    res.json({ products, total: count });
   } catch (error) {
     console.error('Get products error:', error);
     res.status(500).json({ error: 'Internal server error' });
