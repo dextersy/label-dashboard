@@ -288,7 +288,7 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
     }
 
     const payload = req.body;
-    const topic: string | undefined = payload?.topic;
+    const topic: string | undefined = payload?.type;
 
     console.log(`[loyverseWebhook] brandId=${brandId} topic=${topic}`);
 
@@ -300,7 +300,8 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
     // items.update — sync product field changes to dashboard
     // -------------------------------------------------------------------------
     if (topic === 'items.update') {
-      const loyItem = payload?.data;
+      const items: any[] = payload?.items;
+      const loyItem = Array.isArray(items) ? items[0] : payload?.data;
       if (!loyItem?.id) return res.status(200).json({ message: 'No item data' });
 
       const product = await Product.findOne({
@@ -341,85 +342,116 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
     // inventory_levels.update — set absolute inventory quantity
     // -------------------------------------------------------------------------
     if (topic === 'inventory_levels.update') {
-      const inv = payload?.data;
-      if (!inv?.item_variant_id) return res.status(200).json({ message: 'No inventory data' });
-
-      const variantLoyverseId: string = inv.item_variant_id;
-      const inStock: number = inv.in_stock ?? 0;
-
-      // Find the product variant by loyverse_id
-      const variant = await ProductVariant.findOne({
-        where: { loyverse_id: variantLoyverseId } as any,
-      });
-
-      let product: InstanceType<typeof Product> | null = null;
-      let variantId: number | null = null;
-
-      if (variant) {
-        variantId = (variant as any).id;
-        product = await Product.findOne({
-          where: { id: (variant as any).product_id, brand_id: brandId } as any,
-        });
-      } else {
-        // Try matching via product's loyverse_id (for simple/single-variant products)
-        // by checking if any product has this variant in Loyverse
-        // We fall through gracefully if no match found
-        console.log(`[loyverseWebhook] no variant matched loyverse_id=${variantLoyverseId}`);
-        return res.status(200).json({ message: 'Variant not found' });
-      }
-
-      if (!product) {
-        console.log(`[loyverseWebhook] product not found for variant ${variantId}`);
-        return res.status(200).json({ message: 'Product not found' });
-      }
-      if (!(product as any).track_inventory) {
-        console.log(`[loyverseWebhook] product ${(product as any).id} track_inventory=false, skipping`);
-        return res.status(200).json({ message: 'track_inventory=false' });
-      }
-      if (!(product as any).sync_to_loyverse) {
-        console.log(`[loyverseWebhook] product ${(product as any).id} sync_to_loyverse=false, skipping`);
-        return res.status(200).json({ message: 'sync_to_loyverse=false' });
-      }
-
-      // Determine the inventory location to update
-      let locationId: number | null = (product as any).loyverse_inventory_location_id;
-      if (!locationId) {
-        const defaultLocation = await Location.findOne({
-          where: { brand_id: brandId, is_default: true },
-        });
-        if (!defaultLocation) {
-          console.log(`[loyverseWebhook] product ${(product as any).id} has no location configured and brand has no default, skipping`);
-          return res.status(200).json({ message: 'No location configured' });
-        }
-        locationId = (defaultLocation as any).id;
+      const invLevels: any[] = payload?.inventory_levels;
+      if (!Array.isArray(invLevels) || invLevels.length === 0) {
+        return res.status(200).json({ message: 'No inventory_levels in payload' });
       }
 
       const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number }> = [];
 
-      await sequelize.transaction(async (t) => {
-        const inventory = await getOrCreateInventoryLocked((product as any).id, locationId!, variantId, t);
-        const previousQty: number = (inventory as any).quantity;
-        const newQty = Math.max(0, inStock);
+      for (const inv of invLevels) {
+        const variantLoyverseId: string = inv.variant_id;
+        if (!variantLoyverseId) continue;
 
-        if (previousQty === newQty) return; // no change, skip
+        const inStock: number = inv.in_stock ?? 0;
 
-        (inventory as any).quantity = newQty;
-        await (inventory as any).save({ transaction: t });
+        // Find the product variant by loyverse_id
+        const variant = await ProductVariant.findOne({
+          where: { loyverse_id: variantLoyverseId } as any,
+        });
 
-        await InventoryTransaction.create({
-          product_id: (product as any).id,
-          location_id: locationId,
-          variant_id: variantId,
-          type: 'adjustment',
-          quantity_change: newQty - previousQty,
-          quantity_after: newQty,
-          notes: `Loyverse inventory update (variant ${variantLoyverseId})`,
-          source: 'loyverse_webhook',
-          source_reference: `loyverse_inv_${variantLoyverseId}`,
-        } as any, { transaction: t });
+        let product: InstanceType<typeof Product> | null = null;
+        let variantId: number | null = null;
 
-        channelPushQueue.push({ productId: (product as any).id, locationId: locationId!, variantId, newQty });
-      });
+        if (variant) {
+          variantId = (variant as any).id;
+          product = await Product.findOne({
+            where: { id: (variant as any).product_id, brand_id: brandId } as any,
+          });
+        } else {
+          // No variant row matched. This happens for simple products whose variant
+          // loyverse_id hasn't been stored yet. Look up the item from Loyverse API
+          // using the variant_id, then match to Product.loyverse_id (item UUID).
+          const apiKey: string | undefined = (brand as any).loyverse_api_key;
+          if (!apiKey) {
+            console.log(`[loyverseWebhook] no api key, cannot resolve variant ${variantLoyverseId}`);
+            continue;
+          }
+          const itemResult = await loyverseRequest(apiKey, 'GET', `/items?variant_ids=${variantLoyverseId}`).catch(() => null);
+          const allItems: any[] = itemResult?.body?.items ?? [];
+          const loyItem = allItems.find((item: any) =>
+            Array.isArray(item.variants) && item.variants.some((v: any) => v.variant_id === variantLoyverseId)
+          );
+          if (!loyItem?.id) {
+            console.log(`[loyverseWebhook] Loyverse API could not resolve variant ${variantLoyverseId}`);
+            continue;
+          }
+          product = await Product.findOne({
+            where: { loyverse_id: loyItem.id, brand_id: brandId } as any,
+          });
+          if (!product) {
+            console.log(`[loyverseWebhook] no product matched loyverse item id=${loyItem.id} (variant ${variantLoyverseId})`);
+            continue;
+          }
+          // Store the variant loyverse_id for future webhook hits (avoid API call next time)
+          const firstVariant = await ProductVariant.findOne({ where: { product_id: (product as any).id } as any });
+          if (firstVariant) {
+            await (firstVariant as any).update({ loyverse_id: variantLoyverseId });
+            variantId = (firstVariant as any).id;
+          }
+        }
+
+        if (!product) {
+          console.log(`[loyverseWebhook] product not found for variant ${variantId}`);
+          continue;
+        }
+        if (!(product as any).track_inventory) {
+          console.log(`[loyverseWebhook] product ${(product as any).id} track_inventory=false, skipping`);
+          continue;
+        }
+        if (!(product as any).sync_to_loyverse) {
+          console.log(`[loyverseWebhook] product ${(product as any).id} sync_to_loyverse=false, skipping`);
+          continue;
+        }
+
+        // Determine the inventory location to update
+        let locationId: number | null = (product as any).loyverse_inventory_location_id;
+        if (!locationId) {
+          const defaultLocation = await Location.findOne({
+            where: { brand_id: brandId, is_default: true },
+          });
+          if (!defaultLocation) {
+            console.log(`[loyverseWebhook] product ${(product as any).id} has no location configured and brand has no default, skipping`);
+            continue;
+          }
+          locationId = (defaultLocation as any).id;
+        }
+
+        await sequelize.transaction(async (t) => {
+          const inventory = await getOrCreateInventoryLocked((product as any).id, locationId!, variantId, t);
+          const previousQty: number = (inventory as any).quantity;
+          const newQty = Math.max(0, inStock);
+
+          if (previousQty === newQty) return; // no change, skip
+
+          (inventory as any).quantity = newQty;
+          await (inventory as any).save({ transaction: t });
+
+          await InventoryTransaction.create({
+            product_id: (product as any).id,
+            location_id: locationId,
+            variant_id: variantId,
+            type: 'sale',
+            quantity_change: newQty - previousQty,
+            quantity_after: newQty,
+            notes: `Loyverse sale (variant ${variantLoyverseId})`,
+            source: 'loyverse_webhook',
+            source_reference: `loyverse_inv_${variantLoyverseId}`,
+          } as any, { transaction: t });
+
+          channelPushQueue.push({ productId: (product as any).id, locationId: locationId!, variantId, newQty });
+        });
+      }
 
       // Push to other channels (skip Loyverse to avoid loops)
       for (const item of channelPushQueue) {
