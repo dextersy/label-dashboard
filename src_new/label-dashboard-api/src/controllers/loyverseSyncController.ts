@@ -1109,7 +1109,8 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
     if (typeof track_inventory === 'boolean') {
       product.track_inventory = track_inventory;
     }
-    if ('loyverse_inventory_location_id' in req.body) {
+    const loyLocationChanged = 'loyverse_inventory_location_id' in req.body;
+    if (loyLocationChanged) {
       const locationId = loyverse_inventory_location_id != null
         ? parseInt(loyverse_inventory_location_id, 10)
         : null;
@@ -1121,23 +1122,47 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
     }
     await product.save();
 
-    // When track_inventory is toggled and the product is linked + synced,
-    // push the track_stock change to Loyverse immediately.
-    if ((trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff) && (product as any).loyverse_id && (product as any).sync_to_loyverse) {
+    // When track_inventory is toggled OR the inventory location changes while
+    // track_inventory is already on, push to Loyverse immediately.
+    const shouldPushToLoyverse = (product as any).loyverse_id && (product as any).sync_to_loyverse && (
+      trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff ||
+      (loyLocationChanged && product.track_inventory)
+    );
+    if (shouldPushToLoyverse) {
       try {
         const brand = await Brand.findByPk(brandId);
         if (brand && (brand as any).loyverse_enabled) {
           const apiKey: string | undefined = (brand as any).loyverse_api_key;
+          const storeId: string | undefined = (brand as any).loyverse_store_id;
           if (apiKey) {
-            const trackStock = trackInventoryBeingSwitchedOn;
+            // Always push track_stock when toggling; on location change keep it on
+            const trackStock = !trackInventoryBeingSwitchedOff;
             await loyverseRequest(apiKey, 'POST', '/items', {
               id: (product as any).loyverse_id,
               track_stock: trackStock,
             });
+
+            // If tracking is on (or being turned on), push current quantities from the new location
+            if (trackStock && storeId) {
+              const syncLocId = await getSyncLocationId((product as any).loyverse_inventory_location_id, brandId);
+              if (syncLocId != null) {
+                const variants = await ProductVariant.findAll({ where: { product_id: product.id } });
+                const inventoryLevels: any[] = [];
+                for (const v of variants) {
+                  const loyVariantId: string | null = (v as any).loyverse_id ?? null;
+                  if (!loyVariantId) continue;
+                  const qty = await getInventoryQty(product.id, syncLocId, (v as any).id);
+                  inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, in_stock: qty });
+                }
+                if (inventoryLevels.length > 0) {
+                  await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
+                }
+              }
+            }
           }
         }
       } catch (pushErr) {
-        console.warn('[updateProductLoyverseSettings] track_stock push to Loyverse failed (non-fatal):', pushErr);
+        console.warn('[updateProductLoyverseSettings] push to Loyverse failed (non-fatal):', pushErr);
       }
     }
 

@@ -1439,7 +1439,8 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     if (typeof track_inventory === 'boolean') {
       product.track_inventory = track_inventory;
     }
-    if ('woocommerce_inventory_location_id' in req.body) {
+    const wcLocationChanged = 'woocommerce_inventory_location_id' in req.body;
+    if (wcLocationChanged) {
       const locationId = woocommerce_inventory_location_id != null
         ? parseInt(woocommerce_inventory_location_id, 10)
         : null;
@@ -1451,9 +1452,13 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     }
     await product.save();
 
-    // When track_inventory is toggled and the product is linked + synced,
-    // push the manage_stock change to WooCommerce immediately.
-    if ((trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff) && product.woocommerce_id && product.sync_to_woocommerce) {
+    // When track_inventory is toggled OR the inventory location changes while
+    // track_inventory is already on, push the quantity from the new location to WooCommerce.
+    const shouldPushToWc = product.woocommerce_id && product.sync_to_woocommerce && (
+      trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff ||
+      (wcLocationChanged && product.track_inventory)
+    );
+    if (shouldPushToWc) {
       try {
         const brand = await Brand.findByPk(brandId);
         if (brand && (brand as any).woocommerce_enabled) {
@@ -1461,7 +1466,8 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
           if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
             const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
             if (storeUrl) {
-              const manageStock = trackInventoryBeingSwitchedOn;
+              // manageStock=false only when explicitly turning track_inventory off
+              const manageStock = !trackInventoryBeingSwitchedOff;
               const syncLocId = manageStock ? await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId) : null;
 
               const productQty = manageStock && syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : undefined;
