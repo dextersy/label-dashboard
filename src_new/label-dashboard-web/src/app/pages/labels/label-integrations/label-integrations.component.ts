@@ -7,6 +7,7 @@ import { NotificationService } from '../../../services/notification.service';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { FloatingActionBarComponent } from '../../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 
 @Component({
   selector: 'app-label-integrations',
@@ -41,9 +42,13 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     woocommerce: null,
   };
 
+  webhookStatus: { registered: boolean; webhook_id: number | null } | null = null;
+  webhookRegistering = false;
+
   constructor(
     private adminService: AdminService,
-    private notificationService: NotificationService
+    private notificationService: NotificationService,
+    private woocommerceSyncService: WoocommerceSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -61,11 +66,21 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         this.editingFields.clear();
         this.fieldOriginals.clear();
         this.loading = false;
+        if (settings.woocommerce_enabled) {
+          this.loadWebhookStatus();
+        }
       },
       error: () => {
         this.notificationService.showError('Error loading settings');
         this.loading = false;
       }
+    });
+  }
+
+  private loadWebhookStatus(): void {
+    this.woocommerceSyncService.getWebhookStatus().subscribe({
+      next: (status) => { this.webhookStatus = status; },
+      error: () => { this.webhookStatus = null; },
     });
   }
 
@@ -114,6 +129,10 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   save(): void {
     if (!this.brandSettings) return;
     this.saving = true;
+
+    const wcFieldsDirty = ['woocommerce_enabled', 'woocommerce_url', 'woocommerce_consumer_key', 'woocommerce_consumer_secret']
+      .some(f => this.dirtyFields.has(f));
+
     const formData = { ...this.brandSettings, ...this.editingSettings };
     this.adminService.updateBrandSettings(formData).subscribe({
       next: (response) => {
@@ -127,6 +146,10 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         this.fieldOriginals.clear();
         this.notificationService.showSuccess('Integrations saved successfully');
         this.saving = false;
+
+        if (wcFieldsDirty) {
+          this.syncWebhookAfterSave();
+        }
       },
       error: (err) => {
         const message = err?.error?.error || 'Error saving integrations';
@@ -134,6 +157,29 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         this.saving = false;
       }
     });
+  }
+
+  private syncWebhookAfterSave(): void {
+    const wcEnabled = this.editingSettings.woocommerce_enabled;
+    if (wcEnabled) {
+      // Register (or re-register if credentials changed)
+      this.webhookRegistering = true;
+      this.woocommerceSyncService.registerWebhook().subscribe({
+        next: (result) => {
+          this.webhookStatus = { registered: true, webhook_id: result.webhook_id };
+          this.webhookRegistering = false;
+        },
+        error: () => {
+          this.webhookStatus = { registered: false, webhook_id: null };
+          this.webhookRegistering = false;
+          this.notificationService.showError('WooCommerce settings saved, but webhook registration failed. Try re-saving.');
+        },
+      });
+    } else {
+      // Unregister
+      this.webhookStatus = null;
+      this.woocommerceSyncService.unregisterWebhook().subscribe({ error: () => {} });
+    }
   }
 
   testConnection(integration: 'loyverse' | 'woocommerce'): void {
@@ -161,6 +207,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
       next: (result) => {
         this.testResults[integration] = result;
         this.testingIntegration = null;
+        if (integration === 'woocommerce' && result.success) {
+          this.loadWebhookStatus();
+        }
       },
       error: () => {
         this.testResults[integration] = { success: false, message: 'Unexpected error while testing connection.' };

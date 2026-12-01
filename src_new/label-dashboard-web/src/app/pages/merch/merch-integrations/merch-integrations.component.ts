@@ -85,12 +85,14 @@ export class MerchIntegrationsComponent implements OnInit {
       next: (data) => {
         this.preview = data;
         this.loadingPreview = false;
-        // Pre-select matched items and WC-only imports; leave dashboard-push unchecked
-        // (pushing to WooCommerce is a public-facing change and requires explicit opt-in)
+        // Pre-select matched items, WC-only imports, and dashboard-only items
+        // (dashboard-only items appear in the modal because sync_to_woocommerce is already true for them)
         data.products.matched.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
         data.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.add(p.id));
+        data.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.add(p.id));
         data.categories.matched.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
         data.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.add(c.id));
+        data.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.add(c.id));
       },
       error: (err) => {
         this.loadingPreview = false;
@@ -128,6 +130,88 @@ export class MerchIntegrationsComponent implements OnInit {
   toggleDashCategoryPush(dashId: number): void {
     if (this.selectedDashCategoriesToPush.has(dashId)) this.selectedDashCategoriesToPush.delete(dashId);
     else this.selectedDashCategoriesToPush.add(dashId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Select-all / unselect-all helpers (one pair per section)
+  // ---------------------------------------------------------------------------
+
+  allMatchedProductsSelected(): boolean {
+    return !!this.preview && this.preview.products.matched.length > 0 &&
+      this.preview.products.matched.every((m) => this.selectedMatchedProducts.has(m.dashboard_product.id));
+  }
+  toggleAllMatchedProducts(): void {
+    if (!this.preview) return;
+    if (this.allMatchedProductsSelected()) {
+      this.preview.products.matched.forEach((m) => this.selectedMatchedProducts.delete(m.dashboard_product.id));
+    } else {
+      this.preview.products.matched.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
+    }
+  }
+
+  allMatchedCategoriesSelected(): boolean {
+    return !!this.preview && this.preview.categories.matched.length > 0 &&
+      this.preview.categories.matched.every((m) => this.selectedMatchedCategories.has(m.dashboard_category.id));
+  }
+  toggleAllMatchedCategories(): void {
+    if (!this.preview) return;
+    if (this.allMatchedCategoriesSelected()) {
+      this.preview.categories.matched.forEach((m) => this.selectedMatchedCategories.delete(m.dashboard_category.id));
+    } else {
+      this.preview.categories.matched.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
+    }
+  }
+
+  allWcProductsToImportSelected(): boolean {
+    return !!this.preview && this.preview.products.only_on_woocommerce.length > 0 &&
+      this.preview.products.only_on_woocommerce.every((p) => this.selectedWcProductsToImport.has(p.id));
+  }
+  toggleAllWcProductsToImport(): void {
+    if (!this.preview) return;
+    if (this.allWcProductsToImportSelected()) {
+      this.preview.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.delete(p.id));
+    } else {
+      this.preview.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.add(p.id));
+    }
+  }
+
+  allWcCategoriesToImportSelected(): boolean {
+    return !!this.preview && this.preview.categories.only_on_woocommerce.length > 0 &&
+      this.preview.categories.only_on_woocommerce.every((c) => this.selectedWcCategoriesToImport.has(c.id));
+  }
+  toggleAllWcCategoriesToImport(): void {
+    if (!this.preview) return;
+    if (this.allWcCategoriesToImportSelected()) {
+      this.preview.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.delete(c.id));
+    } else {
+      this.preview.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.add(c.id));
+    }
+  }
+
+  allDashProductsToPushSelected(): boolean {
+    return !!this.preview && this.preview.products.only_on_dashboard.length > 0 &&
+      this.preview.products.only_on_dashboard.every((p) => this.selectedDashProductsToPush.has(p.id));
+  }
+  toggleAllDashProductsToPush(): void {
+    if (!this.preview) return;
+    if (this.allDashProductsToPushSelected()) {
+      this.preview.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.delete(p.id));
+    } else {
+      this.preview.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.add(p.id));
+    }
+  }
+
+  allDashCategoriesToPushSelected(): boolean {
+    return !!this.preview && this.preview.categories.only_on_dashboard.length > 0 &&
+      this.preview.categories.only_on_dashboard.every((c) => this.selectedDashCategoriesToPush.has(c.id));
+  }
+  toggleAllDashCategoriesToPush(): void {
+    if (!this.preview) return;
+    if (this.allDashCategoriesToPushSelected()) {
+      this.preview.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.delete(c.id));
+    } else {
+      this.preview.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.add(c.id));
+    }
   }
 
   get totalSelected(): number {

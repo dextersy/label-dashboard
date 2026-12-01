@@ -6,6 +6,8 @@ import { Subscription } from 'rxjs';
 import { LocationService } from '../../../services/location.service';
 import { AuthService } from '../../../services/auth.service';
 import { NotificationService } from '../../../services/notification.service';
+import { ProductService } from '../../../services/product.service';
+import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { PaginatedTableComponent, PaginationInfo, TableColumn } from '../../../components/shared/paginated-table/paginated-table.component';
 import { ProductInventorySummary, InventoryTransaction, ProductVariantInventory } from '../../../models/location.model';
@@ -23,8 +25,11 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
   historyTotal = 0;
   loadingInventory = true;
   loadingHistory = true;
+  loadingProduct = true;
   saving = false;
+  savingTrackInventory = false;
   isAdmin = false;
+  trackInventory = false;
 
   // Per-card edit state
   activeCardId: number | null = null;
@@ -94,6 +99,8 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     private locationService: LocationService,
     private authService: AuthService,
     private notificationService: NotificationService,
+    private productService: ProductService,
+    private woocommerceSyncService: WoocommerceSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -101,6 +108,7 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     this.routeSub = this.route.params.subscribe(params => {
       if (params['id']) {
         this.productId = parseInt(params['id'] as string, 10);
+        this.loadProduct();
         this.loadInventory();
         this.loadHistory();
       }
@@ -109,6 +117,35 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
+  }
+
+  loadProduct(): void {
+    if (!this.productId) return;
+    this.loadingProduct = true;
+    this.productService.getProduct(this.productId).subscribe({
+      next: (p) => {
+        this.trackInventory = p.track_inventory === true;
+        this.loadingProduct = false;
+      },
+      error: () => { this.loadingProduct = false; },
+    });
+  }
+
+  toggleTrackInventory(): void {
+    if (!this.productId || this.savingTrackInventory) return;
+    const newValue = !this.trackInventory;
+    this.savingTrackInventory = true;
+    this.woocommerceSyncService.updateProductSyncSettings(this.productId, { track_inventory: newValue }).subscribe({
+      next: (data) => {
+        this.trackInventory = data.track_inventory;
+        this.savingTrackInventory = false;
+        this.notificationService.showSuccess(newValue ? 'Inventory tracking enabled.' : 'Inventory tracking disabled.');
+      },
+      error: () => {
+        this.savingTrackInventory = false;
+        this.notificationService.showError('Failed to update inventory tracking.');
+      },
+    });
   }
 
   loadInventory(): void {

@@ -4,7 +4,7 @@
 
   <div class="tw-flex tw-items-center tw-justify-between tw-mb-6">
     <div>
-      <h2 class="tw-text-xl tw-font-semibold">Integrations</h2>
+      <h2 class="tw-text-xl tw-font-semibold">Channels</h2>
       <p class="tw-text-sm tw-text-gray-500 tw-mt-0.5">Connect your store to third-party platforms.</p>
     </div>
   </div>
@@ -120,7 +120,12 @@
 
                     <!-- Matched categories -->
                     @if (preview.categories.matched.length > 0) {
-                      <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-1.5">Categories</p>
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
+                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllMatchedCategories()">
+                          {{ allMatchedCategoriesSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (match of preview.categories.matched; track match.dashboard_category.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -158,7 +163,12 @@
 
                     <!-- Matched products -->
                     @if (preview.products.matched.length > 0) {
-                      <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-1.5">Products</p>
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
+                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllMatchedProducts()">
+                          {{ allMatchedProductsSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (match of preview.products.matched; track match.dashboard_product.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -209,7 +219,12 @@
 
                     <!-- WC-only categories -->
                     @if (preview.categories.only_on_woocommerce.length > 0) {
-                      <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-1.5">Categories</p>
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
+                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllWcCategoriesToImport()">
+                          {{ allWcCategoriesToImportSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (wcc of preview.categories.only_on_woocommerce; track wcc.id) {
                           <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -228,7 +243,12 @@
 
                     <!-- WC-only products -->
                     @if (preview.products.only_on_woocommerce.length > 0) {
-                      <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-1.5">Products</p>
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
+                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllWcProductsToImport()">
+                          {{ allWcProductsToImportSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (wcp of preview.products.only_on_woocommerce; track wcp.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -263,7 +283,12 @@
 
                     <!-- Dashboard-only categories -->
                     @if (preview.categories.only_on_dashboard.length > 0) {
-                      <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-1.5">Categories</p>
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
+                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashCategoriesToPush()">
+                          {{ allDashCategoriesToPushSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of preview.categories.only_on_dashboard; track dc.id) {
                           <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -281,7 +306,12 @@
 
                     <!-- Dashboard-only products -->
                     @if (preview.products.only_on_dashboard.length > 0) {
-                      <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-1.5">Products</p>
+                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
+                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashProductsToPush()">
+                          {{ allDashProductsToPushSelected() ? 'Unselect all' : 'Select all' }}
+                        </button>
+                      </div>
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of preview.products.only_on_dashboard; track dp.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"

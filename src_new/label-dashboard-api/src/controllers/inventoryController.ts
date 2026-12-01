@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { Op, Transaction } from 'sequelize';
+import { pushInventoryToChannels } from '../utils/inventorySync';
 import {
   sequelize,
   Product,
@@ -179,6 +180,9 @@ export const adjustInventory = async (req: AuthRequest, res: Response) => {
       return { inventory, transaction };
     });
 
+    // Push to external channels after the DB transaction commits (best-effort, non-blocking)
+    pushInventoryToChannels(productId, parseInt(location_id, 10), resolvedVariantId, (result.inventory as any).quantity);
+
     res.json({
       location_id,
       variant_id: resolvedVariantId,
@@ -285,6 +289,10 @@ export const transferInventory = async (req: AuthRequest, res: Response) => {
 
       return { fromInventory, toInventory, outTx, inTx };
     });
+
+    // Push updated quantities to external channels for both affected locations
+    pushInventoryToChannels(productId, parseInt(from_location_id, 10), resolvedVariantId, (result.fromInventory as any).quantity);
+    pushInventoryToChannels(productId, parseInt(to_location_id, 10), resolvedVariantId, (result.toInventory as any).quantity);
 
     res.json({
       from_location_id,

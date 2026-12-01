@@ -1,0 +1,428 @@
+/**
+ * inventorySync.ts
+ *
+ * Pushes inventory counts to all configured external channels for a product.
+ * Currently supports WooCommerce; designed to be extended for future channels
+ * (Loyverse, Shopify, etc.) without touching callers.
+ */
+import https from 'https';
+import http from 'http';
+import { URL } from 'url';
+import Product from '../models/Product';
+import ProductVariant from '../models/ProductVariant';
+import ProductImage from '../models/ProductImage';
+import Brand from '../models/Brand';
+import Location from '../models/Location';
+
+// ---------------------------------------------------------------------------
+// Internal WC REST helper (intentionally minimal — no imports from the sync
+// controller to keep this utility self-contained and testable in isolation)
+// ---------------------------------------------------------------------------
+
+function wcPut(urlStr: string, key: string, secret: string, body: object): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    // Over plain HTTP, the Authorization header is often stripped by nginx/Apache
+    // before reaching PHP. Use query-string auth instead, which always works.
+    const isHttp = urlStr.startsWith('http://');
+    let resolvedUrl = urlStr;
+    const extraHeaders: Record<string, string> = {};
+    if (isHttp) {
+      const sep = urlStr.includes('?') ? '&' : '?';
+      resolvedUrl = `${urlStr}${sep}consumer_key=${encodeURIComponent(key)}&consumer_secret=${encodeURIComponent(secret)}`;
+    } else {
+      extraHeaders['Authorization'] = `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
+    }
+
+    const parsed = new URL(resolvedUrl);
+    const bodyStr = JSON.stringify(body);
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const isLocalDev = parsed.hostname === 'localhost'
+      || /^127\./.test(parsed.hostname)
+      || parsed.hostname.endsWith('.local');
+    const options: any = {
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: parsed.pathname + parsed.search,
+      method: 'PUT' as const,
+      headers: {
+        ...extraHeaders,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(bodyStr),
+      },
+      timeout: 15000,
+      ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
+    };
+
+    const req = transport.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        let parsed: any = {};
+        try { parsed = JSON.parse(data); } catch { parsed = {}; }
+        resolve({ status: res.statusCode ?? 0, body: parsed });
+      });
+    });
+
+    req.on('timeout', () => { req.destroy(); reject(new Error('WC PUT timed out')); });
+    req.on('error', reject);
+    req.write(bodyStr);
+    req.end();
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Returns true when WooCommerce responds with a 404/invalid-ID error, meaning
+ *  the product or variation no longer exists on the remote store. */
+function isInvalidIdResponse(result: { status: number; body: any }): boolean {
+  if (result.status === 404) return true;
+  const code: string = result.body?.code ?? '';
+  return code.includes('invalid_id');
+}
+
+// ---------------------------------------------------------------------------
+// Channel push helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Push the new quantity for a product (or variant) to WooCommerce.
+ * No-op if the brand has WooCommerce disabled or the product is not synced.
+ */
+async function pushToWooCommerce(
+  product: InstanceType<typeof Product>,
+  variantId: number | null,
+  quantity: number,
+): Promise<void> {
+  const wcProductId = (product as any).woocommerce_id;
+  if (!wcProductId) {
+    console.log(`[inventorySync] product ${(product as any).id} has no woocommerce_id, skipping WC push`);
+    return;
+  }
+
+  const brand = await Brand.findByPk((product as any).brand_id);
+  if (!brand) {
+    console.warn(`[inventorySync] brand ${(product as any).brand_id} not found, skipping WC push`);
+    return;
+  }
+  if (!(brand as any).woocommerce_enabled) {
+    console.log(`[inventorySync] brand ${(brand as any).id} woocommerce_enabled=false, skipping WC push`);
+    return;
+  }
+
+  const wcUrl: string | undefined = (brand as any).woocommerce_url;
+  const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+  const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+  if (!wcUrl || !wcKey || !wcSecret) {
+    console.warn(`[inventorySync] brand ${(brand as any).id} missing WC credentials (url=${!!wcUrl} key=${!!wcKey} secret=${!!wcSecret}), skipping`);
+    return;
+  }
+
+  const payload = { stock_quantity: quantity, manage_stock: true };
+
+  if (variantId !== null) {
+    // Push to the specific variation
+    const variant = await ProductVariant.findOne({
+      where: { id: variantId, product_id: (product as any).id },
+    });
+    const wcVariantId = variant ? (variant as any).woocommerce_id : null;
+    if (!wcVariantId) {
+      console.warn(`[inventorySync] variant ${variantId} has no woocommerce_id, skipping WC push`);
+      return;
+    }
+
+    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
+    console.log(`[inventorySync] PUT variation ${url} qty=${quantity}`);
+    const result = await wcPut(url, wcKey, wcSecret, payload);
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] WC variation PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result) && variant) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from variant ${variantId}`);
+        (variant as any).woocommerce_id = null;
+        await variant.save();
+      }
+    } else {
+      console.log(`[inventorySync] WC variation PUT ok (${result.status})`);
+    }
+  } else {
+    // Push to the main product
+    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
+    console.log(`[inventorySync] PUT product ${url} qty=${quantity}`);
+    const result = await wcPut(url, wcKey, wcSecret, payload);
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] WC product PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${(product as any).id}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
+    } else {
+      console.log(`[inventorySync] WC product PUT ok (${result.status})`);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+export interface PushOptions {
+  /** When true, skip WooCommerce push (use when change originated from WC to avoid loops) */
+  skipWooCommerce?: boolean;
+}
+
+/**
+ * Push the new inventory quantity for a product+location+variant to all
+ * configured external channels.
+ *
+ * Only pushes if:
+ *   - `product.sync_inventory` is true
+ *   - The affected `locationId` matches `product.woocommerce_inventory_location_id`
+ *
+ * Future channels (Loyverse, Shopify, …) should be added here as additional
+ * `if (!opts.skipLoyverse) { await pushToLoyverse(...) }` blocks.
+ */
+export async function pushInventoryToChannels(
+  productId: number,
+  locationId: number,
+  variantId: number | null,
+  newQuantity: number,
+  opts: PushOptions = {},
+): Promise<void> {
+  try {
+    console.log(`[inventorySync] push triggered — productId=${productId} locationId=${locationId} variantId=${variantId} qty=${newQuantity}`);
+
+    const product = await Product.findByPk(productId);
+    if (!product) {
+      console.warn(`[inventorySync] product ${productId} not found, skipping`);
+      return;
+    }
+
+    if (!(product as any).track_inventory) {
+      console.log(`[inventorySync] product ${productId} track_inventory=false, skipping`);
+      return;
+    }
+    if (!(product as any).sync_to_woocommerce) {
+      console.log(`[inventorySync] product ${productId} sync_to_woocommerce=false, skipping`);
+      return;
+    }
+
+    let syncLocationId = (product as any).woocommerce_inventory_location_id;
+    if (syncLocationId === null || syncLocationId === undefined) {
+      // null means "use the brand's default location"
+      const defaultLocation = await Location.findOne({
+        where: { brand_id: (product as any).brand_id, is_default: true },
+      });
+      if (!defaultLocation) {
+        console.warn(`[inventorySync] product ${productId} has no woocommerce_inventory_location_id and brand has no default location, skipping`);
+        return;
+      }
+      syncLocationId = (defaultLocation as any).id;
+      console.log(`[inventorySync] product ${productId} using default location ${syncLocationId}`);
+    }
+    if (syncLocationId !== locationId) {
+      console.log(`[inventorySync] product ${productId} location mismatch — syncLocationId=${syncLocationId} (${typeof syncLocationId}) vs locationId=${locationId} (${typeof locationId}), skipping`);
+      return;
+    }
+
+    if (!opts.skipWooCommerce) {
+      await pushToWooCommerce(product, variantId, newQuantity);
+    }
+
+    // Future channels (each guarded by its own product flag, e.g. sync_inventory_to_loyverse):
+    // if (!opts.skipLoyverse && (product as any).sync_inventory_to_loyverse) { await pushToLoyverse(product, variantId, newQuantity); }
+  } catch (err) {
+    // Channel pushes are best-effort — log but do not propagate errors to callers
+    console.error('[inventorySync] pushInventoryToChannels error:', err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Product field sync
+// ---------------------------------------------------------------------------
+
+export interface ProductFieldChanges {
+  name?: string;
+  description?: string | null;
+  sku?: string | null;
+  price?: number | null;
+  status?: string;
+}
+
+/**
+ * Push changed product fields to WooCommerce (best-effort, non-blocking).
+ * Only sends the fields present in `changes` — does not touch other WC fields.
+ * No-op if the product is not linked to WooCommerce or sync is disabled.
+ */
+export async function pushProductChangesToWooCommerce(
+  productId: number,
+  changes: ProductFieldChanges,
+): Promise<void> {
+  try {
+    if (Object.keys(changes).length === 0) return;
+
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_woocommerce) return;
+
+    const wcProductId = (product as any).woocommerce_id;
+    if (!wcProductId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).woocommerce_enabled) return;
+
+    const wcUrl: string | undefined = (brand as any).woocommerce_url;
+    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+    if (!wcUrl || !wcKey || !wcSecret) return;
+
+    // Map dashboard fields to WooCommerce field names (only include what changed)
+    const wcPayload: Record<string, any> = {};
+    if ('name' in changes) wcPayload.name = changes.name;
+    if ('description' in changes) wcPayload.description = changes.description ?? '';
+    if ('sku' in changes) wcPayload.sku = changes.sku ?? '';
+    if ('price' in changes) wcPayload.regular_price = changes.price != null ? String(changes.price) : '';
+    if ('status' in changes) wcPayload.status = changes.status === 'active' ? 'publish' : 'draft';
+
+    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
+    console.log(`[inventorySync] pushing product fields to WC product ${wcProductId}:`, Object.keys(wcPayload));
+    const result = await wcPut(url, wcKey, wcSecret, wcPayload);
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] WC product field PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${productId}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushProductChangesToWooCommerce error:', err);
+  }
+}
+
+export interface VariantFieldChanges {
+  sku?: string | null;
+  price_override?: number | null;
+  status?: string;
+}
+
+/**
+ * Push changed variant fields to WooCommerce (best-effort, non-blocking).
+ * Only sends the fields present in `changes` — does not touch other WC fields.
+ * No-op if the product/variant is not linked to WooCommerce or sync is disabled.
+ */
+export async function pushVariantChangesToWooCommerce(
+  productId: number,
+  variantId: number,
+  changes: VariantFieldChanges,
+): Promise<void> {
+  try {
+    if (Object.keys(changes).length === 0) return;
+
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_woocommerce) return;
+
+    const wcProductId = (product as any).woocommerce_id;
+    if (!wcProductId) return;
+
+    const variant = await ProductVariant.findOne({ where: { id: variantId, product_id: productId } });
+    if (!variant) return;
+
+    const wcVariantId = (variant as any).woocommerce_id;
+    if (!wcVariantId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).woocommerce_enabled) return;
+
+    const wcUrl: string | undefined = (brand as any).woocommerce_url;
+    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+    if (!wcUrl || !wcKey || !wcSecret) return;
+
+    const wcPayload: Record<string, any> = {};
+    if ('sku' in changes) wcPayload.sku = changes.sku ?? '';
+    if ('price_override' in changes) wcPayload.regular_price = changes.price_override != null ? String(changes.price_override) : '';
+    if ('status' in changes) wcPayload.status = changes.status === 'active' ? 'publish' : 'draft';
+
+    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
+    console.log(`[inventorySync] pushing variant fields to WC variation ${wcVariantId}:`, Object.keys(wcPayload));
+    const result = await wcPut(url, wcKey, wcSecret, wcPayload);
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] WC variation field PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from variant ${variantId}`);
+        (variant as any).woocommerce_id = null;
+        await variant.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushVariantChangesToWooCommerce error:', err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Product image sync
+// ---------------------------------------------------------------------------
+
+/**
+ * Push the current full image list for a product to WooCommerce (best-effort).
+ * WooCommerce images are a full array replacement, so this re-fetches all
+ * images and sends the complete list. Private/localhost URLs are excluded.
+ * No-op if the product is not linked to WooCommerce or sync is disabled.
+ */
+export async function pushProductImagesToWooCommerce(productId: number): Promise<void> {
+  try {
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_woocommerce) return;
+
+    const wcProductId = (product as any).woocommerce_id;
+    if (!wcProductId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).woocommerce_enabled) return;
+
+    const wcUrl: string | undefined = (brand as any).woocommerce_url;
+    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+    if (!wcUrl || !wcKey || !wcSecret) return;
+
+    const images = await ProductImage.findAll({
+      where: { product_id: productId },
+      order: [['sort_order', 'ASC']],
+      attributes: ['path'],
+    });
+
+    const wcImages = images
+      .filter((img: any) => {
+        if (!img.path?.startsWith('http')) return false;
+        try {
+          const h = new URL(img.path).hostname.toLowerCase();
+          if (h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) ||
+              /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+              h.endsWith('.local')) return false;
+        } catch { return false; }
+        return true;
+      })
+      .map((img: any) => ({ src: img.path }));
+
+    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
+    console.log(`[inventorySync] pushing ${wcImages.length} images to WC product ${wcProductId}`);
+    const result = await wcPut(url, wcKey, wcSecret, { images: wcImages });
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] WC product images PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${productId}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushProductImagesToWooCommerce error:', err);
+  }
+}

@@ -164,7 +164,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
         {
           route: '/merch/integrations',
           icon: 'link',
-          title: 'Integrations',
+          title: 'Channels',
           adminOnly: true,
         },
       ]

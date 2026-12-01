@@ -12,6 +12,14 @@ import { NotificationService } from '../../../services/notification.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { Product } from '../../../models/product.model';
 
+type SyncToggleStep =
+  | 'idle'
+  | 'matching'
+  | 'confirm-match'    // found a WC match, waiting for user to confirm link
+  | 'confirm-push'     // no match found, waiting for user to confirm push to WC
+  | 'confirm-update'   // product already has WC id, waiting for user to confirm push
+  | 'saving';
+
 @Component({
   selector: 'app-product-integrations-tab',
   standalone: true,
@@ -24,10 +32,14 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   brandSettings: BrandSettings | null = null;
   loading = true;
   saving = false;
-  syncEnabled = true;
+  syncEnabled = false;
   inventoryLocationId: number | null = null;
   locations: Location[] = [];
   loadingLocations = false;
+
+  // Sync enable confirmation flow
+  syncToggleStep: SyncToggleStep = 'idle';
+  pendingWcMatch: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null = null;
 
   /** The location shown in the dropdown: the product's explicit location, or the brand default if none is set. */
   get effectiveLocationId(): number | null {
@@ -76,7 +88,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     this.productService.getProduct(this.productId).subscribe({
       next: (p) => {
         this.product = p;
-        this.syncEnabled = p.sync_to_woocommerce !== false; // default true
+        this.syncEnabled = p.sync_to_woocommerce === true;
         this.inventoryLocationId = (p as any).woocommerce_inventory_location_id ?? null;
         this.loading = false;
       },
@@ -87,16 +99,124 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   onSyncToggle(event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     if (!this.productId) return;
+
+    if (!checked) {
+      // Turning off: just save immediately, no confirmation needed
+      this.saving = true;
+      this.woocommerceSyncService.updateProductSyncSettings(this.productId, { sync_to_woocommerce: false }).subscribe({
+        next: () => {
+          this.syncEnabled = false;
+          this.saving = false;
+          this.notificationService.showSuccess('Product excluded from syncs.');
+        },
+        error: () => {
+          this.saving = false;
+          this.syncEnabled = true; // revert toggle
+          this.notificationService.showError('Failed to update sync settings.');
+        },
+      });
+      return;
+    }
+
+    // Turning on: behaviour depends on whether the product already has a WC id
+    if (this.product?.woocommerce_id) {
+      // Already linked — confirm push
+      this.syncToggleStep = 'confirm-update';
+    } else {
+      // Not linked — try to find a match in WC
+      this.syncToggleStep = 'matching';
+      this.woocommerceSyncService.matchProduct(this.productId).subscribe({
+        next: (data) => {
+          if (data.match) {
+            this.pendingWcMatch = data.match;
+            this.syncToggleStep = 'confirm-match';
+          } else {
+            this.syncToggleStep = 'confirm-push';
+          }
+        },
+        error: (err) => {
+          this.syncToggleStep = 'idle';
+          this.syncEnabled = false; // revert toggle
+          this.notificationService.showError(err?.error?.error ?? 'Failed to check WooCommerce for a match.');
+        },
+      });
+    }
+  }
+
+  cancelSyncToggle(): void {
+    this.syncToggleStep = 'idle';
+    this.pendingWcMatch = null;
+    this.syncEnabled = false; // revert toggle
+  }
+
+  confirmLinkAndSync(): void {
+    if (!this.productId || !this.pendingWcMatch) return;
+    this.syncToggleStep = 'saving';
     this.saving = true;
-    this.woocommerceSyncService.updateProductSyncSettings(this.productId, { sync_to_woocommerce: checked }).subscribe({
+    const wcId = this.pendingWcMatch.wc_id;
+    this.woocommerceSyncService.pushProduct(this.productId, wcId).subscribe({
       next: (data) => {
         this.syncEnabled = data.sync_to_woocommerce;
+        if (this.product) {
+          this.product = { ...this.product, woocommerce_id: data.woocommerce_id } as any;
+        }
+        this.pendingWcMatch = null;
+        this.syncToggleStep = 'idle';
         this.saving = false;
-        this.notificationService.showSuccess(checked ? 'Product will be included in syncs.' : 'Product excluded from syncs.');
+        this.notificationService.showSuccess('Product linked and sync enabled.');
       },
-      error: () => {
+      error: (err) => {
+        this.syncToggleStep = 'idle';
+        this.pendingWcMatch = null;
+        this.syncEnabled = false;
         this.saving = false;
-        this.notificationService.showError('Failed to update sync settings.');
+        this.notificationService.showError(err?.error?.error ?? 'Failed to link product to WooCommerce.');
+      },
+    });
+  }
+
+  confirmPushToWc(): void {
+    if (!this.productId) return;
+    this.syncToggleStep = 'saving';
+    this.saving = true;
+    this.woocommerceSyncService.pushProduct(this.productId).subscribe({
+      next: (data) => {
+        this.syncEnabled = data.sync_to_woocommerce;
+        if (this.product) {
+          this.product = { ...this.product, woocommerce_id: data.woocommerce_id } as any;
+        }
+        this.syncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product pushed to WooCommerce and sync enabled.');
+      },
+      error: (err) => {
+        this.syncToggleStep = 'idle';
+        this.syncEnabled = false;
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to push product to WooCommerce.');
+      },
+    });
+  }
+
+  confirmUpdateWc(): void {
+    if (!this.productId) return;
+    this.syncToggleStep = 'saving';
+    this.saving = true;
+    this.woocommerceSyncService.pushProduct(this.productId).subscribe({
+      next: (data) => {
+        this.syncEnabled = data.sync_to_woocommerce;
+        this.syncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product pushed to WooCommerce and sync enabled.');
+      },
+      error: (err) => {
+        this.syncToggleStep = 'idle';
+        this.syncEnabled = false;
+        this.saving = false;
+        if (err?.status === 404 && this.product) {
+          this.product = { ...this.product, woocommerce_id: null } as any;
+        }
+        this.notificationService.showError(err?.error?.error ?? 'Failed to push product to WooCommerce.');
       },
     });
   }

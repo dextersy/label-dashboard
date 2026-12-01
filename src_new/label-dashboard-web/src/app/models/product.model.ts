@@ -27,6 +27,8 @@ export interface Product {
   has_variants?: boolean;
   woocommerce_id?: number | null;
   sync_to_woocommerce?: boolean;
+  track_inventory?: boolean;
+  woocommerce_inventory_location_id?: number | null;
   release?: {
     id: number;
     title: string;

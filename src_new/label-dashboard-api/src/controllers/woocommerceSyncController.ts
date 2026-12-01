@@ -5,18 +5,21 @@ import { URL } from 'url';
 import dns from 'dns';
 import crypto from 'crypto';
 import { Op, Transaction } from 'sequelize';
-import Brand from '../models/Brand';
-import Product from '../models/Product';
-import ProductVariant from '../models/ProductVariant';
-import ProductImage from '../models/ProductImage';
-import ProductCategory from '../models/ProductCategory';
-import ProductProductCategory from '../models/ProductProductCategory';
-import ProductAttributeValue from '../models/ProductAttributeValue';
-import ProductAttribute from '../models/ProductAttribute';
-import ProductVariantAttribute from '../models/ProductVariantAttribute';
-import { sequelize } from '../config/database';
+import {
+  sequelize,
+  Brand,
+  Product,
+  ProductVariant,
+  ProductInventory,
+  ProductImage,
+  ProductCategory,
+  ProductProductCategory,
+  ProductAttributeValue,
+  ProductAttribute,
+  ProductVariantAttribute,
+  Location,
+} from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
-import Location from '../models/Location';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -40,9 +43,18 @@ const PRIVATE_IP_PATTERNS = [
 
 async function validateAndNormalizeUrl(raw: string): Promise<string> {
   let url = raw.trim().replace(/\/$/, '');
-  if (!url.startsWith('https://')) {
+  const isDev = process.env.NODE_ENV !== 'production';
+
+  if (!isDev && !url.startsWith('https://')) {
     throw new Error('WooCommerce URL must use HTTPS.');
   }
+  if (!url.startsWith('https://') && !url.startsWith('http://')) {
+    throw new Error('WooCommerce URL must start with http:// or https://.');
+  }
+
+  // In development, skip SSRF checks so local WordPress instances work.
+  if (isDev) return url;
+
   const parsed = new URL(url);
   const hostname = parsed.hostname;
 
@@ -70,33 +82,46 @@ async function validateAndNormalizeUrl(raw: string): Promise<string> {
   return url;
 }
 
-function basicAuthHeader(key: string, secret: string): string {
-  return `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
-}
-
 function wcRequest(
   urlStr: string,
-  auth: string,
+  key: string,
+  secret: string,
   method: 'GET' | 'POST' | 'PUT',
   body?: object,
 ): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
-    const parsed = new URL(urlStr);
+    // Over plain HTTP, the Authorization header is often stripped by nginx/Apache
+    // before reaching PHP. Use query-string auth instead, which always works.
+    const isHttp = urlStr.startsWith('http://');
+    let resolvedUrl = urlStr;
+    const extraHeaders: Record<string, string> = {};
+    if (isHttp) {
+      const sep = urlStr.includes('?') ? '&' : '?';
+      resolvedUrl = `${urlStr}${sep}consumer_key=${encodeURIComponent(key)}&consumer_secret=${encodeURIComponent(secret)}`;
+    } else {
+      extraHeaders['Authorization'] = `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
+    }
+
+    const parsed = new URL(resolvedUrl);
     const bodyStr = body ? JSON.stringify(body) : undefined;
     const isHttps = parsed.protocol === 'https:';
     const transport = isHttps ? https : http;
-    const options = {
+    const isLocalDev = parsed.hostname === 'localhost'
+      || /^127\./.test(parsed.hostname)
+      || parsed.hostname.endsWith('.local');
+    const options: any = {
       hostname: parsed.hostname,
       port: parsed.port || (isHttps ? 443 : 80),
       path: parsed.pathname + parsed.search,
       method,
       headers: {
-        Authorization: auth,
+        ...extraHeaders,
         Accept: 'application/json',
         'Content-Type': 'application/json',
         ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
       },
       timeout: 15000,
+      ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
     };
 
     const req = transport.request(options, (res) => {
@@ -122,13 +147,13 @@ const WC_PAGE_LIMIT = 500;
  * Fetch all pages from a WooCommerce paginated endpoint (up to WC_PAGE_LIMIT items).
  * Returns an object with the items and a flag indicating whether the result was truncated.
  */
-async function fetchAllWcPages(baseUrl: string, auth: string): Promise<{ items: any[]; truncated: boolean }> {
+async function fetchAllWcPages(baseUrl: string, key: string, secret: string): Promise<{ items: any[]; truncated: boolean }> {
   const items: any[] = [];
   let page = 1;
   const perPage = 100;
   while (true) {
     const url = `${baseUrl}?per_page=${perPage}&page=${page}`;
-    const result = await wcRequest(url, auth, 'GET');
+    const result = await wcRequest(url, key, secret, 'GET');
     if (result.status !== 200 || !Array.isArray(result.body) || result.body.length === 0) break;
     items.push(...result.body);
     if (result.body.length < perPage) break;
@@ -162,13 +187,17 @@ async function downloadImageToS3(
 
       const isHttps = parsed.protocol === 'https:';
       const transport = isHttps ? https : http;
-      const options = {
+      const isLocalDev = parsed.hostname === 'localhost'
+        || /^127\./.test(parsed.hostname)
+        || parsed.hostname.endsWith('.local');
+      const options: any = {
         hostname: parsed.hostname,
         port: parsed.port || (isHttps ? 443 : 80),
         path: parsed.pathname + parsed.search,
         method: 'GET' as const,
         headers: { Accept: 'image/*,*/*' },
         timeout: 20000,
+        ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
       };
 
       const req = transport.request(options, (res) => {
@@ -186,6 +215,7 @@ async function downloadImageToS3(
           return;
         }
         if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+          console.warn(`[downloadImageToS3] HTTP ${res.statusCode} for ${url}`);
           res.resume();
           resolve(null);
           return;
@@ -215,15 +245,16 @@ async function downloadImageToS3(
               ContentType: contentType.split(';')[0].trim(),
             });
             resolve(s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key));
-          } catch {
+          } catch (s3Err) {
+            console.warn(`[downloadImageToS3] S3 upload failed for ${url}:`, s3Err);
             resolve(null);
           }
         });
-        res.on('error', () => resolve(null));
+        res.on('error', (err) => { console.warn(`[downloadImageToS3] response error for ${url}:`, err.message); resolve(null); });
       });
 
-      req.on('timeout', () => { req.destroy(); resolve(null); });
-      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); console.warn(`[downloadImageToS3] timeout for ${url}`); resolve(null); });
+      req.on('error', (err) => { console.warn(`[downloadImageToS3] request error for ${url}:`, err.message); resolve(null); });
       req.end();
     };
 
@@ -502,7 +533,22 @@ function matchCategories(
 // WooCommerce product payload builder (for push/create)
 // ---------------------------------------------------------------------------
 
-function buildWcProductPayload(product: any, storeUrl: string): object {
+/** Resolve the effective sync location ID for a product (uses product override or brand default). */
+async function getSyncLocationId(productLocationId: number | null | undefined, brandId: number): Promise<number | null> {
+  if (productLocationId != null) return productLocationId;
+  const defaultLoc = await Location.findOne({ where: { brand_id: brandId, is_default: true } });
+  return defaultLoc ? (defaultLoc as any).id : null;
+}
+
+/** Get the inventory quantity for a product at a specific location and optional variant. Returns 0 if no row exists. */
+async function getInventoryQty(productId: number, locationId: number, variantId: number | null): Promise<number> {
+  const row = await (ProductInventory as any).findOne({
+    where: { product_id: productId, location_id: locationId, variant_id: variantId ?? null },
+  });
+  return row ? (row as any).quantity : 0;
+}
+
+function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
   const isVariable = product.has_variants && product.variants?.length > 1;
   const type = isVariable ? 'variable' : 'simple';
 
@@ -511,7 +557,16 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
     .map((c: any) => ({ id: c.woocommerce_id }));
 
   const images = (product.images ?? [])
-    .filter((img: any) => img.path?.startsWith('http'))
+    .filter((img: any) => {
+      if (!img.path?.startsWith('http')) return false;
+      try {
+        const h = new URL(img.path).hostname.toLowerCase();
+        if (h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) ||
+            /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+            h.endsWith('.local')) return false;
+      } catch { return false; }
+      return true;
+    })
     .map((img: any) => ({ src: img.path }));
 
   const base: any = {
@@ -526,13 +581,20 @@ function buildWcProductPayload(product: any, storeUrl: string): object {
     images,
   };
 
+  if (inventoryQty != null) {
+    base.manage_stock = true;
+    base.stock_quantity = inventoryQty;
+  }
+
   if (isVariable) {
     const attrMap = new Map<string, Set<string>>();
     for (const variant of product.variants ?? []) {
-      for (const av of variant.attributeValues ?? []) {
-        const attrName = av.attribute?.name ?? 'Attribute';
+      for (const va of variant.variantAttributes ?? []) {
+        const attrName = va.attributeValue?.attribute?.name ?? 'Attribute';
+        const attrValue = va.attributeValue?.value ?? '';
+        if (!attrValue) continue;
         if (!attrMap.has(attrName)) attrMap.set(attrName, new Set());
-        attrMap.get(attrName)!.add(av.value);
+        attrMap.get(attrName)!.add(attrValue);
       }
     }
     base.attributes = Array.from(attrMap.entries()).map(([name, values]) => ({
@@ -645,9 +707,12 @@ async function syncVariantsBidirectional(
   wcProduct: any,
   wcVariations: any[],
   storeUrl: string,
-  auth: string,
+  wcKey: string,
+  wcSecret: string,
   t?: Transaction,
+  syncLocationId?: number | null,
 ): Promise<void> {
+  const trackInventory: boolean = !!product.track_inventory;
   // Ensure attributes exist on dashboard (from WC)
   const attrByName = new Map<string, { attr: any; valueMap: Map<string, any> }>();
   for (const wcAttr of (wcProduct.attributes ?? []).filter((a: any) => a.variation)) {
@@ -706,10 +771,17 @@ async function syncVariantsBidirectional(
       if (!variant.woocommerce_id) { variant.woocommerce_id = wcv.id; changed = true; }
 
       if (changed) await variant.save({ transaction: t });
+
+      if (trackInventory && syncLocationId != null) {
+        const varQty = await getInventoryQty(product.id, syncLocationId, variant.id);
+        wcChanges.manage_stock = true;
+        wcChanges.stock_quantity = varQty;
+      }
+
       if (Object.keys(wcChanges).length > 0) {
         await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations/${wcv.id}`,
-          auth, 'PUT', wcChanges,
+          wcKey, wcSecret, 'PUT', wcChanges,
         );
       }
 
@@ -781,15 +853,20 @@ async function syncVariantsBidirectional(
         option: va.attributeValue?.value ?? '',
       }));
 
+      const dvPayload: any = {
+        sku: dv.sku ?? '',
+        regular_price: dv.price_override != null ? String(dv.price_override) : '',
+        status: normalizeStatus(dv.status ?? 'active'),
+        attributes: attrs,
+      };
+      if (trackInventory && syncLocationId != null) {
+        const dvQty = await getInventoryQty(product.id, syncLocationId, dv.id);
+        dvPayload.manage_stock = true;
+        dvPayload.stock_quantity = dvQty;
+      }
       const result = await wcRequest(
         `${storeUrl}/wp-json/wc/v3/products/${wcProduct.id}/variations`,
-        auth, 'POST',
-        {
-          sku: dv.sku ?? '',
-          regular_price: dv.price_override != null ? String(dv.price_override) : '',
-          status: normalizeStatus(dv.status ?? 'active'),
-          attributes: attrs,
-        },
+        wcKey, wcSecret, 'POST', dvPayload,
       );
       if (result.status >= 200 && result.status < 300) {
         await ProductVariant.update({ woocommerce_id: result.body.id }, { where: { id: dv.id }, transaction: t });
@@ -826,11 +903,9 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
     } catch (urlErr: any) {
       return res.status(400).json({ error: urlErr.message });
     }
-    const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
-
     const [wcProductsResult, wcCategoriesResult] = await Promise.all([
-      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, auth),
-      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, auth),
+      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, woocommerce_consumer_key, woocommerce_consumer_secret),
+      fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, woocommerce_consumer_key, woocommerce_consumer_secret),
     ]);
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
@@ -911,7 +986,8 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     } catch (urlErr: any) {
       return res.status(400).json({ error: urlErr.message });
     }
-    const auth = basicAuthHeader(woocommerce_consumer_key, woocommerce_consumer_secret);
+    const wcKey = woocommerce_consumer_key;
+    const wcSecret = woocommerce_consumer_secret;
 
     const {
       matched_products = [],
@@ -940,7 +1016,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/categories/${match.wc_category_id}`,
-          auth, 'GET',
+          wcKey, wcSecret, 'GET',
         );
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC category #${match.wc_category_id}`);
@@ -974,7 +1050,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         });
 
         if (Object.keys(wcChanges).length > 0) {
-          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories/${wcc.id}`, auth, 'PUT', wcChanges);
+          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories/${wcc.id}`, wcKey, wcSecret, 'PUT', wcChanges);
         }
         results.categories_synced++;
       } catch (e: any) {
@@ -986,7 +1062,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/categories/${wcCatId}`,
-          auth, 'GET',
+          wcKey, wcSecret, 'GET',
         );
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC category #${wcCatId}`);
@@ -1029,7 +1105,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const payload: any = { name: dc.name };
         if (dc.slug) payload.slug = dc.slug;
         if (dc.description) payload.description = dc.description;
-        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories`, auth, 'POST', payload);
+        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/categories`, wcKey, wcSecret, 'POST', payload);
         if (result.status >= 200 && result.status < 300) {
           await sequelize.transaction(async (t: Transaction) => {
             dc.woocommerce_id = result.body.id;
@@ -1072,7 +1148,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${match.wc_product_id}`,
-          auth, 'GET',
+          wcKey, wcSecret, 'GET',
         );
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC product #${match.wc_product_id}`);
@@ -1088,7 +1164,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         if (wcp.type === 'variable') {
           wcVariations = (await fetchAllWcPages(
             `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-            auth,
+            wcKey, wcSecret,
           )).items;
         }
 
@@ -1123,6 +1199,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(dp.status); }
 
           if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
+          if (!dp.sync_to_woocommerce) { dp.sync_to_woocommerce = true; dashChanged = true; }
 
           if (dashChanged) await dp.save({ transaction: t });
 
@@ -1140,14 +1217,31 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           // Variant sync inside the same transaction so product + variants are atomic
           if (wcp.type === 'variable' || dp.has_variants) {
-            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, auth, t);
+            const varSyncLocId = dp.track_inventory
+              ? await getSyncLocationId((dp as any).woocommerce_inventory_location_id, brandId)
+              : null;
+            await syncVariantsBidirectional(dp, brandId, wcp, wcVariations, storeUrl, wcKey, wcSecret, t, varSyncLocId);
           }
         });
 
         if (!dp) continue;
 
+        // If track_inventory is enabled, push the dashboard inventory to WC
+        if ((dp as any).track_inventory) {
+          const syncLocId = await getSyncLocationId((dp as any).woocommerce_inventory_location_id, brandId);
+          if (syncLocId != null) {
+            const qty = await getInventoryQty((dp as any).id, syncLocId, null);
+            wcChanges.manage_stock = true;
+            wcChanges.stock_quantity = qty;
+          }
+        }
+
         if (Object.keys(wcChanges).length > 0) {
-          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, auth, 'PUT', wcChanges);
+          const putResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, wcKey, wcSecret, 'PUT', wcChanges);
+          if (putResult.status === 404 || (putResult.body?.code ?? '').includes('invalid_id')) {
+            console.warn(`[syncController] WC product ${wcp.id} no longer exists — clearing woocommerce_id from product ${dp.id}`);
+            await Product.update({ woocommerce_id: null }, { where: { id: dp.id } });
+          }
         }
 
         // Download WC images to S3 (done outside transaction to avoid long-running tx)
@@ -1173,7 +1267,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     // Import WC-only products
     for (const wcId of wc_products_to_import) {
       try {
-        const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, auth, 'GET');
+        const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, wcKey, wcSecret, 'GET');
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC product #${wcId}`);
           continue;
@@ -1185,7 +1279,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         if (wcp.type === 'variable') {
           varDetails = (await fetchAllWcPages(
             `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations`,
-            auth,
+            wcKey, wcSecret,
           )).items;
         }
 
@@ -1246,17 +1340,29 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       try {
         const dp = await fetchProductWithDetails(productId);
         if (!dp) continue;
-        const payload = buildWcProductPayload(dp.toJSON(), storeUrl);
-        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, auth, 'POST', payload);
+        const dpJson = dp.toJSON() as any;
+
+        // Fetch inventory for the product's sync location if track_inventory is enabled
+        let syncLocationId: number | null = null;
+        let productInventoryQty: number | null = null;
+        if (dpJson.track_inventory) {
+          syncLocationId = await getSyncLocationId(dpJson.woocommerce_inventory_location_id, brandId);
+          if (syncLocationId != null) {
+            productInventoryQty = await getInventoryQty(dpJson.id, syncLocationId, null);
+          }
+        }
+
+        const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+        const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
         if (result.status < 200 || result.status >= 300) {
-          results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status}`);
+          const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+          results.errors.push(`Failed to create WC product for "${dp.name}": HTTP ${result.status} — ${wcMsg}`);
           continue;
         }
 
         const wcProductId: number = result.body.id;
 
         // Push each variant via separate POST /products/:id/variations (WC ignores variations in product body)
-        const dpJson = dp.toJSON() as any;
         const variantWcIdMap = new Map<number, number>(); // dashVariantId -> wcVariationId
         if (dpJson.has_variants && dpJson.variants?.length > 0) {
           for (const v of dpJson.variants) {
@@ -1264,15 +1370,20 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
               name: va.attributeValue?.attribute?.name ?? 'Attribute',
               option: va.attributeValue?.value ?? '',
             }));
-            const varPayload = {
+            const varPayload: any = {
               sku: v.sku ?? '',
               regular_price: v.price_override != null ? String(v.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
               status: v.status === 'active' ? 'publish' : 'draft',
               attributes: attrs,
             };
+            if (dpJson.track_inventory && syncLocationId != null) {
+              const varQty = await getInventoryQty(dpJson.id, syncLocationId, v.id);
+              varPayload.manage_stock = true;
+              varPayload.stock_quantity = varQty;
+            }
             const varResult = await wcRequest(
               `${storeUrl}/wp-json/wc/v3/products/${wcProductId}/variations`,
-              auth, 'POST', varPayload,
+              wcKey, wcSecret, 'POST', varPayload,
             );
             if (varResult.status >= 200 && varResult.status < 300) {
               variantWcIdMap.set(v.id, varResult.body.id);
@@ -1282,8 +1393,13 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         await sequelize.transaction(async (t: Transaction) => {
           dp.woocommerce_id = wcProductId;
+          dp.sync_to_woocommerce = true;
           await dp.save({ transaction: t });
 
+          // Clear all stale variant woocommerce_ids first (handles store reconnections
+          // where old IDs from the previous store are no longer valid), then apply
+          // the new IDs for variants that were successfully pushed.
+          await ProductVariant.update({ woocommerce_id: null }, { where: { product_id: dp.id }, transaction: t });
           for (const [dashVarId, wcVarId] of variantWcIdMap.entries()) {
             await ProductVariant.update({ woocommerce_id: wcVarId }, { where: { id: dashVarId }, transaction: t });
           }
@@ -1310,13 +1426,17 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_woocommerce, woocommerce_inventory_location_id } = req.body;
+    const { sync_to_woocommerce, woocommerce_inventory_location_id, track_inventory } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
 
     if (typeof sync_to_woocommerce === 'boolean') {
       product.sync_to_woocommerce = sync_to_woocommerce;
+    }
+    const trackInventoryBeingSwitchedOn = typeof track_inventory === 'boolean' && track_inventory === true && !product.track_inventory;
+    if (typeof track_inventory === 'boolean') {
+      product.track_inventory = track_inventory;
     }
     if ('woocommerce_inventory_location_id' in req.body) {
       const locationId = woocommerce_inventory_location_id != null
@@ -1330,14 +1450,217 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     }
     await product.save();
 
+    // When track_inventory is turned on and the product is linked + synced, push
+    // manage_stock: true to WooCommerce immediately (stock_quantity will be 0
+    // until stock is added, at which point the inventory push will update it).
+    if (trackInventoryBeingSwitchedOn && product.woocommerce_id && product.sync_to_woocommerce) {
+      try {
+        const brand = await Brand.findByPk(brandId);
+        if (brand && (brand as any).woocommerce_enabled) {
+          const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand as any;
+          if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
+            const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
+            if (storeUrl) {
+              const syncLocId = await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId);
+              const qty = syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : 0;
+              await wcRequest(
+                `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+                woocommerce_consumer_key, woocommerce_consumer_secret,
+                'PUT', { manage_stock: true, stock_quantity: qty },
+              );
+            }
+          }
+        }
+      } catch (wcErr) {
+        // Best-effort — log but don't fail the settings save
+        console.warn('[updateProductWoocommerceSettings] failed to push manage_stock to WC:', wcErr);
+      }
+    }
+
     return res.json({
       id: product.id,
       sync_to_woocommerce: product.sync_to_woocommerce,
+      track_inventory: product.track_inventory,
       woocommerce_id: product.woocommerce_id,
       woocommerce_inventory_location_id: (product as any).woocommerce_inventory_location_id ?? null,
     });
   } catch (err) {
     console.error('Update product WooCommerce settings error:', err);
     return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/woocommerce-sync/products/:id/match
+// Try to match a single dashboard product against WooCommerce by SKU or name.
+// Returns { match: { wc_id, wc_name, wc_sku, match_type } | null }
+// ---------------------------------------------------------------------------
+
+export const matchProductAgainstWoocommerce = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const productId = parseInt(req.params.id as string, 10);
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.woocommerce_enabled) return res.status(400).json({ error: 'WooCommerce is not enabled for this brand.' });
+    const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
+    if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+      return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
+    }
+
+    const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
+
+    const wcResult = await fetchAllWcPages(
+      `${storeUrl}/wp-json/wc/v3/products`,
+      woocommerce_consumer_key,
+      woocommerce_consumer_secret,
+    );
+    const wcProducts = wcResult.items;
+
+    // Try to match by SKU first, then by name
+    let match: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null = null;
+
+    if (product.sku) {
+      const bySkuWc = wcProducts.find((w: any) => w.sku && w.sku === product.sku);
+      if (bySkuWc) {
+        match = { wc_id: bySkuWc.id, wc_name: bySkuWc.name, wc_sku: bySkuWc.sku, match_type: 'sku' };
+      }
+    }
+
+    if (!match && product.name) {
+      let best: { item: any; score: number } | null = null;
+      for (const w of wcProducts) {
+        const score = nameSimilarity(product.name, w.name ?? '');
+        if (score >= NAME_SIMILARITY_THRESHOLD && (!best || score > best.score)) {
+          best = { item: w, score };
+        }
+      }
+      if (best) {
+        match = { wc_id: best.item.id, wc_name: best.item.name, wc_sku: best.item.sku ?? '', match_type: 'name' };
+      }
+    }
+
+    return res.json({ match });
+  } catch (err: any) {
+    console.error('Match product error:', err);
+    const isTimeout = err?.message?.includes('timed out');
+    if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
+    return res.status(500).json({ error: 'Failed to match product against WooCommerce.' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/woocommerce-sync/products/:id/push
+// Push a single dashboard product to WooCommerce.
+// If product has no woocommerce_id, creates it on WC.
+// If product already has woocommerce_id, updates it on WC.
+// Optionally accepts { wc_product_id } in body to link to a specific WC product before pushing.
+// Sets sync_to_woocommerce = true on success.
+// ---------------------------------------------------------------------------
+
+export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const productId = parseInt(req.params.id as string, 10);
+    const { wc_product_id: wcIdOverride } = req.body ?? {};
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.woocommerce_enabled) return res.status(400).json({ error: 'WooCommerce is not enabled for this brand.' });
+    const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
+    if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+      return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
+    }
+
+    const product = await Product.findOne({
+      where: { id: productId, brand_id: brandId },
+      include: [
+        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+        { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+        {
+          model: ProductVariant, as: 'variants',
+          include: [
+            {
+              model: ProductVariantAttribute, as: 'variantAttributes',
+              include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+            },
+          ],
+        },
+      ],
+    } as any);
+    if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
+
+    const wcKey = woocommerce_consumer_key;
+    const wcSecret = woocommerce_consumer_secret;
+    const dpJson = (product as any).toJSON();
+
+    let syncLocationId: number | null = null;
+    let productInventoryQty: number | null = null;
+    if (dpJson.track_inventory) {
+      syncLocationId = await getSyncLocationId(dpJson.woocommerce_inventory_location_id, brandId);
+      if (syncLocationId != null) {
+        productInventoryQty = await getInventoryQty(dpJson.id, syncLocationId, null);
+      }
+    }
+
+    const targetWcId: number | null = wcIdOverride ?? product.woocommerce_id ?? null;
+
+    if (targetWcId) {
+      // Update existing WC product
+      const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      const result = await wcRequest(
+        `${storeUrl}/wp-json/wc/v3/products/${targetWcId}`,
+        wcKey, wcSecret, 'PUT', payload,
+      );
+      if (result.status < 200 || result.status >= 300) {
+        const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+        if (result.status === 404 || (result.body?.code ?? '').includes('invalid_id')) {
+          product.woocommerce_id = null;
+          await product.save();
+          return res.status(404).json({ error: `WooCommerce product #${targetWcId} no longer exists. The link has been removed — you can re-sync to push it as a new product.` });
+        }
+        return res.status(502).json({ error: `WooCommerce returned HTTP ${result.status}: ${wcMsg}` });
+      }
+      product.woocommerce_id = targetWcId;
+      product.sync_to_woocommerce = true;
+      await product.save();
+    } else {
+      // Create new WC product
+      const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
+      if (result.status < 200 || result.status >= 300) {
+        const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+        return res.status(502).json({ error: `WooCommerce returned HTTP ${result.status}: ${wcMsg}` });
+      }
+      product.woocommerce_id = result.body.id;
+      product.sync_to_woocommerce = true;
+      await product.save();
+    }
+
+    return res.json({
+      woocommerce_id: product.woocommerce_id,
+      sync_to_woocommerce: product.sync_to_woocommerce,
+    });
+  } catch (err: any) {
+    console.error('Push product to WooCommerce error:', err);
+    const isTimeout = err?.message?.includes('timed out');
+    if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
+    return res.status(500).json({ error: 'Failed to push product to WooCommerce.' });
   }
 };

@@ -31,7 +31,7 @@ export class MerchComponent implements OnInit {
       { id: 'product-inventory', label: 'Inventory', icon: 'package' },
     ];
     if (this.isAdmin) {
-      tabs.push({ id: 'product-integrations', label: 'Integrations', icon: 'link' });
+      tabs.push({ id: 'product-integrations', label: 'Channels', icon: 'link' });
     }
     return tabs;
   }
