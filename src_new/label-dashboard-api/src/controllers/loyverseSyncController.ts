@@ -750,7 +750,15 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         });
 
         if (Object.keys(loyChanges).length > 1) {
-          await loyverseRequest(apiKey, 'POST', '/categories', loyChanges);
+          const pushResult = await loyverseRequest(apiKey, 'POST', '/categories', loyChanges);
+          if (pushResult.status === 404) {
+            console.warn(`[loyverseSync] Loyverse category ${loyChanges.id} no longer exists — clearing loyverse_id from category #${match.dashboard_category_id}`);
+            await ProductCategory.update({ loyverse_id: null } as any, { where: { id: match.dashboard_category_id, brand_id: brandId } });
+            results.errors.push(`Loyverse category ${loyChanges.id} not found — cleared link from category #${match.dashboard_category_id}`);
+          } else if (pushResult.status < 200 || pushResult.status >= 300) {
+            const msg = pushResult.body?.message || pushResult.body?.error || JSON.stringify(pushResult.body);
+            results.errors.push(`Failed to push changes to Loyverse category ${loyChanges.id}: HTTP ${pushResult.status} — ${msg}`);
+          }
         }
         results.categories_synced++;
       } catch (e: any) {
@@ -879,7 +887,15 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         // Push field changes to Loyverse
         if (Object.keys(loyChanges).length > 1) {
-          await loyverseRequest(apiKey, 'POST', '/items', loyChanges);
+          const pushResult = await loyverseRequest(apiKey, 'POST', '/items', loyChanges);
+          if (pushResult.status === 404) {
+            console.warn(`[loyverseSync] Loyverse item ${loyChanges.id} no longer exists — clearing loyverse_id from product #${dp.id}`);
+            await Product.update({ loyverse_id: null } as any, { where: { id: dp.id } });
+            results.errors.push(`Loyverse item ${loyChanges.id} not found — cleared link from product #${dp.id}`);
+          } else if (pushResult.status < 200 || pushResult.status >= 300) {
+            const msg = pushResult.body?.message || pushResult.body?.error || JSON.stringify(pushResult.body);
+            results.errors.push(`Failed to push changes to Loyverse item ${loyChanges.id}: HTTP ${pushResult.status} — ${msg}`);
+          }
         }
 
         // Download Loyverse image to S3
@@ -1133,6 +1149,10 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
 
     if (result.status < 200 || result.status >= 300) {
       const msg = result.body?.message || result.body?.error || JSON.stringify(result.body);
+      if (result.status === 404 && targetLoyId) {
+        console.warn(`[loyverseSync] Loyverse item ${targetLoyId} no longer exists — clearing loyverse_id from product #${productId}`);
+        await Product.update({ loyverse_id: null } as any, { where: { id: productId, brand_id: brandId } });
+      }
       return res.status(502).json({ error: `Loyverse returned HTTP ${result.status}: ${msg}` });
     }
 
