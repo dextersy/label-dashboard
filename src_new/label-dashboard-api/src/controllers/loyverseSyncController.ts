@@ -213,6 +213,75 @@ async function downloadImageToS3(
 }
 
 // ---------------------------------------------------------------------------
+// Upload image to Loyverse item
+// ---------------------------------------------------------------------------
+
+async function uploadImageToLoyverse(
+  apiKey: string,
+  loyverseItemId: string,
+  imageUrl: string,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    const fetchAndUpload = (url: string, redirects = 0): void => {
+      if (redirects > 5) { resolve(false); return; }
+      let parsed: URL;
+      try { parsed = new URL(url); } catch { resolve(false); return; }
+
+      const isHttps = parsed.protocol === 'https:';
+      const transport = isHttps ? https : http;
+      const fetchReq = transport.request({
+        hostname: parsed.hostname,
+        port: parsed.port || (isHttps ? 443 : 80),
+        path: parsed.pathname + parsed.search,
+        method: 'GET',
+        headers: { Accept: 'image/*,*/*' },
+        timeout: 20000,
+      }, (fetchRes) => {
+        if ([301, 302, 307, 308].includes(fetchRes.statusCode ?? 0) && fetchRes.headers.location) {
+          fetchRes.resume();
+          try { fetchAndUpload(new URL(fetchRes.headers.location, url).href, redirects + 1); } catch { resolve(false); }
+          return;
+        }
+        if ((fetchRes.statusCode ?? 0) < 200 || (fetchRes.statusCode ?? 0) >= 300) { fetchRes.resume(); resolve(false); return; }
+
+        const contentType = fetchRes.headers['content-type']?.split(';')[0]?.trim() || 'image/jpeg';
+        const chunks: Buffer[] = [];
+        fetchRes.on('data', (chunk) => chunks.push(chunk));
+        fetchRes.on('end', () => {
+          const imageBuffer = Buffer.concat(chunks);
+          const uploadParsed = new URL(`${LOYVERSE_API_BASE}/items/${loyverseItemId}/image`);
+          const uploadReq = https.request({
+            hostname: uploadParsed.hostname,
+            port: 443,
+            path: uploadParsed.pathname,
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': contentType,
+              'Content-Length': imageBuffer.length,
+            },
+            timeout: 15000,
+          }, (uploadRes) => {
+            uploadRes.resume();
+            resolve((uploadRes.statusCode ?? 0) >= 200 && (uploadRes.statusCode ?? 0) < 300);
+          });
+          uploadReq.on('error', () => resolve(false));
+          uploadReq.on('timeout', () => { uploadReq.destroy(); resolve(false); });
+          uploadReq.write(imageBuffer);
+          uploadReq.end();
+        });
+        fetchRes.on('error', () => resolve(false));
+      });
+      fetchReq.on('error', () => resolve(false));
+      fetchReq.on('timeout', () => { fetchReq.destroy(); resolve(false); });
+      fetchReq.end();
+    };
+
+    fetchAndUpload(imageUrl);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Fuzzy name matching (identical to WC controller)
 // ---------------------------------------------------------------------------
 
@@ -555,16 +624,17 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
   const linkedCategory = (product.categories ?? []).find((c: any) => c.loyverse_id);
   payload.category_id = linkedCategory ? linkedCategory.loyverse_id : null;
 
-  // Push first image if available
-  const firstImage = (product.images ?? []).slice().sort((a: any, b: any) => a.sort_order - b.sort_order)[0];
-  if (firstImage?.path) {
-    payload.image_url = firstImage.path;
-  }
 
   // Build variants array — Loyverse requires at least 1 variant per item.
   // Loyverse uses default_pricing_type + default_price (not a bare "price" field).
   if (product.has_variants && product.variants?.length > 0) {
-    const rawVariants = product.variants.map((v: any) => {
+    // Set item-level option names — must be present whenever option values are used on variants.
+    const firstVariantAttrs: any[] = product.variants[0]?.attributeValues ?? [];
+    payload.option1_name = firstVariantAttrs[0]?.attribute?.name ?? 'Variant';
+    payload.option2_name = firstVariantAttrs[1]?.attribute?.name ?? null;
+    payload.option3_name = firstVariantAttrs[2]?.attribute?.name ?? null;
+
+    const rawVariants = product.variants.map((v: any, idx: number) => {
       const varPayload: any = {
         default_pricing_type: 'FIXED',
         default_price: v.price_override ?? product.price ?? 0,
@@ -572,23 +642,12 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
       const sku = loyTruncate(v.sku ?? '', LOY_MAX_SKU_LEN);
       if (sku) varPayload.sku = sku; // omit entirely if empty — Loyverse rejects ""
       if (v.loyverse_id) varPayload.variant_id = v.loyverse_id;
-      // Loyverse requires at least one option per variant on multi-variant items
-      const options = (v.attributeValues ?? []).map((av: any) => ({
-        name: av.attribute?.name ?? 'Option',
-        value: av.value,
-      }));
-      if (options.length > 0) {
-        varPayload.option1_name = options[0].name;
-        varPayload.option1_val = options[0].value;
-      }
-      if (options.length > 1) {
-        varPayload.option2_name = options[1].name;
-        varPayload.option2_val = options[1].value;
-      }
-      if (options.length > 2) {
-        varPayload.option3_name = options[2].name;
-        varPayload.option3_val = options[2].value;
-      }
+      // Loyverse requires at least one option value per variant on multi-variant items.
+      // Use attribute values if available, otherwise fall back to SKU or variant index.
+      const attrValues: any[] = v.attributeValues ?? [];
+      varPayload.option1_value = attrValues[0]?.value ?? v.sku ?? String(idx + 1);
+      if (attrValues[1]) varPayload.option2_value = attrValues[1].value;
+      if (attrValues[2]) varPayload.option3_value = attrValues[2].value;
       return varPayload;
     });
     payload.variants = deduplicateVariantSkus(rawVariants);
@@ -738,7 +797,7 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'loyverse_id'], through: { attributes: [] } },
-          { model: ProductVariant, as: 'variants' },
+          { model: ProductVariant, as: 'variants', include: [{ model: ProductAttributeValue, as: 'attributeValues', through: { attributes: [] }, include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }] },
         ],
       }),
       ProductCategory.findAll({ where: { brand_id: brandId, deleted_at: { [Op.is as any]: null } } }),
@@ -923,7 +982,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'loyverse_id'], through: { attributes: [] } },
-          { model: ProductVariant, as: 'variants' },
+          { model: ProductVariant, as: 'variants', include: [{ model: ProductAttributeValue, as: 'attributeValues', through: { attributes: [] }, include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }] },
         ],
       });
     };
@@ -974,6 +1033,9 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           const existingImages = await ProductImage.findAll({ where: { product_id: dp.id }, transaction: t });
           if (existingImages.length === 0 && loyItem.image_url) {
             (dp as any).__loyImageToDownload = loyItem.image_url;
+          } else if (existingImages.length > 0 && !loyItem.image_url) {
+            const img = existingImages.slice().sort((a: any, b: any) => a.sort_order - b.sort_order)[0];
+            (dp as any).__loyImageToPush = (img as any).path;
           }
 
           // Variant sync — returns variant-level changes to push to Loyverse
@@ -999,6 +1061,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
             const msg = pushResult.body?.message || pushResult.body?.error || JSON.stringify(pushResult.body);
             results.errors.push(`Failed to push changes to Loyverse item ${loyChanges.id}: HTTP ${pushResult.status} — ${msg}`);
           }
+        }
+
+        // Push image to Loyverse if dashboard has one and Loyverse doesn't
+        if (dp.__loyImageToPush) {
+          await uploadImageToLoyverse(apiKey, loyChanges.id, dp.__loyImageToPush).catch(() => {});
         }
 
         // Push inventory levels if the product tracks stock
@@ -1102,6 +1169,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         const dpJson = (dp as any).toJSON();
 
         const payload = buildLoyverseItemPayload(dpJson);
+        console.log(`[loyverseSync] Creating item for "${dp.name}" payload:`, JSON.stringify(payload));
         const result = await loyverseRequest(apiKey, 'POST', '/items', payload);
         if (result.status < 200 || result.status >= 300) {
           const msg = result.body?.message || result.body?.error || JSON.stringify(result.body);
@@ -1132,6 +1200,12 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
             }
           }
         });
+
+        // Push first image to Loyverse
+        const firstImage = (dpJson.images ?? []).slice().sort((a: any, b: any) => a.sort_order - b.sort_order)[0];
+        if (firstImage?.path) {
+          await uploadImageToLoyverse(apiKey, loyItem.id, firstImage.path).catch(() => {});
+        }
 
         // Push inventory levels if the product tracks stock
         if ((dp as any).track_inventory && (dp as any).loyverse_id) {
@@ -1234,7 +1308,7 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
               where: { id: productId, brand_id: brandId },
               include: [
                 { model: ProductCategory, as: 'categories', attributes: ['id', 'loyverse_id'], through: { attributes: [] } },
-                { model: ProductVariant, as: 'variants' },
+                { model: ProductVariant, as: 'variants', include: [{ model: ProductAttributeValue, as: 'attributeValues', through: { attributes: [] }, include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }] },
               ],
             } as any);
             const fullProductJson = fullProduct ? (fullProduct as any).toJSON() : (product as any);
@@ -1381,7 +1455,7 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
       include: [
         { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
         { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'loyverse_id'], through: { attributes: [] } },
-        { model: ProductVariant, as: 'variants' },
+        { model: ProductVariant, as: 'variants', include: [{ model: ProductAttributeValue, as: 'attributeValues', through: { attributes: [] }, include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }] },
       ],
     } as any);
     if (!product) return res.status(404).json({ error: 'Product not found' });
@@ -1424,6 +1498,14 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
         await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: dv.id } });
         dv.loyverse_id = loyv.variant_id;
       }
+    }
+
+    // Push first image if the product has one
+    const firstImage = (dpJson.images ?? []).slice().sort((a: any, b: any) => a.sort_order - b.sort_order)[0];
+    if (firstImage?.path) {
+      await uploadImageToLoyverse(apiKey, loyItem.id, firstImage.path).catch(() => {
+        console.warn(`[pushProductToLoyverse] image upload failed for product #${productId}`);
+      });
     }
 
     // Push inventory levels if the product tracks stock.
