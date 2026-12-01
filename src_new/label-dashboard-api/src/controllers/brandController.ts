@@ -89,6 +89,11 @@ export const getBrandByDomain = async (req: Request, res: Response) => {
 export const getBrandSettings = async (req: Request, res: Response) => {
   try {
     const { brandId } = req.params;
+    const requestingUser = (req as any).user;
+
+    if (parseInt(brandId as string, 10) !== requestingUser.brand_id) {
+      return res.status(403).json({ error: 'Access denied' });
+    }
 
     const brand = await Brand.findByPk(brandId as string);
 

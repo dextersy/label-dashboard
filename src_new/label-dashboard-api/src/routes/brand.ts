@@ -25,7 +25,7 @@ router.post('/refresh-allowed-origins', authenticateToken, requireAdmin, async (
 });
 
 // Protected routes
-router.get('/:brandId', authenticateToken, getBrandSettings);
+router.get('/:brandId', authenticateToken, requireAdmin, getBrandSettings);
 router.put('/:brandId', authenticateToken, requireAdmin, updateBrandSettings);
 router.post('/:brandId/logo', authenticateToken, requireAdmin, ...uploadLogo);
 router.post('/:brandId/favicon', authenticateToken, requireAdmin, ...uploadFavicon);
