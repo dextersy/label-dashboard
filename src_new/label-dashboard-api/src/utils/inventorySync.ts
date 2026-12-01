@@ -74,6 +74,18 @@ function wcPut(urlStr: string, key: string, secret: string, body: object): Promi
 
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Returns true when WooCommerce responds with a 404/invalid-ID error, meaning
+ *  the product or variation no longer exists on the remote store. */
+function isInvalidIdResponse(result: { status: number; body: any }): boolean {
+  if (result.status === 404) return true;
+  const code: string = result.body?.code ?? '';
+  return code.includes('invalid_id');
+}
+
+// ---------------------------------------------------------------------------
 // Channel push helpers
 // ---------------------------------------------------------------------------
 
@@ -128,6 +140,11 @@ async function pushToWooCommerce(
     const result = await wcPut(url, wcKey, wcSecret, payload);
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC variation PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result) && variant) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from variant ${variantId}`);
+        (variant as any).woocommerce_id = null;
+        await variant.save();
+      }
     } else {
       console.log(`[inventorySync] WC variation PUT ok (${result.status})`);
     }
@@ -138,6 +155,11 @@ async function pushToWooCommerce(
     const result = await wcPut(url, wcKey, wcSecret, payload);
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC product PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${(product as any).id}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
     } else {
       console.log(`[inventorySync] WC product PUT ok (${result.status})`);
     }
@@ -271,6 +293,11 @@ export async function pushProductChangesToWooCommerce(
     const result = await wcPut(url, wcKey, wcSecret, wcPayload);
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC product field PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${productId}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
     }
   } catch (err) {
     console.error('[inventorySync] pushProductChangesToWooCommerce error:', err);
@@ -327,6 +354,11 @@ export async function pushVariantChangesToWooCommerce(
     const result = await wcPut(url, wcKey, wcSecret, wcPayload);
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC variation field PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from variant ${variantId}`);
+        (variant as any).woocommerce_id = null;
+        await variant.save();
+      }
     }
   } catch (err) {
     console.error('[inventorySync] pushVariantChangesToWooCommerce error:', err);
@@ -384,6 +416,11 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     const result = await wcPut(url, wcKey, wcSecret, { images: wcImages });
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC product images PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${productId}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
     }
   } catch (err) {
     console.error('[inventorySync] pushProductImagesToWooCommerce error:', err);

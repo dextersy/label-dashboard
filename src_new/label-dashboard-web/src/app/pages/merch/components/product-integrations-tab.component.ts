@@ -213,6 +213,9 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.syncToggleStep = 'idle';
         this.syncEnabled = false;
         this.saving = false;
+        if (err?.status === 404 && this.product) {
+          this.product = { ...this.product, woocommerce_id: null } as any;
+        }
         this.notificationService.showError(err?.error?.error ?? 'Failed to push product to WooCommerce.');
       },
     });

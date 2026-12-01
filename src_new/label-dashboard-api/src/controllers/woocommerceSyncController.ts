@@ -1231,7 +1231,11 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         }
 
         if (Object.keys(wcChanges).length > 0) {
-          await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, wcKey, wcSecret, 'PUT', wcChanges);
+          const putResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcp.id}`, wcKey, wcSecret, 'PUT', wcChanges);
+          if (putResult.status === 404 || (putResult.body?.code ?? '').includes('invalid_id')) {
+            console.warn(`[syncController] WC product ${wcp.id} no longer exists — clearing woocommerce_id from product ${dp.id}`);
+            await Product.update({ woocommerce_id: null }, { where: { id: dp.id } });
+          }
         }
 
         // Download WC images to S3 (done outside transaction to avoid long-running tx)
@@ -1592,6 +1596,11 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       );
       if (result.status < 200 || result.status >= 300) {
         const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
+        if (result.status === 404 || (result.body?.code ?? '').includes('invalid_id')) {
+          product.woocommerce_id = null;
+          await product.save();
+          return res.status(404).json({ error: `WooCommerce product #${targetWcId} no longer exists. The link has been removed — you can re-sync to push it as a new product.` });
+        }
         return res.status(502).json({ error: `WooCommerce returned HTTP ${result.status}: ${wcMsg}` });
       }
       product.woocommerce_id = targetWcId;
