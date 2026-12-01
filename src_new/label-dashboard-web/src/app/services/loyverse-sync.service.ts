@@ -74,6 +74,8 @@ export interface LoyverseSyncResults {
   categories_imported: number;
   categories_pushed: number;
   errors: string[];
+  rate_limited?: boolean;
+  retry_after?: number;
 }
 
 @Injectable({ providedIn: 'root' })

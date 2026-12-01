@@ -359,7 +359,12 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   closeLoyverseSyncModal(): void {
-    this.showLoyverseSyncModal = false;
+    if (this.loyverseSyncStep === 'results') {
+      // Reload the preview so the list reflects what was just synced.
+      this.openLoyverseSyncModal();
+    } else {
+      this.showLoyverseSyncModal = false;
+    }
   }
 
   private loadLoyversePreview(): void {
@@ -530,8 +535,19 @@ export class MerchIntegrationsComponent implements OnInit {
       },
       error: (err) => {
         this.loyverseSyncing = false;
-        this.loyverseSyncStep = 'preview';
-        this.notificationService.showError(err?.error?.error ?? 'Loyverse sync failed. Please try again.');
+        // If the API returned partial results alongside the 429, show them in the
+        // results view so the user can see what succeeded before the rate limit hit.
+        if (err?.status === 429 && err?.error?.results) {
+          this.loyverseSyncResults = {
+            ...err.error.results,
+            rate_limited: true,
+            retry_after: err.error.retry_after,
+          };
+          this.loyverseSyncStep = 'results';
+        } else {
+          this.loyverseSyncStep = 'preview';
+          this.notificationService.showError(err?.error?.error ?? 'Loyverse sync failed. Please try again.');
+        }
       },
     });
   }

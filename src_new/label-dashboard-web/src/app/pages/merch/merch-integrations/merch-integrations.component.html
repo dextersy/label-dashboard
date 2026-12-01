@@ -692,6 +692,20 @@
 
           @if (loyverseSyncStep === 'results' && loyverseSyncResults) {
             <div class="tw-py-2">
+              @if (loyverseSyncResults.rate_limited) {
+                <div class="tw-rounded-lg tw-border tw-border-amber-200 tw-bg-amber-50 tw-p-3 tw-mb-4 tw-flex tw-items-start tw-gap-2">
+                  <app-icon name="warning" class="tw-shrink-0 tw-text-amber-600 tw-mt-0.5" />
+                  <div>
+                    <p class="tw-text-xs tw-font-semibold tw-text-amber-700">Loyverse rate limit reached</p>
+                    <p class="tw-text-xs tw-text-amber-600 tw-mt-0.5">
+                      The sync was interrupted by a Loyverse API rate limit. The items below were processed successfully before it was hit.
+                      @if (loyverseSyncResults.retry_after) {
+                        Please wait {{ loyverseSyncResults.retry_after }}s before syncing again.
+                      }
+                    </p>
+                  </div>
+                </div>
+              }
               <div class="tw-grid tw-grid-cols-3 tw-gap-3 tw-mb-5">
                 <div class="tw-rounded-xl tw-border tw-border-purple-100 tw-bg-purple-50 tw-p-3 tw-text-center">
                   <div class="tw-text-2xl tw-font-bold tw-text-purple-700">{{ loyverseSyncResults.products_synced }}</div>
@@ -751,7 +765,9 @@
             <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Cancel</button>
           }
           @if (loyverseSyncStep === 'results') {
-            <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Close</button>
+            <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">
+              {{ loyverseSyncResults?.rate_limited ? 'Close & Refresh' : 'Close' }}
+            </button>
           }
         </div>
 

@@ -505,9 +505,40 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
 // Loyverse item payload builder
 // ---------------------------------------------------------------------------
 
+const LOY_MAX_SKU_LEN = 40;
+const LOY_MAX_NAME_LEN = 64;
+
+/** Truncate a string to Loyverse's field-length limits. */
+function loyTruncate(value: string, maxLen: number): string {
+  return value.length <= maxLen ? value : value.slice(0, maxLen);
+}
+
+/**
+ * Ensure all variant SKUs within a payload are unique and ≤ 40 chars.
+ * If duplicates exist after truncation, append a numeric suffix (-1, -2, …).
+ */
+function deduplicateVariantSkus(variants: any[]): any[] {
+  const seen = new Map<string, number>();
+  return variants.map((v) => {
+    let sku: string = loyTruncate(v.sku ?? '', LOY_MAX_SKU_LEN);
+    if (sku === '') return v;
+    if (!seen.has(sku)) {
+      seen.set(sku, 1);
+      return { ...v, sku };
+    }
+    // sku already used — append incrementing suffix, keeping total ≤ 40
+    const count = seen.get(sku)! + 1;
+    seen.set(sku, count);
+    const suffix = `-${count}`;
+    const truncatedBase = sku.slice(0, LOY_MAX_SKU_LEN - suffix.length);
+    const dedupedSku = truncatedBase + suffix;
+    return { ...v, sku: dedupedSku };
+  });
+}
+
 function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | null): object {
   const payload: any = {
-    item_name: product.name,
+    item_name: loyTruncate(product.name ?? '', LOY_MAX_NAME_LEN),
     description: product.description ?? '',
     reference_id: product.sku ?? '',
   };
@@ -518,20 +549,23 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
 
   // Build variants array — Loyverse requires at least 1 variant per item
   if (product.has_variants && product.variants?.length > 0) {
-    payload.variants = product.variants.map((v: any) => {
+    const rawVariants = product.variants.map((v: any) => {
       const varPayload: any = {
         price: v.price_override ?? product.price ?? 0,
-        sku: v.sku ?? '',
       };
+      const sku = loyTruncate(v.sku ?? '', LOY_MAX_SKU_LEN);
+      if (sku) varPayload.sku = sku; // omit entirely if empty — Loyverse rejects ""
       if (v.loyverse_id) varPayload.variant_id = v.loyverse_id;
       return varPayload;
     });
+    payload.variants = deduplicateVariantSkus(rawVariants);
   } else {
     // Simple product: single default variant
     const varPayload: any = {
       price: product.price ?? 0,
-      sku: product.sku ?? '',
     };
+    const sku = loyTruncate(product.sku ?? '', LOY_MAX_SKU_LEN);
+    if (sku) varPayload.sku = sku; // omit entirely if empty
     // If we already have a variant linked, preserve the variant_id
     const firstVariant = product.variants?.[0];
     if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
@@ -787,7 +821,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         }
         results.categories_synced++;
       } catch (e: any) {
-        if (e instanceof LoyverseRateLimitError) throw e;
+        if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error syncing category #${match.dashboard_category_id}: ${e.message}`);
       }
     }
@@ -816,7 +850,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         });
         results.categories_imported++;
       } catch (e: any) {
-        if (e instanceof LoyverseRateLimitError) throw e;
+        if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error importing Loyverse category ${loyCatId}: ${e.message}`);
       }
     }
@@ -837,7 +871,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           results.errors.push(`Failed to push category "${dc.name}": HTTP ${result.status}`);
         }
       } catch (e: any) {
-        if (e instanceof LoyverseRateLimitError) throw e;
+        if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error pushing category: ${e.message}`);
       }
     }
@@ -935,7 +969,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_synced++;
       } catch (e: any) {
-        if (e instanceof LoyverseRateLimitError) throw e;
+        if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error syncing product #${match.dashboard_product_id}: ${e.message}`);
       }
     }
@@ -991,7 +1025,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_imported++;
       } catch (e: any) {
-        if (e instanceof LoyverseRateLimitError) throw e;
+        if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error importing Loyverse item ${loyItemId}: ${e.message}`);
       }
     }
@@ -1032,7 +1066,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_pushed++;
       } catch (e: any) {
-        if (e instanceof LoyverseRateLimitError) throw e;
+        if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error pushing product: ${e.message}`);
       }
     }
@@ -1040,7 +1074,14 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     return res.json({ success: true, results });
   } catch (err: any) {
     if (err instanceof LoyverseRateLimitError) {
-      return res.status(429).json({ error: err.message, retry_after: err.retryAfter });
+      // Return partial results alongside the rate-limit info so the UI can show
+      // what succeeded before the limit was hit.
+      const partialResults = (err as any).partialResults ?? null;
+      return res.status(429).json({
+        error: err.message,
+        retry_after: err.retryAfter,
+        results: partialResults,
+      });
     }
     console.error('Loyverse sync execute error:', err);
     return res.status(500).json({ error: 'Failed to execute Loyverse sync.' });
