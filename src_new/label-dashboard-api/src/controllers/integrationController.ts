@@ -4,6 +4,7 @@ import http from 'http';
 import { URL } from 'url';
 import Brand from '../models/Brand';
 import { registerWebhookForBrand } from './woocommerceWebhookController';
+import { registerWebhookForBrand as registerLoyverseWebhookForBrand } from './loyverseWebhookController';
 
 // Reject URLs pointing at private/loopback ranges or non-HTTPS schemes.
 // In development (NODE_ENV !== 'production') these checks are skipped so that
@@ -110,6 +111,16 @@ export const testLoyverseConnection = async (req: Request, res: Response) => {
         }
       } catch {
         // Non-fatal: store_id auto-detection failure should not block connection test
+      }
+
+      // Register (or re-register) the webhook on every successful connection test
+      if ((brand as any).loyverse_enabled) {
+        try {
+          await registerLoyverseWebhookForBrand(brand);
+        } catch (webhookErr) {
+          console.warn('[testLoyverseConnection] Webhook registration failed:', webhookErr);
+          // Non-fatal — connection test still succeeded
+        }
       }
 
       return res.json({

@@ -251,6 +251,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         if (integration === 'woocommerce' && result.success) {
           this.loadWebhookStatus();
         }
+        if (integration === 'loyverse' && result.success) {
+          this.loadLoyverseWebhookStatus();
+        }
       },
       error: () => {
         this.testResults[integration] = { success: false, message: 'Unexpected error while testing connection.' };
