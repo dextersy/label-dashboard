@@ -132,6 +132,88 @@ export class MerchIntegrationsComponent implements OnInit {
     else this.selectedDashCategoriesToPush.add(dashId);
   }
 
+  // ---------------------------------------------------------------------------
+  // Select-all / unselect-all helpers (one pair per section)
+  // ---------------------------------------------------------------------------
+
+  allMatchedProductsSelected(): boolean {
+    return !!this.preview && this.preview.products.matched.length > 0 &&
+      this.preview.products.matched.every((m) => this.selectedMatchedProducts.has(m.dashboard_product.id));
+  }
+  toggleAllMatchedProducts(): void {
+    if (!this.preview) return;
+    if (this.allMatchedProductsSelected()) {
+      this.preview.products.matched.forEach((m) => this.selectedMatchedProducts.delete(m.dashboard_product.id));
+    } else {
+      this.preview.products.matched.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
+    }
+  }
+
+  allMatchedCategoriesSelected(): boolean {
+    return !!this.preview && this.preview.categories.matched.length > 0 &&
+      this.preview.categories.matched.every((m) => this.selectedMatchedCategories.has(m.dashboard_category.id));
+  }
+  toggleAllMatchedCategories(): void {
+    if (!this.preview) return;
+    if (this.allMatchedCategoriesSelected()) {
+      this.preview.categories.matched.forEach((m) => this.selectedMatchedCategories.delete(m.dashboard_category.id));
+    } else {
+      this.preview.categories.matched.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
+    }
+  }
+
+  allWcProductsToImportSelected(): boolean {
+    return !!this.preview && this.preview.products.only_on_woocommerce.length > 0 &&
+      this.preview.products.only_on_woocommerce.every((p) => this.selectedWcProductsToImport.has(p.id));
+  }
+  toggleAllWcProductsToImport(): void {
+    if (!this.preview) return;
+    if (this.allWcProductsToImportSelected()) {
+      this.preview.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.delete(p.id));
+    } else {
+      this.preview.products.only_on_woocommerce.forEach((p) => this.selectedWcProductsToImport.add(p.id));
+    }
+  }
+
+  allWcCategoriesToImportSelected(): boolean {
+    return !!this.preview && this.preview.categories.only_on_woocommerce.length > 0 &&
+      this.preview.categories.only_on_woocommerce.every((c) => this.selectedWcCategoriesToImport.has(c.id));
+  }
+  toggleAllWcCategoriesToImport(): void {
+    if (!this.preview) return;
+    if (this.allWcCategoriesToImportSelected()) {
+      this.preview.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.delete(c.id));
+    } else {
+      this.preview.categories.only_on_woocommerce.forEach((c) => this.selectedWcCategoriesToImport.add(c.id));
+    }
+  }
+
+  allDashProductsToPushSelected(): boolean {
+    return !!this.preview && this.preview.products.only_on_dashboard.length > 0 &&
+      this.preview.products.only_on_dashboard.every((p) => this.selectedDashProductsToPush.has(p.id));
+  }
+  toggleAllDashProductsToPush(): void {
+    if (!this.preview) return;
+    if (this.allDashProductsToPushSelected()) {
+      this.preview.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.delete(p.id));
+    } else {
+      this.preview.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPush.add(p.id));
+    }
+  }
+
+  allDashCategoriesToPushSelected(): boolean {
+    return !!this.preview && this.preview.categories.only_on_dashboard.length > 0 &&
+      this.preview.categories.only_on_dashboard.every((c) => this.selectedDashCategoriesToPush.has(c.id));
+  }
+  toggleAllDashCategoriesToPush(): void {
+    if (!this.preview) return;
+    if (this.allDashCategoriesToPushSelected()) {
+      this.preview.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.delete(c.id));
+    } else {
+      this.preview.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPush.add(c.id));
+    }
+  }
+
   get totalSelected(): number {
     return (
       this.selectedMatchedProducts.size +
