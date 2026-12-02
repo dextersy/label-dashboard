@@ -51,6 +51,13 @@ export class MerchIntegrationsComponent implements OnInit {
   selectedWcCategoriesToImport = new Set<number>();
   selectedDashCategoriesToPush = new Set<number>();
 
+  wcMatchedCatCollapsed = false;
+  wcMatchedProdCollapsed = false;
+  wcOnlyWcCatCollapsed = false;
+  wcOnlyWcProdCollapsed = false;
+  wcOnlyDashCatCollapsed = false;
+  wcOnlyDashProdCollapsed = false;
+
   // -------------------------------------------------------------------------
   // Loyverse sync modal state
   // -------------------------------------------------------------------------
@@ -69,6 +76,13 @@ export class MerchIntegrationsComponent implements OnInit {
   selectedLoyverseMatchedCategories = new Set<number>();
   selectedLoyverseCategoriesToImport = new Set<string>();
   selectedDashCategoriesToPushToLoyverse = new Set<number>();
+
+  lsMatchedCatCollapsed = false;
+  lsMatchedProdCollapsed = false;
+  lsOnlyLoyverseCatCollapsed = false;
+  lsOnlyLoyverseProdCollapsed = false;
+  lsOnlyDashCatCollapsed = false;
+  lsOnlyDashProdCollapsed = false;
 
   constructor(
     private adminService: AdminService,
@@ -102,6 +116,12 @@ export class MerchIntegrationsComponent implements OnInit {
     this.selectedMatchedCategories.clear();
     this.selectedWcCategoriesToImport.clear();
     this.selectedDashCategoriesToPush.clear();
+    this.wcMatchedCatCollapsed = false;
+    this.wcMatchedProdCollapsed = false;
+    this.wcOnlyWcCatCollapsed = false;
+    this.wcOnlyWcProdCollapsed = false;
+    this.wcOnlyDashCatCollapsed = false;
+    this.wcOnlyDashProdCollapsed = false;
     this.showSyncModal = true;
     this.loadPreview();
   }
@@ -354,6 +374,12 @@ export class MerchIntegrationsComponent implements OnInit {
     this.selectedLoyverseMatchedCategories.clear();
     this.selectedLoyverseCategoriesToImport.clear();
     this.selectedDashCategoriesToPushToLoyverse.clear();
+    this.lsMatchedCatCollapsed = false;
+    this.lsMatchedProdCollapsed = false;
+    this.lsOnlyLoyverseCatCollapsed = false;
+    this.lsOnlyLoyverseProdCollapsed = false;
+    this.lsOnlyDashCatCollapsed = false;
+    this.lsOnlyDashProdCollapsed = false;
     this.showLoyverseSyncModal = true;
     this.loadLoyversePreview();
   }

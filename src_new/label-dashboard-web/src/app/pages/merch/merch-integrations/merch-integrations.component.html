@@ -148,12 +148,21 @@
                     </h6>
 
                     @if (preview.categories.matched.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
-                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllMatchedCategories()">
-                          {{ allMatchedCategoriesSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="wcMatchedCatCollapsed = !wcMatchedCatCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Categories</p>
+                        @if (wcMatchedCatCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedMatchedCategories.size }} / {{ preview.categories.matched.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllMatchedCategories()">
+                            {{ allMatchedCategoriesSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="wcMatchedCatCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!wcMatchedCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (match of preview.categories.matched; track match.dashboard_category.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -181,15 +190,25 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!wcMatchedCatCollapsed) -->
                     }
 
                     @if (preview.products.matched.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
-                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllMatchedProducts()">
-                          {{ allMatchedProductsSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="wcMatchedProdCollapsed = !wcMatchedProdCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Products</p>
+                        @if (wcMatchedProdCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedMatchedProducts.size }} / {{ preview.products.matched.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllMatchedProducts()">
+                            {{ allMatchedProductsSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="wcMatchedProdCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!wcMatchedProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (match of preview.products.matched; track match.dashboard_product.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -217,6 +236,7 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!wcMatchedProdCollapsed) -->
                     }
 
                     @if (preview.categories.matched.length === 0 && preview.products.matched.length === 0) {
@@ -232,12 +252,21 @@
                     <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be imported into the dashboard.</p>
 
                     @if (preview.categories.only_on_woocommerce.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
-                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllWcCategoriesToImport()">
-                          {{ allWcCategoriesToImportSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="wcOnlyWcCatCollapsed = !wcOnlyWcCatCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Categories</p>
+                        @if (wcOnlyWcCatCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedWcCategoriesToImport.size }} / {{ preview.categories.only_on_woocommerce.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllWcCategoriesToImport()">
+                            {{ allWcCategoriesToImportSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="wcOnlyWcCatCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!wcOnlyWcCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (wcc of preview.categories.only_on_woocommerce; track wcc.id) {
                           <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -252,15 +281,25 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!wcOnlyWcCatCollapsed) -->
                     }
 
                     @if (preview.products.only_on_woocommerce.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
-                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllWcProductsToImport()">
-                          {{ allWcProductsToImportSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="wcOnlyWcProdCollapsed = !wcOnlyWcProdCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Products</p>
+                        @if (wcOnlyWcProdCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedWcProductsToImport.size }} / {{ preview.products.only_on_woocommerce.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllWcProductsToImport()">
+                            {{ allWcProductsToImportSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="wcOnlyWcProdCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!wcOnlyWcProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (wcp of preview.products.only_on_woocommerce; track wcp.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -278,6 +317,7 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!wcOnlyWcProdCollapsed) -->
                     }
 
                     @if (preview.categories.only_on_woocommerce.length === 0 && preview.products.only_on_woocommerce.length === 0) {
@@ -293,12 +333,21 @@
                     <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be pushed to WooCommerce.</p>
 
                     @if (preview.categories.only_on_dashboard.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
-                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashCategoriesToPush()">
-                          {{ allDashCategoriesToPushSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="wcOnlyDashCatCollapsed = !wcOnlyDashCatCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Categories</p>
+                        @if (wcOnlyDashCatCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedDashCategoriesToPush.size }} / {{ preview.categories.only_on_dashboard.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllDashCategoriesToPush()">
+                            {{ allDashCategoriesToPushSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="wcOnlyDashCatCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!wcOnlyDashCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of preview.categories.only_on_dashboard; track dc.id) {
                           <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -312,15 +361,25 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!wcOnlyDashCatCollapsed) -->
                     }
 
                     @if (preview.products.only_on_dashboard.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
-                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashProductsToPush()">
-                          {{ allDashProductsToPushSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="wcOnlyDashProdCollapsed = !wcOnlyDashProdCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Products</p>
+                        @if (wcOnlyDashProdCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedDashProductsToPush.size }} / {{ preview.products.only_on_dashboard.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllDashProductsToPush()">
+                            {{ allDashProductsToPushSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="wcOnlyDashProdCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!wcOnlyDashProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of preview.products.only_on_dashboard; track dp.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -337,6 +396,7 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!wcOnlyDashProdCollapsed) -->
                     }
 
                     @if (preview.categories.only_on_dashboard.length === 0 && preview.products.only_on_dashboard.length === 0) {
@@ -487,12 +547,21 @@
                     </h6>
 
                     @if (loyversePreview.categories.matched.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
-                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseMatchedCategories()">
-                          {{ allLoyverseMatchedCategoriesSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="lsMatchedCatCollapsed = !lsMatchedCatCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Categories</p>
+                        @if (lsMatchedCatCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedLoyverseMatchedCategories.size }} / {{ loyversePreview.categories.matched.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseMatchedCategories()">
+                            {{ allLoyverseMatchedCategoriesSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="lsMatchedCatCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!lsMatchedCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (match of loyversePreview.categories.matched; track match.dashboard_category.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -517,15 +586,25 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!lsMatchedCatCollapsed) -->
                     }
 
                     @if (loyversePreview.products.matched.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
-                        <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseMatchedProducts()">
-                          {{ allLoyverseMatchedProductsSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="lsMatchedProdCollapsed = !lsMatchedProdCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Products</p>
+                        @if (lsMatchedProdCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedLoyverseMatchedProducts.size }} / {{ loyversePreview.products.matched.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseMatchedProducts()">
+                            {{ allLoyverseMatchedProductsSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="lsMatchedProdCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!lsMatchedProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (match of loyversePreview.products.matched; track match.dashboard_product.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -550,6 +629,7 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!lsMatchedProdCollapsed) -->
                     }
 
                     @if (loyversePreview.categories.matched.length === 0 && loyversePreview.products.matched.length === 0) {
@@ -566,12 +646,21 @@
                     <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be imported into the dashboard.</p>
 
                     @if (loyversePreview.categories.only_on_loyverse.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
-                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseCategoriesToImport()">
-                          {{ allLoyverseCategoriesToImportSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="lsOnlyLoyverseCatCollapsed = !lsOnlyLoyverseCatCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Categories</p>
+                        @if (lsOnlyLoyverseCatCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedLoyverseCategoriesToImport.size }} / {{ loyversePreview.categories.only_on_loyverse.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseCategoriesToImport()">
+                            {{ allLoyverseCategoriesToImportSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="lsOnlyLoyverseCatCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!lsOnlyLoyverseCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (loyc of loyversePreview.categories.only_on_loyverse; track loyc.id) {
                           <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -585,15 +674,25 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!lsOnlyLoyverseCatCollapsed) -->
                     }
 
                     @if (loyversePreview.products.only_on_loyverse.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
-                        <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllLoyverseProductsToImport()">
-                          {{ allLoyverseProductsToImportSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="lsOnlyLoyverseProdCollapsed = !lsOnlyLoyverseProdCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Products</p>
+                        @if (lsOnlyLoyverseProdCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedLoyverseProductsToImport.size }} / {{ loyversePreview.products.only_on_loyverse.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-blue-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseProductsToImport()">
+                            {{ allLoyverseProductsToImportSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="lsOnlyLoyverseProdCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!lsOnlyLoyverseProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (loyp of loyversePreview.products.only_on_loyverse; track loyp.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -610,6 +709,7 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!lsOnlyLoyverseProdCollapsed) -->
                     }
 
                     @if (loyversePreview.categories.only_on_loyverse.length === 0 && loyversePreview.products.only_on_loyverse.length === 0) {
@@ -626,12 +726,21 @@
                     <p class="tw-text-xs tw-text-gray-400 tw-mb-3">Will be pushed to Loyverse.</p>
 
                     @if (loyversePreview.categories.only_on_dashboard.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Categories</p>
-                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashCategoriesToPushToLoyverse()">
-                          {{ allDashCategoriesToPushToLoyverseSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="lsOnlyDashCatCollapsed = !lsOnlyDashCatCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Categories</p>
+                        @if (lsOnlyDashCatCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedDashCategoriesToPushToLoyverse.size }} / {{ loyversePreview.categories.only_on_dashboard.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllDashCategoriesToPushToLoyverse()">
+                            {{ allDashCategoriesToPushToLoyverseSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="lsOnlyDashCatCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!lsOnlyDashCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of loyversePreview.categories.only_on_dashboard; track dc.id) {
                           <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -645,15 +754,25 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!lsOnlyDashCatCollapsed) -->
                     }
 
                     @if (loyversePreview.products.only_on_dashboard.length > 0) {
-                      <div class="tw-flex tw-items-center tw-justify-between tw-mb-1.5">
-                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0">Products</p>
-                        <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="toggleAllDashProductsToPushToLoyverse()">
-                          {{ allDashProductsToPushToLoyverseSelected() ? 'Unselect all' : 'Select all' }}
-                        </button>
+                      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1.5 tw-cursor-pointer" (click)="lsOnlyDashProdCollapsed = !lsOnlyDashProdCollapsed">
+                        <p class="tw-text-xs tw-font-semibold tw-text-gray-400 tw-uppercase tw-tracking-wide tw-mb-0 tw-flex-1">Products</p>
+                        @if (lsOnlyDashProdCollapsed) {
+                          <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
+                            <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
+                            {{ selectedDashProductsToPushToLoyverse.size }} / {{ loyversePreview.products.only_on_dashboard.length }}
+                          </span>
+                        } @else {
+                          <button type="button" class="tw-text-xs tw-text-green-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllDashProductsToPushToLoyverse()">
+                            {{ allDashProductsToPushToLoyverseSelected() ? 'Unselect all' : 'Select all' }}
+                          </button>
+                        }
+                        <app-icon [name]="lsOnlyDashProdCollapsed ? 'chevron-right' : 'chevron-down'" class="tw-text-gray-400 tw-shrink-0" style="width:13px;height:13px;" />
                       </div>
+                      @if (!lsOnlyDashProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of loyversePreview.products.only_on_dashboard; track dp.id) {
                           <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
@@ -670,6 +789,7 @@
                           </label>
                         }
                       </div>
+                      } <!-- end @if (!lsOnlyDashProdCollapsed) -->
                     }
 
                     @if (loyversePreview.categories.only_on_dashboard.length === 0 && loyversePreview.products.only_on_dashboard.length === 0) {
