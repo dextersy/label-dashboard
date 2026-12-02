@@ -1169,7 +1169,6 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         const dpJson = (dp as any).toJSON();
 
         const payload = buildLoyverseItemPayload(dpJson);
-        console.log(`[loyverseSync] Creating item for "${dp.name}" payload:`, JSON.stringify(payload));
         const result = await loyverseRequest(apiKey, 'POST', '/items', payload);
         if (result.status < 200 || result.status >= 300) {
           const msg = result.body?.message || result.body?.error || JSON.stringify(result.body);
