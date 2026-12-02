@@ -415,6 +415,10 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
           } else if (localVariants.length === 1) {
             // Simple product with one variant — safe to map directly
             variantId = (localVariants[0] as any).id;
+          } else if (localVariants.length === 0) {
+            // Simple product with no local variant rows — use null so inventory
+            // is stored against the product directly (variant_id=null)
+            variantId = null;
           } else {
             console.log(`[loyverseWebhook] could not match Loyverse variant ${variantLoyverseId} to a local variant, skipping`);
             continue;
