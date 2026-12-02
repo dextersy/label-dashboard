@@ -1034,7 +1034,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           results.errors.push(`Could not find Loyverse item ${match.loyverse_item_id}`);
           continue;
         }
-        const loyChanges: any = { id: loyItem.id, item_name: loyItem.item_name };
+        const loyChanges: any = { id: loyItem.id, item_name: loyTruncate(loyItem.item_name ?? '', LOY_MAX_NAME_LEN) };
         let dp: any;
 
         await sequelize.transaction(async (t: Transaction) => {
@@ -1045,7 +1045,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
           const nameStatus = fieldStatus(dp.name, loyItem.item_name);
           if (nameStatus === 'fill_dashboard') { dp.name = loyItem.item_name; dashChanged = true; }
-          else if (nameStatus === 'fill_loyverse' || nameStatus === 'conflict') { loyChanges.item_name = dp.name; }
+          else if (nameStatus === 'fill_loyverse' || nameStatus === 'conflict') { loyChanges.item_name = loyTruncate(dp.name ?? '', LOY_MAX_NAME_LEN); }
 
           const loySku = getLoyverseItemSku(loyItem);
           const skuStatus = fieldStatus(dp.sku, loySku);
@@ -1088,13 +1088,22 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         // of the existing variants from loyItem so stores/prices are preserved.
         const variantLoyChanges: any[] = (dp as any).__variantLoyChanges ?? [];
         const existingLoyVariants: any[] = loyItem.variants ?? [];
+        // Sanitize variant stores: strip low_stock when track_stock is false/null —
+        // Loyverse rejects low_stock on non-tracked variants.
+        const sanitizeLoyVariant = (lv: any) => ({
+          ...lv,
+          stores: (lv.stores ?? []).map((s: any) => {
+            if (!lv.track_stock) { const { low_stock, ...rest } = s; return rest; }
+            return s;
+          }),
+        });
         if (variantLoyChanges.length > 0) {
           loyChanges.variants = existingLoyVariants.map((lv: any) => {
             const changes = variantLoyChanges.find((vc: any) => vc.variant_id === lv.variant_id);
-            return changes ? { ...lv, ...changes } : lv;
+            return sanitizeLoyVariant(changes ? { ...lv, ...changes } : lv);
           });
         } else {
-          loyChanges.variants = existingLoyVariants;
+          loyChanges.variants = existingLoyVariants.map(sanitizeLoyVariant);
         }
 
         // Push field changes to Loyverse
