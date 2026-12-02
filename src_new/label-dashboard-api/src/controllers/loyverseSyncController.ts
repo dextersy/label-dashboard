@@ -1462,6 +1462,22 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     const dpJson = (product as any).toJSON();
     const targetLoyId: string | null = loyIdOverride ?? (product as any).loyverse_id ?? null;
 
+    // For simple products with no local variant rows, buildLoyverseItemPayload cannot
+    // include a variant_id (it has nothing to read it from). Without a variant_id,
+    // Loyverse creates a brand-new variant on every POST, which (a) loses the existing
+    // stock count and (b) has no stores attached so the inventory push is skipped.
+    // Fix: if the item already exists in Loyverse, GET it first to retrieve the
+    // existing variant_id and patch it into dpJson so the builder can include it.
+    const hasNoLocalVariants = !dpJson.has_variants && (!dpJson.variants || dpJson.variants.length === 0);
+    if (hasNoLocalVariants && targetLoyId) {
+      const existingItem = await loyverseRequest(apiKey, 'GET', `/items/${targetLoyId}`);
+      if (existingItem.status === 200 && existingItem.body?.variants?.length > 0) {
+        const existingVariantId: string = existingItem.body.variants[0].variant_id;
+        dpJson.variants = [{ loyverse_id: existingVariantId }];
+        console.log(`[pushProductToLoyverse] resolved existing Loyverse variant_id for simple product: ${existingVariantId}`);
+      }
+    }
+
     const payload = buildLoyverseItemPayload(dpJson, targetLoyId);
     console.log(`[pushProductToLoyverse] product #${productId} payload:`, JSON.stringify(payload));
 
@@ -1536,20 +1552,10 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
             }
           }
         } else {
-          // Simple product with no local variant rows — inventory stored with variant_id = null.
-          // Only push if a row actually exists in the dashboard; if there is no row at all,
-          // the product has never been inventory-tracked here and we must not overwrite
-          // whatever stock Loyverse already holds with a spurious 0.
-          const invRow = await (ProductInventory as any).findOne({
-            where: { product_id: productId, location_id: syncLocId, variant_id: null },
-          });
-          if (invRow !== null) {
-            const qty: number = (invRow as any).quantity ?? 0;
-            for (const sid of loyStoreIds) {
-              inventoryLevels.push({ variant_id: loyVariants[0].variant_id, store_id: sid, stock_after: qty });
-            }
-          } else {
-            console.log(`[pushProductToLoyverse] no dashboard inventory row for simple product ${productId}, skipping inventory push to avoid overwriting Loyverse stock`);
+          // Simple product with no local variant rows — inventory stored with variant_id = null
+          const qty = await getInventoryQty(productId, syncLocId, null);
+          for (const sid of loyStoreIds) {
+            inventoryLevels.push({ variant_id: loyVariants[0].variant_id, store_id: sid, stock_after: qty });
           }
         }
 
