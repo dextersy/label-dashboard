@@ -1076,7 +1076,7 @@ div .table tbody {
   }
 
   /* Card-style layout for general tables (releases, artists, etc.) */
-  .table:not(.table-financial) {
+  .table:not(.table-financial):not(.product-modal-table) {
     width: 100%;
     max-width: 100%;
     table-layout: fixed;
@@ -1556,5 +1556,46 @@ svg {
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+}
+
+
+@media (max-width: 575.98px) {
+  .modal-fullscreen-sm-down .modal-content {
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .product-modal-table,
+  .product-modal-table tbody,
+  .product-modal-table tbody tr,
+  .product-modal-table td,
+  .product-modal-table th {
+    display: revert !important;
+    table-layout: auto !important;
+  }
+
+  .product-modal-table tbody tr {
+    border: none !important;
+    border-radius: 0 !important;
+    margin-bottom: 0 !important;
+    padding: 0 !important;
+    position: static !important;
+    width: auto !important;
+  }
+
+  .product-modal-table td,
+  .product-modal-table th {
+    border: none !important;
+    padding: 0.5rem 1rem !important;
+    font-size: inherit !important;
+    text-align: left !important;
+    width: auto !important;
+    margin: 0 !important;
+  }
+
+  .product-modal-table tbody tr + tr {
+    border-top: 1px solid #f3f4f6 !important;
   }
 }
