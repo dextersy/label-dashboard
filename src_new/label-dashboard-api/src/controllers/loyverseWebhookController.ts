@@ -393,16 +393,36 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
             console.log(`[loyverseWebhook] no product matched loyverse item id=${loyItem.id} (variant ${variantLoyverseId})`);
             continue;
           }
-          // Store the variant loyverse_id for future webhook hits (avoid API call next time)
-          const firstVariant = await ProductVariant.findOne({ where: { product_id: (product as any).id } as any });
-          if (firstVariant) {
-            await (firstVariant as any).update({ loyverse_id: variantLoyverseId });
-            variantId = (firstVariant as any).id;
+
+          // Store loyverse_id mappings for all variants so future webhooks skip this API call.
+          // Match by SKU first, then by position in the variants array.
+          const localVariants = await ProductVariant.findAll({ where: { product_id: (product as any).id } as any });
+          const loyVariants: any[] = loyItem.variants ?? [];
+          for (let i = 0; i < loyVariants.length; i++) {
+            const loyv = loyVariants[i];
+            const local = localVariants.find((v: any) => v.sku && v.sku === loyv.sku) ?? localVariants[i];
+            if (local && !(local as any).loyverse_id) {
+              console.log(`[loyverseWebhook] storing loyverse_id for local variant id=${(local as any).id} (product ${(product as any).id})`);
+              await (local as any).update({ loyverse_id: loyv.variant_id });
+            }
+          }
+
+          // Now find the specific local variant that corresponds to this webhook event
+          const matchedVariant = localVariants.find((v: any) => v.loyverse_id === variantLoyverseId)
+            ?? localVariants.find((v: any, i: number) => loyVariants[i]?.variant_id === variantLoyverseId);
+          if (matchedVariant) {
+            variantId = (matchedVariant as any).id;
+          } else if (localVariants.length === 1) {
+            // Simple product with one variant — safe to map directly
+            variantId = (localVariants[0] as any).id;
+          } else {
+            console.log(`[loyverseWebhook] could not match Loyverse variant ${variantLoyverseId} to a local variant, skipping`);
+            continue;
           }
         }
 
         if (!product) {
-          console.log(`[loyverseWebhook] product not found for variant ${variantId}`);
+          console.log(`[loyverseWebhook] product not found for variant ${variantLoyverseId}`);
           continue;
         }
         if (!(product as any).track_inventory) {
