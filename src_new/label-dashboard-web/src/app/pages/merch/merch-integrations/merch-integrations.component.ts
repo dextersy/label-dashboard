@@ -399,10 +399,8 @@ export class MerchIntegrationsComponent implements OnInit {
       next: (data) => {
         this.loyversePreview = data;
         this.loadingLoyversePreview = false;
-        data.products.matched.forEach((m) => this.selectedLoyverseMatchedProducts.add(m.dashboard_product.id));
         data.products.only_on_loyverse.forEach((p) => this.selectedLoyverseProductsToImport.add(p.id));
         data.products.only_on_dashboard.forEach((p) => this.selectedDashProductsToPushToLoyverse.add(p.id));
-        data.categories.matched.forEach((m) => this.selectedLoyverseMatchedCategories.add(m.dashboard_category.id));
         data.categories.only_on_loyverse.forEach((c) => this.selectedLoyverseCategoriesToImport.add(c.id));
         data.categories.only_on_dashboard.forEach((c) => this.selectedDashCategoriesToPushToLoyverse.add(c.id));
       },
