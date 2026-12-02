@@ -721,9 +721,31 @@ async function syncVariantsFromLoyverse(
   loyItem: any,
   t?: Transaction,
 ): Promise<void> {
+  const loyVariants: any[] = loyItem.variants ?? [];
+
+  // Single-variant Loyverse items are simple products on the dashboard —
+  // set price on the product itself, do not create a variant row.
+  if (loyVariants.length <= 1) {
+    const loyv = loyVariants[0];
+    if (loyv) {
+      const loyRawPrice = loyv.default_price ?? loyv.price;
+      const loyPrice = loyRawPrice != null && parseFloat(loyRawPrice) > 0 ? parseFloat(loyRawPrice) : null;
+      if (loyPrice != null && product.price == null) {
+        product.price = loyPrice;
+        await product.save({ transaction: t });
+      }
+      // Store the variant_id on the product's first variant row if one exists
+      const existingVariant = await ProductVariant.findOne({ where: { product_id: product.id }, transaction: t });
+      if (existingVariant && !(existingVariant as any).loyverse_id) {
+        await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: (existingVariant as any).id }, transaction: t });
+      }
+    }
+    return;
+  }
+
   const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
 
-  for (const loyv of (loyItem.variants ?? [])) {
+  for (const loyv of loyVariants) {
     let variant: any = existingVariants.find((v: any) => v.loyverse_id === loyv.variant_id);
     if (!variant && loyv.sku) {
       variant = existingVariants.find((v: any) => v.sku && v.sku === loyv.sku);
