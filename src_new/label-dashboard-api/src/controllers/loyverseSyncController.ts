@@ -641,7 +641,7 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
       };
       const sku = loyTruncate(v.sku ?? '', LOY_MAX_SKU_LEN);
       if (sku) varPayload.sku = sku; // omit entirely if empty — Loyverse rejects ""
-      if (v.loyverse_id) varPayload.variant_id = v.loyverse_id;
+      if (existingLoyverseId && v.loyverse_id) varPayload.variant_id = v.loyverse_id;
       // Loyverse requires at least one option value per variant on multi-variant items.
       // Use attribute values if available, otherwise fall back to SKU or variant index.
       const attrValues: any[] = v.attributeValues ?? [];
@@ -659,9 +659,10 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
     };
     const sku = loyTruncate(product.sku ?? '', LOY_MAX_SKU_LEN);
     if (sku) varPayload.sku = sku; // omit entirely if empty
-    // If we already have a variant linked, preserve the variant_id
+    // If we already have a variant linked and we're updating an existing item, preserve the variant_id.
+    // Never send variant_id on item creation — Loyverse rejects it.
     const firstVariant = product.variants?.[0];
-    if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
+    if (existingLoyverseId && firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
     payload.variants = [varPayload];
   }
 
@@ -1189,8 +1190,8 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           const allDpVariants = await ProductVariant.findAll({ where: { product_id: dp.id }, transaction: t });
           for (let i = 0; i < loyVariants.length; i++) {
             const loyv = loyVariants[i];
-            // Match by SKU if available, otherwise by position (simple products have no SKU)
-            const dashVariant = loyv.sku
+            // Match by SKU when both sides have one; otherwise fall back to positional matching.
+            const dashVariant = (loyv.sku && allDpVariants.some((v: any) => v.sku && v.sku === loyv.sku))
               ? allDpVariants.find((v: any) => v.sku && v.sku === loyv.sku)
               : allDpVariants[i];
             if (dashVariant) {
@@ -1206,23 +1207,31 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           await uploadImageToLoyverse(apiKey, loyItem.id, firstImage.path).catch(() => {});
         }
 
-        // Push inventory levels if the product tracks stock
+        // Push inventory levels if the product tracks stock.
+        // Use store IDs from the Loyverse item response (more reliable than brand.loyverse_store_id).
         if ((dp as any).track_inventory && (dp as any).loyverse_id) {
-          const storeId: string | undefined = (brand as any).loyverse_store_id;
-          if (storeId) {
-            const syncLocId = await getSyncLocationId((dp as any).loyverse_inventory_location_id, brandId);
-            if (syncLocId != null) {
+          const syncLocId = await getSyncLocationId((dp as any).loyverse_inventory_location_id, brandId);
+          if (syncLocId != null) {
+            const loyStoreIds: string[] = [];
+            for (const loyv of (loyItem.variants ?? [])) {
+              for (const s of (loyv.stores ?? [])) {
+                if (s.store_id && !loyStoreIds.includes(s.store_id)) loyStoreIds.push(s.store_id);
+              }
+            }
+            if (loyStoreIds.length > 0) {
               const freshVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
               const inventoryLevels: any[] = [];
               for (const v of freshVariants) {
                 const loyVariantId: string | null = (v as any).loyverse_id ?? null;
                 if (!loyVariantId) continue;
                 const qty = await getInventoryQty(dp.id, syncLocId, (v as any).id);
-                inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, stock_after: qty });
+                for (const sid of loyStoreIds) {
+                  inventoryLevels.push({ variant_id: loyVariantId, store_id: sid, stock_after: qty });
+                }
               }
               if (inventoryLevels.length > 0) {
                 const invResult = await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
-                console.log(`[pushProductToLoyverse] inventory push status: ${invResult.status}, body:`, JSON.stringify(invResult.body));
+                console.log(`[executeLoyverseSync] inventory push status: ${invResult.status}, body:`, JSON.stringify(invResult.body));
               }
             }
           }
@@ -1504,11 +1513,15 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     console.log(`[pushProductToLoyverse] local variants:`, JSON.stringify(dpVariants.map((v: any) => ({ id: v.id, sku: v.sku, loyverse_id: v.loyverse_id, price_override: v.price_override }))));
     console.log(`[pushProductToLoyverse] loyverse returned variants:`, JSON.stringify(loyVariants));
 
-    for (const loyv of loyVariants) {
-      // Match by sku first, then by position for simple (SKU-less) products
-      const dv: any = loyv.sku
+    for (let i = 0; i < loyVariants.length; i++) {
+      const loyv = loyVariants[i];
+      // Match by SKU when both sides have one; otherwise fall back to positional matching.
+      // Positional matching is safe here because we sent variants in the same order Loyverse
+      // returns them. The old fallback to dpVariants[0] for every SKU-less variant was wrong
+      // for multi-variant products — it would only save the first variant's loyverse_id.
+      const dv: any = (loyv.sku && dpVariants.some((v: any) => v.sku && v.sku === loyv.sku))
         ? dpVariants.find((v: any) => v.sku && v.sku === loyv.sku)
-        : dpVariants[0];
+        : dpVariants[i];
       if (dv && !dv.loyverse_id) {
         await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: dv.id } });
         dv.loyverse_id = loyv.variant_id;
