@@ -1536,10 +1536,20 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
             }
           }
         } else {
-          // Simple product with no local variant rows — inventory stored with variant_id = null
-          const qty = await getInventoryQty(productId, syncLocId, null);
-          for (const sid of loyStoreIds) {
-            inventoryLevels.push({ variant_id: loyVariants[0].variant_id, store_id: sid, stock_after: qty });
+          // Simple product with no local variant rows — inventory stored with variant_id = null.
+          // Only push if a row actually exists in the dashboard; if there is no row at all,
+          // the product has never been inventory-tracked here and we must not overwrite
+          // whatever stock Loyverse already holds with a spurious 0.
+          const invRow = await (ProductInventory as any).findOne({
+            where: { product_id: productId, location_id: syncLocId, variant_id: null },
+          });
+          if (invRow !== null) {
+            const qty: number = (invRow as any).quantity ?? 0;
+            for (const sid of loyStoreIds) {
+              inventoryLevels.push({ variant_id: loyVariants[0].variant_id, store_id: sid, stock_after: qty });
+            }
+          } else {
+            console.log(`[pushProductToLoyverse] no dashboard inventory row for simple product ${productId}, skipping inventory push to avoid overwriting Loyverse stock`);
           }
         }
 
