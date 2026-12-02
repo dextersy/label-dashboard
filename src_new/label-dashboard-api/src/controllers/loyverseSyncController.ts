@@ -770,13 +770,13 @@ async function syncVariantsBidirectional(
 
       const skuStatus = fieldStatus(variant.sku, loyv.sku);
       if (skuStatus === 'fill_dashboard') { variant.sku = loyv.sku; changed = true; }
-      else if (skuStatus === 'fill_loyverse') { loyChanges.sku = variant.sku; }
+      else if (skuStatus === 'fill_loyverse' || skuStatus === 'conflict') { loyChanges.sku = variant.sku; }
 
       const dpPrice = variant.price_override != null ? parseFloat(String(variant.price_override)).toFixed(2) : null;
       const loyPrice = loyv.price != null ? parseFloat(loyv.price).toFixed(2) : null;
       const priceStatus = fieldStatus(dpPrice, loyPrice);
       if (priceStatus === 'fill_dashboard') { variant.price_override = parseFloat(loyv.price); changed = true; }
-      else if (priceStatus === 'fill_loyverse') { loyChanges.price = parseFloat(String(variant.price_override)); }
+      else if (priceStatus === 'fill_loyverse' || priceStatus === 'conflict') { loyChanges.price = parseFloat(String(variant.price_override)); }
 
       if (!variant.loyverse_id) { variant.loyverse_id = loyv.variant_id; changed = true; }
       if (changed) await variant.save({ transaction: t });
@@ -937,7 +937,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
           const nameStatus = fieldStatus(dc.name, loyc.name);
           if (nameStatus === 'fill_dashboard') { dc.name = loyc.name; dashChanged = true; }
-          else if (nameStatus === 'fill_loyverse') { loyChanges.name = dc.name; }
+          else if (nameStatus === 'fill_loyverse' || nameStatus === 'conflict') { loyChanges.name = dc.name; }
 
           if (!(dc as any).loyverse_id) { (dc as any).loyverse_id = loyc.id; dashChanged = true; }
           if (dashChanged) await dc.save({ transaction: t });
@@ -1045,23 +1045,23 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
           const nameStatus = fieldStatus(dp.name, loyItem.item_name);
           if (nameStatus === 'fill_dashboard') { dp.name = loyItem.item_name; dashChanged = true; }
-          else if (nameStatus === 'fill_loyverse') { loyChanges.item_name = dp.name; }
+          else if (nameStatus === 'fill_loyverse' || nameStatus === 'conflict') { loyChanges.item_name = dp.name; }
 
           const loySku = getLoyverseItemSku(loyItem);
           const skuStatus = fieldStatus(dp.sku, loySku);
           if (skuStatus === 'fill_dashboard') { dp.sku = loySku; dashChanged = true; }
-          else if (skuStatus === 'fill_loyverse') { loyChanges.reference_id = dp.sku; }
+          else if (skuStatus === 'fill_loyverse' || skuStatus === 'conflict') { loyChanges.reference_id = dp.sku; }
 
           const loyPrice = getLoyverseItemPrice(loyItem);
           const dpPriceStr = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
           const loyPriceStr = loyPrice != null ? loyPrice.toFixed(2) : null;
           const priceStatus = fieldStatus(dpPriceStr, loyPriceStr);
           if (priceStatus === 'fill_dashboard') { dp.price = loyPrice; dashChanged = true; }
-          // price fills to loyverse handled in variant sync below
+          // price conflicts/fills to loyverse handled in variant sync below
 
           const descStatus = fieldStatus(dp.description, loyItem.description ? stripHtml(loyItem.description) : null);
           if (descStatus === 'fill_dashboard') { dp.description = loyItem.description ? stripHtml(loyItem.description) : null; dashChanged = true; }
-          else if (descStatus === 'fill_loyverse') { loyChanges.description = dp.description; }
+          else if (descStatus === 'fill_loyverse' || descStatus === 'conflict') { loyChanges.description = dp.description; }
 
           if (!(dp as any).loyverse_id) { (dp as any).loyverse_id = loyItem.id; dashChanged = true; }
           if (!(dp as any).sync_to_loyverse) { (dp as any).sync_to_loyverse = true; dashChanged = true; }
