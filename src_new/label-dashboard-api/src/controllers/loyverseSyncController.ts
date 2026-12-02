@@ -351,7 +351,12 @@ interface FieldSummary {
 function getLoyverseItemPrice(loyItem: any): number | null {
   const variant = loyItem.variants?.[0];
   if (!variant) return null;
-  return variant.price != null ? parseFloat(variant.price) : null;
+  // Loyverse stores price as default_price on variants; price is a computed store-level field.
+  // Loyverse returns 0 instead of null when no price is set — treat 0 as empty.
+  const raw = variant.default_price ?? variant.price;
+  if (raw == null) return null;
+  const parsed = parseFloat(raw);
+  return parsed > 0 ? parsed : null;
 }
 
 /**
@@ -724,16 +729,18 @@ async function syncVariantsFromLoyverse(
       variant = existingVariants.find((v: any) => v.sku && v.sku === loyv.sku);
     }
 
+    const loyRawPrice = loyv.default_price ?? loyv.price;
+    const loyPrice = loyRawPrice != null && parseFloat(loyRawPrice) > 0 ? parseFloat(loyRawPrice) : null;
     if (variant) {
       variant.sku = loyv.sku || variant.sku;
-      variant.price_override = loyv.price != null ? parseFloat(loyv.price) : variant.price_override;
+      variant.price_override = loyPrice ?? variant.price_override;
       variant.loyverse_id = loyv.variant_id;
       await variant.save({ transaction: t });
     } else {
       await ProductVariant.create({
         product_id: product.id,
         sku: loyv.sku || null,
-        price_override: loyv.price != null ? parseFloat(loyv.price) : null,
+        price_override: loyPrice,
         status: 'active',
         loyverse_id: loyv.variant_id,
       } as any, { transaction: t });
@@ -772,10 +779,12 @@ async function syncVariantsBidirectional(
       if (skuStatus === 'fill_dashboard') { variant.sku = loyv.sku; changed = true; }
       else if (skuStatus === 'fill_loyverse' || skuStatus === 'conflict') { loyChanges.sku = variant.sku; }
 
+      const loyRawPrice = loyv.default_price ?? loyv.price;
+      const loyParsed = loyRawPrice != null && parseFloat(loyRawPrice) > 0 ? parseFloat(loyRawPrice) : null;
       const dpPrice = variant.price_override != null ? parseFloat(String(variant.price_override)).toFixed(2) : null;
-      const loyPrice = loyv.price != null ? parseFloat(loyv.price).toFixed(2) : null;
+      const loyPrice = loyParsed != null ? loyParsed.toFixed(2) : null;
       const priceStatus = fieldStatus(dpPrice, loyPrice);
-      if (priceStatus === 'fill_dashboard') { variant.price_override = parseFloat(loyv.price); changed = true; }
+      if (priceStatus === 'fill_dashboard') { variant.price_override = loyParsed!; changed = true; }
       else if (priceStatus === 'fill_loyverse' || priceStatus === 'conflict') { loyChanges.price = parseFloat(String(variant.price_override)); }
 
       if (!variant.loyverse_id) { variant.loyverse_id = loyv.variant_id; changed = true; }
