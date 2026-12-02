@@ -928,7 +928,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           results.errors.push(`Could not find Loyverse category ${match.loyverse_category_id}`);
           continue;
         }
-        const loyChanges: any = { id: loyc.id };
+        const loyChanges: any = { id: loyc.id, name: loyc.name };
         let dashChanged = false;
 
         await sequelize.transaction(async (t: Transaction) => {
@@ -1034,7 +1034,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           results.errors.push(`Could not find Loyverse item ${match.loyverse_item_id}`);
           continue;
         }
-        const loyChanges: any = { id: loyItem.id };
+        const loyChanges: any = { id: loyItem.id, item_name: loyItem.item_name };
         let dp: any;
 
         await sequelize.transaction(async (t: Transaction) => {
