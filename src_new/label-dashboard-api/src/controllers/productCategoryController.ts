@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { ProductCategory, ProductProductCategory, Product } from '../models';
+import { pushProductCategoriesToWooCommerce, pushProductCategoriesToLoyverse } from '../utils/inventorySync';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -209,6 +210,10 @@ export const setProductCategories = async (req: AuthRequest, res: Response) => {
       include: [{ model: ProductCategory, as: 'category' }],
     });
     const categories = rows.map((r: any) => r.category).filter(Boolean);
+
+    // Push updated category to WooCommerce and Loyverse (best-effort, non-blocking)
+    pushProductCategoriesToWooCommerce(productId);
+    pushProductCategoriesToLoyverse(productId);
 
     res.json(categories);
   } catch (error) {

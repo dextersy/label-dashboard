@@ -14,6 +14,7 @@ import { createSubdomainARecord, deleteSubdomainARecord } from '../utils/dnsServ
 import { addDomainToSSL, removeDomainFromSSL, triggerLegoRun, shouldAutoAddToSSL, logSSLOperation, isMeltRecordsSubdomain } from '../utils/sslManagementService';
 import { clearOriginsCache } from '../middleware/csrf';
 import { registerWebhookForBrand } from './woocommerceWebhookController';
+import { registerWebhookForBrand as registerLoyverseWebhookForBrand } from './loyverseWebhookController';
 import { cancelPayPalSubscription } from '../services/subscriptionService';
 import { sendSubscriptionPlanAssignedEmail } from '../utils/emailService';
 
@@ -186,6 +187,7 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
     }
 
     const wasWoocommerceEnabled = brand.woocommerce_enabled;
+    const wasLoyverseEnabled = brand.loyverse_enabled;
 
     // Update brand settings
     await brand.update({
@@ -211,13 +213,26 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
 
     // Register (or re-register) the WooCommerce webhook when WooCommerce is
     // being enabled for the first time, or when credentials change while already enabled.
-    const nowEnabled = brand.woocommerce_enabled;
-    const credentialsChanged = woocommerce_url !== undefined || woocommerce_consumer_key !== undefined || woocommerce_consumer_secret !== undefined;
-    if (nowEnabled && (credentialsChanged || !wasWoocommerceEnabled)) {
+    const nowWoocommerceEnabled = brand.woocommerce_enabled;
+    const wooCredentialsChanged = woocommerce_url !== undefined || woocommerce_consumer_key !== undefined || woocommerce_consumer_secret !== undefined;
+    if (nowWoocommerceEnabled && (wooCredentialsChanged || !wasWoocommerceEnabled)) {
       try {
         await registerWebhookForBrand(brand);
       } catch (webhookErr) {
         console.warn('[updateBrand] WooCommerce webhook registration failed:', webhookErr);
+        // Non-fatal — settings saved successfully
+      }
+    }
+
+    // Register (or re-register) the Loyverse webhook when Loyverse is
+    // being enabled for the first time, or when the API key changes while already enabled.
+    const nowLoyverseEnabled = brand.loyverse_enabled;
+    const loyCredentialsChanged = loyverse_api_key !== undefined;
+    if (nowLoyverseEnabled && (loyCredentialsChanged || !wasLoyverseEnabled)) {
+      try {
+        await registerLoyverseWebhookForBrand(brand);
+      } catch (webhookErr) {
+        console.warn('[updateBrand] Loyverse webhook registration failed:', webhookErr);
         // Non-fatal — settings saved successfully
       }
     }

@@ -4,6 +4,7 @@ import http from 'http';
 import { URL } from 'url';
 import Brand from '../models/Brand';
 import { registerWebhookForBrand } from './woocommerceWebhookController';
+import { registerWebhookForBrand as registerLoyverseWebhookForBrand } from './loyverseWebhookController';
 
 // Reject URLs pointing at private/loopback ranges or non-HTTPS schemes.
 // In development (NODE_ENV !== 'production') these checks are skipped so that
@@ -92,7 +93,75 @@ export const testLoyverseConnection = async (req: Request, res: Response) => {
 
     if (result.status === 200 && result.body?.id) {
       const name = result.body.name || result.body.business_name || '';
-      return res.json({ success: true, message: `Connected to Loyverse${name ? ` as "${name}"` : ''}.` });
+
+      // Auto-detect store_id: fetch stores and save if the merchant has exactly one store
+      // (or if no store_id is saved yet). This avoids requiring manual configuration for
+      // the common case of a single-location Loyverse account.
+      try {
+        if (!brand.loyverse_store_id) {
+          const storesResult = await fetchJson('https://api.loyverse.com/v1.0/stores', {
+            'Authorization': `Bearer ${apiKey}`,
+            'Accept': 'application/json',
+          });
+          const stores: any[] = storesResult.body?.stores ?? [];
+          if (stores.length === 1) {
+            await brand.update({ loyverse_store_id: stores[0].id } as any);
+          }
+          // If multiple stores exist, the user must choose one — surfaced in admin > integrations
+        }
+      } catch {
+        // Non-fatal: store_id auto-detection failure should not block connection test
+      }
+
+      // If Loyverse is enabled, verify the webhooks are still active on the store.
+      // Re-register them if missing or inactive.
+      let webhookStatus: 'active' | 'reregistered' | 'failed' | 'not_configured' = 'not_configured';
+      if ((brand as any).loyverse_enabled) {
+        const existingWebhookId: string | null = (brand as any).loyverse_webhook_id ?? null;
+        let needsReregister = !existingWebhookId;
+
+        if (existingWebhookId) {
+          // Check each stored webhook ID (comma-separated) for active status
+          const ids = existingWebhookId.split(',').map((s: string) => s.trim()).filter(Boolean);
+          let allActive = ids.length > 0;
+          for (const wid of ids) {
+            try {
+              const whResult = await fetchJson(`https://api.loyverse.com/v1.0/webhooks/${wid}`, {
+                'Authorization': `Bearer ${apiKey}`,
+                'Accept': 'application/json',
+              });
+              if (whResult.status === 404 || whResult.body?.status !== 'ENABLED') {
+                allActive = false;
+                break;
+              }
+            } catch {
+              allActive = false;
+              break;
+            }
+          }
+          if (allActive) {
+            webhookStatus = 'active';
+          } else {
+            needsReregister = true;
+          }
+        }
+
+        if (needsReregister) {
+          try {
+            await registerLoyverseWebhookForBrand(brand);
+            webhookStatus = 'reregistered';
+          } catch {
+            webhookStatus = 'failed';
+          }
+        }
+      }
+
+      return res.json({
+        success: true,
+        message: `Connected to Loyverse${name ? ` as "${name}"` : ''}.`,
+        store_id: (brand as any).loyverse_store_id ?? null,
+        webhook_status: webhookStatus,
+      });
     } else if (result.status === 401) {
       return res.json({ success: false, message: 'Loyverse rejected the token. Check your API token in the Loyverse dashboard under Settings → Access Tokens.' });
     } else if (result.status === 429) {

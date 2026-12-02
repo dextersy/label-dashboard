@@ -37,6 +37,9 @@ interface BrandAttributes {
   is_active?: boolean;
   loyverse_enabled?: boolean;
   loyverse_api_key?: string;
+  loyverse_webhook_secret?: string | null;
+  loyverse_webhook_id?: string | null;
+  loyverse_store_id?: string | null;
   woocommerce_enabled?: boolean;
   woocommerce_url?: string;
   woocommerce_consumer_key?: string;
@@ -89,6 +92,9 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public is_active?: boolean;
   public loyverse_enabled?: boolean;
   public loyverse_api_key?: string;
+  public loyverse_webhook_secret?: string | null;
+  public loyverse_webhook_id?: string | null;
+  public loyverse_store_id?: string | null;
   public woocommerce_enabled?: boolean;
   public woocommerce_url?: string;
   public woocommerce_consumer_key?: string;
@@ -334,6 +340,18 @@ Brand.init(
       defaultValue: false,
     },
     loyverse_api_key: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    loyverse_webhook_secret: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    loyverse_webhook_id: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    loyverse_store_id: {
       type: DataTypes.STRING(255),
       allowNull: true,
     },

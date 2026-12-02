@@ -29,6 +29,8 @@ export interface Product {
   sync_to_woocommerce?: boolean;
   track_inventory?: boolean;
   woocommerce_inventory_location_id?: number | null;
+  loyverse_id?: string | null;
+  sync_to_loyverse?: boolean;
   release?: {
     id: number;
     title: string;

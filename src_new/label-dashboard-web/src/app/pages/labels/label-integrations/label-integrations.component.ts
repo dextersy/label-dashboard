@@ -8,6 +8,7 @@ import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.compo
 import { FloatingActionBarComponent } from '../../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
+import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 
 @Component({
   selector: 'app-label-integrations',
@@ -37,7 +38,7 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   showWoocommerceConsumerSecret = false;
 
   testingIntegration: 'loyverse' | 'woocommerce' | null = null;
-  testResults: Record<string, { success: boolean; message: string; webhook_status?: 'active' | 'reregistered' | 'failed' | 'not_configured' } | null> = {
+  testResults: Record<string, { success: boolean; message: string; store_id?: string | null; webhook_status?: 'active' | 'reregistered' | 'failed' | 'not_configured' } | null> = {
     loyverse: null,
     woocommerce: null,
   };
@@ -45,10 +46,14 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   webhookStatus: { registered: boolean; webhook_id: number | null } | null = null;
   webhookRegistering = false;
 
+  loyverseWebhookStatus: { registered: boolean; webhook_id: string | null } | null = null;
+  loyverseWebhookRegistering = false;
+
   constructor(
     private adminService: AdminService,
     private notificationService: NotificationService,
     private woocommerceSyncService: WoocommerceSyncService,
+    private loyverseSyncService: LoyverseSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -69,6 +74,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         if (settings.woocommerce_enabled) {
           this.loadWebhookStatus();
         }
+        if ((settings as any).loyverse_enabled) {
+          this.loadLoyverseWebhookStatus();
+        }
       },
       error: () => {
         this.notificationService.showError('Error loading settings');
@@ -81,6 +89,13 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     this.woocommerceSyncService.getWebhookStatus().subscribe({
       next: (status) => { this.webhookStatus = status; },
       error: () => { this.webhookStatus = null; },
+    });
+  }
+
+  private loadLoyverseWebhookStatus(): void {
+    this.loyverseSyncService.getWebhookStatus().subscribe({
+      next: (status) => { this.loyverseWebhookStatus = status; },
+      error: () => { this.loyverseWebhookStatus = null; },
     });
   }
 
@@ -132,6 +147,8 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
 
     const wcFieldsDirty = ['woocommerce_enabled', 'woocommerce_url', 'woocommerce_consumer_key', 'woocommerce_consumer_secret']
       .some(f => this.dirtyFields.has(f));
+    const loyverseFieldsDirty = ['loyverse_enabled', 'loyverse_api_key']
+      .some(f => this.dirtyFields.has(f));
 
     const formData = { ...this.brandSettings, ...this.editingSettings };
     this.adminService.updateBrandSettings(formData).subscribe({
@@ -149,6 +166,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
 
         if (wcFieldsDirty) {
           this.syncWebhookAfterSave();
+        }
+        if (loyverseFieldsDirty) {
+          this.syncLoyverseWebhookAfterSave();
         }
       },
       error: (err) => {
@@ -182,6 +202,27 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     }
   }
 
+  private syncLoyverseWebhookAfterSave(): void {
+    const loyverseEnabled = this.editingSettings.loyverse_enabled;
+    if (loyverseEnabled) {
+      this.loyverseWebhookRegistering = true;
+      this.loyverseSyncService.registerWebhook().subscribe({
+        next: (result) => {
+          this.loyverseWebhookStatus = { registered: true, webhook_id: result.webhook_id };
+          this.loyverseWebhookRegistering = false;
+        },
+        error: () => {
+          this.loyverseWebhookStatus = { registered: false, webhook_id: null };
+          this.loyverseWebhookRegistering = false;
+          this.notificationService.showError('Loyverse settings saved, but webhook registration failed. Try re-saving.');
+        },
+      });
+    } else {
+      this.loyverseWebhookStatus = null;
+      this.loyverseSyncService.unregisterWebhook().subscribe({ error: () => {} });
+    }
+  }
+
   testConnection(integration: 'loyverse' | 'woocommerce'): void {
     // Commit any open inline edits so their values are included in the test
     const fieldsPerIntegration: Record<string, string[]> = {
@@ -212,6 +253,13 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
             this.loadWebhookStatus();
           } else if (result.webhook_status === 'failed') {
             this.webhookStatus = { registered: false, webhook_id: null };
+          }
+        }
+        if (integration === 'loyverse' && result.success && result.webhook_status) {
+          if (result.webhook_status === 'active' || result.webhook_status === 'reregistered') {
+            this.loadLoyverseWebhookStatus();
+          } else if (result.webhook_status === 'failed') {
+            this.loyverseWebhookStatus = { registered: false, webhook_id: null };
           }
         }
       },

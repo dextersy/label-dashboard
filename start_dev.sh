@@ -3,9 +3,10 @@
 # Development startup script
 # Starts all local development services with logging
 #
-# Usage: ./start_dev.sh [ngrok-domain]
+# Usage: ./start_dev.sh [ngrok-domain] [web-port]
 #   ngrok-domain: your free static domain (e.g. abc123.ngrok-free.app)
 #                 Get one at https://dashboard.ngrok.com/domains
+#   web-port:     port for the web frontend and subbrand instances (default: 80)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 API_DIR="$SCRIPT_DIR/src_new/label-dashboard-api"
@@ -22,6 +23,7 @@ TICKETING_LOG="$SCRIPT_DIR/dev_ticketing.log"
 
 SMEE_URL="https://smee.io/CmkvBO6jTmDcCFbc"
 NGROK_DOMAIN="$1"
+WEB_PORT="${2:-80}"
 
 # Clear log files (fresh start)
 > "$API_LOG"
@@ -96,23 +98,23 @@ API_PID=$!
 echo "API server started (PID: $API_PID)"
 
 # Start Web server (use local config with ngrok to point API at the tunnel)
-echo "Starting Web server (localhost:80)..."
+echo "Starting Web server (localhost:$WEB_PORT)..."
 cd "$WEB_DIR"
 if [ -n "$NGROK_DOMAIN" ]; then
-    NO_COLOR=1 npx ng serve -c local --host localhost --port 80 > "$WEB_LOG" 2>&1 &
+    NO_COLOR=1 npx ng serve -c local --host localhost --port "$WEB_PORT" > "$WEB_LOG" 2>&1 &
 else
-    NO_COLOR=1 npx ng serve --host localhost --port 80 > "$WEB_LOG" 2>&1 &
+    NO_COLOR=1 npx ng serve --host localhost --port "$WEB_PORT" > "$WEB_LOG" 2>&1 &
 fi
 WEB_PID=$!
 echo "Web server started (PID: $WEB_PID)"
 
 # Start second Web server instance for subbrand
-echo "Starting Web server subbrand (localhost.subbrand:80)..."
+echo "Starting Web server subbrand (localhost.subbrand:$WEB_PORT)..."
 cd "$WEB_DIR"
 if [ -n "$NGROK_DOMAIN" ]; then
-    NO_COLOR=1 npx ng serve -c local --host localhost.subbrand --port 80 > "$WEB_SUBBRAND_LOG" 2>&1 &
+    NO_COLOR=1 npx ng serve -c local --host localhost.subbrand --port "$WEB_PORT" > "$WEB_SUBBRAND_LOG" 2>&1 &
 else
-    NO_COLOR=1 npx ng serve --host localhost.subbrand --port 80 > "$WEB_SUBBRAND_LOG" 2>&1 &
+    NO_COLOR=1 npx ng serve --host localhost.subbrand --port "$WEB_PORT" > "$WEB_SUBBRAND_LOG" 2>&1 &
 fi
 WEB_SUBBRAND_PID=$!
 echo "Web server subbrand started (PID: $WEB_SUBBRAND_PID)"

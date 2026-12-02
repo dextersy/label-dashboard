@@ -140,23 +140,57 @@
               </div>
             </div>
 
-            <!-- Test connection -->
-            <div *ngIf="editingSettings.loyverse_enabled" class="tw-flex tw-items-center tw-gap-3 tw-pt-1">
-              <button type="button"
-                      class="btn btn-sm btn-secondary"
-                      [disabled]="testingIntegration === 'loyverse' || !editingSettings.loyverse_api_key"
-                      (click)="testConnection('loyverse')">
-                <span *ngIf="testingIntegration === 'loyverse'" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
-                <app-icon *ngIf="testingIntegration !== 'loyverse'" name="plug" />
-                {{ testingIntegration === 'loyverse' ? 'Testing…' : 'Test connection' }}
-              </button>
-              <span *ngIf="testResults['loyverse']"
-                    class="tw-text-xs tw-flex tw-items-center tw-gap-1"
-                    [class.tw-text-green-600]="testResults['loyverse']!.success"
-                    [class.tw-text-red-600]="!testResults['loyverse']!.success">
-                <app-icon [name]="testResults['loyverse']!.success ? 'check-circle' : 'x-circle'" iconOnly />
-                {{ testResults['loyverse']!.message }}
-              </span>
+            <!-- Test connection + webhook status -->
+            <div *ngIf="editingSettings.loyverse_enabled" class="tw-flex tw-flex-col tw-gap-2 tw-pt-1">
+              <div class="tw-flex tw-items-center tw-gap-3">
+                <button type="button"
+                        class="btn btn-sm btn-secondary"
+                        [disabled]="testingIntegration === 'loyverse' || !editingSettings.loyverse_api_key"
+                        (click)="testConnection('loyverse')">
+                  <span *ngIf="testingIntegration === 'loyverse'" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <app-icon *ngIf="testingIntegration !== 'loyverse'" name="plug" />
+                  {{ testingIntegration === 'loyverse' ? 'Testing…' : 'Test connection' }}
+                </button>
+                <span *ngIf="testResults['loyverse']"
+                      class="tw-text-xs tw-flex tw-items-center tw-gap-1"
+                      [class.tw-text-green-600]="testResults['loyverse']!.success"
+                      [class.tw-text-red-600]="!testResults['loyverse']!.success">
+                  <app-icon [name]="testResults['loyverse']!.success ? 'check-circle' : 'x-circle'" iconOnly />
+                  {{ testResults['loyverse']!.message }}
+                </span>
+                <span *ngIf="testResults['loyverse']?.success && testResults['loyverse']?.webhook_status === 'reregistered'"
+                      class="tw-text-xs tw-flex tw-items-center tw-gap-1 tw-text-amber-600">
+                  <app-icon name="refresh-cw" iconOnly />
+                  Webhook was missing and has been re-registered.
+                </span>
+                <span *ngIf="testResults['loyverse']?.success && testResults['loyverse']?.webhook_status === 'failed'"
+                      class="tw-text-xs tw-flex tw-items-center tw-gap-1 tw-text-red-600">
+                  <app-icon name="alert-triangle" iconOnly />
+                  Webhook re-registration failed. Try saving settings again.
+                </span>
+              </div>
+
+              <!-- Store ID (shown after successful test) -->
+              <div *ngIf="testResults['loyverse']?.success && testResults['loyverse']?.store_id" class="tw-text-xs tw-text-muted">
+                Store ID: <span class="tw-font-mono">{{ testResults['loyverse']!.store_id }}</span>
+              </div>
+
+              <!-- Webhook status (shown after test or on load) -->
+              <div class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
+                <ng-container *ngIf="loyverseWebhookRegistering">
+                  <span class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <span class="tw-text-muted">Registering inventory webhook…</span>
+                </ng-container>
+                <ng-container *ngIf="!loyverseWebhookRegistering && loyverseWebhookStatus !== null">
+                  <app-icon [name]="loyverseWebhookStatus.registered ? 'check-circle' : 'x-circle'" iconOnly
+                            [class.tw-text-green-600]="loyverseWebhookStatus.registered"
+                            [class.tw-text-red-500]="!loyverseWebhookStatus.registered" />
+                  <span [class.tw-text-green-600]="loyverseWebhookStatus.registered"
+                        [class.tw-text-red-500]="!loyverseWebhookStatus.registered">
+                    {{ loyverseWebhookStatus.registered ? 'Inventory webhook active (ID ' + loyverseWebhookStatus.webhook_id + ')' : 'Inventory webhook not registered' }}
+                  </span>
+                </ng-container>
+              </div>
             </div>
 
           </div>
