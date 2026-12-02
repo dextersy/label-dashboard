@@ -1083,10 +1083,18 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         if (!dp) continue;
 
-        // Include variant-level price/sku changes in the item push
+        // Always include variants in the payload — Loyverse treats a missing variants
+        // field as "clear all variants". Merge any variant-level field changes on top
+        // of the existing variants from loyItem so stores/prices are preserved.
         const variantLoyChanges: any[] = (dp as any).__variantLoyChanges ?? [];
+        const existingLoyVariants: any[] = loyItem.variants ?? [];
         if (variantLoyChanges.length > 0) {
-          loyChanges.variants = variantLoyChanges;
+          loyChanges.variants = existingLoyVariants.map((lv: any) => {
+            const changes = variantLoyChanges.find((vc: any) => vc.variant_id === lv.variant_id);
+            return changes ? { ...lv, ...changes } : lv;
+          });
+        } else {
+          loyChanges.variants = existingLoyVariants;
         }
 
         // Push field changes to Loyverse
