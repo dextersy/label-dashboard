@@ -11,8 +11,11 @@ import { URL } from 'url';
 import Product from '../models/Product';
 import ProductVariant from '../models/ProductVariant';
 import ProductImage from '../models/ProductImage';
+import ProductCategory from '../models/ProductCategory';
+import ProductProductCategory from '../models/ProductProductCategory';
 import Brand from '../models/Brand';
 import Location from '../models/Location';
+import ProductInventory from '../models/ProductInventory';
 
 // ---------------------------------------------------------------------------
 // Internal WC REST helper (intentionally minimal — no imports from the sync
@@ -531,35 +534,82 @@ export async function pushProductChangesToLoyverse(
     if (!apiKey) return;
 
     const payload: Record<string, any> = { id: loyProductId };
-    if ('name' in changes) payload.item_name = changes.name;
+    // item_name is always required by Loyverse on POST /items
+    payload.item_name = 'name' in changes ? changes.name : product.name;
     if ('description' in changes) payload.description = changes.description ?? '';
     if ('sku' in changes) payload.reference_id = changes.sku ?? '';
 
-    // Price lives on Loyverse variants (default_pricing_type + default_price), not the item.
-    // Only push for non-variant products — variant products manage price per-variant independently.
-    // Loyverse requires the full single-variant array even for a simple price-only update.
-    if ('price' in changes && !(product as any).has_variants) {
-      const variants = await ProductVariant.findAll({ where: { product_id: productId } });
-      const firstVariant = variants[0] as any;
-      const varPayload: any = {
-        default_pricing_type: 'FIXED',
-        default_price: changes.price != null ? changes.price : 0,
-      };
+    // Always include track_stock and category_id — Loyverse resets them to defaults
+    // if omitted from a POST /items update, same as buildLoyverseItemPayload does.
+    payload.track_stock = !!(product as any).track_inventory;
+    const categoryRows = await ProductProductCategory.findAll({
+      where: { product_id: productId },
+      include: [{ model: ProductCategory, as: 'category', attributes: ['loyverse_id'] }],
+    });
+    const firstLoyverseCategory = (categoryRows as any[]).map((r) => r.category).find((c: any) => c?.loyverse_id);
+    payload.category_id = firstLoyverseCategory ? firstLoyverseCategory.loyverse_id : null;
+
+    // Loyverse requires variants on every POST /items — omitting them clears them.
+    // For non-variant products, always send the single default variant with the current price
+    // (using changes.price if price changed, otherwise the stored product price).
+    // For variant products, include all variants with their current price_override.
+    const allVariants = await ProductVariant.findAll({ where: { product_id: productId } });
+    if ((product as any).has_variants) {
+      payload.variants = allVariants
+        .filter((v: any) => v.loyverse_id)
+        .map((v: any) => ({
+          variant_id: v.loyverse_id,
+          default_pricing_type: 'FIXED',
+          default_price: v.price_override ?? (product as any).price ?? 0,
+        }));
+    } else {
+      const firstVariant = allVariants[0] as any;
+      const newPrice = 'price' in changes ? (changes.price ?? 0) : ((product as any).price ?? 0);
+      const varPayload: any = { default_pricing_type: 'FIXED', default_price: newPrice };
       if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
       payload.variants = [varPayload];
     }
 
-    // Nothing beyond the id means nothing to update — skip to avoid confusing Loyverse
-    if (Object.keys(payload).length <= 1) return;
-
     console.log(`[inventorySync] pushing product fields to Loyverse item ${loyProductId}:`, Object.keys(payload).filter(k => k !== 'id'));
     const result = await loyversePost(apiKey, '/items', payload);
+    if (result.status === 404) {
+      console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
+      (product as any).loyverse_id = null;
+      await product.save();
+      return;
+    }
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] Loyverse item POST failed (${result.status}):`, result.body);
-      if (result.status === 404) {
-        console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
-        (product as any).loyverse_id = null;
-        await product.save();
+      // Non-fatal: Loyverse may still have processed the update, so continue with inventory re-push
+    }
+
+    // Re-push inventory levels via the same public path as a real inventory change,
+    // so all guards (location matching, track_inventory, etc.) are applied consistently.
+    if ((product as any).track_inventory) {
+      const locId: number | null = (product as any).loyverse_inventory_location_id ?? null;
+      const syncLocId: number | null = locId != null ? locId : await Location.findOne({
+        where: { brand_id: (product as any).brand_id, is_default: true },
+      }).then((l: any) => l ? (l as any).id : null);
+
+      if (syncLocId != null) {
+        const variants = await ProductVariant.findAll({ where: { product_id: productId } });
+        if (variants.length === 0) {
+          // Simple product with no local variant rows — push with variantId=null so
+          // pushToLoyverse resolves the Loyverse variant from the item directly.
+          const inv = await ProductInventory.findOne({
+            where: { product_id: productId, location_id: syncLocId, variant_id: null },
+          });
+          const qty: number = inv ? (inv as any).quantity ?? 0 : 0;
+          await pushInventoryToChannels(productId, syncLocId, null, qty, { skipWooCommerce: true });
+        } else {
+          for (const v of variants) {
+            const inv = await ProductInventory.findOne({
+              where: { product_id: productId, location_id: syncLocId, variant_id: (v as any).id },
+            });
+            const qty: number = inv ? (inv as any).quantity ?? 0 : 0;
+            await pushInventoryToChannels(productId, syncLocId, (v as any).id, qty, { skipWooCommerce: true });
+          }
+        }
       }
     }
   } catch (err) {
@@ -638,6 +688,124 @@ export async function pushVariantChangesToWooCommerce(
  * images and sends the complete list. Private/localhost URLs are excluded.
  * No-op if the product is not linked to WooCommerce or sync is disabled.
  */
+/**
+ * Push the product's current category list to WooCommerce (best-effort).
+ * WooCommerce categories are a full array replacement using woocommerce_id.
+ * No-op if the product is not linked to WooCommerce or sync is disabled.
+ */
+export async function pushProductCategoriesToWooCommerce(productId: number): Promise<void> {
+  try {
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_woocommerce) return;
+
+    const wcProductId = (product as any).woocommerce_id;
+    if (!wcProductId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).woocommerce_enabled) return;
+
+    const wcUrl: string | undefined = (brand as any).woocommerce_url;
+    const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+    const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+    if (!wcUrl || !wcKey || !wcSecret) return;
+
+    const categoryRows = await ProductProductCategory.findAll({
+      where: { product_id: productId },
+      include: [{ model: ProductCategory, as: 'category', attributes: ['woocommerce_id'] }],
+    });
+    const wcCategories = (categoryRows as any[])
+      .map((r) => r.category)
+      .filter((c: any) => c?.woocommerce_id)
+      .map((c: any) => ({ id: c.woocommerce_id }));
+
+    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
+    console.log(`[inventorySync] pushing ${wcCategories.length} categories to WC product ${wcProductId}`);
+    const result = await wcPut(url, wcKey, wcSecret, { categories: wcCategories });
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] WC product categories PUT failed (${result.status}):`, result.body);
+      if (isInvalidIdResponse(result)) {
+        console.warn(`[inventorySync] clearing stale woocommerce_id from product ${productId}`);
+        (product as any).woocommerce_id = null;
+        await product.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushProductCategoriesToWooCommerce error:', err);
+  }
+}
+
+/**
+ * Push the product's current category to Loyverse (best-effort).
+ * Loyverse supports a single category_id per item. Uses the first linked
+ * category that has a loyverse_id, or null to clear.
+ * No-op if the product is not linked to Loyverse or sync is disabled.
+ */
+export async function pushProductCategoriesToLoyverse(productId: number): Promise<void> {
+  try {
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_loyverse) return;
+
+    const loyProductId: string | undefined = (product as any).loyverse_id;
+    if (!loyProductId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).loyverse_enabled) return;
+
+    const apiKey: string | undefined = (brand as any).loyverse_api_key;
+    if (!apiKey) return;
+
+    const categoryRows = await ProductProductCategory.findAll({
+      where: { product_id: productId },
+      include: [{ model: ProductCategory, as: 'category', attributes: ['loyverse_id'] }],
+    });
+    const firstLoyverseCategory = (categoryRows as any[]).map((r) => r.category).find((c: any) => c?.loyverse_id);
+
+    // Loyverse requires variants on every POST /items — omitting them clears them.
+    const variants = await ProductVariant.findAll({ where: { product_id: productId } });
+    let loyverseVariants: any[];
+    if ((product as any).has_variants) {
+      loyverseVariants = variants
+        .filter((v: any) => v.loyverse_id)
+        .map((v: any) => ({
+          variant_id: v.loyverse_id,
+          default_pricing_type: 'FIXED',
+          default_price: v.price_override ?? (product as any).price ?? 0,
+        }));
+    } else {
+      const firstVariant = variants[0] as any;
+      const varPayload: any = {
+        default_pricing_type: 'FIXED',
+        default_price: (product as any).price ?? 0,
+      };
+      if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
+      loyverseVariants = [varPayload];
+    }
+
+    const payload: Record<string, any> = {
+      id: loyProductId,
+      item_name: product.name,
+      track_stock: !!(product as any).track_inventory,
+      category_id: firstLoyverseCategory ? firstLoyverseCategory.loyverse_id : null,
+      variants: loyverseVariants,
+    };
+
+    console.log(`[inventorySync] pushing category to Loyverse item ${loyProductId}: ${payload.category_id ?? 'none'}`);
+    const result = await loyversePost(apiKey, '/items', payload);
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] Loyverse item category POST failed (${result.status}):`, result.body);
+      if (result.status === 404) {
+        console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
+        (product as any).loyverse_id = null;
+        await product.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushProductCategoriesToLoyverse error:', err);
+  }
+}
+
 /**
  * Push the first product image to Loyverse (best-effort).
  * Loyverse supports a single image per item, uploaded as raw binary to
