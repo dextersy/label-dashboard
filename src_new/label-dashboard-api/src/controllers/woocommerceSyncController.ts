@@ -755,18 +755,18 @@ async function syncVariantsBidirectional(
 
       const skuStatus = fieldStatus(variant.sku, wcv.sku);
       if (skuStatus === 'fill_dashboard') { variant.sku = wcv.sku; changed = true; }
-      else if (skuStatus === 'fill_wc') { wcChanges.sku = variant.sku; }
+      else if (skuStatus === 'fill_wc' || skuStatus === 'conflict') { wcChanges.sku = variant.sku; }
 
       const dpPrice = variant.price_override != null ? parseFloat(String(variant.price_override)).toFixed(2) : null;
       const wcPrice = wcv.price ? parseFloat(wcv.price).toFixed(2) : null;
       const priceStatus = fieldStatus(dpPrice, wcPrice);
       if (priceStatus === 'fill_dashboard') { variant.price_override = parseFloat(wcv.price); changed = true; }
-      else if (priceStatus === 'fill_wc') { wcChanges.regular_price = String(variant.price_override); }
+      else if (priceStatus === 'fill_wc' || priceStatus === 'conflict') { wcChanges.regular_price = String(variant.price_override); }
 
       const dpStatusWc = variant.status ? normalizeStatus(variant.status) : null;
       const statusStatus = fieldStatus(dpStatusWc, wcv.status);
       if (statusStatus === 'fill_dashboard') { variant.status = wcv.status === 'publish' ? 'active' : 'inactive'; changed = true; }
-      else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(variant.status); }
+      else if (statusStatus === 'fill_wc' || statusStatus === 'conflict') { wcChanges.status = normalizeStatus(variant.status); }
 
       if (!variant.woocommerce_id) { variant.woocommerce_id = wcv.id; changed = true; }
 
@@ -1033,16 +1033,16 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           const nameStatus = fieldStatus(dc.name, wcc.name);
           if (nameStatus === 'fill_dashboard') { dc.name = wcc.name; dashChanged = true; }
-          else if (nameStatus === 'fill_wc') { wcChanges.name = dc.name; }
+          else if (nameStatus === 'fill_wc' || nameStatus === 'conflict') { wcChanges.name = dc.name; }
 
           const wcDesc = wcc.description ? stripHtml(wcc.description) : null;
           const descStatus = fieldStatus(dc.description, wcDesc);
           if (descStatus === 'fill_dashboard') { dc.description = wcDesc; dashChanged = true; }
-          else if (descStatus === 'fill_wc') { wcChanges.description = dc.description; }
+          else if (descStatus === 'fill_wc' || descStatus === 'conflict') { wcChanges.description = dc.description; }
 
           const slugStatus = fieldStatus(dc.slug, wcc.slug);
           if (slugStatus === 'fill_dashboard') { dc.slug = wcc.slug; dashChanged = true; }
-          else if (slugStatus === 'fill_wc') { wcChanges.slug = dc.slug; }
+          else if (slugStatus === 'fill_wc' || slugStatus === 'conflict') { wcChanges.slug = dc.slug; }
 
           if (!dc.woocommerce_id) { dc.woocommerce_id = wcc.id; dashChanged = true; }
 
@@ -1176,27 +1176,27 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           const nameStatus = fieldStatus(dp.name, wcp.name);
           if (nameStatus === 'fill_dashboard') { dp.name = wcp.name; dashChanged = true; }
-          else if (nameStatus === 'fill_wc') { wcChanges.name = dp.name; }
+          else if (nameStatus === 'fill_wc' || nameStatus === 'conflict') { wcChanges.name = dp.name; }
 
           const skuStatus = fieldStatus(dp.sku, wcp.sku);
           if (skuStatus === 'fill_dashboard') { dp.sku = wcp.sku; dashChanged = true; }
-          else if (skuStatus === 'fill_wc') { wcChanges.sku = dp.sku; }
+          else if (skuStatus === 'fill_wc' || skuStatus === 'conflict') { wcChanges.sku = dp.sku; }
 
           const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
           const wcPrice = wcp.price ? parseFloat(wcp.price).toFixed(2) : null;
           const priceStatus = fieldStatus(dpPrice, wcPrice);
           if (priceStatus === 'fill_dashboard') { dp.price = parseFloat(wcp.price); dashChanged = true; }
-          else if (priceStatus === 'fill_wc') { wcChanges.regular_price = String(dp.price); }
+          else if (priceStatus === 'fill_wc' || priceStatus === 'conflict') { wcChanges.regular_price = String(dp.price); }
 
           const wcDesc = wcp.description ? stripHtml(wcp.description) : null;
           const descStatus = fieldStatus(dp.description, wcDesc);
           if (descStatus === 'fill_dashboard') { dp.description = wcDesc; dashChanged = true; }
-          else if (descStatus === 'fill_wc') { wcChanges.description = dp.description; }
+          else if (descStatus === 'fill_wc' || descStatus === 'conflict') { wcChanges.description = dp.description; }
 
           const dpStatusWc = dp.status ? normalizeStatus(dp.status) : null;
           const statusStatus = fieldStatus(dpStatusWc, wcp.status);
           if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
-          else if (statusStatus === 'fill_wc') { wcChanges.status = normalizeStatus(dp.status); }
+          else if (statusStatus === 'fill_wc' || statusStatus === 'conflict') { wcChanges.status = normalizeStatus(dp.status); }
 
           if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
           if (!dp.sync_to_woocommerce) { dp.sync_to_woocommerce = true; dashChanged = true; }
