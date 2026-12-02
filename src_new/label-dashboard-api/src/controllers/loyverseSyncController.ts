@@ -605,6 +605,44 @@ function deduplicateVariantSkus(variants: any[]): any[] {
   });
 }
 
+/**
+ * Compute the option values tuple for a local variant using the same formula as buildLoyverseItemPayload.
+ * Used to match Loyverse-returned variants back to local variants after a push.
+ */
+function getVariantOptionValues(v: any, idx: number): (string | null)[] {
+  const attrValues: any[] = v.attributeValues ?? [];
+  return [
+    attrValues[0]?.value ?? v.sku ?? String(idx + 1),
+    attrValues[1]?.value ?? null,
+    attrValues[2]?.value ?? null,
+  ];
+}
+
+/**
+ * Match a Loyverse-returned variant to the local dpVariants array.
+ * Priority: SKU match → all option values match → positional (single-variant only).
+ * Uses the dpVariants order as sent to Loyverse (must be the same array passed to buildLoyverseItemPayload).
+ */
+function matchLoyverseVariant(loyv: any, dpVariants: any[], loyIdx: number): any {
+  // 1. SKU match — only when the local side also has that SKU
+  if (loyv.sku && dpVariants.some((v: any) => v.sku && v.sku === loyv.sku)) {
+    return dpVariants.find((v: any) => v.sku && v.sku === loyv.sku);
+  }
+  // 2. Match on all option values — handles multi-option variants without SKU
+  if (loyv.option1_value) {
+    const byOptions = dpVariants.find((v: any, i: number) => {
+      const [o1, o2, o3] = getVariantOptionValues(v, i);
+      return o1 === loyv.option1_value
+        && (loyv.option2_value ?? null) === o2
+        && (loyv.option3_value ?? null) === o3;
+    });
+    if (byOptions) return byOptions;
+  }
+  // 3. Positional — only safe for single-variant products
+  if (dpVariants.length === 1) return dpVariants[0];
+  return undefined;
+}
+
 function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | null): object {
   const payload: any = {
     item_name: loyTruncate(product.name ?? '', LOY_MAX_NAME_LEN),
@@ -1186,17 +1224,16 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
           // Map dashboard variants to Loyverse variant IDs
           const loyVariants: any[] = loyItem.variants ?? [];
+          // Use dpJson.variants (includes attributeValues, same order as sent to Loyverse)
+          // so matchLoyverseVariant can use option1_value as the match key.
+          const dpJsonVariants: any[] = dpJson.variants ?? [];
           await ProductVariant.update({ loyverse_id: null }, { where: { product_id: dp.id }, transaction: t });
-          const allDpVariants = await ProductVariant.findAll({ where: { product_id: dp.id }, transaction: t });
           for (let i = 0; i < loyVariants.length; i++) {
             const loyv = loyVariants[i];
-            // Match by SKU when both sides have one; otherwise fall back to positional matching.
-            const dashVariant = (loyv.sku && allDpVariants.some((v: any) => v.sku && v.sku === loyv.sku))
-              ? allDpVariants.find((v: any) => v.sku && v.sku === loyv.sku)
-              : allDpVariants[i];
+            const dashVariant = matchLoyverseVariant(loyv, dpJsonVariants, i);
             if (dashVariant) {
-              await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: (dashVariant as any).id }, transaction: t });
-              (dashVariant as any).loyverse_id = loyv.variant_id;
+              await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: dashVariant.id }, transaction: t });
+              dashVariant.loyverse_id = loyv.variant_id;
             }
           }
         });
@@ -1507,21 +1544,17 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     (product as any).sync_to_loyverse = true;
     await product.save();
 
-    // Map dashboard variants to the Loyverse variant IDs returned by the API
-    const dpVariants: any[] = (product as any).variants ?? [];
+    // Map dashboard variants to the Loyverse variant IDs returned by the API.
+    // Use dpJson.variants (plain JSON, includes attributeValues) — same array that was passed
+    // to buildLoyverseItemPayload — so matchLoyverseVariant can use option1_value as a key.
+    const dpVariants: any[] = dpJson.variants ?? [];
     const loyVariants: any[] = loyItem.variants ?? [];
-    console.log(`[pushProductToLoyverse] local variants:`, JSON.stringify(dpVariants.map((v: any) => ({ id: v.id, sku: v.sku, loyverse_id: v.loyverse_id, price_override: v.price_override }))));
+    console.log(`[pushProductToLoyverse] local variants:`, JSON.stringify(dpVariants.map((v: any) => ({ id: v.id, sku: v.sku, loyverse_id: v.loyverse_id }))));
     console.log(`[pushProductToLoyverse] loyverse returned variants:`, JSON.stringify(loyVariants));
 
     for (let i = 0; i < loyVariants.length; i++) {
       const loyv = loyVariants[i];
-      // Match by SKU when both sides have one; otherwise fall back to positional matching.
-      // Positional matching is safe here because we sent variants in the same order Loyverse
-      // returns them. The old fallback to dpVariants[0] for every SKU-less variant was wrong
-      // for multi-variant products — it would only save the first variant's loyverse_id.
-      const dv: any = (loyv.sku && dpVariants.some((v: any) => v.sku && v.sku === loyv.sku))
-        ? dpVariants.find((v: any) => v.sku && v.sku === loyv.sku)
-        : dpVariants[i];
+      const dv = matchLoyverseVariant(loyv, dpVariants, i);
       if (dv && !dv.loyverse_id) {
         await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: dv.id } });
         dv.loyverse_id = loyv.variant_id;
