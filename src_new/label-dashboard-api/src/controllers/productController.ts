@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
 import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
-import { pushProductChangesToWooCommerce, pushProductImagesToWooCommerce } from '../utils/inventorySync';
+import { pushProductChangesToWooCommerce, pushProductChangesToLoyverse, pushProductImagesToWooCommerce, pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
 import path from 'path';
@@ -381,6 +381,14 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
     if (status !== undefined) wcChanges.status = status;
     pushProductChangesToWooCommerce(productId, wcChanges);
 
+    // Push only the changed fields to Loyverse (best-effort, non-blocking)
+    const loyChanges: Parameters<typeof pushProductChangesToLoyverse>[1] = {};
+    if (name !== undefined) loyChanges.name = name;
+    if (sku !== undefined) loyChanges.sku = sku || null;
+    if (description !== undefined) loyChanges.description = description || null;
+    if (price !== undefined) loyChanges.price = price != null ? price : null;
+    pushProductChangesToLoyverse(productId, loyChanges);
+
     // If the release link changed, cascade release_id to all financial records for this product
     // so their recuperable pool and report queries reflect the new state.
     if (newReleaseId !== prevReleaseId) {
@@ -620,8 +628,9 @@ export const addProductImage = async (req: AuthRequest, res: Response) => {
       sort_order: sortOrder,
     });
 
-    // Push updated image list to WooCommerce (best-effort, non-blocking)
+    // Push updated image list to WooCommerce and Loyverse (best-effort, non-blocking)
     pushProductImagesToWooCommerce(productId);
+    pushProductImagesToLoyverse(productId);
 
     res.status(201).json(image);
   } catch (error) {
@@ -660,8 +669,9 @@ export const deleteProductImage = async (req: AuthRequest, res: Response) => {
 
     await image.destroy();
 
-    // Push updated image list to WooCommerce (best-effort, non-blocking)
+    // Push updated image list to WooCommerce and Loyverse (best-effort, non-blocking)
     pushProductImagesToWooCommerce(productId);
+    pushProductImagesToLoyverse(productId);
 
     res.json({ message: 'Image deleted' });
   } catch (error) {
@@ -703,8 +713,9 @@ export const reorderProductImages = async (req: AuthRequest, res: Response) => {
       order: [['sort_order', 'ASC']],
     });
 
-    // Push reordered image list to WooCommerce (best-effort, non-blocking)
+    // Push reordered image list to WooCommerce and Loyverse (best-effort, non-blocking)
     pushProductImagesToWooCommerce(productId);
+    pushProductImagesToLoyverse(productId);
 
     res.json(images);
   } catch (error) {

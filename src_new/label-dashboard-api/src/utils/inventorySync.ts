@@ -501,6 +501,72 @@ export async function pushProductChangesToWooCommerce(
   }
 }
 
+/**
+ * Push changed product fields to Loyverse (best-effort, non-blocking).
+ * Only sends the fields present in `changes` — does not touch other Loyverse fields.
+ * No-op if the product is not linked to Loyverse or sync is disabled.
+ * Price lives on Loyverse variants, not the item. For non-variant products,
+ * the product price is pushed via the product's linked variant records. For
+ * products with variants, product-level price is ignored (each variant manages
+ * its own price independently via pushVariantChangesToLoyverse).
+ */
+export async function pushProductChangesToLoyverse(
+  productId: number,
+  changes: ProductFieldChanges,
+): Promise<void> {
+  try {
+    if (Object.keys(changes).length === 0) return;
+
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_loyverse) return;
+
+    const loyProductId: string | undefined = (product as any).loyverse_id;
+    if (!loyProductId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).loyverse_enabled) return;
+
+    const apiKey: string | undefined = (brand as any).loyverse_api_key;
+    if (!apiKey) return;
+
+    const payload: Record<string, any> = { id: loyProductId };
+    if ('name' in changes) payload.item_name = changes.name;
+    if ('description' in changes) payload.description = changes.description ?? '';
+    if ('sku' in changes) payload.reference_id = changes.sku ?? '';
+
+    // Price lives on Loyverse variants (default_pricing_type + default_price), not the item.
+    // Only push for non-variant products — variant products manage price per-variant independently.
+    // Loyverse requires the full single-variant array even for a simple price-only update.
+    if ('price' in changes && !(product as any).has_variants) {
+      const variants = await ProductVariant.findAll({ where: { product_id: productId } });
+      const firstVariant = variants[0] as any;
+      const varPayload: any = {
+        default_pricing_type: 'FIXED',
+        default_price: changes.price != null ? changes.price : 0,
+      };
+      if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
+      payload.variants = [varPayload];
+    }
+
+    // Nothing beyond the id means nothing to update — skip to avoid confusing Loyverse
+    if (Object.keys(payload).length <= 1) return;
+
+    console.log(`[inventorySync] pushing product fields to Loyverse item ${loyProductId}:`, Object.keys(payload).filter(k => k !== 'id'));
+    const result = await loyversePost(apiKey, '/items', payload);
+    if (result.status < 200 || result.status >= 300) {
+      console.warn(`[inventorySync] Loyverse item POST failed (${result.status}):`, result.body);
+      if (result.status === 404) {
+        console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
+        (product as any).loyverse_id = null;
+        await product.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushProductChangesToLoyverse error:', err);
+  }
+}
+
 export interface VariantFieldChanges {
   sku?: string | null;
   price_override?: number | null;
@@ -572,6 +638,121 @@ export async function pushVariantChangesToWooCommerce(
  * images and sends the complete list. Private/localhost URLs are excluded.
  * No-op if the product is not linked to WooCommerce or sync is disabled.
  */
+/**
+ * Push the first product image to Loyverse (best-effort).
+ * Loyverse supports a single image per item, uploaded as raw binary to
+ * POST /items/:id/image. Fetches the image from the S3 URL (following redirects)
+ * and uploads the binary. Private/localhost URLs are excluded.
+ * No-op if the product is not linked to Loyverse or sync is disabled.
+ */
+export async function pushProductImagesToLoyverse(productId: number): Promise<void> {
+  try {
+    const product = await Product.findByPk(productId);
+    if (!product) return;
+    if (!(product as any).sync_to_loyverse) return;
+
+    const loyProductId: string | undefined = (product as any).loyverse_id;
+    if (!loyProductId) return;
+
+    const brand = await Brand.findByPk((product as any).brand_id);
+    if (!brand || !(brand as any).loyverse_enabled) return;
+
+    const apiKey: string | undefined = (brand as any).loyverse_api_key;
+    if (!apiKey) return;
+
+    const images = await ProductImage.findAll({
+      where: { product_id: productId },
+      order: [['sort_order', 'ASC']],
+      attributes: ['path'],
+    });
+
+    // Find the first public image
+    const firstImage = images.find((img: any) => {
+      if (!img.path?.startsWith('http')) return false;
+      try {
+        const h = new URL(img.path).hostname.toLowerCase();
+        if (h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) ||
+            /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
+            h.endsWith('.local')) return false;
+      } catch { return false; }
+      return true;
+    });
+
+    if (!firstImage) return;
+
+    const imageUrl: string = (firstImage as any).path;
+    console.log(`[inventorySync] pushing image to Loyverse item ${loyProductId}: ${imageUrl}`);
+
+    await new Promise<void>((resolve) => {
+      const fetchAndUpload = (url: string, redirects = 0): void => {
+        if (redirects > 5) { resolve(); return; }
+        let parsed: URL;
+        try { parsed = new URL(url); } catch { resolve(); return; }
+
+        const isHttps = parsed.protocol === 'https:';
+        const transport = isHttps ? require('https') : require('http');
+        const fetchReq = transport.request({
+          hostname: parsed.hostname,
+          port: parsed.port || (isHttps ? 443 : 80),
+          path: parsed.pathname + parsed.search,
+          method: 'GET',
+          headers: { Accept: 'image/*,*/*' },
+          timeout: 20000,
+        }, (fetchRes: any) => {
+          if ([301, 302, 307, 308].includes(fetchRes.statusCode ?? 0) && fetchRes.headers.location) {
+            fetchRes.resume();
+            try { fetchAndUpload(new URL(fetchRes.headers.location, url).href, redirects + 1); } catch { resolve(); }
+            return;
+          }
+          if ((fetchRes.statusCode ?? 0) < 200 || (fetchRes.statusCode ?? 0) >= 300) { fetchRes.resume(); resolve(); return; }
+
+          const contentType = fetchRes.headers['content-type']?.split(';')[0]?.trim() || 'image/jpeg';
+          const chunks: Buffer[] = [];
+          fetchRes.on('data', (chunk: Buffer) => chunks.push(chunk));
+          fetchRes.on('end', () => {
+            const imageBuffer = Buffer.concat(chunks);
+            const uploadParsed = new URL(`https://api.loyverse.com/v1.0/items/${loyProductId}/image`);
+            const uploadReq = https.request({
+              hostname: uploadParsed.hostname,
+              port: 443,
+              path: uploadParsed.pathname,
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': contentType,
+                'Content-Length': imageBuffer.length,
+              },
+              timeout: 15000,
+            }, (uploadRes: any) => {
+              uploadRes.resume();
+              if ((uploadRes.statusCode ?? 0) < 200 || (uploadRes.statusCode ?? 0) >= 300) {
+                console.warn(`[inventorySync] Loyverse image upload failed (${uploadRes.statusCode}) for item ${loyProductId}`);
+                if (uploadRes.statusCode === 404) {
+                  console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
+                  (product as any).loyverse_id = null;
+                  product.save().catch(() => {});
+                }
+              }
+              resolve();
+            });
+            uploadReq.on('error', () => resolve());
+            uploadReq.on('timeout', () => { uploadReq.destroy(); resolve(); });
+            uploadReq.write(imageBuffer);
+            uploadReq.end();
+          });
+          fetchRes.on('error', () => resolve());
+        });
+        fetchReq.on('error', () => resolve());
+        fetchReq.on('timeout', () => { fetchReq.destroy(); resolve(); });
+        fetchReq.end();
+      };
+      fetchAndUpload(imageUrl);
+    });
+  } catch (err) {
+    console.error('[inventorySync] pushProductImagesToLoyverse error:', err);
+  }
+}
+
 export async function pushProductImagesToWooCommerce(productId: number): Promise<void> {
   try {
     const product = await Product.findByPk(productId);
