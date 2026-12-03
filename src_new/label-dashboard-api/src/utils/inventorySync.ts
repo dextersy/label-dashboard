@@ -299,6 +299,22 @@ async function pushToLoyverse(
   }
   const loyItem = itemResult.body;
 
+  // If Loyverse has track_stock=false but the dashboard has track_inventory=true,
+  // enable it first — otherwise the inventory POST will be rejected with INVALID_VALUE.
+  if (!loyItem.track_stock) {
+    console.log(`[inventorySync] Loyverse item ${loyProductId} has track_stock=false, enabling before inventory push`);
+    const enableResult = await loyversePost(apiKey, '/items', {
+      id: loyProductId,
+      item_name: loyItem.item_name,
+      track_stock: true,
+      variants: loyItem.variants,
+    });
+    if (enableResult.status < 200 || enableResult.status >= 300) {
+      console.warn(`[inventorySync] failed to enable track_stock on Loyverse item ${loyProductId} (${enableResult.status}), skipping inventory push`);
+      return;
+    }
+  }
+
   if (!loyVariantId) {
     if (variantId !== null) {
       // Multi-variant product but this variant has no loyverse_id — try to match by SKU
