@@ -19,6 +19,7 @@ type SyncToggleStep =
   | 'confirm-match'    // found a WC match, waiting for user to confirm link
   | 'confirm-push'     // no match found, waiting for user to confirm push to WC
   | 'confirm-update'   // product already has WC id, waiting for user to confirm push
+  | 'confirm-unsync'   // turning off sync, confirm whether to also delete from channel
   | 'saving';
 
 @Component({
@@ -116,20 +117,8 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
 
     if (!checked) {
-      // Turning off: just save immediately, no confirmation needed
-      this.saving = true;
-      this.woocommerceSyncService.updateProductSyncSettings(this.productId, { sync_to_woocommerce: false }).subscribe({
-        next: () => {
-          this.syncEnabled = false;
-          this.saving = false;
-          this.notificationService.showSuccess('Product excluded from syncs.');
-        },
-        error: () => {
-          this.saving = false;
-          this.syncEnabled = true; // revert toggle
-          this.notificationService.showError('Failed to update sync settings.');
-        },
-      });
+      // Turning off: show confirmation (with option to delete from WooCommerce if linked)
+      this.syncToggleStep = 'confirm-unsync';
       return;
     }
 
@@ -162,6 +151,29 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     this.syncToggleStep = 'idle';
     this.pendingWcMatch = null;
     this.syncEnabled = false; // revert toggle
+  }
+
+  confirmUnsync(deleteFromChannel: boolean): void {
+    if (!this.productId) return;
+    this.syncToggleStep = 'saving';
+    this.saving = true;
+    this.woocommerceSyncService.disableSync(this.productId, deleteFromChannel).subscribe({
+      next: (data) => {
+        this.syncEnabled = false;
+        if (deleteFromChannel && this.product) {
+          this.product = { ...this.product, woocommerce_id: data.woocommerce_id ?? null } as any;
+        }
+        this.syncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and product deleted from WooCommerce.' : 'Product excluded from syncs.');
+      },
+      error: () => {
+        this.syncToggleStep = 'idle';
+        this.syncEnabled = true; // revert toggle
+        this.saving = false;
+        this.notificationService.showError('Failed to update sync settings.');
+      },
+    });
   }
 
   confirmLinkAndSync(): void {
@@ -245,19 +257,8 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
 
     if (!checked) {
-      this.saving = true;
-      this.loyverseSyncService.updateProductSyncSettings(this.productId, { sync_to_loyverse: false }).subscribe({
-        next: () => {
-          this.loySyncEnabled = false;
-          this.saving = false;
-          this.notificationService.showSuccess('Product excluded from Loyverse syncs.');
-        },
-        error: () => {
-          this.saving = false;
-          this.loySyncEnabled = true;
-          this.notificationService.showError('Failed to update Loyverse sync settings.');
-        },
-      });
+      // Show unsync confirmation
+      this.loySyncToggleStep = 'confirm-unsync';
       return;
     }
 
@@ -287,6 +288,29 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     this.loySyncToggleStep = 'idle';
     this.pendingLoyMatch = null;
     this.loySyncEnabled = false;
+  }
+
+  confirmLoyUnsync(deleteFromChannel: boolean): void {
+    if (!this.productId) return;
+    this.loySyncToggleStep = 'saving';
+    this.saving = true;
+    this.loyverseSyncService.disableSync(this.productId, deleteFromChannel).subscribe({
+      next: (data) => {
+        this.loySyncEnabled = false;
+        if (deleteFromChannel && this.product) {
+          this.product = { ...this.product, loyverse_id: data.loyverse_id ?? null } as any;
+        }
+        this.loySyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and item deleted from Loyverse.' : 'Product excluded from Loyverse syncs.');
+      },
+      error: () => {
+        this.loySyncToggleStep = 'idle';
+        this.loySyncEnabled = true;
+        this.saving = false;
+        this.notificationService.showError('Failed to update Loyverse sync settings.');
+      },
+    });
   }
 
   confirmLoyLinkAndSync(): void {

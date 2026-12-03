@@ -111,6 +111,10 @@ export class LoyverseSyncService {
     );
   }
 
+  disableSync(productId: number, deleteFromChannel: boolean): Observable<any> {
+    return this.updateProductSyncSettings(productId, { sync_to_loyverse: false, delete_from_channel: deleteFromChannel });
+  }
+
   getWebhookStatus(): Observable<{ registered: boolean; webhook_id: string | null }> {
     return this.http.get<{ registered: boolean; webhook_id: string | null }>(
       `${this.baseUrl}/loyverse-sync/webhooks/status`,

@@ -110,6 +110,10 @@ export class WoocommerceSyncService {
     );
   }
 
+  disableSync(productId: number, deleteFromChannel: boolean): Observable<any> {
+    return this.updateProductSyncSettings(productId, { sync_to_woocommerce: false, delete_from_channel: deleteFromChannel });
+  }
+
   getWebhookStatus(): Observable<{ registered: boolean; webhook_id: number | null }> {
     return this.http.get<{ registered: boolean; webhook_id: number | null }>(
       `${this.baseUrl}/woocommerce-sync/webhooks/status`,

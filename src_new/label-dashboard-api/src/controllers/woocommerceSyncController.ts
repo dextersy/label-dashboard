@@ -86,7 +86,7 @@ function wcRequest(
   urlStr: string,
   key: string,
   secret: string,
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   body?: object,
 ): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
@@ -549,7 +549,7 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
 }
 
 function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
-  const isVariable = product.has_variants && product.variants?.length > 1;
+  const isVariable = product.has_variants && product.variants?.length > 0;
   const type = isVariable ? 'variable' : 'simple';
 
   const categories = (product.categories ?? [])
@@ -1426,10 +1426,33 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_woocommerce, woocommerce_inventory_location_id, track_inventory } = req.body;
+    const { sync_to_woocommerce, woocommerce_inventory_location_id, track_inventory, delete_from_channel } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    // If turning off sync AND delete_from_channel is requested, delete from WooCommerce first
+    if (sync_to_woocommerce === false && delete_from_channel === true && product.woocommerce_id) {
+      try {
+        const brand = await Brand.findByPk(brandId);
+        if (brand && (brand as any).woocommerce_enabled) {
+          const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand as any;
+          if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
+            const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
+            if (storeUrl) {
+              await wcRequest(
+                `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}?force=true`,
+                woocommerce_consumer_key, woocommerce_consumer_secret,
+                'DELETE', undefined,
+              );
+              (product as any).woocommerce_id = null;
+            }
+          }
+        }
+      } catch (delErr) {
+        console.warn('[updateProductWoocommerceSettings] delete from WC failed (non-fatal):', delErr);
+      }
+    }
 
     if (typeof sync_to_woocommerce === 'boolean') {
       product.sync_to_woocommerce = sync_to_woocommerce;
@@ -1643,6 +1666,9 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
 
     const targetWcId: number | null = wcIdOverride ?? product.woocommerce_id ?? null;
 
+    // Track whether this is a brand-new WC product — if so, all variant woocommerce_ids are stale
+    let isNewWcProduct = false;
+
     if (targetWcId) {
       // Update existing WC product
       const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
@@ -1663,7 +1689,8 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       product.sync_to_woocommerce = true;
       await product.save();
     } else {
-      // Create new WC product
+      // Create new WC product — all existing variant woocommerce_ids are stale
+      isNewWcProduct = true;
       const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
       const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
       if (result.status < 200 || result.status >= 300) {
@@ -1673,6 +1700,50 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       product.woocommerce_id = result.body.id;
       product.sync_to_woocommerce = true;
       await product.save();
+    }
+
+    // Push variants with inventory if this is a variable product
+    console.log(`[pushProductToWoocommerce] has_variants=${dpJson.has_variants}, variants=${dpJson.variants?.length}, wc_id=${product.woocommerce_id}, syncLocationId=${syncLocationId}`);
+    if (dpJson.has_variants && dpJson.variants?.length > 0 && product.woocommerce_id) {
+      for (const dv of dpJson.variants) {
+        const varPayload: any = {
+          sku: dv.sku ?? '',
+          regular_price: dv.price_override != null ? String(dv.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
+          status: (dv.status ?? 'active') === 'active' ? 'publish' : 'draft',
+        };
+        if (syncLocationId != null) {
+          const varQty = await getInventoryQty(dpJson.id, syncLocationId, dv.id);
+          varPayload.manage_stock = true;
+          varPayload.stock_quantity = varQty;
+        }
+        const variantAttrs = (dv.variantAttributes ?? []).map((va: any) => ({
+          name: va.attributeValue?.attribute?.name ?? 'Attribute',
+          option: va.attributeValue?.value ?? '',
+        }));
+        varPayload.attributes = variantAttrs;
+
+        if (dv.woocommerce_id && !isNewWcProduct) {
+          // Update existing WC variation
+          const putResult = await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${dv.woocommerce_id}`,
+            wcKey, wcSecret, 'PUT', varPayload,
+          );
+          if (putResult.status >= 300) {
+            console.warn(`[pushProductToWoocommerce] PUT variation ${dv.woocommerce_id} failed: status=${putResult.status}`, putResult.body);
+          }
+        } else {
+          // Create new WC variation (new product, or stale woocommerce_id from deleted product)
+          const varResult = await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations`,
+            wcKey, wcSecret, 'POST', varPayload,
+          );
+          if (varResult.status >= 200 && varResult.status < 300) {
+            await ProductVariant.update({ woocommerce_id: varResult.body.id }, { where: { id: dv.id } });
+          } else {
+            console.warn(`[pushProductToWoocommerce] POST variation for variant ${dv.id} failed: status=${varResult.status}`, varResult.body);
+          }
+        }
+      }
     }
 
     return res.json({

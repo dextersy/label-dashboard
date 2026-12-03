@@ -23,8 +23,8 @@
 
           <div class="tw-flex tw-items-center tw-justify-between tw-py-2 tw-border-t tw-border-gray-100">
             <div>
-              <div class="tw-text-sm tw-font-medium">Include in sync</div>
-              <div class="tw-text-xs tw-text-gray-500">When brand-level sync runs, this product will be included.</div>
+              <div class="tw-text-sm tw-font-medium">Automatically push updates to WooCommerce</div>
+              <div class="tw-text-xs tw-text-gray-500">Product changes will be pushed to WooCommerce automatically.</div>
             </div>
             @if (syncToggleStep === 'matching') {
               <div class="tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-gray-500">
@@ -50,6 +50,26 @@
               </label>
             }
           </div>
+
+          <!-- Confirmation: turning off sync -->
+          @if (syncToggleStep === 'confirm-unsync') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-orange-200 tw-bg-orange-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-orange-800 tw-mb-1">Disable sync</p>
+              <p class="tw-text-sm tw-text-orange-700 tw-mb-3">
+                This product will no longer be included in WooCommerce syncs.
+                @if (product?.woocommerce_id) {
+                  Would you also like to delete it from WooCommerce?
+                }
+              </p>
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
+                @if (product?.woocommerce_id) {
+                  <button class="btn btn-sm btn-danger" (click)="confirmUnsync(true)">Disable &amp; Delete from WooCommerce</button>
+                }
+                <button class="btn btn-sm btn-secondary" (click)="confirmUnsync(false)">Disable Sync Only</button>
+                <button class="btn btn-sm btn-light" (click)="syncEnabled = true; syncToggleStep = 'idle'">Cancel</button>
+              </div>
+            </div>
+          }
 
           <!-- Confirmation: match found -->
           @if (syncToggleStep === 'confirm-match' && pendingWcMatch) {
@@ -139,8 +159,8 @@
 
           <div class="tw-flex tw-items-center tw-justify-between tw-py-2 tw-border-t tw-border-gray-100">
             <div>
-              <div class="tw-text-sm tw-font-medium">Include in sync</div>
-              <div class="tw-text-xs tw-text-gray-500">When brand-level sync runs, this product will be included.</div>
+              <div class="tw-text-sm tw-font-medium">Automatically push updates to Loyverse</div>
+              <div class="tw-text-xs tw-text-gray-500">Product changes will be pushed to Loyverse automatically.</div>
             </div>
             @if (loySyncToggleStep === 'matching') {
               <div class="tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-gray-500">
@@ -166,6 +186,26 @@
               </label>
             }
           </div>
+
+          <!-- Confirmation: turning off Loyverse sync -->
+          @if (loySyncToggleStep === 'confirm-unsync') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-orange-200 tw-bg-orange-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-orange-800 tw-mb-1">Disable Loyverse sync</p>
+              <p class="tw-text-sm tw-text-orange-700 tw-mb-3">
+                This product will no longer be included in Loyverse syncs.
+                @if (product?.loyverse_id) {
+                  Would you also like to delete it from Loyverse?
+                }
+              </p>
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
+                @if (product?.loyverse_id) {
+                  <button class="btn btn-sm btn-danger" (click)="confirmLoyUnsync(true)">Disable &amp; Delete from Loyverse</button>
+                }
+                <button class="btn btn-sm btn-secondary" (click)="confirmLoyUnsync(false)">Disable Sync Only</button>
+                <button class="btn btn-sm btn-light" (click)="loySyncEnabled = true; loySyncToggleStep = 'idle'">Cancel</button>
+              </div>
+            </div>
+          }
 
           <!-- Confirmation: match found -->
           @if (loySyncToggleStep === 'confirm-match' && pendingLoyMatch) {

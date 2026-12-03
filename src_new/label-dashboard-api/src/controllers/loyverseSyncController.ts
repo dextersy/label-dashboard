@@ -1357,10 +1357,26 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_loyverse, loyverse_inventory_location_id, track_inventory } = req.body;
+    const { sync_to_loyverse, loyverse_inventory_location_id, track_inventory, delete_from_channel } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
+
+    // If turning off sync AND delete_from_channel is requested, delete from Loyverse first
+    if (sync_to_loyverse === false && delete_from_channel === true && (product as any).loyverse_id) {
+      try {
+        const brand = await Brand.findByPk(brandId);
+        if (brand && (brand as any).loyverse_enabled) {
+          const apiKey: string | undefined = (brand as any).loyverse_api_key;
+          if (apiKey) {
+            await loyverseRequest(apiKey, 'DELETE', `/items/${(product as any).loyverse_id}`);
+            (product as any).loyverse_id = null;
+          }
+        }
+      } catch (delErr) {
+        console.warn('[updateProductLoyverseSettings] delete from Loyverse failed (non-fatal):', delErr);
+      }
+    }
 
     if (typeof sync_to_loyverse === 'boolean') {
       (product as any).sync_to_loyverse = sync_to_loyverse;
@@ -1590,10 +1606,18 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
       return res.status(502).json({ error: `Loyverse returned HTTP ${result.status}: ${msg}` });
     }
 
-    const loyItem = result.body;
+    let loyItem = result.body;
     (product as any).loyverse_id = loyItem.id;
     (product as any).sync_to_loyverse = true;
     await product.save();
+
+    // Re-fetch the item from Loyverse — the POST response often returns variants with empty
+    // stores arrays, which causes the inventory push to be skipped. A subsequent GET returns
+    // the fully-populated item with stores attached.
+    const refetchResult = await loyverseRequest(apiKey, 'GET', `/items/${loyItem.id}`);
+    if (refetchResult.status === 200 && refetchResult.body?.variants?.length > 0) {
+      loyItem = refetchResult.body;
+    }
 
     // Map dashboard variants to the Loyverse variant IDs returned by the API.
     // Use dpJson.variants (plain JSON, includes attributeValues) — same array that was passed
@@ -1606,7 +1630,7 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     for (let i = 0; i < loyVariants.length; i++) {
       const loyv = loyVariants[i];
       const dv = matchLoyverseVariant(loyv, dpVariants, i);
-      if (dv && !dv.loyverse_id) {
+      if (dv && dv.loyverse_id !== loyv.variant_id) {
         await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: dv.id } });
         dv.loyverse_id = loyv.variant_id;
       }
@@ -1629,14 +1653,18 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
       if (syncLocId != null) {
         const inventoryLevels: any[] = [];
 
-        // Collect all store IDs from the loyItem variant stores
+        // Collect all store IDs from the loyItem variant stores.
+        // For newly created items, stores may not be attached yet — fall back to brand.loyverse_store_id.
         const loyStoreIds: string[] = [];
         for (const loyv of loyVariants) {
           for (const s of (loyv.stores ?? [])) {
             if (s.store_id && !loyStoreIds.includes(s.store_id)) loyStoreIds.push(s.store_id);
           }
         }
-        console.log(`[pushProductToLoyverse] store IDs from loyItem:`, loyStoreIds);
+        if (loyStoreIds.length === 0 && (brand as any).loyverse_store_id) {
+          loyStoreIds.push((brand as any).loyverse_store_id);
+        }
+        console.log(`[pushProductToLoyverse] store IDs:`, loyStoreIds);
 
         if (dpVariants.length > 0) {
           // Product has local variants — look up inventory per variant per store
