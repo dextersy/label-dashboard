@@ -11,6 +11,8 @@ import { ProductIntegrationsTabComponent } from './components/product-integratio
 import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-page-nav/in-page-nav.component';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { AuthService } from '../../services/auth.service';
+import { ProductService } from '../../services/product.service';
+import { Product } from '../../models/product.model';
 
 @Component({
   selector: 'app-merch',
@@ -22,6 +24,8 @@ export class MerchComponent implements OnInit {
   activeTab: string = 'products';
   productId: number | null = null;
   isAdmin = false;
+  currentProduct: Product | null = null;
+  loadingProduct = false;
 
   get productNavTabs(): InPageNavTab[] {
     const tabs: InPageNavTab[] = [
@@ -36,7 +40,12 @@ export class MerchComponent implements OnInit {
     return tabs;
   }
 
-  constructor(private route: ActivatedRoute, private router: Router, private authService: AuthService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private authService: AuthService,
+    private productService: ProductService,
+  ) {}
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
@@ -45,13 +54,35 @@ export class MerchComponent implements OnInit {
     });
     this.route.params.subscribe(params => {
       if (params['id']) {
-        this.productId = parseInt(params['id'] as string, 10);
+        const newId = parseInt(params['id'] as string, 10);
+        if (newId !== this.productId) {
+          this.productId = newId;
+          this.loadProductHeader();
+        } else {
+          this.productId = newId;
+        }
+      } else {
+        this.productId = null;
+        this.currentProduct = null;
       }
     });
   }
 
   get isProductView(): boolean {
     return this.activeTab?.startsWith('product-') ?? false;
+  }
+
+  loadProductHeader(): void {
+    if (!this.productId) return;
+    this.loadingProduct = true;
+    this.productService.getProduct(this.productId).subscribe({
+      next: (p) => { this.currentProduct = p; this.loadingProduct = false; },
+      error: () => { this.loadingProduct = false; },
+    });
+  }
+
+  get productFirstImage(): string | null {
+    return this.currentProduct?.images?.[0]?.path ?? null;
   }
 
   onProductTabChange(tabId: string): void {
