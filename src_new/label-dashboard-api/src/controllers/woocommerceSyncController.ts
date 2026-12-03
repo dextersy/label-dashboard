@@ -549,7 +549,7 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
 }
 
 function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
-  const isVariable = product.has_variants && product.variants?.length > 0;
+  const isVariable = product.has_variants && product.variants?.length > 1;
   const type = isVariable ? 'variable' : 'simple';
 
   const categories = (product.categories ?? [])
