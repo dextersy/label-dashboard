@@ -1100,6 +1100,10 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           if (!(dp as any).loyverse_id) { (dp as any).loyverse_id = loyItem.id; dashChanged = true; }
           if (!(dp as any).sync_to_loyverse) { (dp as any).sync_to_loyverse = true; dashChanged = true; }
 
+          // Barcode: pull from first Loyverse variant if dashboard product has none
+          const firstLoyVariant = (loyItem.variants ?? [])[0];
+          if (firstLoyVariant?.barcode && !(dp as any).barcode) { (dp as any).barcode = firstLoyVariant.barcode; dashChanged = true; }
+
           if (dashChanged) await dp.save({ transaction: t });
 
           // Images fill

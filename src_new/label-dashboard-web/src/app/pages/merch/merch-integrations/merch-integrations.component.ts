@@ -385,12 +385,7 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   closeLoyverseSyncModal(): void {
-    if (this.loyverseSyncStep === 'results') {
-      // Reload the preview so the list reflects what was just synced.
-      this.openLoyverseSyncModal();
-    } else {
-      this.showLoyverseSyncModal = false;
-    }
+    this.showLoyverseSyncModal = false;
   }
 
   private loadLoyversePreview(): void {
