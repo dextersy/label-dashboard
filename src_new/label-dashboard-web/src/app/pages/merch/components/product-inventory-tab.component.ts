@@ -94,6 +94,7 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     },
     { key: 'quantity_after', label: 'After', align: 'right' },
     { key: 'notes', label: 'Notes', formatter: (tx) => tx.notes || '—' },
+    { key: 'createdByUser', label: 'By', formatter: (tx) => tx.createdByUser?.username || tx.createdByUser?.email_address || '—' },
   ];
 
   constructor(
@@ -170,6 +171,7 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
         // Auto-select first variant if none selected
         if (data.has_variants && !this.selectedVariantId && data.variants?.length) {
           this.selectedVariantId = data.variants[0].variant.id;
+          this.historyVariantId = data.variants[0].variant.id;
         }
       },
       error: () => { this.loadingInventory = false; },
@@ -297,6 +299,15 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
         this.notificationService.showError(err?.error?.error || 'Failed to transfer inventory.');
       },
     });
+  }
+
+  selectVariantChip(variantId: number): void {
+    this.selectedVariantId = variantId;
+    this.closeCard();
+    // Sync history filter to match the selected variant chip
+    this.historyVariantId = variantId;
+    this.historyOffset = 0;
+    this.loadHistory();
   }
 
   // --- History ---

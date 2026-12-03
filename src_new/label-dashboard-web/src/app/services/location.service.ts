@@ -55,6 +55,12 @@ export class LocationService {
     return this.http.get<any>(`${this.baseUrl}/products/${productId}/inventory/history`, { headers: this.getAuthHeaders(), params });
   }
 
+  getLocationInventoryHistory(locationId: number, productId?: number, limit = 50, offset = 0): Observable<any> {
+    let params = new HttpParams().set('limit', limit).set('offset', offset);
+    if (productId !== undefined) params = params.set('product_id', productId);
+    return this.http.get<any>(`${this.baseUrl}/locations/${locationId}/inventory/history`, { headers: this.getAuthHeaders(), params });
+  }
+
   // Product Attributes
   getProductAttributes(productId: number): Observable<ProductAttribute[]> {
     const params = new HttpParams().set('product_id', productId);

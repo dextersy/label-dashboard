@@ -72,7 +72,7 @@
                 [class.tw-bg-white]="selectedVariantId !== vi.variant.id"
                 [class.tw-text-gray-700]="selectedVariantId !== vi.variant.id"
                 [class.tw-border-gray-300]="selectedVariantId !== vi.variant.id"
-                (click)="selectedVariantId = vi.variant.id; closeCard()">
+                (click)="selectVariantChip(vi.variant.id)">
                 {{ getVariantLabel(vi.variant) }}
                 <span class="tw-ml-1 tw-opacity-70 tw-font-normal">({{ vi.total_quantity }})</span>
               </button>
@@ -300,6 +300,9 @@
           </div>
           @if (tx.notes) {
             <div class="tw-text-xs tw-text-muted tw-italic tw-truncate">{{ tx.notes }}</div>
+          }
+          @if (tx.createdByUser) {
+            <div class="tw-text-xs tw-text-muted tw-truncate">{{ tx.createdByUser.username || tx.createdByUser.email_address }}</div>
           }
         </div>
         <div class="tw-flex tw-flex-col tw-items-end tw-flex-shrink-0">

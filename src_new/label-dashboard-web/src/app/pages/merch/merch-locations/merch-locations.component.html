@@ -204,6 +204,9 @@
               <button class="tw-p-1.5 tw-rounded hover:tw-bg-blue-50 tw-text-muted hover:tw-text-blue-600 tw-transition-colors" (click)="openProductsModal(loc)" title="View products">
                 <app-icon name="package" [iconOnly]="true" />
               </button>
+              <button class="tw-p-1.5 tw-rounded hover:tw-bg-purple-50 tw-text-muted hover:tw-text-purple-600 tw-transition-colors" (click)="openHistoryModal(loc)" title="Transaction history">
+                <app-icon name="clock" [iconOnly]="true" />
+              </button>
               @if (isAdmin) {
                 <button class="tw-p-1.5 tw-rounded hover:tw-bg-gray-100 tw-text-muted hover:tw-text-gray-700 tw-transition-colors" (click)="startEdit(loc)" title="Edit">
                   <app-icon name="edit" [iconOnly]="true" />
@@ -231,3 +234,57 @@
   [locationId]="productsModalLocationId"
   (close)="productsModalShow = false">
 </app-product-filter-modal>
+
+<!-- Location transaction history modal -->
+@if (historyModalShow) {
+  <div class="modal show d-block" tabindex="-1" style="background:rgba(0,0,0,0.5);">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">{{ historyModalTitle }}</h5>
+          <button type="button" class="btn-close" (click)="closeHistoryModal()"></button>
+        </div>
+        <div class="modal-body tw-p-0">
+          <app-paginated-table
+            [data]="locationHistory"
+            [columns]="locationHistoryColumns"
+            [pagination]="locationHistoryPagination"
+            [loading]="locationHistoryLoading"
+            [showSortableHeaders]="true"
+            (pageChange)="onLocationHistoryPageChange($event)">
+
+            <ng-template #mobileRowTemplate let-tx>
+              <div class="tw-flex tw-items-start tw-justify-between tw-gap-3 tw-py-3 tw-px-4 tw-border-b tw-border-gray-100 last:tw-border-b-0">
+                <div class="tw-flex tw-flex-col tw-gap-1 tw-min-w-0">
+                  <div class="tw-flex tw-items-center tw-gap-2 tw-flex-wrap">
+                    <span class="tw-inline-flex tw-items-center tw-px-2 tw-py-0.5 tw-rounded-full tw-text-xs tw-font-medium" [ngClass]="transactionBadgeClass(tx.type)">
+                      {{ transactionLabel(tx.type) }}
+                    </span>
+                    <span class="tw-text-xs tw-text-muted">{{ tx.created_at | date:'d MMM y, HH:mm' }}</span>
+                  </div>
+                  <div class="tw-text-sm tw-font-medium tw-text-gray-800 tw-truncate">{{ tx.product?.name ?? '—' }}</div>
+                  @if (tx.variant && (tx.variant.attributeValues?.length || tx.variant.sku)) {
+                    <div class="tw-text-xs tw-text-muted tw-truncate">
+                      {{ locationHistoryColumns[2].formatter ? locationHistoryColumns[2].formatter(tx) : '' }}
+                    </div>
+                  }
+                  @if (tx.createdByUser) {
+                    <div class="tw-text-xs tw-text-muted">{{ tx.createdByUser.username || tx.createdByUser.email_address }}</div>
+                  }
+                </div>
+                <div class="tw-flex tw-flex-col tw-items-end tw-flex-shrink-0">
+                  <span class="tw-font-semibold tw-text-base"
+                    [class.tw-text-green-700]="tx.quantity_change > 0"
+                    [class.tw-text-red-600]="tx.quantity_change < 0">
+                    {{ tx.quantity_change > 0 ? '+' : '' }}{{ tx.quantity_change }}
+                  </span>
+                  <span class="tw-text-xs tw-text-muted">after: {{ tx.quantity_after }}</span>
+                </div>
+              </div>
+            </ng-template>
+          </app-paginated-table>
+        </div>
+      </div>
+    </div>
+  </div>
+}

@@ -10,6 +10,7 @@ import {
   ProductVariant,
   ProductAttributeValue,
   ProductAttribute,
+  User,
 } from '../models';
 
 interface AuthRequest extends Request {
@@ -338,6 +339,7 @@ export const getInventoryHistory = async (req: AuthRequest, res: Response) => {
       include: [
         { model: Location, as: 'location', attributes: ['id', 'name'] },
         { model: Location, as: 'relatedLocation', attributes: ['id', 'name'] },
+        { model: User, as: 'createdByUser', attributes: ['id', 'username', 'email_address'], required: false },
       ],
       order: [['created_at', 'DESC']],
       limit,
@@ -347,6 +349,61 @@ export const getInventoryHistory = async (req: AuthRequest, res: Response) => {
     res.json({ total: count, transactions: rows });
   } catch (error) {
     console.error('Get inventory history error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// GET /locations/:id/inventory/history
+export const getLocationInventoryHistory = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const locationId = parseInt(req.params.id as string, 10);
+    const productId = req.query.product_id ? parseInt(req.query.product_id as string, 10) : undefined;
+    const limit = Math.min(parseInt(req.query.limit as string || '50', 10), 200);
+    const offset = parseInt(req.query.offset as string || '0', 10);
+
+    const location = await Location.findOne({ where: { id: locationId, brand_id: brandId } });
+    if (!location) return res.status(404).json({ error: 'Location not found' });
+
+    const where: any = { location_id: locationId };
+    if (productId !== undefined) where.product_id = productId;
+
+    const { count, rows } = await InventoryTransaction.findAndCountAll({
+      where,
+      include: [
+        { model: Location, as: 'location', attributes: ['id', 'name'] },
+        { model: Location, as: 'relatedLocation', attributes: ['id', 'name'] },
+        { model: User, as: 'createdByUser', attributes: ['id', 'username', 'email_address'], required: false },
+        {
+          model: Product,
+          as: 'product',
+          attributes: ['id', 'name'],
+          where: { brand_id: brandId },
+        },
+        {
+          model: ProductVariant,
+          as: 'variant',
+          attributes: ['id', 'sku'],
+          required: false,
+          include: [
+            {
+              model: ProductAttributeValue,
+              as: 'attributeValues',
+              attributes: ['id', 'value'],
+              through: { attributes: [] },
+              include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
+            },
+          ],
+        },
+      ],
+      order: [['created_at', 'DESC']],
+      limit,
+      offset,
+    });
+
+    res.json({ total: count, transactions: rows });
+  } catch (error) {
+    console.error('Get location inventory history error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

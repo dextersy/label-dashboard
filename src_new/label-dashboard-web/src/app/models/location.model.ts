@@ -74,6 +74,11 @@ export interface InventoryTransaction {
   created_by_user_id?: number | null;
   location?: { id: number; name: string };
   relatedLocation?: { id: number; name: string } | null;
+  createdByUser?: { id: number; username?: string | null; email_address: string } | null;
+  /** Present in location-level history responses */
+  product?: { id: number; name: string } | null;
+  /** Present in location-level history responses */
+  variant?: { id: number; sku?: string | null; attributeValues?: Array<{ value: string; attribute?: { name: string } }> } | null;
   created_at?: string;
 }
 
