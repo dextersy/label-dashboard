@@ -785,6 +785,28 @@ async function syncVariantsBidirectional(
   t?: Transaction,
   syncLocationId?: number | null,
 ): Promise<any[]> {
+  const loyVariants: any[] = loyItem.variants ?? [];
+
+  // Single-variant Loyverse items are simple products on the dashboard —
+  // set price on the product itself, do not create a variant row.
+  if (loyVariants.length <= 1) {
+    const loyv = loyVariants[0];
+    if (loyv) {
+      const loyRawPrice = loyv.default_price ?? loyv.price;
+      const loyPrice = loyRawPrice != null && parseFloat(loyRawPrice) > 0 ? parseFloat(loyRawPrice) : null;
+      let changed = false;
+      if (loyPrice != null && product.price == null) { product.price = loyPrice; changed = true; }
+      if (loyv.barcode && !product.barcode) { product.barcode = loyv.barcode; changed = true; }
+      if (changed) await product.save({ transaction: t });
+      // Store the variant_id on the product's first variant row if one exists
+      const existingVariant = await ProductVariant.findOne({ where: { product_id: product.id }, transaction: t });
+      if (existingVariant && !(existingVariant as any).loyverse_id) {
+        await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: (existingVariant as any).id }, transaction: t });
+      }
+    }
+    return [];
+  }
+
   const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
   const matchedDashVarIds = new Set<number>();
   const variantLoyChanges: any[] = [];
@@ -1162,23 +1184,36 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           await uploadImageToLoyverse(apiKey, loyChanges.id, dp.__loyImageToPush).catch(() => {});
         }
 
-        // Push inventory levels if the product tracks stock
+        // Push inventory levels if the product tracks stock.
         if ((dp as any).track_inventory && (dp as any).loyverse_id) {
+          const syncLocId = await getSyncLocationId((dp as any).loyverse_inventory_location_id, brandId);
           const storeId: string | undefined = (brand as any).loyverse_store_id;
-          if (storeId) {
-            const syncLocId = await getSyncLocationId((dp as any).loyverse_inventory_location_id, brandId);
-            if (syncLocId != null) {
+          if (syncLocId != null && storeId) {
+            const isSimple = (loyItem.variants?.length ?? 0) <= 1;
+            const inventoryLevels: any[] = [];
+
+            if (isSimple) {
+              // Simple product — no variant rows on the dashboard side.
+              // GET the Loyverse item to reliably obtain the single variant ID.
+              const fetchResult = await loyverseRequest(apiKey, 'GET', `/items/${(dp as any).loyverse_id}`);
+              const loyVariantId: string | undefined = fetchResult.body?.variants?.[0]?.variant_id;
+              if (loyVariantId) {
+                const qty = await getInventoryQty(dp.id, syncLocId, null);
+                inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, stock_after: qty });
+              }
+            } else {
+              // Multi-variant product — look up variant rows
               const dpVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
-              const inventoryLevels: any[] = [];
               for (const v of dpVariants) {
                 const loyVariantId: string | null = (v as any).loyverse_id ?? null;
                 if (!loyVariantId) continue;
                 const qty = await getInventoryQty(dp.id, syncLocId, (v as any).id);
                 inventoryLevels.push({ variant_id: loyVariantId, store_id: storeId, stock_after: qty });
               }
-              if (inventoryLevels.length > 0) {
-                await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
-              }
+            }
+
+            if (inventoryLevels.length > 0) {
+              await loyverseRequest(apiKey, 'POST', '/inventory', { inventory_levels: inventoryLevels });
             }
           }
         }
