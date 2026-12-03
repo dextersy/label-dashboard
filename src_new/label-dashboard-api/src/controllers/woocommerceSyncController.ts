@@ -1263,8 +1263,12 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           wcChanges.type = 'simple';
         }
 
-        // If track_inventory is enabled, push the dashboard inventory to WC
-        if ((dp as any).track_inventory) {
+        // Variable products must never have manage_stock on the top-level product
+        const isVariableProduct = wcp.type === 'variable' || dp.has_variants;
+        if (isVariableProduct) {
+          wcChanges.manage_stock = false;
+        } else if ((dp as any).track_inventory) {
+          // If track_inventory is enabled on a simple product, push dashboard inventory to WC
           const syncLocId = await getSyncLocationId((dp as any).woocommerce_inventory_location_id, brandId);
           if (syncLocId != null) {
             const qty = await getInventoryQty((dp as any).id, syncLocId, null);
