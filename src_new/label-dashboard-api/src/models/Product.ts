@@ -21,6 +21,7 @@ interface ProductAttributes {
   loyverse_id?: string | null;
   sync_to_loyverse?: boolean;
   loyverse_inventory_location_id?: number | null;
+  barcode?: string | null;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -43,6 +44,7 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public loyverse_id?: string | null;
   public sync_to_loyverse?: boolean;
   public loyverse_inventory_location_id?: number | null;
+  public barcode?: string | null;
 
   // Association properties
   public brand?: any;
@@ -137,6 +139,10 @@ Product.init(
     },
     loyverse_inventory_location_id: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    barcode: {
+      type: DataTypes.STRING(255),
       allowNull: true,
     },
   },

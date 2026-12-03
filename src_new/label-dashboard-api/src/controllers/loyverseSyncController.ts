@@ -702,6 +702,7 @@ function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | nu
     };
     const sku = loyTruncate(product.sku ?? '', LOY_MAX_SKU_LEN);
     if (sku) varPayload.sku = sku; // omit entirely if empty
+    if (product.barcode) varPayload.barcode = product.barcode;
     // If we already have a variant linked and we're updating an existing item, preserve the variant_id.
     // Never send variant_id on item creation — Loyverse rejects it.
     const firstVariant = product.variants?.[0];
@@ -730,8 +731,10 @@ async function syncVariantsFromLoyverse(
     if (loyv) {
       const loyRawPrice = loyv.default_price ?? loyv.price;
       const loyPrice = loyRawPrice != null && parseFloat(loyRawPrice) > 0 ? parseFloat(loyRawPrice) : null;
-      if (loyPrice != null && product.price == null) {
-        product.price = loyPrice;
+      let changed = false;
+      if (loyPrice != null && product.price == null) { product.price = loyPrice; changed = true; }
+      if (loyv.barcode && !product.barcode) { product.barcode = loyv.barcode; changed = true; }
+      if (changed) {
         await product.save({ transaction: t });
       }
       // Store the variant_id on the product's first variant row if one exists

@@ -238,7 +238,7 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const { name, sku, description, price, release_id, artist_id, status } = req.body;
+    const { name, sku, barcode, description, price, release_id, artist_id, status } = req.body;
 
     if (!name) {
       return res.status(400).json({ error: 'Product name is required' });
@@ -273,6 +273,7 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
     const product = await Product.create({
       name,
       sku: sku || null,
+      barcode: barcode || null,
       description: description || null,
       price: price != null ? price : null,
       brand_id: brandId,
@@ -308,7 +309,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Product not found' });
     }
 
-    const { name, sku, description, price, release_id, artist_id, status, has_variants } = req.body;
+    const { name, sku, barcode, description, price, release_id, artist_id, status, has_variants } = req.body;
 
     // Guard: cannot enable variants if product already has non-variant inventory
     if (has_variants === true && !(product as any).has_variants) {
@@ -364,6 +365,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
     await product.update({
       name: name !== undefined ? name : product.name,
       sku: sku !== undefined ? (sku || null) : product.sku,
+      barcode: barcode !== undefined ? (barcode || null) : (product as any).barcode,
       description: description !== undefined ? (description || null) : product.description,
       price: price !== undefined ? (price != null ? price : null) : product.price,
       release_id: newReleaseId,
@@ -385,6 +387,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
     const loyChanges: Parameters<typeof pushProductChangesToLoyverse>[1] = {};
     if (name !== undefined) loyChanges.name = name;
     if (sku !== undefined) loyChanges.sku = sku || null;
+    if (barcode !== undefined) loyChanges.barcode = barcode || null;
     if (description !== undefined) loyChanges.description = description || null;
     if (price !== undefined) loyChanges.price = price != null ? price : null;
     pushProductChangesToLoyverse(productId, loyChanges);

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { switchMap, of, map } from 'rxjs';
@@ -20,7 +20,7 @@ import { NotificationService } from '../../../services/notification.service';
   templateUrl: './product-form.component.html',
   styleUrl: './product-form.component.scss',
 })
-export class ProductFormComponent implements OnInit {
+export class ProductFormComponent implements OnInit, OnDestroy {
   isEdit = false;
   productId: number | null = null;
   form: Partial<Product> = {
@@ -60,6 +60,13 @@ export class ProductFormComponent implements OnInit {
   showSplitDropdown = false;
   filteredSplitArtists: any[] = [];
 
+  // Barcode scanner
+  scannerActive = false;
+  scannerError: string | null = null;
+  private scannerStream: MediaStream | null = null;
+  private scannerAnimFrame: number | null = null;
+  @ViewChild('scannerVideo') scannerVideoRef?: ElementRef<HTMLVideoElement>;
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
@@ -87,6 +94,7 @@ export class ProductFormComponent implements OnInit {
           this.form = {
             name: product.name,
             sku: product.sku,
+            barcode: product.barcode,
             description: product.description,
             price: product.price,
             status: product.status,
@@ -396,5 +404,65 @@ export class ProductFormComponent implements OnInit {
         this.notificationService.showError('Failed to save artist splits. Please try again.');
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.stopBarcodeScanner();
+  }
+
+  async startBarcodeScanner(): Promise<void> {
+    this.scannerError = null;
+    if (!('BarcodeDetector' in window)) {
+      this.scannerError = 'Barcode scanning is not supported in this browser. Please type the barcode manually.';
+      this.scannerActive = true;
+      return;
+    }
+    try {
+      this.scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      this.scannerActive = true;
+      // Wait for the video element to be rendered
+      setTimeout(() => this.runBarcodeScanner(), 100);
+    } catch {
+      this.scannerError = 'Could not access the camera. Please check permissions.';
+      this.scannerActive = true;
+    }
+  }
+
+  private async runBarcodeScanner(): Promise<void> {
+    const video = this.scannerVideoRef?.nativeElement;
+    if (!video || !this.scannerStream) return;
+    video.srcObject = this.scannerStream;
+    await video.play();
+
+    const detector = new (window as any).BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] });
+
+    const scan = async () => {
+      if (!this.scannerActive) return;
+      try {
+        const barcodes = await detector.detect(video);
+        if (barcodes?.length) {
+          this.form.barcode = barcodes[0].rawValue;
+          this.stopBarcodeScanner();
+          return;
+        }
+      } catch { /* ignore frame errors */ }
+      this.scannerAnimFrame = requestAnimationFrame(scan);
+    };
+    this.scannerAnimFrame = requestAnimationFrame(scan);
+  }
+
+  stopBarcodeScanner(): void {
+    this.scannerActive = false;
+    if (this.scannerAnimFrame != null) {
+      cancelAnimationFrame(this.scannerAnimFrame);
+      this.scannerAnimFrame = null;
+    }
+    if (this.scannerStream) {
+      this.scannerStream.getTracks().forEach(t => t.stop());
+      this.scannerStream = null;
+    }
+    if (this.scannerVideoRef?.nativeElement) {
+      this.scannerVideoRef.nativeElement.srcObject = null;
+    }
   }
 }

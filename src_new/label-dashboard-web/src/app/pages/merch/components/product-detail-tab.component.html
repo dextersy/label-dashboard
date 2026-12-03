@@ -20,6 +20,9 @@
             @if (product.sku) {
               <span class="tw-text-muted tw-text-sm tw-font-mono">{{ product.sku }}</span>
             }
+            @if (product.barcode) {
+              <span class="tw-text-muted tw-text-xs tw-font-mono tw-block tw-mt-0.5">{{ product.barcode }}</span>
+            }
           </div>
         </div>
         @if (isAdmin) {

@@ -31,6 +31,7 @@ export interface Product {
   woocommerce_inventory_location_id?: number | null;
   loyverse_id?: string | null;
   sync_to_loyverse?: boolean;
+  barcode?: string | null;
   release?: {
     id: number;
     title: string;

@@ -449,6 +449,7 @@ export interface ProductFieldChanges {
   name?: string;
   description?: string | null;
   sku?: string | null;
+  barcode?: string | null;
   price?: number | null;
   status?: string;
 }
@@ -563,10 +564,20 @@ export async function pushProductChangesToLoyverse(
           default_price: v.price_override ?? (product as any).price ?? 0,
         }));
     } else {
-      const firstVariant = allVariants[0] as any;
+      let firstVariant = allVariants[0] as any;
+      // If there's no local variant row with a loyverse_id, fetch the existing Loyverse item
+      // to retrieve the variant_id — without it Loyverse creates a new variant on every POST.
+      if (!firstVariant?.loyverse_id) {
+        const getResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
+        if (getResult.status === 200 && getResult.body?.variants?.length > 0) {
+          firstVariant = { loyverse_id: getResult.body.variants[0].variant_id };
+        }
+      }
       const newPrice = 'price' in changes ? (changes.price ?? 0) : ((product as any).price ?? 0);
       const varPayload: any = { default_pricing_type: 'FIXED', default_price: newPrice };
       if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
+      const newBarcode = 'barcode' in changes ? changes.barcode : (product as any).barcode;
+      if (newBarcode) varPayload.barcode = newBarcode;
       payload.variants = [varPayload];
     }
 

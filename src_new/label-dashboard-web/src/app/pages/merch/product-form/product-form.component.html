@@ -18,6 +18,35 @@
       </div>
 
       <div class="tw-flex tw-flex-col tw-gap-1">
+        <label class="tw-label">Barcode</label>
+        <div class="tw-flex tw-gap-2">
+          <input type="text" class="tw-input tw-flex-1" [(ngModel)]="form.barcode" placeholder="e.g. 1234567890128" maxlength="255" #barcodeInput>
+          <button type="button"
+            class="tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-border-gray-300 tw-bg-white tw-text-gray-600 hover:tw-bg-gray-50 tw-transition-colors tw-flex-shrink-0"
+            (click)="startBarcodeScanner()"
+            title="Scan barcode with camera">
+            <app-icon name="camera" [iconOnly]="true" />
+          </button>
+        </div>
+        @if (scannerActive) {
+          <div class="tw-mt-2 tw-relative tw-rounded-lg tw-overflow-hidden tw-bg-black" style="height:200px;">
+            <video #scannerVideo autoplay playsinline class="tw-w-full tw-h-full tw-object-cover"></video>
+            <div class="tw-absolute tw-inset-x-0 tw-top-1/2 -tw-translate-y-1/2 tw-h-0.5 tw-bg-red-500 tw-opacity-70"></div>
+            <button type="button"
+              class="tw-absolute tw-top-2 tw-right-2 tw-p-1 tw-rounded-full tw-bg-black/50 tw-text-white hover:tw-bg-black/70"
+              (click)="stopBarcodeScanner()">
+              <app-icon name="x" [iconOnly]="true" style="font-size:0.9rem;" />
+            </button>
+            @if (scannerError) {
+              <div class="tw-absolute tw-inset-0 tw-flex tw-items-center tw-justify-center tw-bg-black/70 tw-text-white tw-text-sm tw-p-4 tw-text-center">
+                {{ scannerError }}
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="tw-flex tw-flex-col tw-gap-1">
         <label class="tw-label">Price</label>
         <input type="number" class="tw-input" [(ngModel)]="form.price" step="0.01" min="0" placeholder="0.00">
       </div>
