@@ -573,6 +573,7 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
     name: product.name,
     type,
     status: product.status === 'active' ? 'publish' : 'draft',
+    catalog_visibility: 'visible',
     description: product.description ?? '',
     short_description: '',
     sku: product.sku ?? '',
@@ -581,9 +582,12 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
     images,
   };
 
-  if (inventoryQty != null) {
+  // For variable products, stock is managed at the variation level — not the product level.
+  if (!isVariable && inventoryQty != null) {
     base.manage_stock = true;
     base.stock_quantity = inventoryQty;
+  } else if (isVariable) {
+    base.manage_stock = false;
   }
 
   if (isVariable) {
@@ -1168,6 +1172,24 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           )).items;
         }
 
+        // If WC has exactly 1 variation with no attribute values, it's a simple product
+        // that was incorrectly created as variable. Convert it: delete the variation and
+        // treat WC as simple so the dashboard is not infected with a spurious variant row.
+        const wcIsSingleNoAttrVariant =
+          wcp.type === 'variable' &&
+          !dp.has_variants &&
+          wcVariations.length === 1 &&
+          (wcVariations[0].attributes ?? []).length === 0;
+        if (wcIsSingleNoAttrVariant) {
+          await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations/${wcVariations[0].id}?force=true`,
+            wcKey, wcSecret, 'DELETE',
+          );
+          wcVariations = [];
+          wcp.type = 'simple';
+          wcChanges.type = 'simple';
+        }
+
         await sequelize.transaction(async (t: Transaction) => {
           dp = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId }, transaction: t });
           if (!dp) return;
@@ -1198,6 +1220,9 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
           else if (statusStatus === 'fill_wc' || statusStatus === 'conflict') { wcChanges.status = normalizeStatus(dp.status); }
 
+          // Always ensure matched products are visible in the shop
+          if (wcp.catalog_visibility !== 'visible') { wcChanges.catalog_visibility = 'visible'; }
+
           if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
           if (!dp.sync_to_woocommerce) { dp.sync_to_woocommerce = true; dashChanged = true; }
 
@@ -1225,6 +1250,18 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         });
 
         if (!dp) continue;
+
+        // If WC is variable but dashboard product is now simple, delete all WC variations
+        // and convert the WC product to simple.
+        if (wcp.type === 'variable' && !dp.has_variants) {
+          for (const wcv of wcVariations) {
+            await wcRequest(
+              `${storeUrl}/wp-json/wc/v3/products/${wcp.id}/variations/${wcv.id}?force=true`,
+              wcKey, wcSecret, 'DELETE',
+            );
+          }
+          wcChanges.type = 'simple';
+        }
 
         // If track_inventory is enabled, push the dashboard inventory to WC
         if ((dp as any).track_inventory) {
@@ -1454,6 +1491,7 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       }
     }
 
+    const syncBeingSwitchedOn = typeof sync_to_woocommerce === 'boolean' && sync_to_woocommerce === true && !(product as any).sync_to_woocommerce;
     if (typeof sync_to_woocommerce === 'boolean') {
       product.sync_to_woocommerce = sync_to_woocommerce;
     }
@@ -1475,51 +1513,114 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     }
     await product.save();
 
-    // When track_inventory is toggled OR the inventory location changes while
-    // track_inventory is already on, push the quantity from the new location to WooCommerce.
-    const shouldPushToWc = product.woocommerce_id && product.sync_to_woocommerce && (
-      trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff ||
-      (wcLocationChanged && product.track_inventory)
-    );
-    if (shouldPushToWc) {
-      try {
-        const brand = await Brand.findByPk(brandId);
-        if (brand && (brand as any).woocommerce_enabled) {
-          const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand as any;
-          if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
-            const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
-            if (storeUrl) {
-              // manageStock=false only when explicitly turning track_inventory off
-              const manageStock = !trackInventoryBeingSwitchedOff;
-              const syncLocId = manageStock ? await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId) : null;
-
-              const productQty = manageStock && syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : undefined;
-              await wcRequest(
-                `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
-                woocommerce_consumer_key, woocommerce_consumer_secret,
-                'PUT', { manage_stock: manageStock, ...(productQty !== undefined ? { stock_quantity: productQty } : {}) },
-              );
-
-              if (product.has_variants) {
-                const variants = await ProductVariant.findAll({ where: { product_id: product.id } });
-                for (const v of variants) {
-                  if ((v as any).woocommerce_id) {
-                    const varQty = manageStock && syncLocId != null ? await getInventoryQty(product.id, syncLocId, (v as any).id) : undefined;
+    if (product.woocommerce_id && product.sync_to_woocommerce) {
+      // Fire-and-forget — WC push is best-effort and must not block the response.
+      (async () => {
+        try {
+          const brand = await Brand.findByPk(brandId);
+          if (brand && (brand as any).woocommerce_enabled) {
+            const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand as any;
+            if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
+              const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
+              if (storeUrl) {
+                if (syncBeingSwitchedOn) {
+                  // Re-enabling sync — push full product details so any changes made
+                  // while sync was off are reflected in WooCommerce.
+                  const productWithDetails = await Product.findOne({
+                    where: { id: product.id, brand_id: brandId },
+                    include: [
+                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+                      { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+                      {
+                        model: ProductVariant, as: 'variants',
+                        include: [
+                          {
+                            model: ProductVariantAttribute, as: 'variantAttributes',
+                            include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+                          },
+                        ],
+                      },
+                    ],
+                  });
+                  if (productWithDetails) {
+                    const syncLocId = product.track_inventory
+                      ? await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId)
+                      : null;
+                    const inventoryQty = syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : null;
+                    const payload = buildWcProductPayload((productWithDetails as any).toJSON(), storeUrl, inventoryQty);
                     await wcRequest(
-                      `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${(v as any).woocommerce_id}`,
+                      `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
                       woocommerce_consumer_key, woocommerce_consumer_secret,
-                      'PUT', { manage_stock: manageStock, ...(varQty !== undefined ? { stock_quantity: varQty } : {}) },
+                      'PUT', payload,
                     );
+                    if (product.has_variants) {
+                      // For variable products, also push inventory to each variation
+                      if (product.track_inventory && syncLocId != null) {
+                        const variants = (productWithDetails as any).variants ?? [];
+                        for (const v of variants) {
+                          if (v.woocommerce_id) {
+                            const varQty = await getInventoryQty(product.id, syncLocId, v.id);
+                            await wcRequest(
+                              `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${v.woocommerce_id}`,
+                              woocommerce_consumer_key, woocommerce_consumer_secret,
+                              'PUT', { manage_stock: true, stock_quantity: varQty },
+                            );
+                          }
+                        }
+                      }
+                    } else {
+                      // Product is now simple — fetch and delete any WC variations that still exist
+                      const wcProductResult = await wcRequest(
+                        `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+                        woocommerce_consumer_key, woocommerce_consumer_secret, 'GET',
+                      );
+                      if (wcProductResult.status === 200 && wcProductResult.body?.type === 'variable') {
+                        const wcVars = await fetchAllWcPages(
+                          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations`,
+                          woocommerce_consumer_key, woocommerce_consumer_secret,
+                        );
+                        for (const wcv of wcVars.items) {
+                          await wcRequest(
+                            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
+                            woocommerce_consumer_key, woocommerce_consumer_secret, 'DELETE',
+                          );
+                        }
+                      }
+                    }
+                  }
+                } else if (trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff || (wcLocationChanged && product.track_inventory)) {
+                  // Inventory-only change — push manage_stock + quantity
+                  const manageStock = !trackInventoryBeingSwitchedOff;
+                  const syncLocId = manageStock ? await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId) : null;
+                  const productQty = manageStock && syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : undefined;
+                  await wcRequest(
+                    `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+                    woocommerce_consumer_key, woocommerce_consumer_secret,
+                    'PUT', { manage_stock: manageStock, ...(productQty !== undefined ? { stock_quantity: productQty } : {}) },
+                  );
+
+                  if (product.has_variants) {
+                    const variants = await ProductVariant.findAll({ where: { product_id: product.id } });
+                    for (const v of variants) {
+                      if ((v as any).woocommerce_id) {
+                        const varQty = manageStock && syncLocId != null ? await getInventoryQty(product.id, syncLocId, (v as any).id) : undefined;
+                        await wcRequest(
+                          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${(v as any).woocommerce_id}`,
+                          woocommerce_consumer_key, woocommerce_consumer_secret,
+                          'PUT', { manage_stock: manageStock, ...(varQty !== undefined ? { stock_quantity: varQty } : {}) },
+                        );
+                      }
+                    }
                   }
                 }
               }
             }
           }
+        } catch (wcErr) {
+          // Best-effort — log but don't fail the settings save
+          console.warn('[updateProductWoocommerceSettings] failed to push to WC:', wcErr);
         }
-      } catch (wcErr) {
-        // Best-effort — log but don't fail the settings save
-        console.warn('[updateProductWoocommerceSettings] failed to push manage_stock to WC:', wcErr);
-      }
+      })();
     }
 
     return res.json({
