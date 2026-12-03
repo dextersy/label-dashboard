@@ -20,11 +20,19 @@
           [disabled]="savingTrackInventory"
           (click)="toggleTrackInventory()"
           title="{{ trackInventory ? 'Disable inventory tracking' : 'Enable inventory tracking' }}">
-          <span
-            class="tw-pointer-events-none tw-inline-block tw-h-5 tw-w-5 tw-transform tw-rounded-full tw-bg-white tw-shadow tw-ring-0 tw-transition tw-duration-200 tw-ease-in-out"
-            [class.tw-translate-x-5]="trackInventory"
-            [class.tw-translate-x-0]="!trackInventory">
-          </span>
+          @if (savingTrackInventory) {
+            <span class="tw-pointer-events-none tw-inline-flex tw-h-5 tw-w-5 tw-transform tw-rounded-full tw-bg-white tw-shadow tw-ring-0 tw-items-center tw-justify-center"
+              [class.tw-translate-x-5]="trackInventory"
+              [class.tw-translate-x-0]="!trackInventory">
+              <app-icon name="spinner" class="tw-animate-spin tw-text-gray-400" style="font-size:0.65rem;" />
+            </span>
+          } @else {
+            <span
+              class="tw-pointer-events-none tw-inline-block tw-h-5 tw-w-5 tw-transform tw-rounded-full tw-bg-white tw-shadow tw-ring-0 tw-transition tw-duration-200 tw-ease-in-out"
+              [class.tw-translate-x-5]="trackInventory"
+              [class.tw-translate-x-0]="!trackInventory">
+            </span>
+          }
         </button>
       }
     </div>
