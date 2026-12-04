@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Op, Transaction } from 'sequelize';
 import { pushInventoryToChannels } from '../utils/inventorySync';
+import { sendOutOfStockNotification } from '../utils/emailService';
 import {
   sequelize,
   Product,
@@ -184,6 +185,33 @@ export const adjustInventory = async (req: AuthRequest, res: Response) => {
     // Push to external channels after the DB transaction commits (best-effort, non-blocking)
     pushInventoryToChannels(productId, parseInt(location_id, 10), resolvedVariantId, (result.inventory as any).quantity);
 
+    // Notify brand admins if stock just reached zero
+    if ((result.inventory as any).quantity === 0) {
+      let variantLabel: string | undefined;
+      if (resolvedVariantId) {
+        const variant = await ProductVariant.findByPk(resolvedVariantId, {
+          include: [{
+            model: ProductAttributeValue,
+            as: 'attributeValues',
+            include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
+          }],
+        });
+        if (variant) {
+          const avs = (variant as any).attributeValues;
+          variantLabel = avs?.length
+            ? avs.slice().sort((a: any, b: any) => (a.attribute?.name ?? '').localeCompare(b.attribute?.name ?? '')).map((av: any) => av.value).join(' / ')
+            : `Variant #${resolvedVariantId}`;
+        }
+      }
+      sendOutOfStockNotification({
+        brandId: (product as any).brand_id,
+        productId,
+        productName: (product as any).name,
+        locationName: (location as any).name,
+        variantLabel,
+      });
+    }
+
     res.json({
       location_id,
       variant_id: resolvedVariantId,
@@ -294,6 +322,29 @@ export const transferInventory = async (req: AuthRequest, res: Response) => {
     // Push updated quantities to external channels for both affected locations
     pushInventoryToChannels(productId, parseInt(from_location_id, 10), resolvedVariantId, (result.fromInventory as any).quantity);
     pushInventoryToChannels(productId, parseInt(to_location_id, 10), resolvedVariantId, (result.toInventory as any).quantity);
+
+    // Notify brand admins if the source location just reached zero
+    if ((result.fromInventory as any).quantity === 0) {
+      let variantLabel: string | undefined;
+      if (resolvedVariantId) {
+        const variant = await ProductVariant.findByPk(resolvedVariantId, {
+          include: [{ model: ProductAttribute, as: 'attributeValues', through: { attributes: [] } }],
+        });
+        if (variant) {
+          const avs = (variant as any).attributeValues;
+          variantLabel = avs?.length
+            ? avs.slice().sort((a: any, b: any) => (a.attribute?.name ?? '').localeCompare(b.attribute?.name ?? '')).map((av: any) => av.value).join(' / ')
+            : `Variant #${resolvedVariantId}`;
+        }
+      }
+      sendOutOfStockNotification({
+        brandId: (product as any).brand_id,
+        productId,
+        productName: (product as any).name,
+        locationName: (fromLocation as any).name,
+        variantLabel,
+      });
+    }
 
     res.json({
       from_location_id,

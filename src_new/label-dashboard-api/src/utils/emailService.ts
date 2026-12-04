@@ -331,6 +331,9 @@ export const sendBrandedEmail = async (
     case 'subscription_restored_email':
       subject = `Your ${templateData.PLAN_NAME} subscription for ${templateData.OWN_BRAND_NAME} has been restored`;
       break;
+    case 'inventory_out_of_stock_email':
+      subject = `Stock alert: ${templateData.PRODUCT_NAME} is out of stock at ${templateData.LOCATION_NAME}`;
+      break;
     default:
       subject = 'Notification';
   }
@@ -2313,3 +2316,57 @@ export const sendPublicWristbandOrderSavedReminderEmail = async (order: any): Pr
   }
 };
 
+
+// ─── Inventory Out-of-Stock Notification ─────────────────────────────────────
+
+export const sendOutOfStockNotification = async (params: {
+  brandId: number;
+  productId: number;
+  productName: string;
+  locationName: string;
+  variantLabel?: string;
+}): Promise<void> => {
+  try {
+    const { brandId, productId, productName, locationName, variantLabel } = params;
+
+    const recipients = await getBrandAdministrators(brandId);
+    if (recipients.length === 0) return;
+
+    const brand = await Brand.findByPk(brandId, { attributes: ['brand_name', 'logo_url', 'brand_color'] });
+    const brandName = (brand as any)?.brand_name || 'Dashboard';
+    const brandColor = (brand as any)?.brand_color || '#333333';
+    const brandLogoHtml = (brand as any)?.logo_url
+      ? `<img src="${(brand as any).logo_url}" alt="${brandName}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brandName}</div>`;
+
+    let dashboardUrl = '';
+    try {
+      const base = await getBrandFrontendUrl(brandId);
+      dashboardUrl = `${base}/merch/products/${productId}?tab=inventory`;
+    } catch {
+      // best-effort
+    }
+
+    const variantRow = variantLabel
+      ? `<tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0; width: 40%;">Variant</td>
+          <td class="detail-value" style="font-size: 15px; color: #333333; padding: 8px 0;">${variantLabel}</td>
+        </tr>`
+      : '';
+
+    const occurredAt = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+    await sendBrandedEmail(recipients, 'inventory_out_of_stock_email', {
+      BRAND_NAME: brandName,
+      BRAND_LOGO_HTML: brandLogoHtml,
+      BRAND_COLOR: brandColor,
+      PRODUCT_NAME: productName,
+      LOCATION_NAME: locationName,
+      VARIANT_ROW: variantRow,
+      OCCURRED_AT: occurredAt,
+      DASHBOARD_URL: dashboardUrl,
+    }, brandId);
+  } catch (error) {
+    console.error('sendOutOfStockNotification error:', error);
+  }
+};
