@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ElementRef, HostListener, ViewChild } from '@angular/core';
+import { Component, OnInit, OnDestroy, ElementRef, HostListener, ViewChild, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -24,8 +24,8 @@ const VISIBLE_CHIP_COUNT = 4;
   styleUrl: './product-list-tab.component.scss',
 })
 export class ProductListTabComponent implements OnInit, OnDestroy {
-  @ViewChild('barcodeFileInput') barcodeFileInput!: ElementRef<HTMLInputElement>;
   @ViewChild('categoryMoreWrap') categoryMoreWrap!: ElementRef<HTMLElement>;
+  @ViewChild('scannerVideo') scannerVideoRef!: ElementRef<HTMLVideoElement>;
 
   products: Product[] = [];
   loading = true;
@@ -35,9 +35,12 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
 
   categories: ProductCategory[] = [];
   showCategoryDropdown = false;
-  scanningBarcode = false;
+  scannerActive = false;
+  scannerError: string | null = null;
 
   private searchTimeout: any;
+  private scannerStream: MediaStream | null = null;
+  private scannerAnimFrame: number | null = null;
 
   pagination: PaginationInfo = {
     current_page: 1,
@@ -143,6 +146,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private ngZone: NgZone,
   ) {}
 
   ngOnInit(): void {
@@ -191,6 +195,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.searchTimeout) clearTimeout(this.searchTimeout);
+    this.stopBarcodeScanner();
   }
 
   get visibleCategories(): ProductCategory[] {
@@ -266,57 +271,81 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     });
   }
 
-  triggerBarcodeScanner(): void {
-    this.barcodeFileInput?.nativeElement.click();
-  }
-
-  async onBarcodeImageCapture(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    input.value = '';
-
-    const BarcodeDetectorAPI = (window as any)['BarcodeDetector'];
-    if (!BarcodeDetectorAPI) {
-      this.notificationService.showError('Barcode scanning is not supported in this browser.');
+  async openBarcodeScanner(): Promise<void> {
+    this.scannerError = null;
+    if (!('BarcodeDetector' in window)) {
+      this.scannerError = 'Barcode scanning is not supported in this browser.';
+      this.scannerActive = true;
       return;
     }
-
-    this.scanningBarcode = true;
     try {
-      const detector = new BarcodeDetectorAPI({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code'] });
-      const bitmap = await createImageBitmap(file);
-      const barcodes = await detector.detect(bitmap);
-      if (!barcodes.length) {
-        this.notificationService.showError('No barcode found in the image.');
-        this.scanningBarcode = false;
-        return;
-      }
-      const scannedValue = barcodes[0].rawValue;
-      // Try exact match first
-      this.productService.getProducts({ barcode: scannedValue, page: 1, limit: 2 }).subscribe({
-        next: (res) => {
-          this.scanningBarcode = false;
-          if (res.products.length === 1) {
-            this.router.navigate(['/merch/products', res.products[0].id]);
-          } else {
-            // Fall back to search
-            this.searchQuery = scannedValue;
-            this.currentPage = 1;
-            this.loadProducts();
-          }
-        },
-        error: () => {
-          this.scanningBarcode = false;
-          this.searchQuery = scannedValue;
+      this.scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      this.scannerActive = true;
+      setTimeout(() => this.runBarcodeScanner(), 100);
+    } catch {
+      this.scannerError = 'Could not access the camera. Please check permissions.';
+      this.scannerActive = true;
+    }
+  }
+
+  private async runBarcodeScanner(): Promise<void> {
+    const video = this.scannerVideoRef?.nativeElement;
+    if (!video || !this.scannerStream) return;
+    video.srcObject = this.scannerStream;
+    await video.play();
+
+    const detector = new (window as any).BarcodeDetector({
+      formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code'],
+    });
+
+    const scan = async () => {
+      if (!this.scannerActive) return;
+      try {
+        const barcodes = await detector.detect(video);
+        if (barcodes?.length) {
+          const scannedValue: string = barcodes[0].rawValue;
+          this.stopBarcodeScanner();
+          this.ngZone.run(() => this.applyScannedBarcode(scannedValue));
+          return;
+        }
+      } catch { /* ignore frame errors */ }
+      this.scannerAnimFrame = requestAnimationFrame(scan);
+    };
+    this.scannerAnimFrame = requestAnimationFrame(scan);
+  }
+
+  stopBarcodeScanner(): void {
+    this.scannerActive = false;
+    if (this.scannerAnimFrame != null) {
+      cancelAnimationFrame(this.scannerAnimFrame);
+      this.scannerAnimFrame = null;
+    }
+    if (this.scannerStream) {
+      this.scannerStream.getTracks().forEach(t => t.stop());
+      this.scannerStream = null;
+    }
+    if (this.scannerVideoRef?.nativeElement) {
+      this.scannerVideoRef.nativeElement.srcObject = null;
+    }
+  }
+
+  private applyScannedBarcode(value: string): void {
+    this.productService.getProducts({ barcode: value, page: 1, limit: 2 }).subscribe({
+      next: (res) => {
+        if (res.products.length === 1) {
+          this.router.navigate(['/merch/products', res.products[0].id]);
+        } else {
+          this.searchQuery = value;
           this.currentPage = 1;
           this.loadProducts();
         }
-      });
-    } catch {
-      this.scanningBarcode = false;
-      this.notificationService.showError('Failed to decode barcode.');
-    }
+      },
+      error: () => {
+        this.searchQuery = value;
+        this.currentPage = 1;
+        this.loadProducts();
+      },
+    });
   }
 
   loadProducts(): void {

@@ -28,19 +28,25 @@
             (input)="onSearchInput($any($event.target).value)" />
           <button
             class="product-search-camera-btn"
-            [class.scanning]="scanningBarcode"
-            (click)="triggerBarcodeScanner()"
+            (click)="openBarcodeScanner()"
             title="Scan barcode">
-            <app-icon [name]="scanningBarcode ? 'scan' : 'camera'" iconOnly />
+            <app-icon name="camera" iconOnly />
           </button>
-          <input
-            #barcodeFileInput
-            type="file"
-            accept="image/*"
-            capture="environment"
-            style="display:none;"
-            (change)="onBarcodeImageCapture($event)" />
         </div>
+
+        <!-- Live barcode scanner overlay -->
+        @if (scannerActive) {
+          <div class="barcode-scanner-overlay tw-mb-2">
+            <video #scannerVideo autoplay playsinline class="barcode-scanner-video"></video>
+            <div class="barcode-scanner-reticle"></div>
+            <button type="button" class="barcode-scanner-close" (click)="stopBarcodeScanner()" title="Close scanner">
+              <app-icon name="x" iconOnly />
+            </button>
+            @if (scannerError) {
+              <div class="barcode-scanner-error">{{ scannerError }}</div>
+            }
+          </div>
+        }
 
         <!-- Category filter chips -->
         <div *ngIf="categories.length > 0" class="product-category-chips-row">
