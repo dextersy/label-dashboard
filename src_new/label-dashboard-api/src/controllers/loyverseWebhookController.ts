@@ -27,6 +27,7 @@ import {
   Location,
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
+import { sendOutOfStockNotification } from '../utils/emailService';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -347,7 +348,7 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
         return res.status(200).json({ message: 'No inventory_levels in payload' });
       }
 
-      const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number }> = [];
+      const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number; productName: string }> = [];
 
       for (const inv of invLevels) {
         const variantLoyverseId: string = inv.variant_id;
@@ -475,7 +476,7 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
             source_reference: `loyverse_inv_${variantLoyverseId}`,
           } as any, { transaction: t });
 
-          channelPushQueue.push({ productId: (product as any).id, locationId: locationId!, variantId, newQty });
+          channelPushQueue.push({ productId: (product as any).id, locationId: locationId!, variantId, newQty, productName: (product as any).name });
         });
       }
 
@@ -484,6 +485,19 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
         pushInventoryToChannels(item.productId, item.locationId, item.variantId, item.newQty, {
           skipLoyverse: true,
         });
+      }
+
+      // Notify brand admins for any item that just hit zero stock
+      for (const item of channelPushQueue) {
+        if (item.newQty === 0) {
+          sendOutOfStockNotification({
+            brandId,
+            productId: item.productId,
+            productName: item.productName,
+            locationId: item.locationId,
+            variantId: item.variantId,
+          });
+        }
       }
 
       return res.status(200).json({ message: 'inventory_levels.update processed' });

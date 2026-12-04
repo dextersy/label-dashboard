@@ -187,28 +187,12 @@ export const adjustInventory = async (req: AuthRequest, res: Response) => {
 
     // Notify brand admins if stock just reached zero
     if ((result.inventory as any).quantity === 0) {
-      let variantLabel: string | undefined;
-      if (resolvedVariantId) {
-        const variant = await ProductVariant.findByPk(resolvedVariantId, {
-          include: [{
-            model: ProductAttributeValue,
-            as: 'attributeValues',
-            include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
-          }],
-        });
-        if (variant) {
-          const avs = (variant as any).attributeValues;
-          variantLabel = avs?.length
-            ? avs.slice().sort((a: any, b: any) => (a.attribute?.name ?? '').localeCompare(b.attribute?.name ?? '')).map((av: any) => av.value).join(' / ')
-            : `Variant #${resolvedVariantId}`;
-        }
-      }
       sendOutOfStockNotification({
         brandId: (product as any).brand_id,
         productId,
         productName: (product as any).name,
         locationName: (location as any).name,
-        variantLabel,
+        variantId: resolvedVariantId,
       });
     }
 
@@ -325,24 +309,12 @@ export const transferInventory = async (req: AuthRequest, res: Response) => {
 
     // Notify brand admins if the source location just reached zero
     if ((result.fromInventory as any).quantity === 0) {
-      let variantLabel: string | undefined;
-      if (resolvedVariantId) {
-        const variant = await ProductVariant.findByPk(resolvedVariantId, {
-          include: [{ model: ProductAttribute, as: 'attributeValues', through: { attributes: [] } }],
-        });
-        if (variant) {
-          const avs = (variant as any).attributeValues;
-          variantLabel = avs?.length
-            ? avs.slice().sort((a: any, b: any) => (a.attribute?.name ?? '').localeCompare(b.attribute?.name ?? '')).map((av: any) => av.value).join(' / ')
-            : `Variant #${resolvedVariantId}`;
-        }
-      }
       sendOutOfStockNotification({
         brandId: (product as any).brand_id,
         productId,
         productName: (product as any).name,
         locationName: (fromLocation as any).name,
-        variantLabel,
+        variantId: resolvedVariantId,
       });
     }
 

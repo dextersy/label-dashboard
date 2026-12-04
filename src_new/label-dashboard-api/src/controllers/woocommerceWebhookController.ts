@@ -33,6 +33,7 @@ import {
   Location,
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
+import { sendOutOfStockNotification } from '../utils/emailService';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -356,7 +357,7 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
     }
 
     // Collect post-change quantities to push to other channels after all DB work
-    const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number }> = [];
+    const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number; brandId?: number; productName?: string }> = [];
 
     if (isCancellation) {
       // Reverse the deduction from the original sale, if we processed it.
@@ -502,7 +503,7 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
             source_reference: sourceRef,
           } as any, { transaction: t });
 
-          channelPushQueue.push({ productId: (product as any).id, locationId, variantId, newQty });
+          channelPushQueue.push({ productId: (product as any).id, locationId, variantId, newQty, brandId, productName: (product as any).name });
         }
       });
     }
@@ -512,6 +513,19 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
       pushInventoryToChannels(item.productId, item.locationId, item.variantId, item.newQty, {
         skipWooCommerce: true,
       });
+    }
+
+    // Notify brand admins for any item that just hit zero stock
+    for (const item of channelPushQueue) {
+      if (item.newQty === 0 && item.brandId && item.productName) {
+        sendOutOfStockNotification({
+          brandId: item.brandId,
+          productId: item.productId,
+          productName: item.productName,
+          locationId: item.locationId,
+          variantId: item.variantId,
+        });
+      }
     }
 
     res.status(200).json({ message: 'Webhook processed', items_processed: channelPushQueue.length });
