@@ -134,8 +134,9 @@
         <p class="tw-text-center tw-text-muted tw-py-6 tw-mb-0">No variants yet. Click <strong>Add Variant</strong> to create the first one.</p>
       </div>
     } @else {
-      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-overflow-hidden tw-mb-6">
-        <table class="tw-w-full tw-text-sm">
+      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-mb-6">
+        <div class="tw-overflow-x-auto">
+        <table class="tw-w-full tw-text-sm tw-min-w-[480px]">
           <thead class="tw-bg-gray-50 tw-border-b tw-border-gray-200">
             <tr>
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Variant</th>
@@ -238,6 +239,7 @@
             }
           </tbody>
         </table>
+        </div><!-- end overflow-x-auto -->
       </div>
     }
     } <!-- end @if (hasVariants) -->
