@@ -34,6 +34,7 @@ import {
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
 import { sendOutOfStockNotification } from '../utils/emailService';
+import { resolveVariantLabel } from '../utils/merchUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -357,7 +358,7 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
     }
 
     // Collect post-change quantities to push to other channels after all DB work
-    const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number; brandId?: number; productName?: string }> = [];
+    const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number; brandId?: number; productName?: string; locationName?: string }> = [];
 
     if (isCancellation) {
       // Reverse the deduction from the original sale, if we processed it.
@@ -518,12 +519,19 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
     // Notify brand admins for any item that just hit zero stock
     for (const item of channelPushQueue) {
       if (item.newQty === 0 && item.brandId && item.productName) {
-        sendOutOfStockNotification({
-          brandId: item.brandId,
-          productId: item.productId,
-          productName: item.productName,
-          locationId: item.locationId,
-          variantId: item.variantId,
+        Promise.all([
+          item.locationName
+            ? Promise.resolve(item.locationName)
+            : Location.findByPk(item.locationId, { attributes: ['name'] }).then(l => (l as any)?.name ?? `Location #${item.locationId}`),
+          resolveVariantLabel(item.variantId),
+        ]).then(([locationName, variantLabel]) => {
+          sendOutOfStockNotification({
+            brandId: item.brandId!,
+            productId: item.productId,
+            productName: item.productName!,
+            locationName,
+            variantLabel,
+          });
         });
       }
     }

@@ -28,6 +28,7 @@ import {
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
 import { sendOutOfStockNotification } from '../utils/emailService';
+import { resolveVariantLabel } from '../utils/merchUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -348,7 +349,7 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
         return res.status(200).json({ message: 'No inventory_levels in payload' });
       }
 
-      const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number; productName: string }> = [];
+      const channelPushQueue: Array<{ productId: number; locationId: number; variantId: number | null; newQty: number; productName: string; locationName?: string }> = [];
 
       for (const inv of invLevels) {
         const variantLoyverseId: string = inv.variant_id;
@@ -490,12 +491,19 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
       // Notify brand admins for any item that just hit zero stock
       for (const item of channelPushQueue) {
         if (item.newQty === 0) {
-          sendOutOfStockNotification({
-            brandId,
-            productId: item.productId,
-            productName: item.productName,
-            locationId: item.locationId,
-            variantId: item.variantId,
+          Promise.all([
+            item.locationName
+              ? Promise.resolve(item.locationName)
+              : Location.findByPk(item.locationId, { attributes: ['name'] }).then(l => (l as any)?.name ?? `Location #${item.locationId}`),
+            resolveVariantLabel(item.variantId),
+          ]).then(([locationName, variantLabel]) => {
+            sendOutOfStockNotification({
+              brandId,
+              productId: item.productId,
+              productName: item.productName,
+              locationName,
+              variantLabel,
+            });
           });
         }
       }

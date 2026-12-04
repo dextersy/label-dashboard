@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Op, Transaction } from 'sequelize';
 import { pushInventoryToChannels } from '../utils/inventorySync';
 import { sendOutOfStockNotification } from '../utils/emailService';
+import { resolveVariantLabel } from '../utils/merchUtils';
 import {
   sequelize,
   Product,
@@ -187,12 +188,14 @@ export const adjustInventory = async (req: AuthRequest, res: Response) => {
 
     // Notify brand admins if stock just reached zero
     if ((result.inventory as any).quantity === 0) {
-      sendOutOfStockNotification({
-        brandId: (product as any).brand_id,
-        productId,
-        productName: (product as any).name,
-        locationName: (location as any).name,
-        variantId: resolvedVariantId,
+      resolveVariantLabel(resolvedVariantId).then(variantLabel => {
+        sendOutOfStockNotification({
+          brandId: (product as any).brand_id,
+          productId,
+          productName: (product as any).name,
+          locationName: (location as any).name,
+          variantLabel,
+        });
       });
     }
 
@@ -309,12 +312,14 @@ export const transferInventory = async (req: AuthRequest, res: Response) => {
 
     // Notify brand admins if the source location just reached zero
     if ((result.fromInventory as any).quantity === 0) {
-      sendOutOfStockNotification({
-        brandId: (product as any).brand_id,
-        productId,
-        productName: (product as any).name,
-        locationName: (fromLocation as any).name,
-        variantId: resolvedVariantId,
+      resolveVariantLabel(resolvedVariantId).then(variantLabel => {
+        sendOutOfStockNotification({
+          brandId: (product as any).brand_id,
+          productId,
+          productName: (product as any).name,
+          locationName: (fromLocation as any).name,
+          variantLabel,
+        });
       });
     }
 

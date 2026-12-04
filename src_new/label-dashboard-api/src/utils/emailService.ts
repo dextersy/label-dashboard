@@ -4,7 +4,7 @@ import path from 'path';
 import EmailAttempt from '../models/EmailAttempt';
 import User from '../models/User';
 import Brand from '../models/Brand';
-import { Domain, EventAccess, EventBrandCollaboration, Location, ProductVariant, ProductAttributeValue, ProductAttribute } from '../models';
+import { Domain, EventAccess, EventBrandCollaboration } from '../models';
 import { getBrandFrontendUrl } from './brandUtils';
 import { createNotificationsForUsers } from './notificationService';
 import { buildInvoicePdfBuffer } from '../controllers/subscriptionController';
@@ -2323,41 +2323,11 @@ export const sendOutOfStockNotification = async (params: {
   brandId: number;
   productId: number;
   productName: string;
-  /** Pass either locationName (string) or locationId (number) — locationId triggers a DB lookup */
-  locationName?: string;
-  locationId?: number;
+  locationName: string;
   variantLabel?: string;
-  /** Pass variantId to have the label resolved automatically from DB */
-  variantId?: number | null;
 }): Promise<void> => {
   try {
-    const { brandId, productId, productName } = params;
-
-    // Resolve location name if only ID provided
-    let locationName = params.locationName;
-    if (!locationName && params.locationId) {
-      const loc = await Location.findByPk(params.locationId, { attributes: ['name'] });
-      locationName = (loc as any)?.name ?? `Location #${params.locationId}`;
-    }
-    locationName = locationName ?? 'Unknown location';
-
-    // Resolve variant label if only ID provided
-    let variantLabel = params.variantLabel;
-    if (!variantLabel && params.variantId) {
-      const variant = await ProductVariant.findByPk(params.variantId, {
-        include: [{
-          model: ProductAttributeValue,
-          as: 'attributeValues',
-          include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }],
-        }],
-      });
-      if (variant) {
-        const avs = (variant as any).attributeValues;
-        variantLabel = avs?.length
-          ? avs.slice().sort((a: any, b: any) => (a.attribute?.name ?? '').localeCompare(b.attribute?.name ?? '')).map((av: any) => av.value).join(' / ')
-          : `Variant #${params.variantId}`;
-      }
-    }
+    const { brandId, productId, productName, locationName, variantLabel } = params;
 
     const recipients = await getBrandAdministrators(brandId);
     if (recipients.length === 0) return;
