@@ -5,30 +5,114 @@
     <app-product-list-tab />
   }
   @default {
-    <!-- Product header -->
-    @if (currentProduct) {
-      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-mx-4 tw-mt-4">
-        @if (productFirstImage) {
-          <img [src]="productFirstImage" alt="" class="tw-w-10 tw-h-10 tw-rounded-lg tw-object-cover tw-flex-shrink-0" />
+    <!-- Sticky product switcher header -->
+    @if (currentProduct || loadingProduct) {
+      <div class="product-switcher-sticky" #switcherContainer>
+
+        <!-- Trigger card -->
+        @if (currentProduct) {
+          <div class="product-switcher-card tw-bg-white tw-rounded-card tw-shadow-card tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3" [class.is-open]="switcherOpen" (click)="toggleSwitcher($event)">
+            @if (productFirstImage) {
+              <img [src]="productFirstImage" alt="" class="tw-w-10 tw-h-10 tw-rounded-lg tw-object-cover tw-flex-shrink-0" />
+            } @else {
+              <div class="tw-w-10 tw-h-10 tw-rounded-lg tw-bg-gray-100 tw-flex tw-items-center tw-justify-center tw-flex-shrink-0">
+                <svg class="tw-w-5 tw-h-5 tw-text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+              </div>
+            }
+            <div class="tw-min-w-0 tw-flex-1">
+              <span class="tw-font-semibold tw-text-sm tw-text-gray-900 tw-truncate tw-block">{{ currentProduct.name }}</span>
+              @if (currentProduct.sku) {
+                <span class="tw-text-xs tw-text-muted">{{ currentProduct.sku }}</span>
+              }
+            </div>
+            <app-icon name="chevron-down" iconOnly class="product-switcher-chevron" [class.is-open]="switcherOpen" />
+          </div>
         } @else {
-          <div class="tw-w-10 tw-h-10 tw-rounded-lg tw-bg-gray-100 tw-flex tw-items-center tw-justify-center tw-flex-shrink-0">
-            <svg class="tw-w-5 tw-h-5 tw-text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+          <!-- Loading skeleton — same as before -->
+          <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3">
+            <div class="tw-w-10 tw-h-10 tw-rounded-lg tw-bg-gray-100 tw-animate-pulse tw-flex-shrink-0"></div>
+            <div class="tw-flex tw-flex-col tw-gap-1.5 tw-flex-1">
+              <div class="tw-h-3.5 tw-bg-gray-200 tw-rounded tw-animate-pulse tw-w-48"></div>
+              <div class="tw-h-3 tw-bg-gray-100 tw-rounded tw-animate-pulse tw-w-24"></div>
+            </div>
           </div>
         }
-        <div class="tw-min-w-0 tw-flex-1">
-          <span class="tw-font-semibold tw-text-sm tw-text-gray-900 tw-truncate tw-block">{{ currentProduct.name }}</span>
-          @if (currentProduct.sku) {
-            <span class="tw-text-xs tw-text-muted">{{ currentProduct.sku }}</span>
-          }
-        </div>
-      </div>
-    } @else if (loadingProduct) {
-      <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-mx-4 tw-mt-4">
-        <div class="tw-w-10 tw-h-10 tw-rounded-lg tw-bg-gray-100 tw-animate-pulse tw-flex-shrink-0"></div>
-        <div class="tw-flex tw-flex-col tw-gap-1.5 tw-flex-1">
-          <div class="tw-h-3.5 tw-bg-gray-200 tw-rounded tw-animate-pulse tw-w-48"></div>
-          <div class="tw-h-3 tw-bg-gray-100 tw-rounded tw-animate-pulse tw-w-24"></div>
-        </div>
+
+        <!-- Dropdown panel -->
+        @if (switcherOpen) {
+          <div class="product-switcher-panel">
+
+            <!-- Search + scan -->
+            <div class="product-switcher-search-wrap">
+              <app-icon name="search" iconOnly class="switcher-search-icon" />
+              <input
+                type="text"
+                class="switcher-search-input"
+                placeholder="Search or scan…"
+                [value]="switcherQuery"
+                (input)="onSwitcherSearchInput($any($event.target).value)"
+                (click)="$event.stopPropagation()"
+                autofocus />
+              <button class="switcher-camera-btn" (click)="openSwitcherScanner(); $event.stopPropagation()" title="Scan barcode">
+                <app-icon name="camera" iconOnly />
+              </button>
+            </div>
+
+            <!-- Scanner overlay -->
+            @if (switcherScannerActive) {
+              <div class="switcher-scanner-overlay">
+                <video #switcherVideo autoplay playsinline class="switcher-scanner-video"></video>
+                <div class="switcher-scanner-reticle"></div>
+                <button type="button" class="switcher-scanner-close" (click)="stopSwitcherScanner(); $event.stopPropagation()">
+                  <app-icon name="x" iconOnly />
+                </button>
+                @if (switcherScannerError) {
+                  <div class="switcher-scanner-error">{{ switcherScannerError }}</div>
+                }
+              </div>
+            }
+
+            <!-- Product list -->
+            <div class="product-switcher-list" (click)="$event.stopPropagation()">
+              @if (switcherLoading) {
+                <div class="switcher-loading-row">
+                  @for (n of [1,2,3,4]; track n) {
+                    <div class="switcher-skeleton">
+                      <div class="sk-img"></div>
+                      <div class="sk-text"></div>
+                    </div>
+                  }
+                </div>
+              } @else if (switcherProducts.length === 0) {
+                <div class="switcher-empty">No products found</div>
+              } @else {
+                @for (product of switcherProducts; track product.id) {
+                  <div
+                    class="product-switcher-row"
+                    [class.is-current]="product.id === productId"
+                    (click)="switchToProduct(product.id)">
+                    @if (product.images?.[0]?.path) {
+                      <img [src]="product.images?.[0]?.path" [alt]="product.name" class="switcher-row-img" />
+                    } @else {
+                      <div class="switcher-row-img-placeholder"></div>
+                    }
+                    <div class="switcher-row-info">
+                      <div class="switcher-row-name">{{ product.name }}</div>
+                      @if (product.sku) {
+                        <div class="switcher-row-sku">{{ product.sku }}</div>
+                      }
+                    </div>
+                    @if (product.price != null) {
+                      <div class="switcher-row-price">₱{{ product.price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) }}</div>
+                    }
+                  </div>
+                }
+              }
+            </div>
+
+          </div>
+        }
+
       </div>
     }
 
