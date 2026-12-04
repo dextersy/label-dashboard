@@ -1,28 +1,95 @@
-<div class="container-fluid tw-py-4">
-  <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6">
-    <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
-      <h3 class="tw-mb-2">
-        <app-icon name="shopping-bag" class="tw-mr-2" />
-        Products
-      </h3>
-      <p class="tw-mb-0 tw-text-muted">Manage your merchandise products.</p>
-    </div>
-  </div>
+<div class="tw-pt-4">
 
+  <!-- Products table (full-bleed on mobile, no outer padding) -->
   <app-paginated-table
     title="Products"
     [data]="products"
     [pagination]="pagination"
     [loading]="loading"
     [columns]="columns"
-    [showSearch]="true"
+    [showSearch]="false"
     [showSortableHeaders]="true"
     [actions]="actions"
     [headerActions]="headerActions"
-    (pageChange)="onPageChange($event)"
-    (filtersChange)="onFiltersChange($event)">
+    (pageChange)="onPageChange($event)">
 
-    <ng-template #mobileRowTemplate let-item>
+    <!-- Search bar + category chips — rendered inside the table card for alignment -->
+    <ng-template #toolbarContent>
+      <div class="product-toolbar tw-px-4 sm:tw-px-card-pad tw-pb-3 tw-border-b tw-border-gray-100">
+
+        <!-- Search input -->
+        <div class="product-search-wrap tw-mb-2">
+          <app-icon name="search" iconOnly class="product-search-icon" />
+          <input
+            type="text"
+            class="product-search-input"
+            placeholder="Search products…"
+            [value]="searchQuery"
+            (input)="onSearchInput($any($event.target).value)" />
+          <button
+            class="product-search-camera-btn"
+            [class.scanning]="scanningBarcode"
+            (click)="triggerBarcodeScanner()"
+            title="Scan barcode">
+            <app-icon [name]="scanningBarcode ? 'scan' : 'camera'" iconOnly />
+          </button>
+          <input
+            #barcodeFileInput
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style="display:none;"
+            (change)="onBarcodeImageCapture($event)" />
+        </div>
+
+        <!-- Category filter chips -->
+        <div *ngIf="categories.length > 0" class="product-category-chips-row">
+
+          <!-- All chip -->
+          <button
+            class="cat-chip"
+            [class.cat-chip--active]="selectedCategoryIds.length === 0"
+            (click)="clearCategoryFilter()">
+            All
+          </button>
+
+          <!-- First N visible categories -->
+          <button
+            *ngFor="let cat of visibleCategories"
+            class="cat-chip"
+            [class.cat-chip--active]="isCategorySelected(cat.id)"
+            (click)="toggleCategory(cat.id)">
+            {{ cat.name }}
+          </button>
+
+          <!-- More dropdown -->
+          <div *ngIf="hiddenCategories.length > 0" class="cat-more-wrap" #categoryMoreWrap>
+            <button
+              class="cat-chip cat-chip--more"
+              [class.cat-chip--active]="hiddenCategorySelectedCount > 0"
+              (click)="toggleCategoryDropdown()">
+              More
+              <span *ngIf="hiddenCategorySelectedCount > 0" class="cat-more-badge">{{ hiddenCategorySelectedCount }}</span>
+              <app-icon name="chevron-down" iconOnly class="cat-more-chevron" [class.rotated]="showCategoryDropdown" />
+            </button>
+            <div *ngIf="showCategoryDropdown" class="cat-more-dropdown">
+              <button
+                *ngFor="let cat of hiddenCategories"
+                class="cat-dropdown-item"
+                (click)="toggleCategory(cat.id); $event.stopPropagation()">
+                <span class="cat-dropdown-check">
+                  <app-icon *ngIf="isCategorySelected(cat.id)" name="check" iconOnly />
+                </span>
+                {{ cat.name }}
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </ng-template>
+
+    <ng-template #mobileRowTemplate let-item let-toggleKebab="toggleKebab" let-visibleActions="visibleActions">
       <div class="product-mobile-row" (click)="router.navigate(['/merch/products', item.id])">
         <div class="product-mobile-img-wrap">
           <img *ngIf="item.images?.[0]?.path" [src]="item.images[0].path" [alt]="item.name" class="product-mobile-img" />
@@ -48,6 +115,13 @@
             {{ item.status === 'active' ? 'Active' : 'Inactive' }}
           </span>
         </div>
+        <!-- Kebab for non-primary actions (Edit, Delete) -->
+        <button *ngIf="visibleActions?.length > 1"
+          class="kebab-btn product-mobile-kebab"
+          (click)="toggleKebab($event)"
+          title="More actions">
+          <app-icon name="more-vertical" iconOnly />
+        </button>
       </div>
     </ng-template>
 
@@ -74,12 +148,9 @@
               <img src="assets/img/integrations/woocommerce.svg" alt="WooCommerce" style="height:20px;width:auto;">
               <span class="tw-font-medium">WooCommerce</span>
             </div>
-            <div class="tw-flex tw-items-center tw-gap-2">
-              <span class="tw-text-sm tw-text-muted">Delete?</span>
-              <div class="form-check form-switch tw-mb-0">
-                <input class="form-check-input" type="checkbox" role="switch"
-                  [(ngModel)]="deleteFromWoocommerce" id="deleteFromWoocommerceToggle">
-              </div>
+            <div class="form-check form-switch tw-mb-0">
+              <input class="form-check-input" type="checkbox" role="switch"
+                [(ngModel)]="deleteFromWoocommerce" id="deleteFromWoocommerceToggle">
             </div>
           </div>
 
@@ -88,12 +159,9 @@
               <img src="assets/img/integrations/loyverse.png" alt="Loyverse" style="height:20px;width:auto;">
               <span class="tw-font-medium">Loyverse</span>
             </div>
-            <div class="tw-flex tw-items-center tw-gap-2">
-              <span class="tw-text-sm tw-text-muted">Delete?</span>
-              <div class="form-check form-switch tw-mb-0">
-                <input class="form-check-input" type="checkbox" role="switch"
-                  [(ngModel)]="deleteFromLoyverse" id="deleteFromLoyverseToggle">
-              </div>
+            <div class="form-check form-switch tw-mb-0">
+              <input class="form-check-input" type="checkbox" role="switch"
+                [(ngModel)]="deleteFromLoyverse" id="deleteFromLoyverseToggle">
             </div>
           </div>
         </div>

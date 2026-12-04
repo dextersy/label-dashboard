@@ -1,17 +1,20 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy, ElementRef, HostListener, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ProductService } from '../../../services/product.service';
-import { Product } from '../../../models/product.model';
-import { PaginatedTableComponent, TableColumn, TableAction, HeaderAction, PaginationInfo, SearchFilters } from '../../../components/shared/paginated-table/paginated-table.component';
+import { Product, ProductCategory } from '../../../models/product.model';
+import { PaginatedTableComponent, TableColumn, TableAction, HeaderAction, PaginationInfo } from '../../../components/shared/paginated-table/paginated-table.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ConfirmationService } from '../../../services/confirmation.service';
+import { NotificationService } from '../../../services/notification.service';
 import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { forkJoin, of } from 'rxjs';
+
+const VISIBLE_CHIP_COUNT = 4;
 
 @Component({
   selector: 'app-product-list-tab',
@@ -20,11 +23,21 @@ import { forkJoin, of } from 'rxjs';
   templateUrl: './product-list-tab.component.html',
   styleUrl: './product-list-tab.component.scss',
 })
-export class ProductListTabComponent implements OnInit {
+export class ProductListTabComponent implements OnInit, OnDestroy {
+  @ViewChild('barcodeFileInput') barcodeFileInput!: ElementRef<HTMLInputElement>;
+  @ViewChild('categoryMoreWrap') categoryMoreWrap!: ElementRef<HTMLElement>;
+
   products: Product[] = [];
   loading = true;
   currentPage = 1;
   searchQuery = '';
+  selectedCategoryIds: number[] = [];
+
+  categories: ProductCategory[] = [];
+  showCategoryDropdown = false;
+  scanningBarcode = false;
+
+  private searchTimeout: any;
 
   pagination: PaginationInfo = {
     current_page: 1,
@@ -39,7 +52,6 @@ export class ProductListTabComponent implements OnInit {
     {
       key: 'name',
       label: 'Product',
-      searchable: true,
       sortable: true,
       cardHeader: true,
       minWidth: '200px',
@@ -74,7 +86,6 @@ export class ProductListTabComponent implements OnInit {
       },
       renderHtml: true,
     },
-    { key: 'sku', label: 'SKU', searchable: true, hidden: true },
     {
       key: 'linked_to',
       label: 'Linked To',
@@ -112,35 +123,8 @@ export class ProductListTabComponent implements OnInit {
     }
   ];
 
-  actions: TableAction[] = [
-    {
-      icon: 'eye',
-      label: 'View',
-      handler: (item: Product) => this.router.navigate(['/merch/products', item.id]),
-      primary: true,
-    },
-    {
-      icon: 'pencil',
-      label: 'Edit',
-      handler: (item: Product) => this.router.navigate(['/merch/products', item.id, 'edit']),
-    },
-    {
-      icon: 'trash',
-      label: 'Delete',
-      type: 'danger',
-      handler: (item: Product) => this.deleteProduct(item),
-    }
-  ];
-
-  headerActions: HeaderAction[] = [
-    {
-      icon: 'plus',
-      label: 'New Product',
-      type: 'primary',
-      handler: () => this.router.navigate(['/merch/products/new']),
-    }
-  ];
-
+  actions: TableAction[] = [];
+  headerActions: HeaderAction[] = [];
   isAdmin = false;
 
   // Sync-delete modal state
@@ -155,6 +139,7 @@ export class ProductListTabComponent implements OnInit {
     public router: Router,
     private sanitizer: DomSanitizer,
     private confirmationService: ConfirmationService,
+    private notificationService: NotificationService,
     private authService: AuthService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
@@ -196,16 +181,154 @@ export class ProductListTabComponent implements OnInit {
         handler: () => this.router.navigate(['/merch/products/new']),
       }
     ] : [];
+
+    this.productService.getCategories().subscribe({
+      next: (cats) => { this.categories = cats; },
+    });
+
     this.loadProducts();
+  }
+
+  ngOnDestroy(): void {
+    if (this.searchTimeout) clearTimeout(this.searchTimeout);
+  }
+
+  get visibleCategories(): ProductCategory[] {
+    return this.categories.slice(0, VISIBLE_CHIP_COUNT);
+  }
+
+  get hiddenCategories(): ProductCategory[] {
+    return this.categories.slice(VISIBLE_CHIP_COUNT);
+  }
+
+  get hiddenCategorySelectedCount(): number {
+    return this.hiddenCategories.filter(c => this.selectedCategoryIds.includes(c.id)).length;
+  }
+
+  isCategorySelected(id: number): boolean {
+    return this.selectedCategoryIds.includes(id);
+  }
+
+  toggleCategory(id: number): void {
+    if (this.selectedCategoryIds.includes(id)) {
+      this.selectedCategoryIds = this.selectedCategoryIds.filter(c => c !== id);
+    } else {
+      this.selectedCategoryIds = [...this.selectedCategoryIds, id];
+    }
+    this.currentPage = 1;
+    this.loadProducts();
+  }
+
+  clearCategoryFilter(): void {
+    this.selectedCategoryIds = [];
+    this.currentPage = 1;
+    this.loadProducts();
+  }
+
+  toggleCategoryDropdown(): void {
+    this.showCategoryDropdown = !this.showCategoryDropdown;
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (this.showCategoryDropdown) {
+      const wrap = this.categoryMoreWrap?.nativeElement;
+      if (wrap && !wrap.contains(event.target as Node)) {
+        this.showCategoryDropdown = false;
+      }
+    }
+  }
+
+  onSearchInput(value: string): void {
+    this.searchQuery = value;
+    if (this.searchTimeout) clearTimeout(this.searchTimeout);
+    this.searchTimeout = setTimeout(() => {
+      this.currentPage = 1;
+      this.tryExactMatchThenSearch(value.trim());
+    }, 400);
+  }
+
+  private tryExactMatchThenSearch(value: string): void {
+    if (!value) {
+      this.loadProducts();
+      return;
+    }
+    // Check if the value is an exact SKU or barcode match — if so, navigate directly
+    this.productService.getProducts({ barcode: value, page: 1, limit: 2 }).subscribe({
+      next: (res) => {
+        if (res.products.length === 1) {
+          this.router.navigate(['/merch/products', res.products[0].id]);
+        } else {
+          this.loadProducts();
+        }
+      },
+      error: () => this.loadProducts(),
+    });
+  }
+
+  triggerBarcodeScanner(): void {
+    this.barcodeFileInput?.nativeElement.click();
+  }
+
+  async onBarcodeImageCapture(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = '';
+
+    const BarcodeDetectorAPI = (window as any)['BarcodeDetector'];
+    if (!BarcodeDetectorAPI) {
+      this.notificationService.showError('Barcode scanning is not supported in this browser.');
+      return;
+    }
+
+    this.scanningBarcode = true;
+    try {
+      const detector = new BarcodeDetectorAPI({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code'] });
+      const bitmap = await createImageBitmap(file);
+      const barcodes = await detector.detect(bitmap);
+      if (!barcodes.length) {
+        this.notificationService.showError('No barcode found in the image.');
+        this.scanningBarcode = false;
+        return;
+      }
+      const scannedValue = barcodes[0].rawValue;
+      // Try exact match first
+      this.productService.getProducts({ barcode: scannedValue, page: 1, limit: 2 }).subscribe({
+        next: (res) => {
+          this.scanningBarcode = false;
+          if (res.products.length === 1) {
+            this.router.navigate(['/merch/products', res.products[0].id]);
+          } else {
+            // Fall back to search
+            this.searchQuery = scannedValue;
+            this.currentPage = 1;
+            this.loadProducts();
+          }
+        },
+        error: () => {
+          this.scanningBarcode = false;
+          this.searchQuery = scannedValue;
+          this.currentPage = 1;
+          this.loadProducts();
+        }
+      });
+    } catch {
+      this.scanningBarcode = false;
+      this.notificationService.showError('Failed to decode barcode.');
+    }
   }
 
   loadProducts(): void {
     this.loading = true;
-    this.productService.getProducts({
+    const params: any = {
       page: this.currentPage,
       limit: 25,
-      search: this.searchQuery,
-    }).subscribe({
+    };
+    if (this.searchQuery.trim()) params['search'] = this.searchQuery.trim();
+    if (this.selectedCategoryIds.length > 0) params['category_ids'] = this.selectedCategoryIds.join(',');
+
+    this.productService.getProducts(params).subscribe({
       next: (res) => {
         this.products = res.products;
         this.pagination = {
@@ -226,12 +349,6 @@ export class ProductListTabComponent implements OnInit {
 
   onPageChange(page: number): void {
     this.currentPage = page;
-    this.loadProducts();
-  }
-
-  onFiltersChange(filters: SearchFilters): void {
-    this.searchQuery = filters['name'] || '';
-    this.currentPage = 1;
     this.loadProducts();
   }
 

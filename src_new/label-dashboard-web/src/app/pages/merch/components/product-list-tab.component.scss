@@ -1,3 +1,183 @@
+// ─── Search bar ───────────────────────────────────────────────────────────────
+
+.product-search-wrap {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0 10px;
+  height: 42px;
+  gap: 6px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+
+  .product-search-icon {
+    color: #9ca3af;
+    flex-shrink: 0;
+  }
+
+  .product-search-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 14px;
+    color: #111827;
+    min-width: 0;
+
+    &::placeholder {
+      color: #9ca3af;
+    }
+  }
+
+  .product-search-camera-btn {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    background: none;
+    border-radius: 6px;
+    color: #6b7280;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s, color 0.15s;
+
+    &:hover {
+      background: #f3f4f6;
+      color: #111827;
+    }
+
+    &.scanning {
+      color: var(--color-primary, #6366f1);
+    }
+  }
+}
+
+// ─── Category filter chips row ─────────────────────────────────────────────────
+
+.product-category-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 9px;
+  border-radius: 20px;
+  border: 1.5px solid #e5e7eb;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+  line-height: 1.5;
+
+  &:hover {
+    border-color: #d1d5db;
+    background: #f9fafb;
+  }
+
+  &.cat-chip--active {
+    background: var(--color-primary, #6366f1);
+    border-color: var(--color-primary, #6366f1);
+    color: #fff;
+  }
+
+  &.cat-chip--more {
+    padding-right: 6px;
+  }
+}
+
+.cat-more-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.3);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cat-more-chevron {
+  transition: transform 0.2s;
+
+  &.rotated {
+    transform: rotate(180deg);
+  }
+}
+
+// ─── More dropdown ─────────────────────────────────────────────────────────────
+
+.cat-more-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.cat-more-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 160px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+  z-index: 200;
+  overflow: hidden;
+  padding: 4px 0;
+}
+
+.cat-dropdown-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 7px 12px;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  color: #374151;
+  cursor: pointer;
+  text-align: left;
+  gap: 2px;
+  transition: background 0.1s;
+
+  &:hover {
+    background: #f9fafb;
+  }
+}
+
+.cat-dropdown-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--color-primary, #6366f1);
+  margin-right: 6px;
+}
+
+// ─── Mobile product rows ───────────────────────────────────────────────────────
+
 .product-mobile-row {
   display: flex;
   align-items: center;
@@ -71,4 +251,9 @@
   font-size: 13px;
   font-weight: 600;
   color: #111827;
+}
+
+.product-mobile-kebab {
+  flex-shrink: 0;
+  margin-left: 2px;
 }
