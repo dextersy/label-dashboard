@@ -125,8 +125,6 @@ async function pushToWooCommerce(
     return;
   }
 
-  const payload = { stock_quantity: quantity, manage_stock: true };
-
   if (variantId !== null) {
     // Push to the specific variation
     const variant = await ProductVariant.findOne({
@@ -138,24 +136,32 @@ async function pushToWooCommerce(
       return;
     }
 
-    const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
-    console.log(`[inventorySync] PUT variation ${url} qty=${quantity}`);
-    const result = await wcPut(url, wcKey, wcSecret, payload);
-    if (result.status < 200 || result.status >= 300) {
-      console.warn(`[inventorySync] WC variation PUT failed (${result.status}):`, result.body);
-      if (isInvalidIdResponse(result) && variant) {
+    const variationUrl = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
+    console.log(`[inventorySync] PUT variation ${variationUrl} qty=${quantity}`);
+    const variationResult = await wcPut(variationUrl, wcKey, wcSecret, { stock_quantity: quantity, manage_stock: true });
+    if (variationResult.status < 200 || variationResult.status >= 300) {
+      console.warn(`[inventorySync] WC variation PUT failed (${variationResult.status}):`, variationResult.body);
+      if (isInvalidIdResponse(variationResult) && variant) {
         console.warn(`[inventorySync] clearing stale woocommerce_id from variant ${variantId}`);
         (variant as any).woocommerce_id = null;
         await variant.save();
       }
     } else {
-      console.log(`[inventorySync] WC variation PUT ok (${result.status})`);
+      console.log(`[inventorySync] WC variation PUT ok (${variationResult.status})`);
+      // For variable products, the parent product must have manage_stock=false —
+      // WooCommerce manages stock at the variation level, not the parent level.
+      const parentUrl = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
+      console.log(`[inventorySync] PUT parent product ${parentUrl} manage_stock=false (variable product)`);
+      const parentResult = await wcPut(parentUrl, wcKey, wcSecret, { manage_stock: false });
+      if (parentResult.status < 200 || parentResult.status >= 300) {
+        console.warn(`[inventorySync] WC parent product manage_stock=false PUT failed (${parentResult.status}):`, parentResult.body);
+      }
     }
   } else {
-    // Push to the main product
+    // Push to the main product (simple product — no variants)
     const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
     console.log(`[inventorySync] PUT product ${url} qty=${quantity}`);
-    const result = await wcPut(url, wcKey, wcSecret, payload);
+    const result = await wcPut(url, wcKey, wcSecret, { stock_quantity: quantity, manage_stock: true });
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC product PUT failed (${result.status}):`, result.body);
       if (isInvalidIdResponse(result)) {
