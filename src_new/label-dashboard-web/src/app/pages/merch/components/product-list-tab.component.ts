@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ProductService } from '../../../services/product.service';
 import { Product } from '../../../models/product.model';
@@ -8,11 +9,14 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { AuthService } from '../../../services/auth.service';
+import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
+import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
+import { forkJoin, of } from 'rxjs';
 
 @Component({
   selector: 'app-product-list-tab',
   standalone: true,
-  imports: [CommonModule, PaginatedTableComponent, IconComponent],
+  imports: [CommonModule, FormsModule, PaginatedTableComponent, IconComponent],
   templateUrl: './product-list-tab.component.html',
   styleUrl: './product-list-tab.component.scss',
 })
@@ -139,12 +143,21 @@ export class ProductListTabComponent implements OnInit {
 
   isAdmin = false;
 
+  // Sync-delete modal state
+  showSyncDeleteModal = false;
+  syncDeleteProduct: Product | null = null;
+  deleteFromWoocommerce = false;
+  deleteFromLoyverse = false;
+  syncDeleteLoading = false;
+
   constructor(
     private productService: ProductService,
     public router: Router,
     private sanitizer: DomSanitizer,
     private confirmationService: ConfirmationService,
     private authService: AuthService,
+    private woocommerceSyncService: WoocommerceSyncService,
+    private loyverseSyncService: LoyverseSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -223,6 +236,17 @@ export class ProductListTabComponent implements OnInit {
   }
 
   async deleteProduct(product: Product): Promise<void> {
+    const isSyncedToWoo = !!product.woocommerce_id;
+    const isSyncedToLoyverse = !!product.loyverse_id;
+
+    if (isSyncedToWoo || isSyncedToLoyverse) {
+      this.syncDeleteProduct = product;
+      this.deleteFromWoocommerce = false;
+      this.deleteFromLoyverse = false;
+      this.showSyncDeleteModal = true;
+      return;
+    }
+
     const confirmed = await this.confirmationService.confirm({
       title: 'Delete Product',
       message: `Delete "${product.name}"?`,
@@ -235,5 +259,47 @@ export class ProductListTabComponent implements OnInit {
     this.productService.deleteProduct(product.id).subscribe({
       next: () => this.loadProducts()
     });
+  }
+
+  cancelSyncDeleteModal(): void {
+    this.showSyncDeleteModal = false;
+    this.syncDeleteProduct = null;
+  }
+
+  confirmSyncDelete(): void {
+    if (!this.syncDeleteProduct) return;
+    const product = this.syncDeleteProduct;
+    this.syncDeleteLoading = true;
+
+    const disableCalls = [];
+    if (this.deleteFromWoocommerce && product.woocommerce_id) {
+      disableCalls.push(this.woocommerceSyncService.disableSync(product.id, true));
+    }
+    if (this.deleteFromLoyverse && product.loyverse_id) {
+      disableCalls.push(this.loyverseSyncService.disableSync(product.id, true));
+    }
+
+    const platformOps$ = disableCalls.length > 0 ? forkJoin(disableCalls) : of([]);
+    platformOps$.subscribe({
+      next: () => {
+        this.productService.deleteProduct(product.id).subscribe({
+          next: () => {
+            this.syncDeleteLoading = false;
+            this.showSyncDeleteModal = false;
+            this.syncDeleteProduct = null;
+            this.loadProducts();
+          },
+          error: () => { this.syncDeleteLoading = false; }
+        });
+      },
+      error: () => { this.syncDeleteLoading = false; }
+    });
+  }
+
+  get syncDeletePlatformNames(): string {
+    const names: string[] = [];
+    if (this.syncDeleteProduct?.woocommerce_id) names.push('WooCommerce');
+    if (this.syncDeleteProduct?.loyverse_id) names.push('Loyverse');
+    return names.join(' and ');
   }
 }

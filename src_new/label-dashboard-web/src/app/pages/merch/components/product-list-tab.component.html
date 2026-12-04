@@ -53,3 +53,58 @@
 
   </app-paginated-table>
 </div>
+
+<!-- Sync-delete modal -->
+<div *ngIf="showSyncDeleteModal" class="modal show d-block" tabindex="-1" style="background:rgba(0,0,0,0.5);">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header tw-border-b">
+        <h5 class="modal-title tw-font-semibold">Delete Product</h5>
+        <button type="button" class="btn-close" (click)="cancelSyncDeleteModal()"></button>
+      </div>
+      <div class="modal-body">
+        <p class="tw-mb-4">
+          <strong>{{ syncDeleteProduct?.name }}</strong> is currently synced to <strong>{{ syncDeletePlatformNames }}</strong>.
+          Do you want to delete the product from these platforms?
+        </p>
+
+        <div class="tw-flex tw-flex-col tw-gap-3">
+          <div *ngIf="syncDeleteProduct?.woocommerce_id" class="tw-flex tw-items-center tw-justify-between tw-p-3 tw-rounded-lg tw-border">
+            <div class="tw-flex tw-items-center tw-gap-2">
+              <img src="assets/img/integrations/woocommerce.svg" alt="WooCommerce" style="height:20px;width:auto;">
+              <span class="tw-font-medium">WooCommerce</span>
+            </div>
+            <div class="tw-flex tw-items-center tw-gap-2">
+              <span class="tw-text-sm tw-text-muted">Delete?</span>
+              <div class="form-check form-switch tw-mb-0">
+                <input class="form-check-input" type="checkbox" role="switch"
+                  [(ngModel)]="deleteFromWoocommerce" id="deleteFromWoocommerceToggle">
+              </div>
+            </div>
+          </div>
+
+          <div *ngIf="syncDeleteProduct?.loyverse_id" class="tw-flex tw-items-center tw-justify-between tw-p-3 tw-rounded-lg tw-border">
+            <div class="tw-flex tw-items-center tw-gap-2">
+              <img src="assets/img/integrations/loyverse.png" alt="Loyverse" style="height:20px;width:auto;">
+              <span class="tw-font-medium">Loyverse</span>
+            </div>
+            <div class="tw-flex tw-items-center tw-gap-2">
+              <span class="tw-text-sm tw-text-muted">Delete?</span>
+              <div class="form-check form-switch tw-mb-0">
+                <input class="form-check-input" type="checkbox" role="switch"
+                  [(ngModel)]="deleteFromLoyverse" id="deleteFromLoyverseToggle">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="cancelSyncDeleteModal()" [disabled]="syncDeleteLoading">Cancel</button>
+        <button type="button" class="btn btn-danger" (click)="confirmSyncDelete()" [disabled]="syncDeleteLoading">
+          <span *ngIf="syncDeleteLoading" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
