@@ -40,7 +40,7 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
     }
     next();
   } catch (error) {
-    return res.status(403).json({ error: 'Invalid token' });
+    return res.status(401).json({ error: 'Invalid token' });
   }
 };
 
@@ -78,7 +78,7 @@ export const authenticateAudienceToken = async (req: AuthRequest, res: Response,
     (req as any).audienceUser = audienceUser;
     next();
   } catch (error) {
-    return res.status(403).json({ error: 'Invalid token' });
+    return res.status(401).json({ error: 'Invalid token' });
   }
 };
 
