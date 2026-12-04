@@ -87,7 +87,7 @@ export const productImageUpload = multer({
 export const getProducts = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
-    const { artist_id, release_id, status, search, page = '1', limit = '25', category_id, location_id } = req.query;
+    const { artist_id, release_id, status, search, barcode, page = '1', limit = '25', category_id, category_ids, location_id } = req.query;
 
     const where: any = { brand_id: brandId };
 
@@ -101,14 +101,32 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
     if (artist_id) where.artist_id = parseInt(artist_id as string, 10);
     if (release_id) where.release_id = parseInt(release_id as string, 10);
     if (status) where.status = status;
-    if (search) {
+    if (barcode) {
+      // Exact match on SKU or barcode field (used by barcode scanner)
+      where[Op.or] = [
+        { sku: barcode },
+        { barcode: barcode },
+      ];
+    } else if (search) {
       where[Op.or] = [
         { name: { [Op.iLike]: `%${search}%` } },
         { sku: { [Op.iLike]: `%${search}%` } },
+        { barcode: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
       ];
     }
 
     const offset = (parseInt(page as string, 10) - 1) * parseInt(limit as string, 10);
+
+    // Resolve active category IDs from either category_ids (comma-separated) or category_id (single)
+    const activeCategoryIds: number[] = [];
+    if (category_ids) {
+      activeCategoryIds.push(
+        ...(category_ids as string).split(',').map(id => parseInt(id, 10)).filter(id => !isNaN(id))
+      );
+    } else if (category_id) {
+      activeCategoryIds.push(parseInt(category_id as string, 10));
+    }
 
     const categoriesInclude: any = {
       model: ProductCategory,
@@ -116,8 +134,8 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
       attributes: ['id', 'name', 'color'],
       through: { attributes: [] },
     };
-    if (category_id) {
-      categoriesInclude.where = { id: parseInt(category_id as string, 10) };
+    if (activeCategoryIds.length > 0) {
+      categoriesInclude.where = { id: { [Op.in]: activeCategoryIds } };
       categoriesInclude.required = true;
     }
 
@@ -150,7 +168,7 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
 
     // Attach stock_count only when filtering by location or category (modal use cases)
     let products: any[];
-    if ((location_id || category_id) && rows.length > 0) {
+    if ((location_id || activeCategoryIds.length > 0) && rows.length > 0) {
       const productIds = rows.map((p: any) => p.id);
       const inventoryWhere: any = { product_id: { [Op.in]: productIds } };
       if (location_id) inventoryWhere.location_id = parseInt(location_id as string, 10);
