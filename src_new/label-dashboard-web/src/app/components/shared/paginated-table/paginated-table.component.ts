@@ -110,6 +110,7 @@ export class PaginatedTableComponent implements OnInit, OnChanges, OnDestroy {
   @ContentChild('bulkOperationsContent', { static: false }) bulkOperationsContent!: TemplateRef<any>;
   @ContentChild('mobileRowTemplate', { static: false }) mobileRowTemplate!: TemplateRef<any>;
   @ContentChild('mobileHeaderTemplate', { static: false }) mobileHeaderTemplate!: TemplateRef<any>;
+  @ContentChild('toolbarContent', { static: false }) toolbarContent!: TemplateRef<any>;
 
   displayColumns: TableColumn[] = [];
 

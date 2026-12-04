@@ -119,6 +119,11 @@
           <app-icon name="x" iconOnly />
         </button>
       </div>
+      <!-- Full-width toolbar slot (search bar, filters, etc.) rendered between header and table -->
+      <ng-container *ngIf="toolbarContent">
+        <ng-container *ngTemplateOutlet="toolbarContent"></ng-container>
+      </ng-container>
+
       <div class="sm:tw-px-card-pad sm:tw-pb-card-pad">
         <div *ngIf="loading" class="tw-p-4 tw-text-center">
           <div class="loading-dots">
