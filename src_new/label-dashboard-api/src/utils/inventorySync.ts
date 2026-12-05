@@ -763,12 +763,16 @@ export async function pushVariantChangesToLoyverse(
       }
     }
 
-    // Start from the full Loyverse variants array and only update default_price where we have a match
+    // Start from the full Loyverse variants array and only update prices where we have a match.
+    // Update both default_price and per-store prices (stores[].price) — store prices take
+    // precedence over default_price in the Loyverse POS.
     const updatedVariants = loyItem.variants.map((lv: any) => {
-      if (lv.variant_id in priceByLoyverseId) {
-        return { ...lv, default_pricing_type: 'FIXED', default_price: priceByLoyverseId[lv.variant_id] };
-      }
-      return lv;
+      if (!(lv.variant_id in priceByLoyverseId)) return lv;
+      const newPrice = priceByLoyverseId[lv.variant_id];
+      const updatedStores = Array.isArray(lv.stores)
+        ? lv.stores.map((s: any) => ({ ...s, pricing_type: 'FIXED', price: newPrice }))
+        : lv.stores;
+      return { ...lv, default_pricing_type: 'FIXED', default_price: newPrice, stores: updatedStores };
     });
 
     const payload: Record<string, any> = {
