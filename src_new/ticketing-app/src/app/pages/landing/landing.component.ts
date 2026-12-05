@@ -151,7 +151,8 @@ interface PublicEvent {
                             <span class="px-2 py-0.5 text-[10px] font-mono text-yellow-400/80 border border-yellow-400/30 uppercase">{{ event.event_type.replace('_', ' ') }}</span>
                           }
                           @for (tag of (event.tags || []).slice(0, 3); track tag.id) {
-                            <span class="px-2 py-0.5 text-[10px] font-mono text-white/50 border border-white/20">{{ tag.name }}</span>
+                            <a [routerLink]="['/tag', toTagSlug(tag.name)]" (click)="$event.stopPropagation()"
+                              class="px-2 py-0.5 text-[10px] font-mono text-white/50 border border-white/20 hover:text-white/80 hover:border-white/40 transition-colors">{{ tag.name }}</a>
                           }
                         </div>
                       }
@@ -246,7 +247,8 @@ interface PublicEvent {
                         <span class="px-2 py-0.5 text-xs font-mono text-yellow-400/80 border border-yellow-400/30 uppercase tracking-wide">{{ event.event_type.replace('_', ' ') }}</span>
                       }
                       @for (tag of (event.tags || []); track tag.id) {
-                        <span class="px-2 py-0.5 text-xs font-mono text-white/40 border border-white/15">{{ tag.name }}</span>
+                        <a [routerLink]="['/tag', toTagSlug(tag.name)]"
+                          class="px-2 py-0.5 text-xs font-mono text-white/40 border border-white/15 hover:text-white/70 hover:border-white/30 transition-colors">{{ tag.name }}</a>
                       }
                     </div>
                   }
@@ -518,6 +520,10 @@ export class LandingComponent implements OnInit, OnDestroy {
     if (names.length === 1) return names[0];
     if (names.length === 2) return `${names[0]} and ${names[1]}`;
     return names.slice(0, -1).join(', ') + ', and ' + names[names.length - 1];
+  }
+
+  toTagSlug(name: string): string {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
   openShare(event: MouseEvent, ev: PublicEvent): void {

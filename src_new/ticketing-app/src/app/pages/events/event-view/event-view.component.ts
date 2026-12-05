@@ -201,7 +201,8 @@ interface PublicEventView {
                       <span class="px-2.5 py-1 text-xs font-mono text-yellow-400/80 border border-yellow-400/30 uppercase tracking-wide">{{ event()!.event_type!.replace('_', ' ') }}</span>
                     }
                     @for (tag of (event()!.tags || []); track tag.id) {
-                      <span class="px-2.5 py-1 text-xs font-mono text-white/40 border border-white/15">{{ tag.name }}</span>
+                      <a [routerLink]="['/tag', toTagSlug(tag.name)]"
+                        class="px-2.5 py-1 text-xs font-mono text-white/40 border border-white/15 hover:text-white/70 hover:border-white/30 transition-colors">{{ tag.name }}</a>
                     }
                   </div>
                 }
@@ -621,6 +622,10 @@ export class EventViewComponent implements OnInit, OnDestroy {
         this.titleService.setTitle('Event Not Found');
       }
     });
+  }
+
+  toTagSlug(name: string): string {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   }
 
   ngOnDestroy(): void {

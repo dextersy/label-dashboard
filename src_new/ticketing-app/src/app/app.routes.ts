@@ -147,6 +147,10 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/search/search.component').then(m => m.SearchComponent)
   },
   {
+    path: 'tag/:slug',
+    loadComponent: () => import('./pages/tag-events/tag-events.component').then(m => m.TagEventsComponent)
+  },
+  {
     path: 'people/:id',
     loadComponent: () => import('./pages/audience/public-profile/public-profile.component').then(m => m.PublicProfileComponent)
   },

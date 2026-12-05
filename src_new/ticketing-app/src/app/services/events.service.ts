@@ -42,6 +42,13 @@ export class EventsService {
     return this.http.post(`${this.base}/${id}/cancel`, options);
   }
 
+  getEventsByTag(tagSlugOrId: string, pastPage = 1, pastPerPage = 12): Observable<{ tag: { id: number; name: string; slug: string }; upcoming: any[]; past: any[]; past_total: number; past_page: number; past_per_page: number }> {
+    const params = new HttpParams().set('past_page', pastPage).set('past_per_page', pastPerPage);
+    return this.http.get<{ tag: { id: number; name: string; slug: string }; upcoming: any[]; past: any[]; past_total: number; past_page: number; past_per_page: number }>(
+      `${environment.apiUrl}/public/events/by-tag/${encodeURIComponent(tagSlugOrId)}`, { params }
+    );
+  }
+
   getTags(): Observable<EventTag[]> {
     return this.http.get<{ tags: EventTag[] }>(`${this.base}/tags`).pipe(map(r => r.tags));
   }

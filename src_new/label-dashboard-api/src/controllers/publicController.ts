@@ -2176,6 +2176,165 @@ export const getTicketingEvents = async (req: Request, res: Response) => {
   }
 };
 
+const toTagSlug = (name: string) =>
+  name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export const getEventsByTag = async (req: Request, res: Response) => {
+  try {
+    const { tagSlugOrId } = req.params;
+    const parsedId = parseInt(tagSlugOrId as string, 10);
+    const pastPage = Math.max(1, parseInt(req.query.past_page as string, 10) || 1);
+    const pastPerPage = Math.min(50, Math.max(1, parseInt(req.query.past_per_page as string, 10) || 12));
+
+    // Find the tag by id or by name slug
+    let tag: EventTag | null = null;
+    if (!isNaN(parsedId)) {
+      tag = await EventTag.findByPk(parsedId);
+    }
+    if (!tag) {
+      const allTags = await EventTag.findAll();
+      tag = allTags.find(t => toTagSlug(t.name) === tagSlugOrId) || null;
+    }
+    if (!tag) {
+      return res.status(404).json({ error: 'Tag not found' });
+    }
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const baseInclude = [
+      {
+        model: Brand,
+        as: 'brand',
+        attributes: ['id', 'brand_name', 'brand_color', 'logo_url'],
+        where: { is_active: true },
+        required: true,
+      },
+      {
+        model: TicketType,
+        as: 'ticketTypes',
+        attributes: ['id', 'name', 'price'],
+        where: { disabled: false },
+        required: false,
+      },
+      {
+        model: EventTag,
+        as: 'tags',
+        through: { attributes: [] },
+        attributes: ['id', 'name', 'is_custom'],
+        required: false,
+      },
+      {
+        model: EventDay,
+        as: 'days',
+        attributes: ['id', 'date_and_time', 'label'],
+        required: false,
+      },
+    ];
+
+    const tagId = tag.id;
+
+    const upcomingEvents = await Event.findAll({
+      where: {
+        status: 'published',
+        listed_on_ticketing: true,
+        [Op.and]: sequelize.literal(
+          `EXISTS (SELECT 1 FROM event_tag_mapping etm WHERE etm.event_id = "Event"."id" AND etm.tag_id = ${tagId})` +
+          ` AND ("Event"."date_and_time" >= ${sequelize.escape(startOfToday)} OR EXISTS (SELECT 1 FROM event_day ed WHERE ed.event_id = "Event"."id" AND ed.date_and_time >= ${sequelize.escape(startOfToday)}))`
+        ),
+      },
+      include: baseInclude,
+      order: [['date_and_time', 'ASC']],
+    });
+
+    const { count: pastTotal, rows: pastEvents } = await Event.findAndCountAll({
+      where: {
+        status: 'published',
+        listed_on_ticketing: true,
+        [Op.and]: sequelize.literal(
+          `EXISTS (SELECT 1 FROM event_tag_mapping etm WHERE etm.event_id = "Event"."id" AND etm.tag_id = ${tagId})` +
+          ` AND "Event"."date_and_time" < ${sequelize.escape(startOfToday)}` +
+          ` AND NOT EXISTS (SELECT 1 FROM event_day ed WHERE ed.event_id = "Event"."id" AND ed.date_and_time >= ${sequelize.escape(startOfToday)})`
+        ),
+      },
+      include: baseInclude,
+      order: [['date_and_time', 'DESC']],
+      limit: pastPerPage,
+      offset: (pastPage - 1) * pastPerPage,
+      distinct: true,
+    });
+
+    const allEvents = [...upcomingEvents, ...pastEvents];
+    const eventIds = allEvents.map(e => e.id);
+
+    const ticketCounts: Record<number, number> = {};
+    if (eventIds.length > 0) {
+      const countRows = await Ticket.findAll({
+        attributes: ['event_id', [sequelize.fn('SUM', sequelize.col('number_of_entries')), 'total']],
+        where: { event_id: { [Op.in]: eventIds }, status: { [Op.in]: ['Payment Confirmed', 'Ticket sent.'] } },
+        group: ['event_id'],
+        raw: true,
+      }) as any[];
+      for (const row of countRows) {
+        ticketCounts[row.event_id] = parseInt(row.total, 10) || 0;
+      }
+    }
+
+    const likeCounts: Record<number, number> = {};
+    if (eventIds.length > 0) {
+      const likeRows = await EventLike.findAll({
+        attributes: ['event_id', [sequelize.fn('COUNT', sequelize.col('id')), 'total']],
+        where: { event_id: { [Op.in]: eventIds } },
+        group: ['event_id'],
+        raw: true,
+      }) as any[];
+      for (const row of likeRows) {
+        likeCounts[row.event_id] = parseInt(row.total, 10) || 0;
+      }
+    }
+
+    const mapEvent = (event: Event) => {
+      const priceDisplay = getEventDisplayPriceSync(event);
+      const brand = (event as any).brand;
+      return {
+        id: event.id,
+        title: event.title,
+        date_and_time: event.date_and_time,
+        venue: event.venue,
+        poster_url: event.poster_url,
+        ticket_price: priceDisplay.amount,
+        ticket_price_display: priceDisplay.displayText,
+        ticket_naming: event.ticket_naming,
+        buy_shortlink: event.buy_shortlink,
+        is_closed: new Date() > resolveEventCloseTime(event),
+        tickets_sold: event.show_attendee_count !== false ? (ticketCounts[event.id] || 0) : undefined,
+        event_type: event.event_type || null,
+        tags: (event as any).tags || [],
+        ticketing_enabled: event.ticketing_enabled !== false,
+        external_ticket_link: event.external_ticket_link || null,
+        like_count: likeCounts[event.id] || 0,
+        brand_name: brand?.brand_name || null,
+        brand_id: brand?.id || null,
+        days: ((event as any).days || [])
+          .sort((a: any, b: any) => new Date(a.date_and_time).getTime() - new Date(b.date_and_time).getTime())
+          .map((d: any) => ({ id: d.id, date_and_time: d.date_and_time, label: d.label || null })),
+      };
+    };
+
+    return res.json({
+      tag: { id: tag.id, name: tag.name, slug: toTagSlug(tag.name) },
+      upcoming: upcomingEvents.map(mapEvent),
+      past: pastEvents.map(mapEvent),
+      past_total: pastTotal,
+      past_page: pastPage,
+      past_per_page: pastPerPage,
+    });
+  } catch (error) {
+    console.error('getEventsByTag error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
 // Generate SEO page for public events listing
 export const generateEventsListSEOPage = async (req: Request, res: Response) => {
   try {
