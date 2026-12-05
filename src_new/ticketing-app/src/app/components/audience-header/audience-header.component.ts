@@ -326,8 +326,12 @@ export class AudienceHeaderComponent implements OnInit {
     const opening = !this.notifPanelOpen();
     this.notifPanelOpen.set(opening);
     this.menuOpen.set(false);
-    if (opening && this.recentNotifs().length === 0) {
-      this.loadNotifs();
+    if (opening) {
+      this.unreadNotifCount.set(0);
+      this.audienceSocialService.markSeen().subscribe({ error: () => {} });
+      if (this.recentNotifs().length === 0) {
+        this.loadNotifs();
+      }
     }
   }
 

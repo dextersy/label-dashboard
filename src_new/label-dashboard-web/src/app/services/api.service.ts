@@ -111,4 +111,8 @@ export class ApiService {
   getUnreadNotificationCount(): Observable<any> {
     return this.http.get(`${this.baseUrl}/notifications/unread-count`, { headers: this.getAuthHeaders() });
   }
+
+  markNotificationsSeen(): Observable<any> {
+    return this.http.post(`${this.baseUrl}/notifications/seen`, {}, { headers: this.getAuthHeaders() });
+  }
 }

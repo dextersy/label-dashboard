@@ -57,6 +57,7 @@ import {
   getAudienceNotificationUnreadCount,
   markAudienceNotificationRead,
   markAllAudienceNotificationsRead,
+  markAudienceNotificationsSeen,
 } from '../controllers/social/audienceNotificationController';
 import { publicRateLimit, createPaymentRateLimit, connectionActionRateLimit } from '../middleware/rateLimiting';
 import { authenticateAudienceToken } from '../middleware/auth';
@@ -146,6 +147,7 @@ router.get('/audience/social/users/:id', authenticateAudienceToken, getAudienceU
 // Audience notifications
 router.get('/audience/notifications', authenticateAudienceToken, getAudienceNotifications);
 router.get('/audience/notifications/unread-count', authenticateAudienceToken, getAudienceNotificationUnreadCount);
+router.post('/audience/notifications/seen', authenticateAudienceToken, markAudienceNotificationsSeen);
 router.patch('/audience/notifications/:id/read', authenticateAudienceToken, markAudienceNotificationRead);
 router.post('/audience/notifications/read-all', authenticateAudienceToken, markAllAudienceNotificationsRead);
 

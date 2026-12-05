@@ -1,5 +1,5 @@
 import { Injectable, OnDestroy } from '@angular/core';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject, Observable, switchMap } from 'rxjs';
 import { ApiService } from './api.service';
 import { InAppNotification, GroupedNotification } from '../models/in-app-notification.model';
 
@@ -50,6 +50,26 @@ export class InAppNotificationService implements OnDestroy {
     this.apiService.markAllNotificationsRead().subscribe({
       next: () => this.fetchNotifications(),
       error: (err: any) => console.error('Failed to mark all notifications as read:', err)
+    });
+  }
+
+  markSeen(): void {
+    this.unreadCountSubject.next(0);
+    this.apiService.markNotificationsSeen().subscribe({
+      error: (err: any) => console.error('Failed to mark notifications seen:', err)
+    });
+  }
+
+  markSeenThenFetch(): void {
+    this.unreadCountSubject.next(0);
+    this.apiService.markNotificationsSeen().pipe(
+      switchMap(() => this.apiService.getNotifications())
+    ).subscribe({
+      next: (response: any) => {
+        this.notificationsSubject.next(response.notifications || []);
+        this.unreadCountSubject.next(response.unread_count || 0);
+      },
+      error: (err: any) => console.error('Failed to mark seen and fetch notifications:', err)
     });
   }
 

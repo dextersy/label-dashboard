@@ -4,7 +4,8 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   markNotificationsReadByType,
-  getUnreadNotificationCount
+  getUnreadNotificationCount,
+  markNotificationsSeen
 } from '../controllers/notificationController';
 import { authenticateToken } from '../middleware/auth';
 
@@ -14,6 +15,7 @@ router.use(authenticateToken);
 
 router.get('/', getNotifications);
 router.get('/unread-count', getUnreadNotificationCount);
+router.post('/seen', markNotificationsSeen);
 router.patch('/read-all', markAllNotificationsRead);
 router.patch('/read-by-type/:type', markNotificationsReadByType);
 router.patch('/:id/read', markNotificationRead);

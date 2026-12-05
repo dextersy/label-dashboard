@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
+import { Op } from 'sequelize';
 import Notification from '../models/Notification';
+import User from '../models/User';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -10,15 +12,21 @@ export const getNotifications = async (req: AuthRequest, res: Response) => {
     const userId = req.user.id;
     const brandId = req.user.brand_id;
 
+    const user = await User.findByPk(userId, { attributes: ['notification_seen_at'] });
+    const seenAt = user?.notification_seen_at;
+
+    const badgeWhere: any = { user_id: userId, brand_id: brandId, is_read: false };
+    if (seenAt) {
+      badgeWhere.created_at = { [Op.gt]: seenAt };
+    }
+
     const [notifications, unreadCount] = await Promise.all([
       Notification.findAll({
         where: { user_id: userId, brand_id: brandId },
         order: [['created_at', 'DESC']],
         limit: 50
       }),
-      Notification.count({
-        where: { user_id: userId, brand_id: brandId, is_read: false }
-      })
+      Notification.count({ where: badgeWhere })
     ]);
 
     res.json({
@@ -101,13 +109,30 @@ export const getUnreadNotificationCount = async (req: AuthRequest, res: Response
     const userId = req.user.id;
     const brandId = req.user.brand_id;
 
-    const count = await Notification.count({
-      where: { user_id: userId, brand_id: brandId, is_read: false }
-    });
+    const user = await User.findByPk(userId, { attributes: ['notification_seen_at'] });
+    const seenAt = user?.notification_seen_at;
+
+    const where: any = { user_id: userId, brand_id: brandId, is_read: false };
+    if (seenAt) {
+      where.created_at = { [Op.gt]: seenAt };
+    }
+
+    const count = await Notification.count({ where });
 
     res.json({ count });
   } catch (error) {
     console.error('Get unread notification count error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const markNotificationsSeen = async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user.id;
+    await User.update({ notification_seen_at: new Date() }, { where: { id: userId } });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Mark notifications seen error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

@@ -103,6 +103,7 @@ export class AudienceNotificationsComponent implements OnInit {
   constructor(private socialService: AudienceSocialService) {}
 
   ngOnInit(): void {
+    this.socialService.markSeen().subscribe({ error: () => {} });
     this.socialService.getNotifications().subscribe({
       next: (res) => {
         this.notifications.set(res.notifications);

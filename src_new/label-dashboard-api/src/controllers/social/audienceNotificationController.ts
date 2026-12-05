@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { Op } from 'sequelize';
 import AudienceNotification from '../../models/AudienceNotification';
 import AudienceUser from '../../models/AudienceUser';
 
@@ -33,12 +34,28 @@ export const getAudienceNotifications = async (req: Request, res: Response) => {
 export const getAudienceNotificationUnreadCount = async (req: Request, res: Response) => {
   try {
     const me = (req as any).audienceUser as AudienceUser;
-    const count = await AudienceNotification.count({
-      where: { audience_user_id: me.id, is_read: false },
-    });
+    const seenAt = me.notification_seen_at;
+
+    const where: any = { audience_user_id: me.id, is_read: false };
+    if (seenAt) {
+      where.created_at = { [Op.gt]: seenAt };
+    }
+
+    const count = await AudienceNotification.count({ where });
     return res.json({ unread_count: count });
   } catch (error) {
     console.error('getAudienceNotificationUnreadCount error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const markAudienceNotificationsSeen = async (req: Request, res: Response) => {
+  try {
+    const me = (req as any).audienceUser as AudienceUser;
+    await AudienceUser.update({ notification_seen_at: new Date() }, { where: { id: me.id } });
+    return res.json({ message: 'Seen.' });
+  } catch (error) {
+    console.error('markAudienceNotificationsSeen error:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 };

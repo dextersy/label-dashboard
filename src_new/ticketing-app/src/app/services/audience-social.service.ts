@@ -124,4 +124,12 @@ export class AudienceSocialService {
       this.headers(),
     );
   }
+
+  markSeen(): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(
+      `${this.notifBase}/seen`,
+      {},
+      this.headers(),
+    );
+  }
 }

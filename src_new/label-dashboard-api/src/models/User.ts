@@ -19,6 +19,7 @@ interface UserAttributes {
   onboarding_completed: boolean;
   google_id?: string;
   terms_accepted_at?: Date;
+  notification_seen_at?: Date;
 }
 
 interface UserCreationAttributes extends Optional<UserAttributes, 'id' | 'is_admin' | 'is_system_user' | 'brand_id' | 'onboarding_completed'> {}
@@ -40,6 +41,7 @@ class User extends Model<UserAttributes, UserCreationAttributes> implements User
   public onboarding_completed!: boolean;
   public google_id?: string;
   public terms_accepted_at?: Date;
+  public notification_seen_at?: Date;
 
   public brand?:Brand;
 
@@ -127,6 +129,10 @@ User.init(
       allowNull: true,
     },
     terms_accepted_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    notification_seen_at: {
       type: DataTypes.DATE,
       allowNull: true,
     },

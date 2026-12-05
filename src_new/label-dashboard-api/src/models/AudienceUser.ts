@@ -36,6 +36,7 @@ interface AudienceUserAttributes {
   referred_by_user_id?: number | null;
   social_discoverable?: boolean;
   is_public?: boolean;
+  notification_seen_at?: Date | null;
 }
 
 interface AudienceUserCreationAttributes extends Optional<AudienceUserAttributes, 'id'> {}
@@ -76,6 +77,7 @@ class AudienceUser extends Model<AudienceUserAttributes, AudienceUserCreationAtt
   public referred_by_user_id?: number | null;
   public social_discoverable?: boolean;
   public is_public?: boolean;
+  public notification_seen_at?: Date | null;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -215,6 +217,10 @@ AudienceUser.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
+    },
+    notification_seen_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
     },
   },
   {

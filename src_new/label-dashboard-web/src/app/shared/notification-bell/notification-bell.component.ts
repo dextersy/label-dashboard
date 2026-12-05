@@ -54,7 +54,7 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
   toggle(): void {
     this.isOpen = !this.isOpen;
     if (this.isOpen) {
-      this.notificationService.fetchNotifications();
+      this.notificationService.markSeenThenFetch();
     }
   }
 
