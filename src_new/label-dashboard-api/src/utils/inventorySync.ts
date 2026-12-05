@@ -745,31 +745,41 @@ export async function pushVariantChangesToLoyverse(
     });
     const firstLoyverseCategory = (categoryRows as any[]).map((r) => r.category).find((c: any) => c?.loyverse_id);
 
-    const payload: Record<string, any> = {
-      id: loyProductId,
-      item_name: (product as any).name,
-      track_stock: !!(product as any).track_inventory,
-      category_id: firstLoyverseCategory ? firstLoyverseCategory.loyverse_id : null,
-    };
-
-    // Build variants array — all variants with their current DB prices (including the updated one)
-    const allVariants = await ProductVariant.findAll({ where: { product_id: productId } });
-    const loyverseVariants = allVariants
-      .filter((v: any) => v.loyverse_id)
-      .map((v: any) => ({
-        variant_id: v.loyverse_id,
-        default_pricing_type: 'FIXED',
-        default_price: v.price_override ?? (product as any).price ?? 0,
-      }));
-
-    if (loyverseVariants.length === 0) {
-      console.warn(`[inventorySync] no Loyverse-linked variants for product ${productId}, skipping Loyverse variant price push`);
+    // Fetch the current item from Loyverse — we must POST back its full variants array
+    // unchanged (Loyverse rejects payloads that add or remove variants from option-based items).
+    const itemResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
+    if (itemResult.status !== 200 || !itemResult.body?.variants?.length) {
+      console.warn(`[inventorySync] could not fetch Loyverse item ${loyProductId} for variant price update (${itemResult.status}), skipping`);
       return;
     }
+    const loyItem = itemResult.body;
 
-    payload.variants = loyverseVariants;
+    // Build a lookup of loyverse_id -> current DB price from our variant records
+    const allVariants = await ProductVariant.findAll({ where: { product_id: productId } });
+    const priceByLoyverseId: Record<string, number> = {};
+    for (const v of allVariants as any[]) {
+      if (v.loyverse_id) {
+        priceByLoyverseId[v.loyverse_id] = v.price_override ?? (product as any).price ?? 0;
+      }
+    }
 
-    console.log(`[inventorySync] pushing variant ${variantId} fields to Loyverse item ${loyProductId}:`, Object.keys(changes));
+    // Start from the full Loyverse variants array and only update default_price where we have a match
+    const updatedVariants = loyItem.variants.map((lv: any) => {
+      if (lv.variant_id in priceByLoyverseId) {
+        return { ...lv, default_pricing_type: 'FIXED', default_price: priceByLoyverseId[lv.variant_id] };
+      }
+      return lv;
+    });
+
+    const payload: Record<string, any> = {
+      id: loyProductId,
+      item_name: loyItem.item_name,
+      track_stock: loyItem.track_stock,
+      category_id: loyItem.category_id ?? null,
+      variants: updatedVariants,
+    };
+
+    console.log(`[inventorySync] pushing variant ${variantId} price to Loyverse item ${loyProductId}`);
     const result = await loyversePost(apiKey, '/items', payload);
     if (result.status === 404) {
       console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
