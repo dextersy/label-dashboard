@@ -8,7 +8,7 @@ import {
   ProductAttribute,
   ProductInventory,
 } from '../models';
-import { pushVariantChangesToWooCommerce } from '../utils/inventorySync';
+import { pushVariantChangesToWooCommerce, pushVariantChangesToLoyverse } from '../utils/inventorySync';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -175,12 +175,13 @@ export const updateProductVariant = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    // Push only the changed fields to WooCommerce (best-effort, non-blocking)
-    const wcChanges: Parameters<typeof pushVariantChangesToWooCommerce>[2] = {};
-    if (sku !== undefined) wcChanges.sku = sku?.trim() || null;
-    if (price_override !== undefined) wcChanges.price_override = price_override != null ? parseFloat(price_override) : null;
-    if (status !== undefined) wcChanges.status = status;
-    pushVariantChangesToWooCommerce(productId, variantId, wcChanges);
+    // Push only the changed fields to WooCommerce and Loyverse (best-effort, non-blocking)
+    const variantChanges: Parameters<typeof pushVariantChangesToWooCommerce>[2] = {};
+    if (sku !== undefined) variantChanges.sku = sku?.trim() || null;
+    if (price_override !== undefined) variantChanges.price_override = price_override != null ? parseFloat(price_override) : null;
+    if (status !== undefined) variantChanges.status = status;
+    pushVariantChangesToWooCommerce(productId, variantId, variantChanges);
+    pushVariantChangesToLoyverse(productId, variantId, variantChanges);
 
     const full = await loadVariantWithAttributes(variantId);
     res.json(full);
