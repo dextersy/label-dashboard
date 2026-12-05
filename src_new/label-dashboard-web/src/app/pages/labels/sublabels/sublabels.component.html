@@ -62,9 +62,9 @@
             <span class="brand-card__stat-label">Fundraiser</span>
             <span class="brand-card__stat-value">₱{{ (brand.fundraiser_earnings || 0) | number:'1.2-2' }}</span>
           </div>
-          <div *ngIf="brand.platform_fees !== 0" class="brand-card__stat brand-card__stat--clickable" (click)="$event.stopPropagation(); onBreakdownButtonClick({item: brand, columnKey: 'platform_fees'})">
+          <div *ngIf="brand.platform_fees !== 0 || (brand.wristband_payments || 0) !== 0" class="brand-card__stat brand-card__stat--clickable" (click)="$event.stopPropagation(); onBreakdownButtonClick({item: brand, columnKey: 'platform_fees'})">
             <span class="brand-card__stat-label">Fees</span>
-            <span class="brand-card__stat-value">₱{{ brand.platform_fees | number:'1.2-2' }}</span>
+            <span class="brand-card__stat-value">₱{{ (brand.platform_fees + (brand.wristband_payments || 0)) | number:'1.2-2' }}</span>
           </div>
           <div *ngIf="brand.payments !== 0" class="brand-card__stat brand-card__stat--clickable" (click)="$event.stopPropagation(); onBreakdownButtonClick({item: brand, columnKey: 'payments'})">
             <span class="brand-card__stat-label">Payouts</span>

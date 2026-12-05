@@ -97,9 +97,9 @@
               <span>Less: Platform Fees</span>
               <span class="tw-text-danger">−₱{{ childBrand.event_platform_fees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
-            <div class="bd-row" *ngIf="(childBrand.add_on_payments || 0) > 0">
+            <div class="bd-row" *ngIf="(childBrand.wristband_payments || 0) > 0">
               <span>Less: Add-on Payments</span>
-              <span class="tw-text-danger">−₱{{ (childBrand.add_on_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+              <span class="tw-text-danger">−₱{{ (childBrand.wristband_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
             <div class="bd-row bd-row--sep tw-text-muted">
               <span>Processing Fees</span>
@@ -145,8 +145,8 @@
         <!-- Platform Fees Breakdown -->
         <ng-container *ngIf="breakdownType === 'platform_fees' && childBrand">
           <div class="bd-total-row">
-            <span>Total Platform Fees</span>
-            <strong class="tw-text-danger">₱{{ childBrand.platform_fees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
+            <span>Total Fees</span>
+            <strong class="tw-text-danger">₱{{ (childBrand.platform_fees + (childBrand.wristband_payments || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
           </div>
           <div class="bd-rows">
             <div class="bd-row">
@@ -161,10 +161,14 @@
               <span>Fundraiser Platform Fees</span>
               <span class="tw-text-danger">₱{{ (childBrand.fundraiser_platform_fees || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
+            <div class="bd-row" *ngIf="(childBrand.wristband_payments || 0) > 0">
+              <span>Wristband Sales</span>
+              <span class="tw-text-[#8b5cf6]">₱{{ (childBrand.wristband_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+            </div>
           </div>
           <div class="bd-info">
             <app-icon name="info" />
-            Platform fees are charged on music sales, event tickets, and fundraiser donations, deducted before calculating net earnings.
+            Platform fees are charged on music sales, event tickets, and fundraiser donations. Wristband sales are add-on payments collected from sublabels.
           </div>
         </ng-container>
 
@@ -183,9 +187,9 @@
               <span>Less: Platform Fees</span>
               <span class="tw-text-danger">−₱{{ aggregatedTotals.event_platform_fees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
-            <div class="bd-row" *ngIf="(aggregatedTotals.add_on_payments || 0) > 0">
+            <div class="bd-row" *ngIf="(aggregatedTotals.wristband_payments || 0) > 0">
               <span>Less: Add-on Payments</span>
-              <span class="tw-text-danger">−₱{{ (aggregatedTotals.add_on_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+              <span class="tw-text-danger">−₱{{ (aggregatedTotals.wristband_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
             <div class="bd-row bd-row--sep tw-text-muted">
               <span>Processing Fees</span>
@@ -205,7 +209,7 @@
         <!-- Total Platform Fees Breakdown -->
         <ng-container *ngIf="breakdownType === 'total_platform_fees' && aggregatedTotals">
           <div class="bd-total-row">
-            <span>Total Platform Fees</span>
+            <span>Total Fees</span>
             <strong class="tw-text-danger">₱{{ (aggregatedTotals.total_platform_fees || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</strong>
           </div>
           <div class="bd-rows">
@@ -217,10 +221,14 @@
               <span>Event Platform Fees</span>
               <span class="tw-text-warning">₱{{ (aggregatedTotals.aggregated_event_platform_fees || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
+            <div class="bd-row" *ngIf="(aggregatedTotals.wristband_payments || 0) > 0">
+              <span>Wristband Sales</span>
+              <span class="tw-text-[#8b5cf6]">₱{{ (aggregatedTotals.wristband_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+            </div>
           </div>
           <div class="bd-info">
             <app-icon name="info" />
-            Aggregated platform fees across all sublabels, split by music and event sources.
+            Aggregated fees across all sublabels, split by music, event, and wristband sources.
           </div>
         </ng-container>
 

@@ -153,6 +153,7 @@ export interface ChildBrand {
   artist_payments: number;
   payments: number;
   add_on_payments: number;
+  wristband_payments: number;
   platform_fees: number;
   music_platform_fees: number;
   event_platform_fees: number;

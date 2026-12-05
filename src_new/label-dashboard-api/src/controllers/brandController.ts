@@ -1282,6 +1282,7 @@ interface ChildBrandData {
   artist_payments: number;
   payments: number;
   add_on_payments: number;
+  wristband_payments: number;
   platform_fees: number;
   music_platform_fees: number;
   event_platform_fees: number;
@@ -1549,13 +1550,18 @@ export const getChildBrands = async (req: Request, res: Response) => {
     }
 
     // BATCH 8: EventAddOnPayments — reuse allEventIds already fetched above
+    // One query: balance-only sum (for earnings calc) + all-methods sum (for wristband display)
     const addOnPaymentsByBrand = new Map<number, number>();
+    const wristbandPaymentsByBrand = new Map<number, number>();
     if (allEventIds.length > 0) {
       const addOnRows = await EventAddOnPayment.findAll({
-        attributes: ['event_id', [fn('SUM', col('amount')), 'total']],
+        attributes: [
+          'event_id',
+          [literal(`SUM(CASE WHEN method = 'balance' THEN amount ELSE 0 END)`), 'balance_total'],
+          [fn('SUM', col('amount')), 'all_total'],
+        ],
         where: {
           event_id: { [Op.in]: allEventIds },
-          method: 'balance',
           status: 'succeeded',
           ...(paidDateCond ? { createdAt: paidDateCond } : {}),
         },
@@ -1564,7 +1570,9 @@ export const getChildBrands = async (req: Request, res: Response) => {
       }) as any[];
       for (const row of addOnRows) {
         const bId = eventIdToBrandId.get(row.event_id);
-        if (bId) addOnPaymentsByBrand.set(bId, (addOnPaymentsByBrand.get(bId) || 0) + (parseFloat(row.total) || 0));
+        if (!bId) continue;
+        addOnPaymentsByBrand.set(bId, (addOnPaymentsByBrand.get(bId) || 0) + (parseFloat(row.balance_total) || 0));
+        wristbandPaymentsByBrand.set(bId, (wristbandPaymentsByBrand.get(bId) || 0) + (parseFloat(row.all_total) || 0));
       }
     }
 
@@ -1598,6 +1606,7 @@ export const getChildBrands = async (req: Request, res: Response) => {
       const eventPlatformFees = eventPlatformFeesByBrand.get(bId) || 0;
       const eventProcessingFees = eventProcessingFeesByBrand.get(bId) || 0;
       const addOnPayments = addOnPaymentsByBrand.get(bId) || 0;
+      const wristbandPayments = wristbandPaymentsByBrand.get(bId) || 0;
       const eventEarnings = eventSales - eventPlatformFees - addOnPayments;
       const eventEstimatedTax = (eventSales - eventProcessingFees) * 0.005;
 
@@ -1634,6 +1643,7 @@ export const getChildBrands = async (req: Request, res: Response) => {
         artist_payments: artistPayments,
         payments: payments,
         add_on_payments: addOnPayments,
+        wristband_payments: wristbandPayments,
         platform_fees: musicPlatformFees + eventPlatformFees + fundraiserPlatformFees,
         music_platform_fees: musicPlatformFees,
         event_platform_fees: eventPlatformFees,

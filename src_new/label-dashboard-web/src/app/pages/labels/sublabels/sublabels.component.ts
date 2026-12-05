@@ -191,10 +191,10 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
       type: 'number',
       sortable: true,
       align: 'right',
-      formatter: (item: ChildBrand) => `₱${item.platform_fees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      formatter: (item: ChildBrand) => `₱${(item.platform_fees + (item.wristband_payments || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       showBreakdownButton: true
     },
-    { 
+    {
       key: 'balance', 
       label: 'Balance',
       type: 'number',
@@ -443,7 +443,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   }
 
   getTotalPlatformFees(): number {
-    return this.childBrands.reduce((total, brand) => total + brand.platform_fees, 0);
+    return this.childBrands.reduce((total, brand) => total + brand.platform_fees + (brand.wristband_payments || 0), 0);
   }
 
   // Calculate aggregated totals for event earnings
@@ -468,7 +468,9 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
       event_earnings: 0,
       music_platform_fees: this.childBrands.reduce((total, brand) => total + (brand.music_platform_fees || 0), 0),
       aggregated_event_platform_fees: this.childBrands.reduce((total, brand) => total + (brand.event_platform_fees || 0), 0),
-      total_platform_fees: this.childBrands.reduce((total, brand) => total + (brand.platform_fees || 0), 0)
+      add_on_payments: this.childBrands.reduce((total, brand) => total + (brand.add_on_payments || 0), 0),
+      wristband_payments: this.childBrands.reduce((total, brand) => total + (brand.wristband_payments || 0), 0),
+      total_platform_fees: this.childBrands.reduce((total, brand) => total + (brand.platform_fees || 0) + (brand.wristband_payments || 0), 0)
     };
   }
 

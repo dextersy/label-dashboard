@@ -10,6 +10,7 @@ export interface AggregatedTotals {
   event_estimated_tax: number;
   event_earnings: number;
   add_on_payments?: number;
+  wristband_payments?: number;
   music_platform_fees?: number;
   aggregated_event_platform_fees?: number;
   total_platform_fees?: number;
@@ -111,13 +112,15 @@ export class EarningsBreakdownModalComponent {
       raw.push({ label: 'Platform Fees', color: '#ef4444', value: this.childBrand.fundraiser_platform_fees || 0 });
 
     } else if (this.breakdownType === 'platform_fees' && this.childBrand) {
-      const t = this.childBrand.platform_fees;
+      const wristband = this.childBrand.wristband_payments || 0;
+      const t = this.childBrand.platform_fees + wristband;
       if (t <= 0) return [];
       total = t;
       raw.push({ label: 'Music Fees', color: '#0891b2', value: this.childBrand.music_platform_fees });
       raw.push({ label: 'Event Fees', color: '#d97706', value: this.childBrand.event_platform_fees });
       const ff = this.childBrand.fundraiser_platform_fees || 0;
       if (ff > 0) raw.push({ label: 'Fundraiser Fees', color: '#ef4444', value: ff });
+      if (wristband > 0) raw.push({ label: 'Wristband Sales', color: '#8b5cf6', value: wristband });
 
     } else if (this.breakdownType === 'total_event' && this.aggregatedTotals) {
       const gross = this.aggregatedTotals.event_sales;
@@ -135,6 +138,8 @@ export class EarningsBreakdownModalComponent {
       total = t;
       raw.push({ label: 'Music Fees', color: '#0891b2', value: this.aggregatedTotals.music_platform_fees || 0 });
       raw.push({ label: 'Event Fees', color: '#d97706', value: this.aggregatedTotals.aggregated_event_platform_fees || 0 });
+      const wa = this.aggregatedTotals.wristband_payments || 0;
+      if (wa > 0) raw.push({ label: 'Wristband Sales', color: '#8b5cf6', value: wa });
     }
 
     if (total <= 0) return [];
