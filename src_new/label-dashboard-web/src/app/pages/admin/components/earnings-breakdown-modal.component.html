@@ -97,9 +97,9 @@
               <span>Less: Platform Fees</span>
               <span class="tw-text-danger">−₱{{ childBrand.event_platform_fees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
-            <div class="bd-row" *ngIf="(childBrand.wristband_payments || 0) > 0">
+            <div class="bd-row" *ngIf="(childBrand.add_on_payments || 0) > 0">
               <span>Less: Add-on Payments</span>
-              <span class="tw-text-danger">−₱{{ (childBrand.wristband_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+              <span class="tw-text-danger">−₱{{ (childBrand.add_on_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
             <div class="bd-row bd-row--sep tw-text-muted">
               <span>Processing Fees</span>
@@ -187,9 +187,9 @@
               <span>Less: Platform Fees</span>
               <span class="tw-text-danger">−₱{{ aggregatedTotals.event_platform_fees.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
-            <div class="bd-row" *ngIf="(aggregatedTotals.wristband_payments || 0) > 0">
+            <div class="bd-row" *ngIf="(aggregatedTotals.add_on_payments || 0) > 0">
               <span>Less: Add-on Payments</span>
-              <span class="tw-text-danger">−₱{{ (aggregatedTotals.wristband_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
+              <span class="tw-text-danger">−₱{{ (aggregatedTotals.add_on_payments || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
             </div>
             <div class="bd-row bd-row--sep tw-text-muted">
               <span>Processing Fees</span>
