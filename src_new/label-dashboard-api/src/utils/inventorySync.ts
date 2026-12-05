@@ -778,6 +778,10 @@ export async function pushVariantChangesToLoyverse(
       category_id: loyItem.category_id ?? null,
       variants: updatedVariants,
     };
+    // Carry over option names — Loyverse requires these when variants have option values
+    if (loyItem.option1_name) payload.option1_name = loyItem.option1_name;
+    if (loyItem.option2_name) payload.option2_name = loyItem.option2_name;
+    if (loyItem.option3_name) payload.option3_name = loyItem.option3_name;
 
     console.log(`[inventorySync] pushing variant ${variantId} price to Loyverse item ${loyProductId}`);
     const result = await loyversePost(apiKey, '/items', payload);
