@@ -379,20 +379,52 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
             console.log(`[loyverseWebhook] no api key, cannot resolve variant ${variantLoyverseId}`);
             continue;
           }
-          const itemResult = await loyverseRequest(apiKey, 'GET', `/items?variant_ids=${variantLoyverseId}`).catch(() => null);
-          const allItems: any[] = itemResult?.body?.items ?? [];
-          const loyItem = allItems.find((item: any) =>
-            Array.isArray(item.variants) && item.variants.some((v: any) => v.variant_id === variantLoyverseId)
-          );
+          // Loyverse /items does not support filtering by variant_id, so we paginate
+          // through all items until we find the one containing this variant UUID.
+          let loyItem: any = null;
+          let cursor: string | undefined;
+          do {
+            const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+            const pageResult = await loyverseRequest(apiKey, 'GET', `/items${qs}`).catch(() => null);
+            if (!pageResult || pageResult.status < 200 || pageResult.status >= 300) break;
+            const pageItems: any[] = pageResult.body?.items ?? [];
+            loyItem = pageItems.find((item: any) =>
+              Array.isArray(item.variants) && item.variants.some((v: any) => v.variant_id === variantLoyverseId)
+            ) ?? null;
+            cursor = loyItem ? undefined : (pageResult.body?.cursor ?? undefined);
+          } while (!loyItem && cursor);
+
           if (!loyItem?.id) {
             console.log(`[loyverseWebhook] Loyverse API could not resolve variant ${variantLoyverseId}`);
             continue;
           }
+          console.log(`[loyverseWebhook] resolved Loyverse item id=${loyItem.id} name="${loyItem.item_name}" reference_id=${loyItem.reference_id ?? 'none'} variants=${loyItem.variants?.length ?? 0}`);
           product = await Product.findOne({
             where: { loyverse_id: loyItem.id, brand_id: brandId } as any,
           });
+          console.log(`[loyverseWebhook] loyverse_id lookup → ${product ? `matched product id=${(product as any).id}` : 'no match'}`);
+
+          // Fallback: match by SKU if loyverse_id isn't stored on the product yet.
+          // For simple products the SKU lives on the item's reference_id or on its
+          // single variant's reference_id.
           if (!product) {
-            console.log(`[loyverseWebhook] no product matched loyverse item id=${loyItem.id} (variant ${variantLoyverseId})`);
+            const loySku: string | undefined =
+              loyItem.reference_id ?? loyItem.variants?.[0]?.reference_id;
+            console.log(`[loyverseWebhook] attempting SKU fallback with loySku=${loySku ?? 'none'}`);
+            if (loySku) {
+              product = await Product.findOne({
+                where: { sku: loySku, brand_id: brandId } as any,
+              });
+              console.log(`[loyverseWebhook] SKU fallback → ${product ? `matched product id=${(product as any).id}` : 'no match'}`);
+              if (product) {
+                console.log(`[loyverseWebhook] matched product ${(product as any).id} by SKU "${loySku}", storing loyverse_id`);
+                await (product as any).update({ loyverse_id: loyItem.id });
+              }
+            }
+          }
+
+          if (!product) {
+            console.log(`[loyverseWebhook] no product matched loyverse item id=${loyItem.id} sku=${loyItem.reference_id ?? loyItem.variants?.[0]?.reference_id ?? 'none'} (variant ${variantLoyverseId})`);
             continue;
           }
 
