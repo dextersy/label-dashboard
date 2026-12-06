@@ -1,7 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { FinancialService } from '../../../services/financial.service';
 import { NotificationService } from '../../../services/notification.service';
@@ -14,8 +15,10 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './product-expenses-tab.component.html',
 })
-export class ProductExpensesTabComponent implements OnInit {
+export class ProductExpensesTabComponent implements OnInit, OnDestroy {
   productId: number | null = null;
+
+  private routeSub?: Subscription;
   expenses: any[] = [];
   totalExpenses = 0;
   loading = true;
@@ -39,11 +42,17 @@ export class ProductExpensesTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    const id = this.route.snapshot.params['id'];
-    if (id) {
-      this.productId = parseInt(id as string, 10);
-      this.loadExpenses();
-    }
+    this.routeSub = this.route.params.subscribe(params => {
+      const id = params['id'];
+      if (id) {
+        this.productId = parseInt(id as string, 10);
+        this.loadExpenses();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
   }
 
   loadExpenses(): void {

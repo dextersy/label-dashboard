@@ -1,8 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { FinancialService } from '../../../services/financial.service';
 import { NotificationService } from '../../../services/notification.service';
@@ -16,8 +16,10 @@ import { InPageNavComponent, InPageNavTab } from '../../../components/shared/in-
   imports: [CommonModule, FormsModule, IconComponent, InPageNavComponent],
   templateUrl: './product-sales-tab.component.html',
 })
-export class ProductSalesTabComponent implements OnInit {
+export class ProductSalesTabComponent implements OnInit, OnDestroy {
   productId: number | null = null;
+
+  private routeSub?: Subscription;
   loading = true;
   isAdmin = false;
 
@@ -60,11 +62,17 @@ export class ProductSalesTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    const id = this.route.snapshot.params['id'];
-    if (id) {
-      this.productId = parseInt(id as string, 10);
-      this.loadData();
-    }
+    this.routeSub = this.route.params.subscribe(params => {
+      const id = params['id'];
+      if (id) {
+        this.productId = parseInt(id as string, 10);
+        this.loadData();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
   }
 
   loadData(): void {

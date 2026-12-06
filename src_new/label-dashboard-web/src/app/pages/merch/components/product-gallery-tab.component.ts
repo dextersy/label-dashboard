@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -11,6 +11,7 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { FileUploadComponent } from '../../../components/shared/file-upload/file-upload.component';
 import { PlanLimitService } from '../../../services/plan-limit.service';
 import { AuthService } from '../../../services/auth.service';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-product-gallery-tab',
@@ -19,7 +20,7 @@ import { AuthService } from '../../../services/auth.service';
   templateUrl: './product-gallery-tab.component.html',
   styleUrl: './product-gallery-tab.component.scss',
 })
-export class ProductGalleryTabComponent implements OnInit {
+export class ProductGalleryTabComponent implements OnInit, OnDestroy {
   productId: number | null = null;
   images: ProductImage[] = [];
   loading = false;
@@ -41,6 +42,8 @@ export class ProductGalleryTabComponent implements OnInit {
   // Kebab menu (mobile)
   openKebabMenuId: number | null = null;
 
+  private routeSub?: Subscription;
+
   constructor(
     private route: ActivatedRoute,
     private productService: ProductService,
@@ -51,11 +54,17 @@ export class ProductGalleryTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    const id = this.route.snapshot.params['id'];
-    if (id) {
-      this.productId = parseInt(id as string, 10);
-      this.loadImages();
-    }
+    this.routeSub = this.route.params.subscribe(params => {
+      const id = params['id'];
+      if (id) {
+        this.productId = parseInt(id as string, 10);
+        this.loadImages();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
   }
 
   loadImages(): void {

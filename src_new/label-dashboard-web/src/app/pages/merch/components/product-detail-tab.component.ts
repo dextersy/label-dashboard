@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -6,7 +6,7 @@ import { ProductService } from '../../../services/product.service';
 import { Product, ProductArtistSplit, ProductCategory } from '../../../models/product.model';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { AuthService } from '../../../services/auth.service';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-product-detail-tab',
@@ -15,12 +15,14 @@ import { forkJoin } from 'rxjs';
   templateUrl: './product-detail-tab.component.html',
   styleUrl: './product-detail-tab.component.scss',
 })
-export class ProductDetailTabComponent implements OnInit {
+export class ProductDetailTabComponent implements OnInit, OnDestroy {
   product: Product | null = null;
   splits: ProductArtistSplit[] = [];
   categories: ProductCategory[] = [];
   loading = true;
   isAdmin = false;
+
+  private routeSub?: Subscription;
 
   constructor(
     private route: ActivatedRoute,
@@ -50,23 +52,30 @@ export class ProductDetailTabComponent implements OnInit {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    const id = this.route.snapshot.params['id'];
-    if (id) {
-      const productId = parseInt(id, 10);
-      forkJoin({
-        product: this.productService.getProduct(productId),
-        splits: this.productService.getProductArtists(productId),
-      }).subscribe({
-        next: ({ product, splits }) => {
-          this.product = product;
-          this.splits = splits;
-          this.categories = product.categories || [];
-          this.loading = false;
-        },
-        error: () => {
-          this.loading = false;
-        }
-      });
-    }
+    this.routeSub = this.route.params.subscribe(params => {
+      const id = params['id'];
+      if (id) {
+        const productId = parseInt(id as string, 10);
+        this.loading = true;
+        forkJoin({
+          product: this.productService.getProduct(productId),
+          splits: this.productService.getProductArtists(productId),
+        }).subscribe({
+          next: ({ product, splits }) => {
+            this.product = product;
+            this.splits = splits;
+            this.categories = product.categories || [];
+            this.loading = false;
+          },
+          error: () => {
+            this.loading = false;
+          }
+        });
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
   }
 }
