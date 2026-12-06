@@ -1024,6 +1024,8 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
       const receipts: any[] = data.receipts || [];
 
       for (const receipt of receipts) {
+        // Skip refunded and canceled receipts
+        if (receipt.receipt_type !== 'SALE' || receipt.cancelled_at) continue;
         for (const item of (receipt.line_items || [])) {
           lineItems.push({
             name: item.item_name || '',
@@ -2783,7 +2785,7 @@ export const getAdminPaymentsRoyaltiesArtists = async (req: AuthRequest, res: Re
       const totalPayments = paymentMap.get((artist as any).id) || 0;
       const totalRoyalties = royaltyMap.get((artist as any).id) || 0;
 
-      if (totalPayments > 0 || totalRoyalties > 0) {
+      if (totalPayments !== 0 || totalRoyalties !== 0) {
         artistSummaries.push({ artist_id: (artist as any).id, artist_name: (artist as any).name, total_payments: totalPayments, total_royalties: totalRoyalties });
         overallTotalPayments += totalPayments;
         overallTotalRoyalties += totalRoyalties;
