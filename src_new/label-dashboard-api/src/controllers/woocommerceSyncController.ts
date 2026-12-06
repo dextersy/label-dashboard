@@ -20,6 +20,7 @@ import {
   Location,
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
+import { sendWebhookErrorNotification } from '../utils/emailService';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1455,6 +1456,11 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     return res.json({ success: true, results });
   } catch (err: any) {
     console.error('WooCommerce sync execute error:', err);
+    sendWebhookErrorNotification({
+      brandId: req.user.brand_id,
+      source: 'WooCommerce Sync',
+      error: err,
+    }).catch(() => {});
     return res.status(500).json({ error: 'Failed to execute WooCommerce sync.' });
   }
 };
@@ -1857,6 +1863,11 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     });
   } catch (err: any) {
     console.error('Push product to WooCommerce error:', err);
+    sendWebhookErrorNotification({
+      brandId: req.user.brand_id,
+      source: 'WooCommerce Push',
+      error: err,
+    }).catch(() => {});
     const isTimeout = err?.message?.includes('timed out');
     if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
     return res.status(500).json({ error: 'Failed to push product to WooCommerce.' });

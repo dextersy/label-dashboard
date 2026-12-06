@@ -31,6 +31,7 @@ import {
   Location,
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
+import { sendWebhookErrorNotification } from '../utils/emailService';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1384,6 +1385,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
       });
     }
     console.error('Loyverse sync execute error:', err);
+    sendWebhookErrorNotification({
+      brandId: req.user.brand_id,
+      source: 'Loyverse Sync',
+      error: err,
+    }).catch(() => {});
     return res.status(500).json({ error: 'Failed to execute Loyverse sync.' });
   }
 };
@@ -1737,6 +1743,11 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
     });
   } catch (err: any) {
     console.error('Push product to Loyverse error:', err);
+    sendWebhookErrorNotification({
+      brandId: req.user.brand_id,
+      source: 'Loyverse Push',
+      error: err,
+    }).catch(() => {});
     const isTimeout = err?.message?.includes('timed out');
     if (isTimeout) return res.status(502).json({ error: 'Connection to Loyverse timed out.' });
     return res.status(500).json({ error: 'Failed to push product to Loyverse.' });

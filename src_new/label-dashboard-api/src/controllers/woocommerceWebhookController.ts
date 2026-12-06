@@ -33,7 +33,7 @@ import {
   Location,
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
-import { sendOutOfStockNotification } from '../utils/emailService';
+import { sendOutOfStockNotification, sendWebhookErrorNotification } from '../utils/emailService';
 import { resolveVariantLabel } from '../utils/merchUtils';
 
 interface AuthRequest extends Request {
@@ -539,6 +539,17 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
     res.status(200).json({ message: 'Webhook processed', items_processed: channelPushQueue.length });
   } catch (error) {
     console.error('WooCommerce order webhook error:', error);
+    const brandId = parseInt(req.params.brandId as string, 10);
+    if (!isNaN(brandId)) {
+      const topic = req.headers['x-wc-webhook-topic'] as string | undefined;
+      sendWebhookErrorNotification({
+        brandId,
+        source: 'WooCommerce Webhook',
+        error,
+        topic,
+        payload: req.body,
+      }).catch(() => {});
+    }
     // Return 200 to prevent WC from flooding retries on server errors
     res.status(200).json({ error: 'Internal server error (logged)' });
   }

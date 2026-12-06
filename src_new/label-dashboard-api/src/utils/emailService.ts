@@ -334,6 +334,9 @@ export const sendBrandedEmail = async (
     case 'inventory_out_of_stock_email':
       subject = `Stock alert: ${templateData.PRODUCT_NAME} is out of stock at ${templateData.LOCATION_NAME}`;
       break;
+    case 'webhook_error_email':
+      subject = `Integration error: ${templateData.SOURCE} failed for ${templateData.BRAND_NAME}`;
+      break;
     default:
       subject = 'Notification';
   }
@@ -2368,5 +2371,87 @@ export const sendOutOfStockNotification = async (params: {
     }, brandId);
   } catch (error) {
     console.error('sendOutOfStockNotification error:', error);
+  }
+};
+
+
+// ─── Webhook Error Notification ───────────────────────────────────────────────
+
+export const sendWebhookErrorNotification = async (params: {
+  brandId: number;
+  source: string;
+  error: unknown;
+  topic?: string;
+  payload?: unknown;
+}): Promise<void> => {
+  try {
+    const { brandId, source, error, topic, payload } = params;
+
+    const superadminEmail = process.env.ADMIN_EMAIL;
+    if (!superadminEmail) return;
+    const recipients = [superadminEmail];
+
+    const brand = await Brand.findByPk(brandId, { attributes: ['brand_name', 'logo_url', 'brand_color'] });
+    const brandName = (brand as any)?.brand_name || 'Dashboard';
+    const brandColor = (brand as any)?.brand_color || '#333333';
+    const brandLogoHtml = (brand as any)?.logo_url
+      ? `<img src="${(brand as any).logo_url}" alt="${brandName}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brandName}</div>`;
+
+    let dashboardUrl = '';
+    try {
+      dashboardUrl = await getBrandFrontendUrl(brandId);
+    } catch {
+      // best-effort
+    }
+
+    const errorMessage = error instanceof Error
+      ? `${error.name}: ${error.message}${error.stack ? `\n\n${error.stack}` : ''}`
+      : String(error);
+
+    const topicRow = topic
+      ? `<tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0; width: 30%; vertical-align: top;">Topic</td>
+          <td class="detail-value" style="font-size: 15px; color: #333333; padding: 8px 0;">${topic}</td>
+        </tr>`
+      : '';
+
+    let payloadSection = '';
+    if (payload !== undefined && payload !== null) {
+      let payloadStr: string;
+      try {
+        payloadStr = JSON.stringify(payload, null, 2);
+        // Truncate very large payloads
+        if (payloadStr.length > 4000) {
+          payloadStr = payloadStr.slice(0, 4000) + '\n... (truncated)';
+        }
+      } catch {
+        payloadStr = String(payload);
+      }
+      payloadSection = `<table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 20px;">
+        <tr>
+          <td style="font-size: 14px; color: #666666; padding-bottom: 8px; font-weight: 600;">Request Payload</td>
+        </tr>
+        <tr>
+          <td style="background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; padding: 14px; font-size: 12px; color: #333333; font-family: 'Courier New', Courier, monospace; word-break: break-word; white-space: pre-wrap; line-height: 1.5;">${payloadStr.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>
+        </tr>
+      </table>`;
+    }
+
+    const occurredAt = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+    await sendBrandedEmail(recipients, 'webhook_error_email', {
+      BRAND_NAME: brandName,
+      BRAND_LOGO_HTML: brandLogoHtml,
+      BRAND_COLOR: brandColor,
+      SOURCE: source,
+      ERROR_MESSAGE: errorMessage.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+      TOPIC_ROW: topicRow,
+      PAYLOAD_SECTION: payloadSection,
+      OCCURRED_AT: occurredAt,
+      DASHBOARD_URL: dashboardUrl,
+    }, brandId);
+  } catch (err) {
+    console.error('sendWebhookErrorNotification error:', err);
   }
 };

@@ -27,7 +27,7 @@ import {
   Location,
 } from '../models/index';
 import { pushInventoryToChannels } from '../utils/inventorySync';
-import { sendOutOfStockNotification } from '../utils/emailService';
+import { sendOutOfStockNotification, sendWebhookErrorNotification } from '../utils/emailService';
 import { resolveVariantLabel } from '../utils/merchUtils';
 
 interface AuthRequest extends Request {
@@ -546,6 +546,17 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
     return res.status(200).json({ message: `Topic '${topic}' ignored` });
   } catch (error) {
     console.error('Loyverse webhook error:', error);
+    const brandId = parseInt(req.params.brandId as string, 10);
+    if (!isNaN(brandId)) {
+      const topic = req.headers['x-loyverse-topic'] as string | undefined;
+      sendWebhookErrorNotification({
+        brandId,
+        source: 'Loyverse Webhook',
+        error,
+        topic,
+        payload: req.body,
+      }).catch(() => {});
+    }
     return res.status(200).json({ error: 'Internal server error (logged)' });
   }
 };
