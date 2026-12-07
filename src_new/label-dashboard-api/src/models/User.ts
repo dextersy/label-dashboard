@@ -12,6 +12,7 @@ interface UserAttributes {
   last_name?: string;
   profile_photo?: string;
   is_admin: boolean;
+  is_superadmin?: boolean;
   is_system_user: boolean;
   brand_id: number | null;
   reset_hash?: string;
@@ -34,6 +35,7 @@ class User extends Model<UserAttributes, UserCreationAttributes> implements User
   public last_name?: string;
   public profile_photo?: string;
   public is_admin!: boolean;
+  public is_superadmin!: boolean;
   public is_system_user!: boolean;
   public brand_id!: number | null;
   public reset_hash?: string;
@@ -97,6 +99,11 @@ User.init(
       allowNull: true,
     },
     is_admin: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    is_superadmin: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,

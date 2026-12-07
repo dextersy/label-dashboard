@@ -221,7 +221,7 @@ export const login = async (req: Request, res: Response) => {
 
     // Check if user is superadmin based on admin email env variable
     const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = user.is_superadmin || (adminEmail && user.email_address === adminEmail);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
@@ -235,7 +235,6 @@ export const login = async (req: Request, res: Response) => {
         first_name: user.first_name,
         last_name: user.last_name,
         is_admin: user.is_admin,
-        is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
@@ -259,7 +258,7 @@ export const checkAuth = async (req: any, res: Response) => {
 
     // Check if user is superadmin based on admin email env variable
     const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = user.is_superadmin || (adminEmail && user.email_address === adminEmail);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
@@ -271,7 +270,6 @@ export const checkAuth = async (req: any, res: Response) => {
         first_name: user.first_name,
         last_name: user.last_name,
         is_admin: user.is_admin,
-        is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
@@ -485,7 +483,7 @@ export const completeProfile = async (req: Request, res: Response) => {
 
     // Check if user is superadmin
     const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = user.is_superadmin || (adminEmail && user.email_address === adminEmail);
 
     res.json({
       message: 'Profile completed successfully',
@@ -497,7 +495,6 @@ export const completeProfile = async (req: Request, res: Response) => {
         first_name: user.first_name,
         last_name: user.last_name,
         is_admin: user.is_admin,
-        is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false
       }
@@ -783,7 +780,7 @@ async function completeLoginForUser(
 
 
   const adminEmail = process.env.ADMIN_EMAIL;
-  const isSuperadmin = adminEmail && user.email_address === adminEmail;
+  const isSuperadmin = user.is_superadmin || (adminEmail && user.email_address === adminEmail);
 
   // Resolve brand frontend URL for cross-origin redirects (e.g. spindly.app login)
   let frontendUrl: string | null = null;
@@ -804,7 +801,6 @@ async function completeLoginForUser(
       first_name: user.first_name,
       last_name: user.last_name,
       is_admin: user.is_admin,
-      is_superadmin: isSuperadmin,
       brand_id: user.brand_id,
       brand_name: user.brand?.brand_name || null,
       onboarding_completed: user.onboarding_completed || false
@@ -1743,7 +1739,7 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
     });
 
     const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = user.is_superadmin || (adminEmail && user.email_address === adminEmail);
 
     const token = jwt.sign(
       { userId: user.id, username: user.username, brandId: user.brand_id },
@@ -1759,7 +1755,6 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
         last_name: user.last_name,
         username: user.username,
         is_admin: user.is_admin,
-        is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed,
       }
@@ -1947,7 +1942,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
     console.log(`[admin_impersonation] session established: user ${user.id} operating as brand ${entry.brandId} from IP ${remoteIp}`);
 
     const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = user.is_superadmin || (adminEmail && user.email_address === adminEmail);
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
     return res.json({
@@ -1960,7 +1955,6 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
         first_name: user.first_name,
         last_name: user.last_name,
         is_admin: user.is_admin,
-        is_superadmin: isSuperadmin,
         brand_id: entry.brandId,  // scoped to the target sublabel brand
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,

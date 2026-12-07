@@ -119,12 +119,27 @@ export const requireEventAccess = (minRole: 'viewer' | 'manager') => {
 };
 
 export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
-  // Check if user is superadmin based on admin email env variable
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const isSuperadmin = adminEmail && req.user && req.user.email_address === adminEmail;
-  
-  if (!isSuperadmin) {
+  if (!req.user) {
     return res.status(403).json({ error: 'Superadmin access required' });
   }
-  next();
+
+  // Primary check: database-backed flag
+  if (req.user.is_superadmin) {
+    return next();
+  }
+
+  // Fallback: check against ADMIN_EMAIL env var (for bootstrapping before DB flag is set)
+  const adminEmail = process.env.ADMIN_EMAIL;
+  if (adminEmail) {
+    const userEmail = req.user.email_address || '';
+    if (adminEmail.length === userEmail.length) {
+      const adminBuf = Buffer.from(adminEmail.toLowerCase());
+      const userBuf = Buffer.from(userEmail.toLowerCase());
+      if (crypto.timingSafeEqual(adminBuf, userBuf)) {
+        return next();
+      }
+    }
+  }
+
+  return res.status(403).json({ error: 'Superadmin access required' });
 };
