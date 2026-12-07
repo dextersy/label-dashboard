@@ -332,10 +332,12 @@ export const forgotPassword = async (req: Request, res: Response) => {
     if (user) {
       // Generate cryptographically secure reset token
       const resetHash = generateSecureToken();
+      const resetHashExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-      // Save reset hash to user (no expiry like original)
+      // Save reset hash to user with expiry
       await user.update({
-        reset_hash: resetHash
+        reset_hash: resetHash,
+        reset_hash_expires_at: resetHashExpiresAt
       });
 
       // Use the domain-resolved brand for email branding so that organizer sub-brand
@@ -525,10 +527,11 @@ export const resetPassword = async (req: Request, res: Response) => {
       });
     }
 
-    // Find user with valid reset hash (no expiry check like original PHP)
+    // Find user with valid reset hash
     const user = await User.findOne({
       where: {
-        reset_hash: token
+        reset_hash: token,
+        reset_hash_expires_at: { [Op.gt]: new Date() }
       }
     });
 
@@ -1398,7 +1401,8 @@ export const ticketingForgotPassword = async (req: Request, res: Response) => {
 
     if (user) {
       const resetHash = generateSecureToken();
-      await user.update({ reset_hash: resetHash });
+      const resetHashExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+      await user.update({ reset_hash: resetHash, reset_hash_expires_at: resetHashExpiresAt });
 
       // Use the parent brand for email branding so organizer sub-brand users
       // (who have no logo on their own brand) get the platform branding.
@@ -1455,7 +1459,7 @@ export const ticketingValidateResetHash = async (req: Request, res: Response) =>
     const brandIds = [parentBrandId, ...subBrands.map((b: any) => b.id)];
 
     const user = await User.findOne({
-      where: { reset_hash: hash, brand_id: brandIds }
+      where: { reset_hash: hash, brand_id: brandIds, reset_hash_expires_at: { [Op.gt]: new Date() } }
     });
 
     if (!user) {
@@ -1501,7 +1505,7 @@ export const validateResetHash = async (req: Request, res: Response) => {
 
     // Dashboard: exact brand match only.
     const user = await User.findOne({
-      where: { reset_hash: hash, brand_id: brandId }
+      where: { reset_hash: hash, brand_id: brandId, reset_hash_expires_at: { [Op.gt]: new Date() } }
     });
 
     if (!user) {
