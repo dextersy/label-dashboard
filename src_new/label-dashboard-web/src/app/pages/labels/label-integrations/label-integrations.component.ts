@@ -36,6 +36,7 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   showLoyverseApiKey = false;
   showWoocommerceConsumerKey = false;
   showWoocommerceConsumerSecret = false;
+  showWordpressAppPassword = false;
 
   testingIntegration: 'loyverse' | 'woocommerce' | null = null;
   testResults: Record<string, { success: boolean; message: string; store_id?: string | null; webhook_status?: 'active' | 'reregistered' | 'failed' | 'not_configured' } | null> = {
@@ -270,21 +271,23 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     });
   }
 
-  toggleVisibility(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret'): void {
+  toggleVisibility(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password'): void {
     switch (field) {
       case 'paymongo_wallet_id': this.showPaymongoWalletId = !this.showPaymongoWalletId; break;
       case 'loyverse_api_key': this.showLoyverseApiKey = !this.showLoyverseApiKey; break;
       case 'woocommerce_consumer_key': this.showWoocommerceConsumerKey = !this.showWoocommerceConsumerKey; break;
       case 'woocommerce_consumer_secret': this.showWoocommerceConsumerSecret = !this.showWoocommerceConsumerSecret; break;
+      case 'wordpress_app_password': this.showWordpressAppPassword = !this.showWordpressAppPassword; break;
     }
   }
 
-  isVisible(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret'): boolean {
+  isVisible(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password'): boolean {
     switch (field) {
       case 'paymongo_wallet_id': return this.showPaymongoWalletId;
       case 'loyverse_api_key': return this.showLoyverseApiKey;
       case 'woocommerce_consumer_key': return this.showWoocommerceConsumerKey;
       case 'woocommerce_consumer_secret': return this.showWoocommerceConsumerSecret;
+      case 'wordpress_app_password': return this.showWordpressAppPassword;
     }
   }
 }

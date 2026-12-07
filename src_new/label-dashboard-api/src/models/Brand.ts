@@ -52,6 +52,10 @@ interface BrandAttributes {
   billing_company_name?: string | null;
   billing_address?: string | null;
   billing_tin?: string | null;
+  wordpress_enabled?: boolean;
+  wordpress_url?: string;
+  wordpress_username?: string;
+  wordpress_app_password?: string;
 }
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
@@ -107,6 +111,10 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public billing_company_name?: string | null;
   public billing_address?: string | null;
   public billing_tin?: string | null;
+  public wordpress_enabled?: boolean;
+  public wordpress_url?: string;
+  public wordpress_username?: string;
+  public wordpress_app_password?: string;
 
   // Association properties
   public parentBrand?: Brand;
@@ -412,6 +420,23 @@ Brand.init(
     },
     billing_tin: {
       type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    wordpress_enabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    wordpress_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
+    wordpress_username: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    wordpress_app_password: {
+      type: DataTypes.STRING(255),
       allowNull: true,
     },
   },

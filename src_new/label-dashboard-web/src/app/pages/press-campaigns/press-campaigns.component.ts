@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { QuillModule } from 'ngx-quill';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PressCampaignService } from '../../services/press-campaign.service';
 import { PressCampaign } from '../../models/press-campaign.model';
 import { PaginatedTableComponent, TableColumn, TableAction, PaginationInfo, SearchFilters, SortInfo, HeaderAction } from '../../components/shared/paginated-table/paginated-table.component';
@@ -12,6 +12,7 @@ import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.componen
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-page-nav/in-page-nav.component';
 import { BrandService, BrandSettings } from '../../services/brand.service';
+import { AdminService } from '../../services/admin.service';
 import { NotificationService } from '../../services/notification.service';
 import { PlanLimitService } from '../../services/plan-limit.service';
 import { FileUploadComponent } from '../../components/shared/file-upload/file-upload.component';
@@ -20,7 +21,7 @@ import { environment } from '../../../environments/environment';
 @Component({
   selector: 'app-press-campaigns',
   standalone: true,
-  imports: [CommonModule, FormsModule, QuillModule, PaginatedTableComponent, BreadcrumbComponent, IconComponent, InPageNavComponent, FileUploadComponent],
+  imports: [CommonModule, FormsModule, QuillModule, PaginatedTableComponent, BreadcrumbComponent, IconComponent, InPageNavComponent, FileUploadComponent, RouterLink],
   templateUrl: './press-campaigns.component.html',
   styleUrl: './press-campaigns.component.scss',
 })
@@ -97,6 +98,10 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
   photoLabelInput = '';
   photosExpanded = true;
   downloadingWord = false;
+  publishingToWordPress = false;
+  wordpressEnabled = false;
+  showWordPressSuccessModal = false;
+  wordPressPostUrl = '';
   urlCopied = false;
 
   // Links
@@ -200,6 +205,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
   constructor(
     private pressCampaignService: PressCampaignService,
     private brandService: BrandService,
+    private adminService: AdminService,
     private notification: NotificationService,
     private planLimitService: PlanLimitService,
     private route: ActivatedRoute,
@@ -209,6 +215,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     this.loadCampaigns();
     this.setupSearch();
     this.loadBrandFeatures();
+    this.loadWordPressStatus();
     const openId = this.route.snapshot.queryParamMap.get('open');
     if (openId) {
       this.openDetailModal({ id: +openId } as PressCampaign);
@@ -220,6 +227,13 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     if (settings) this.applyBrandSettings(settings);
     this.brandService.brandSettings$.pipe(takeUntil(this.destroy$)).subscribe(s => {
       if (s) this.applyBrandSettings(s);
+    });
+  }
+
+  private loadWordPressStatus(): void {
+    this.adminService.getBrandSettings().pipe(takeUntil(this.destroy$)).subscribe({
+      next: (settings) => { this.wordpressEnabled = !!settings.wordpress_enabled; },
+      error: () => {},
     });
   }
 
@@ -746,6 +760,23 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
 
   openPublicPage(campaign: PressCampaign): void {
     window.open(`/press/${campaign.public_slug}`, '_blank');
+  }
+
+  publishToWordPress(): void {
+    if (!this.detailCampaign || !this.wordpressEnabled) return;
+    this.publishingToWordPress = true;
+    this.pressCampaignService.publishToWordPress(this.detailCampaign.id).subscribe({
+      next: (result) => {
+        this.publishingToWordPress = false;
+        this.wordPressPostUrl = result.post_url;
+        this.showWordPressSuccessModal = true;
+      },
+      error: (err) => {
+        this.publishingToWordPress = false;
+        const message = err?.error?.error || 'Failed to publish to WordPress.';
+        this.notification.showError(message);
+      },
+    });
   }
 
   get effectiveCoverArt(): string | null {

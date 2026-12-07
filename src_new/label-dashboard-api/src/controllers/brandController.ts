@@ -126,6 +126,10 @@ export const getBrandSettings = async (req: Request, res: Response) => {
       billing_company_name: brand.billing_company_name ?? null,
       billing_address: brand.billing_address ?? null,
       billing_tin: brand.billing_tin ?? null,
+      wordpress_enabled: brand.wordpress_enabled || false,
+      wordpress_url: brand.wordpress_url,
+      wordpress_username: brand.wordpress_username,
+      wordpress_app_password: brand.wordpress_app_password,
     });
 
   } catch (error) {
@@ -156,6 +160,10 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       billing_company_name,
       billing_address,
       billing_tin,
+      wordpress_enabled,
+      wordpress_url,
+      wordpress_username,
+      wordpress_app_password,
     } = req.body;
 
     const brand = await Brand.findByPk(brandId as string);
@@ -209,6 +217,10 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       billing_company_name: billing_company_name !== undefined ? (billing_company_name || null) : brand.billing_company_name,
       billing_address: billing_address !== undefined ? (billing_address || null) : brand.billing_address,
       billing_tin: billing_tin !== undefined ? (billing_tin || null) : brand.billing_tin,
+      wordpress_enabled: wordpress_enabled !== undefined ? wordpress_enabled : brand.wordpress_enabled,
+      wordpress_url: wordpress_url !== undefined ? (wordpress_url || null) : brand.wordpress_url,
+      wordpress_username: wordpress_username !== undefined ? (wordpress_username || null) : brand.wordpress_username,
+      wordpress_app_password: wordpress_app_password !== undefined ? (wordpress_app_password || null) : brand.wordpress_app_password,
     });
 
     // Register (or re-register) the WooCommerce webhook when WooCommerce is
@@ -261,6 +273,10 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
         billing_company_name: brand.billing_company_name ?? null,
         billing_address: brand.billing_address ?? null,
         billing_tin: brand.billing_tin ?? null,
+        wordpress_enabled: brand.wordpress_enabled || false,
+        wordpress_url: brand.wordpress_url,
+        wordpress_username: brand.wordpress_username,
+        wordpress_app_password: brand.wordpress_app_password,
       }
     });
 

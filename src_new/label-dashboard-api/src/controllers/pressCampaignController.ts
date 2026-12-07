@@ -1663,3 +1663,110 @@ export const generateWriteup = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to generate writeup' });
   }
 };
+
+export const publishToWordPress = async (req: Request, res: Response) => {
+  try {
+    const brandId = (req as any).user.brand_id;
+    const id = parseInt(req.params.id as string, 10);
+
+    // Load campaign with photos and release
+    const campaign = await PressCampaign.findOne({
+      where: { id, brand_id: brandId },
+      include: [{ model: PressCampaignArtistPhoto, as: 'artistPhotos', attributes: ['id', 'path', 'label', 'sort_order'] }],
+    });
+    if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
+
+    // Load brand credentials
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.wordpress_enabled || !brand.wordpress_url || !brand.wordpress_username || !brand.wordpress_app_password) {
+      return res.status(400).json({ error: 'WordPress integration is not configured for this brand' });
+    }
+
+    const wpBase = brand.wordpress_url.replace(/\/$/, '');
+    const authHeader = `Basic ${Buffer.from(`${brand.wordpress_username}:${brand.wordpress_app_password}`).toString('base64')}`;
+
+    // Allow self-signed certificates for local/dev WordPress instances
+    const https = require('https');
+    const isLocalUrl = /^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|[^./]+\.local)(\/|:|$)/.test(wpBase);
+    const wpAgent = isLocalUrl ? new https.Agent({ rejectUnauthorized: false }) : undefined;
+
+    // Enrich campaign to get release/artist data (spotify link, cover art)
+    const enriched = await enrichCampaign(campaign);
+
+    // Determine first available photo URL
+    const campaignPhotos: any[] = enriched.artistPhotos || [];
+    const photoUrl: string | null =
+      enriched.cover_art ||
+      (campaignPhotos.length > 0 ? campaignPhotos[0].path : null) ||
+      enriched.release?.cover_art ||
+      null;
+
+    // Upload featured image to WordPress media library if available
+    let featuredMediaId: number | undefined;
+    if (photoUrl) {
+      try {
+        const imageResponse = await axios.get(photoUrl, { responseType: 'arraybuffer' });
+        const imageBuffer = Buffer.from(imageResponse.data);
+        const rawContentType = imageResponse.headers['content-type'];
+        const contentType: string = (Array.isArray(rawContentType) ? rawContentType[0] : String(rawContentType ?? 'image/jpeg'));
+        const ext = contentType.split('/')[1] || 'jpg';
+        const filename = `campaign-${id}.${ext}`;
+
+        const mediaResponse = await axios.post(`${wpBase}/wp-json/wp/v2/media`, imageBuffer, {
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': contentType,
+            'Content-Disposition': `attachment; filename="${filename}"`,
+          },
+          ...(wpAgent && { httpsAgent: wpAgent }),
+        });
+        featuredMediaId = mediaResponse.data.id;
+      } catch (imgErr) {
+        console.warn('[publishToWordPress] Failed to upload featured image:', imgErr);
+        // Non-fatal — proceed without featured image
+      }
+    }
+
+    // Build Spotify embed block
+    let spotifyBlock = '';
+    const spotifyLink: string | undefined = enriched.release?.spotify_link;
+    if (spotifyLink) {
+      const embedUrl = spotifyLink.replace('open.spotify.com/', 'open.spotify.com/embed/');
+      spotifyBlock = `\n<figure class="wp-block-embed"><div class="wp-block-embed__wrapper"><iframe src="${embedUrl}" width="100%" height="380" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe></div></figure>`;
+    }
+
+    // Build article content
+    const photoHtml = photoUrl
+      ? `<figure class="wp-block-image"><img src="${photoUrl}" alt="${enriched.title}" /></figure>\n`
+      : '';
+    const content = `${photoHtml}${enriched.writeup || ''}${spotifyBlock}`;
+
+    // Create draft post
+    const postBody: any = {
+      title: enriched.title,
+      content,
+      status: 'draft',
+    };
+    if (featuredMediaId !== undefined) {
+      postBody.featured_media = featuredMediaId;
+    }
+
+    const postResponse = await axios.post(`${wpBase}/wp-json/wp/v2/posts`, postBody, {
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+      },
+      ...(wpAgent && { httpsAgent: wpAgent }),
+    });
+
+    const postId: number = postResponse.data.id;
+    const postEditUrl = `${wpBase}/wp-admin/post.php?post=${postId}&action=edit`;
+
+    return res.json({ success: true, post_id: postId, post_url: postEditUrl });
+  } catch (error: any) {
+    console.error('Error publishing to WordPress:', error?.response?.data || error);
+    const message = error?.response?.data?.message || 'Failed to publish to WordPress';
+    res.status(500).json({ error: message });
+  }
+};

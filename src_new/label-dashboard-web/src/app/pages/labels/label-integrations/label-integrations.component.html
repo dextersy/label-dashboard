@@ -379,6 +379,134 @@
     </div>
   </div>
 
+  <!-- Content Publishing Section -->
+  <div>
+    <h3 class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-3">Content Publishing</h3>
+    <div class="tw-flex tw-flex-col tw-gap-4">
+
+      <!-- WordPress -->
+      <div class="tw-bg-white md:tw-rounded-card md:tw-shadow-card md:tw-p-6">
+        <div class="tw-flex tw-flex-col sm:tw-flex-row tw-gap-4 sm:tw-gap-6">
+
+          <!-- Logo + description -->
+          <div class="tw-flex tw-items-start tw-gap-3 sm:tw-w-56 tw-shrink-0">
+            <div class="tw-rounded-lg tw-border tw-border-subtle tw-bg-[#21759b] tw-shrink-0 tw-flex tw-items-center tw-justify-center" style="width:48px;height:48px;">
+              <span style="color:#fff;font-size:22px;font-weight:700;font-family:Georgia,serif;">W</span>
+            </div>
+            <div>
+              <p class="tw-text-sm tw-font-semibold tw-text-heading tw-mb-0.5">WordPress</p>
+              <p class="tw-text-xs tw-text-muted tw-mb-0">Publish press campaign articles directly to your WordPress site.</p>
+            </div>
+          </div>
+
+          <!-- Settings -->
+          <div class="tw-flex-1 tw-space-y-4">
+
+            <!-- Enable toggle -->
+            <div class="tw-flex tw-items-center tw-justify-between">
+              <div>
+                <p class="tw-text-sm tw-font-medium tw-text-body tw-mb-0">Enable WordPress integration</p>
+                <p class="tw-text-xs tw-text-muted tw-mb-0">Allow publishing press campaigns as draft posts on WordPress.</p>
+              </div>
+              <label class="tw-relative tw-inline-flex tw-items-center tw-cursor-pointer">
+                <input type="checkbox"
+                       class="tw-sr-only tw-peer"
+                       [(ngModel)]="editingSettings.wordpress_enabled"
+                       (ngModelChange)="dirtyFields.add('wordpress_enabled')">
+                <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-blue-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-blue-300 tw-transition-colors
+                            after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
+              </label>
+            </div>
+
+            <!-- Fields (shown when enabled) -->
+            <ng-container *ngIf="editingSettings.wordpress_enabled">
+
+              <!-- Site URL -->
+              <div>
+                <label class="tw-label">Site URL</label>
+                <div *ngIf="!isEditing('wordpress_url')" class="tw-flex tw-items-center tw-gap-1 tw-min-h-[32px]">
+                  <span class="tw-text-sm tw-text-body tw-break-all">{{ editingSettings.wordpress_url || '—' }}</span>
+                  <button type="button" class="tw-shrink-0 tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('wordpress_url')" title="Edit">
+                    <app-icon name="edit" iconOnly />
+                  </button>
+                </div>
+                <div *ngIf="isEditing('wordpress_url')" class="tw-flex tw-items-center tw-gap-1">
+                  <input type="text" class="tw-input tw-flex-1"
+                         [(ngModel)]="editingSettings.wordpress_url"
+                         placeholder="https://yoursite.com">
+                  <button type="button" class="tw-shrink-0 tw-text-green-500 hover:tw-text-green-700 tw-p-1" (click)="stopEditing('wordpress_url')" title="Confirm">
+                    <app-icon name="check" iconOnly />
+                  </button>
+                  <button type="button" class="tw-shrink-0 tw-text-red-400 hover:tw-text-red-600 tw-p-1" (click)="cancelEditing('wordpress_url')" title="Cancel">
+                    <app-icon name="x" iconOnly />
+                  </button>
+                </div>
+              </div>
+
+              <!-- Username -->
+              <div>
+                <label class="tw-label">Username</label>
+                <div *ngIf="!isEditing('wordpress_username')" class="tw-flex tw-items-center tw-gap-1 tw-min-h-[32px]">
+                  <span class="tw-text-sm tw-text-body">{{ editingSettings.wordpress_username || '—' }}</span>
+                  <button type="button" class="tw-shrink-0 tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('wordpress_username')" title="Edit">
+                    <app-icon name="edit" iconOnly />
+                  </button>
+                </div>
+                <div *ngIf="isEditing('wordpress_username')" class="tw-flex tw-items-center tw-gap-1">
+                  <input type="text" class="tw-input tw-flex-1"
+                         [(ngModel)]="editingSettings.wordpress_username"
+                         placeholder="WordPress username">
+                  <button type="button" class="tw-shrink-0 tw-text-green-500 hover:tw-text-green-700 tw-p-1" (click)="stopEditing('wordpress_username')" title="Confirm">
+                    <app-icon name="check" iconOnly />
+                  </button>
+                  <button type="button" class="tw-shrink-0 tw-text-red-400 hover:tw-text-red-600 tw-p-1" (click)="cancelEditing('wordpress_username')" title="Cancel">
+                    <app-icon name="x" iconOnly />
+                  </button>
+                </div>
+              </div>
+
+              <!-- Application Password -->
+              <div>
+                <label class="tw-label">Application Password <span class="tw-text-muted tw-font-normal">(WP Admin → Users → Application Passwords — use an Author-level user, not Administrator)</span></label>
+                <div *ngIf="!isEditing('wordpress_app_password')" class="tw-flex tw-items-center tw-gap-1 tw-min-h-[32px]">
+                  <span class="tw-text-sm tw-text-body" style="font-family: 'Courier New', monospace; letter-spacing: 1px;">
+                    {{ editingSettings.wordpress_app_password ? '••••••••' : '—' }}
+                  </span>
+                  <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('wordpress_app_password')" title="Edit">
+                    <app-icon name="edit" iconOnly />
+                  </button>
+                </div>
+                <div *ngIf="isEditing('wordpress_app_password')" class="tw-flex tw-items-center tw-gap-1">
+                  <div class="tw-relative tw-flex-1">
+                    <input [type]="isVisible('wordpress_app_password') ? 'text' : 'password'"
+                           class="tw-input tw-pr-10"
+                           [(ngModel)]="editingSettings.wordpress_app_password"
+                           placeholder="xxxx xxxx xxxx xxxx xxxx xxxx">
+                    <button type="button"
+                            class="tw-absolute tw-inset-y-0 tw-right-0 tw-px-3 tw-flex tw-items-center tw-text-gray-400 hover:tw-text-gray-600"
+                            (click)="toggleVisibility('wordpress_app_password')"
+                            tabindex="-1">
+                      <app-icon [name]="isVisible('wordpress_app_password') ? 'eye-off' : 'eye'" />
+                    </button>
+                  </div>
+                  <button type="button" class="tw-shrink-0 tw-text-green-500 hover:tw-text-green-700 tw-p-1" (click)="stopEditing('wordpress_app_password')" title="Confirm">
+                    <app-icon name="check" iconOnly />
+                  </button>
+                  <button type="button" class="tw-shrink-0 tw-text-red-400 hover:tw-text-red-600 tw-p-1" (click)="cancelEditing('wordpress_app_password')" title="Cancel">
+                    <app-icon name="x" iconOnly />
+                  </button>
+                </div>
+              </div>
+
+            </ng-container>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
 </div>
 
 <div class="tw-flex-1"></div>

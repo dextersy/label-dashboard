@@ -140,6 +140,10 @@ export class PressCampaignService {
     return this.http.post<{ writeup: string }>(`${this.apiUrl}/${id}/generate-writeup`, { tone, additionalInstructions });
   }
 
+  publishToWordPress(id: number): Observable<{ post_id: number; post_url: string }> {
+    return this.http.post<{ post_id: number; post_url: string }>(`${this.apiUrl}/${id}/publish-wordpress`, {});
+  }
+
   addCampaignLink(id: number, label: string, url: string): Observable<{ link: PressCampaignLink }> {
     return this.http.post<{ link: PressCampaignLink }>(`${this.apiUrl}/${id}/links`, { label, url });
   }

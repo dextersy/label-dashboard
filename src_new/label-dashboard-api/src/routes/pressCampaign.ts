@@ -22,6 +22,7 @@ import {
   searchArtists,
   searchEvents,
   generateWriteup,
+  publishToWordPress,
   coverArtUpload,
   mp3Upload,
   photoUpload,
@@ -70,5 +71,8 @@ router.post('/:id/generate-writeup', aiRateLimit, generateWriteup);
 
 // Downloads
 router.get('/:id/download-word', uploadRateLimit, downloadWordDoc);
+
+// WordPress publishing
+router.post('/:id/publish-wordpress', publishToWordPress);
 
 export default router;

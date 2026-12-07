@@ -30,6 +30,10 @@ export interface BrandSettings {
   woocommerce_url?: string;
   woocommerce_consumer_key?: string;
   woocommerce_consumer_secret?: string;
+  wordpress_enabled?: boolean;
+  wordpress_url?: string;
+  wordpress_username?: string;
+  wordpress_app_password?: string;
 }
 
 export interface ArtistCustomField {

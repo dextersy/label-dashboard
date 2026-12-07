@@ -432,6 +432,15 @@
               <app-icon *ngIf="downloadingWord" name="spinner" class="tw-animate-spin" />
               <span class="tw-hidden sm:tw-inline">Download .docx</span>
             </button>
+            <button type="button" class="btn-sm btn-ghost tw-flex-shrink-0"
+                    [disabled]="!wordpressEnabled || publishingToWordPress"
+                    (click)="publishToWordPress()"
+                    [title]="wordpressEnabled ? 'Create a draft post on WordPress' : 'Connect WordPress in Integrations Settings'">
+              <app-icon *ngIf="!publishingToWordPress" name="globe" />
+              <app-icon *ngIf="publishingToWordPress" name="spinner" class="tw-animate-spin" />
+              <span class="tw-hidden sm:tw-inline">Publish to WordPress</span>
+            </button>
+            <a *ngIf="!wordpressEnabled" routerLink="/admin/integrations" class="tw-text-xs tw-text-muted tw-underline tw-flex-shrink-0 tw-self-center">Connect</a>
           </div>
 
           <!-- ===== CAMPAIGN DETAILS SECTION ===== -->
@@ -1011,3 +1020,34 @@
   </div>
 </div>
 <div class="modal-backdrop fade" [class.show]="showDetailModal" *ngIf="showDetailModal"></div>
+
+<!-- WordPress Publish Success Modal -->
+<div class="modal fade" [class.show]="showWordPressSuccessModal" [style.display]="showWordPressSuccessModal ? 'block' : 'none'" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header tw-border-b tw-border-subtle">
+        <h5 class="modal-title tw-flex tw-items-center tw-gap-2">
+          <app-icon name="check-circle" class="tw-text-green-500" />
+          Published to WordPress
+        </h5>
+        <button type="button" class="btn-close" (click)="showWordPressSuccessModal = false"></button>
+      </div>
+      <div class="modal-body tw-space-y-4">
+        <p class="tw-text-sm tw-text-body tw-mb-0">
+          A draft post has been created in your WordPress site. It is not yet publicly visible — review and publish it from your WordPress admin.
+        </p>
+        <ol class="tw-text-sm tw-text-body tw-space-y-1 tw-pl-4 tw-list-decimal">
+          <li>Click the link below to open the draft in WordPress.</li>
+          <li>Review the title, content, and featured image.</li>
+          <li>Click <strong>Publish</strong> in WordPress when ready.</li>
+        </ol>
+        <a [href]="wordPressPostUrl" target="_blank" rel="noopener"
+           class="btn btn-primary tw-w-full tw-flex tw-items-center tw-justify-center tw-gap-2">
+          <app-icon name="external-link" />
+          Open draft in WordPress
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-backdrop fade show" *ngIf="showWordPressSuccessModal" (click)="showWordPressSuccessModal = false"></div>
