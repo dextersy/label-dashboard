@@ -225,6 +225,16 @@ export const login = async (req: Request, res: Response) => {
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
+    // Set httpOnly cookie as a more secure alternative to localStorage
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.cookie('auth_token', token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'strict',
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours (matches JWT expiry)
+      path: '/',
+    });
+
     res.json({
       message: 'Login successful',
       token,
@@ -249,7 +259,9 @@ export const login = async (req: Request, res: Response) => {
 };
 
 export const logout = async (req: Request, res: Response) => {
-  // With JWT, logout is handled client-side by removing the token
+  // With JWT, logout is handled client-side by removing the token.
+  // Also clear the httpOnly cookie if the client is using cookie-based auth.
+  res.clearCookie('auth_token', { path: '/' });
   res.json({ message: 'Logout successful' });
 };
 
@@ -486,6 +498,16 @@ export const completeProfile = async (req: Request, res: Response) => {
     // Check if user is superadmin
     const adminEmail = process.env.ADMIN_EMAIL;
     const isSuperadmin = adminEmail && user.email_address === adminEmail;
+
+    // Set httpOnly cookie as a more secure alternative to localStorage
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.cookie('auth_token', fullToken, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'strict',
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours (matches JWT expiry)
+      path: '/',
+    });
 
     res.json({
       message: 'Profile completed successfully',
@@ -793,6 +815,16 @@ async function completeLoginForUser(
     // No domain configured — omit from response
   }
 
+  // Set httpOnly cookie as a more secure alternative to localStorage
+  const isProduction = process.env.NODE_ENV === 'production';
+  res.cookie('auth_token', token, {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: 'strict',
+    maxAge: 24 * 60 * 60 * 1000, // 24 hours (matches JWT expiry)
+    path: '/',
+  });
+
   return res.json({
     message: 'Login successful',
     token,
@@ -927,6 +959,16 @@ export const organizerSignup = async (req: Request, res: Response) => {
         process.env.JWT_SECRET,
         { expiresIn: '24h' }
       );
+      // Set httpOnly cookie as a more secure alternative to localStorage
+      const isProduction = process.env.NODE_ENV === 'production';
+      res.cookie('auth_token', fullToken, {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: 'strict',
+        maxAge: 24 * 60 * 60 * 1000, // 24 hours (matches JWT expiry)
+        path: '/',
+      });
+
       return res.status(201).json({
         message: 'Account created successfully.',
         token: fullToken,

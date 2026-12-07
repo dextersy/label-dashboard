@@ -8,9 +8,14 @@ interface AuthRequest extends Request {
 
 export const authenticateToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const headerToken = authHeader && authHeader.split(' ')[1];
+  // Also support httpOnly cookie for XSS-safe authentication
+  const cookieToken = (req as any).cookies?.auth_token;
+  const token = (headerToken && headerToken !== 'null' && headerToken !== 'undefined')
+    ? headerToken
+    : cookieToken;
 
-  if (!token || token === 'null' || token === 'undefined') {
+  if (!token) {
     return res.status(401).json({ error: 'Access token required' });
   }
 
@@ -53,9 +58,14 @@ export const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction
 
 export const authenticateAudienceToken = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
+  const headerToken = authHeader && authHeader.split(' ')[1];
+  // Also support httpOnly cookie for XSS-safe authentication
+  const cookieToken = (req as any).cookies?.audience_token;
+  const token = (headerToken && headerToken !== 'null' && headerToken !== 'undefined')
+    ? headerToken
+    : cookieToken;
 
-  if (!token || token === 'null' || token === 'undefined') {
+  if (!token) {
     return res.status(401).json({ error: 'Access token required' });
   }
 
