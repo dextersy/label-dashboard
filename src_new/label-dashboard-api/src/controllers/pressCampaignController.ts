@@ -1696,9 +1696,12 @@ export const publishToWordPress = async (req: Request, res: Response) => {
 
     // Determine first available photo URL
     const campaignPhotos: any[] = enriched.artistPhotos || [];
+    const releaseArtistPhoto: string | null =
+      enriched.release?.artists?.[0]?.profile_photo || null;
     const photoUrl: string | null =
       enriched.cover_art ||
       (campaignPhotos.length > 0 ? campaignPhotos[0].path : null) ||
+      releaseArtistPhoto ||
       enriched.release?.cover_art ||
       null;
 
