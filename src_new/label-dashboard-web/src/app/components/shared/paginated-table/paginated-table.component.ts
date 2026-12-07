@@ -2,7 +2,7 @@ import { Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, S
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../icon/icon.component';
-import { SafeHtml, DomSanitizer } from '@angular/platform-browser';
+import { SafeHtml, DomSanitizer, SecurityContext } from '@angular/platform-browser';
 
 export interface PaginationInfo {
   current_page: number;
@@ -461,7 +461,7 @@ export class PaginatedTableComponent implements OnInit, OnChanges, OnDestroy {
     if (column.formatter) {
       const result = column.formatter(item);
       if (column.renderHtml && typeof result === 'string') {
-        return this.sanitizer.bypassSecurityTrustHtml(result);
+        return this.sanitizer.sanitize(SecurityContext.HTML, result) ?? '';
       }
       return result;
     }
