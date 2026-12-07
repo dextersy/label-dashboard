@@ -264,6 +264,9 @@ export const sendBrandedEmail = async (
     case 'event_ticket_canceled_email':
       subject = `Ticket to ${templateData.event_name} has been canceled.`;
       break;
+    case 'event_ticket_refund_email':
+      subject = `Your refund for ${templateData.event_name} is on the way.`;
+      break;
     case 'payment_confirmed':
       subject = `Payment confirmed for ${templateData.event_name}!`;
       break;

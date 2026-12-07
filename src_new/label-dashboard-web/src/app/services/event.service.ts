@@ -755,6 +755,13 @@ export class EventService {
   /**
    * Get ticket summary statistics for an event (always includes all tickets)
    */
+  getRefundableTicketInfo(eventId: number): Observable<{ count: number; amount: number }> {
+    return this.http.get<{ count: number; amount: number }>(
+      `${environment.apiUrl}/events/${eventId}/refundable-tickets`,
+      { headers: this.getAuthHeaders() }
+    ).pipe(catchError(this.handleError));
+  }
+
   getEventTicketSummary(eventId: number): Observable<{
     total_tickets_sold: number;
     total_checked_in: number;

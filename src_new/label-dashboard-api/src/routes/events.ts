@@ -31,7 +31,8 @@ import {
   getShortlinkDomain,
   getEventPreview,
   updateEventMemberDiscount,
-  cancelEvent
+  cancelEvent,
+  getRefundableTicketInfo
 } from '../controllers/eventController';
 import {
   getTicketTypes,
@@ -163,5 +164,6 @@ router.post('/:id/refresh-pin', requireEventAccess('manager'), refreshVerificati
 router.post('/:id/publish', requireEventAccess('manager'), publishEvent);
 router.post('/:id/unpublish', requireEventAccess('manager'), unpublishEvent);
 router.post('/:id/cancel', requireEventAccess('manager'), cancelEvent);
+router.get('/:id/refundable-tickets', requireEventAccess('manager'), getRefundableTicketInfo);
 
 export default router;

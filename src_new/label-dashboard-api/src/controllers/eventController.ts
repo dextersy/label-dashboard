@@ -4,7 +4,7 @@ import { Event, Ticket, EventReferrer, Brand, Domain, TicketType, WalkInType, Wa
 import { resolveEventRole as resolveEventRoleUtil, findEventForUser as findEventForUserUtil } from '../utils/eventAccess';
 import { scheduleEventClosePayout, cancelEventClosePayout } from '../schedules/eventClosePayouts';
 import { PaymentService } from '../utils/paymentService';
-import { sendTicketEmail, sendTicketCancellationEmail, sendPaymentLinkEmail, sendPaymentConfirmationEmail, generateUniqueTicketCode, deleteTicketQRCode } from '../utils/ticketEmailService';
+import { sendTicketEmail, sendTicketCancellationEmail, sendPaymentLinkEmail, sendPaymentConfirmationEmail, generateUniqueTicketCode, deleteTicketQRCode, sendTicketRefundEmail } from '../utils/ticketEmailService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
 import { calculatePlatformFeeForEventTickets } from '../utils/platformFeeCalculator';
 import { getEventDisplayPriceSync } from '../utils/eventPriceUtils';
@@ -2244,7 +2244,8 @@ export const refundTicket = async (req: AuthRequest, res: Response) => {
           as: 'event',
           where: { brand_id: req.user.brand_id },
           include: [{ model: Brand, as: 'brand' }]
-        }
+        },
+        { model: TicketType, as: 'ticketType' }
       ]
     });
 
@@ -2272,6 +2273,20 @@ export const refundTicket = async (req: AuthRequest, res: Response) => {
           status: 'Refunded',
           success: true
         });
+        const ticketAny = ticket as any;
+        if (ticketAny.email_address) {
+          sendTicketRefundEmail(
+            {
+              email_address: ticketAny.email_address,
+              name: ticketAny.name || '',
+              ticket_code: ticketAny.ticket_code || '',
+              ticket_type: ticketAny.ticketType || null
+            },
+            { title: ticketAny.event?.title || '' },
+            { brand_name: ticketAny.event?.brand?.brand_name },
+            ticketAny.event?.brand_id ?? req.user.brand_id
+          ).catch((err: any) => console.error('Failed to send refund email:', err));
+        }
       } catch (error: any) {
         refundErrors.push({
           id: ticket.id,
@@ -3527,6 +3542,36 @@ export const updateEventMemberDiscount = async (req: AuthRequest, res: Response)
   }
 };
 
+export const getRefundableTicketInfo = async (req: AuthRequest, res: Response) => {
+  try {
+    const eventId = parseId(req.params.id);
+    if (isNaN(eventId)) return res.status(400).json({ error: 'Invalid event ID' });
+
+    if (!await requireManagerAccess(req, res, eventId)) return;
+
+    const tickets = await Ticket.findAll({
+      attributes: ['price_per_ticket', 'number_of_entries'],
+      where: {
+        event_id: eventId,
+        status: { [Op.in]: ['Payment Confirmed', 'Ticket sent.'] },
+        number_of_claimed_entries: 0,
+      },
+      raw: true,
+    });
+
+    const count = tickets.length;
+    const amount = (tickets as any[]).reduce(
+      (sum: number, t: any) => sum + (parseFloat(t.price_per_ticket) || 0) * (parseInt(t.number_of_entries, 10) || 1),
+      0
+    );
+
+    res.json({ count, amount });
+  } catch (error) {
+    console.error('Get refundable ticket info error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
 export const cancelEvent = async (req: AuthRequest, res: Response) => {
   try {
     const eventId = parseId(req.params.id);
@@ -3567,6 +3612,8 @@ export const cancelEvent = async (req: AuthRequest, res: Response) => {
 
     let refunded_count = 0;
     let failed_count = 0;
+
+    const cancelEventBrand = refund_tickets ? await Brand.findByPk(event.brand_id) : null;
     const failed_tickets: Array<{
       ticket_id: number;
       ticket_code: string;
@@ -3594,6 +3641,20 @@ export const cancelEvent = async (req: AuthRequest, res: Response) => {
           if (success) {
             refunded_count++;
             if (ticketEmail) emailRefundOutcome.set(ticketEmail, 'refunded');
+            const tAny = ticket as any;
+            if (ticketEmail) {
+              sendTicketRefundEmail(
+                {
+                  email_address: ticketEmail,
+                  name: tAny.name || '',
+                  ticket_code: tAny.ticket_code || '',
+                  ticket_type: null
+                },
+                { title: event.title },
+                { brand_name: (cancelEventBrand as any)?.brand_name },
+                event.brand_id
+              ).catch((err: any) => console.error('Failed to send refund email:', err));
+            }
           } else {
             failed_count++;
             if (ticketEmail && !emailRefundOutcome.has(ticketEmail)) emailRefundOutcome.set(ticketEmail, 'failed');

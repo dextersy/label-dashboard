@@ -376,6 +376,43 @@ export const sendPaymentConfirmationEmail = async (
   }
 };
 
+// Send ticket refund email
+export const sendTicketRefundEmail = async (
+  ticket: {
+    email_address: string;
+    name: string;
+    ticket_code: string;
+    ticket_type?: { name: string } | null;
+  },
+  event: {
+    title: string;
+  },
+  brand: {
+    brand_name?: string;
+  },
+  brandId: number
+): Promise<boolean> => {
+  try {
+    await sendBrandedEmail(
+      ticket.email_address,
+      'event_ticket_refund_email',
+      {
+        name: ticket.name,
+        event_name: event.title,
+        ticket_code: ticket.ticket_code,
+        ticket_type_name: ticket.ticket_type?.name || 'Regular',
+        brand_name: brand.brand_name || 'Melt Records'
+      },
+      brandId
+    );
+
+    return true;
+  } catch (error) {
+    console.error('Failed to send ticket refund email:', error);
+    return false;
+  }
+};
+
 // Delete QR code from S3 when ticket is canceled
 export const deleteTicketQRCode = async (
   eventId: number,

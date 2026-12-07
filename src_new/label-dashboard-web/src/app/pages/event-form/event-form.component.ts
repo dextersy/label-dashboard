@@ -982,17 +982,12 @@ export class EventFormComponent implements OnInit, OnDestroy, HasUnsavedChanges 
   }
 
   onCancelEvent(): void {
-    const tickets = this.event?.tickets || [];
-    const refundable = tickets.filter((t: any) =>
-      t.status === 'Payment Confirmed' || t.status === 'Ticket sent.'
-    );
-    this.refundableTicketCount = refundable.length;
-    this.refundableAmount = refundable.reduce((sum: number, t: any) => {
-      return sum + ((t.price_per_ticket || 0) * (t.number_of_entries || 1));
-    }, 0);
+    if (!this.eventId) return;
     this.cancelRefundTickets = true;
     this.cancelNotifyHolders = true;
     this.cancelCustomizeMessage = false;
+    this.refundableTicketCount = 0;
+    this.refundableAmount = 0;
     const eventDate = this.event ? new Date((this.event as any).date_and_time).toLocaleDateString('en-PH', {
       weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
     }) : '';
@@ -1000,6 +995,13 @@ export class EventFormComponent implements OnInit, OnDestroy, HasUnsavedChanges 
     this.cancelDefaultMessage = `<p>Dear Ticket Holder,</p><p>We're sorry to inform you that <strong>${(this.event as any)?.title || 'this event'}</strong> scheduled on <strong>${eventDate}</strong>${venue} has been <strong>canceled</strong>.</p><p>We apologize for any inconvenience this may have caused.</p>`;
     this.cancelCustomMessage = this.cancelDefaultMessage;
     this.cancelDialogVisible = true;
+    this.eventService.getRefundableTicketInfo(this.eventId).subscribe({
+      next: (info) => {
+        this.refundableTicketCount = info.count;
+        this.refundableAmount = info.amount;
+      },
+      error: () => {} // non-critical, dialog already open with count=0
+    });
   }
 
   onCancelConfirmed(options: { refundTickets: boolean; notifyTicketHolders: boolean }): void {
