@@ -15,10 +15,10 @@ export const authenticateToken = async (req: AuthRequest, res: Response, next: N
   }
 
   try {
-    if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET environment variable is required');
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+      throw new Error('JWT_SECRET must be at least 32 characters');
     }
-    
+
     const decoded = jwt.verify(token, process.env.JWT_SECRET) as any;
 
     // Reject non-user tokens (e.g. scanner tokens) from accessing authenticated routes
@@ -60,8 +60,8 @@ export const authenticateAudienceToken = async (req: AuthRequest, res: Response,
   }
 
   try {
-    if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET environment variable is required');
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+      throw new Error('JWT_SECRET must be at least 32 characters');
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET) as any;
