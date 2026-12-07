@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { User, AudienceUser, EventAccess, EventBrandCollaboration } from '../models';
@@ -119,11 +120,19 @@ export const requireEventAccess = (minRole: 'viewer' | 'manager') => {
 };
 
 export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
-  // Check if user is superadmin based on admin email env variable
   const adminEmail = process.env.ADMIN_EMAIL;
-  const isSuperadmin = adminEmail && req.user && req.user.email_address === adminEmail;
-  
-  if (!isSuperadmin) {
+  if (!adminEmail || !req.user) {
+    return res.status(403).json({ error: 'Superadmin access required' });
+  }
+
+  // Use timing-safe comparison to prevent email enumeration via timing attacks
+  const userEmail = req.user.email_address || '';
+  const adminBuf = Buffer.from(adminEmail.toLowerCase());
+  const userBuf = Buffer.from(userEmail.toLowerCase().padEnd(adminEmail.length, '\0').slice(0, adminEmail.length));
+  const lengthMatch = adminEmail.length === userEmail.length;
+  const contentMatch = crypto.timingSafeEqual(adminBuf, userBuf);
+
+  if (!lengthMatch || !contentMatch) {
     return res.status(403).json({ error: 'Superadmin access required' });
   }
   next();
