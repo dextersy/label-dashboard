@@ -555,7 +555,8 @@ export const resetPassword = async (req: Request, res: Response) => {
     await user.update({
       password_hash: hashedPassword,
       password_md5: null,
-      reset_hash: null
+      reset_hash: null,
+      reset_hash_expires_at: null
     });
 
     res.json({ message: 'Password reset successfully' });
