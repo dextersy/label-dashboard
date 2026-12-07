@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { Op, fn, col, literal } from 'sequelize';
 import { Event, Ticket, EventReferrer, Brand, Domain, TicketType, WalkInType, WalkInTransactionItem, EventTag, EventAccess, EventBrandCollaboration, EventDay, TicketTypeDay, TicketScanLog } from '../models';
@@ -126,7 +127,7 @@ const parseBool = (val: any, defaultVal: boolean): boolean => {
 
 // Helper function to generate verification PIN
 const generateVerificationPIN = (): string => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return crypto.randomInt(100000, 1000000).toString();
 };
 
 // Helper function to generate event slug (matches PHP logic)
