@@ -20,7 +20,7 @@ const sequelizeOptions: any = {
   dialectOptions: {
     ssl: process.env.DB_SSL === 'false' ? false : {
       require: true,
-      rejectUnauthorized: false,
+      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
     },
   },
 };
