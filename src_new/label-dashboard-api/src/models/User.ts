@@ -15,6 +15,7 @@ interface UserAttributes {
   is_system_user: boolean;
   brand_id: number | null;
   reset_hash?: string;
+  reset_hash_expires_at?: Date;
   last_logged_in?: Date;
   onboarding_completed: boolean;
   google_id?: string;
@@ -37,6 +38,7 @@ class User extends Model<UserAttributes, UserCreationAttributes> implements User
   public is_system_user!: boolean;
   public brand_id!: number | null;
   public reset_hash?: string;
+  public reset_hash_expires_at?: Date;
   public last_logged_in?: Date;
   public onboarding_completed!: boolean;
   public google_id?: string;
@@ -113,6 +115,10 @@ User.init(
     },
     reset_hash: {
       type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    reset_hash_expires_at: {
+      type: DataTypes.DATE,
       allowNull: true,
     },
     last_logged_in: {
