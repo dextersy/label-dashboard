@@ -1,0 +1,312 @@
+<app-breadcrumb></app-breadcrumb>
+
+<!-- Loading -->
+<div *ngIf="loading" class="tw-py-16 tw-text-center">
+  <div class="loading-dots"><div></div><div></div><div></div></div>
+</div>
+
+<!-- Error -->
+<div *ngIf="error && !loading" class="tw-flex tw-items-center tw-justify-between tw-px-4 tw-py-3 tw-m-4 tw-rounded-lg tw-border tw-border-red-200 tw-bg-red-50 tw-text-red-800 tw-text-sm">
+  <span><app-icon name="warning" class="tw-mr-2" />{{ error }}</span>
+  <button class="btn btn-sm btn-danger" (click)="loadData()">
+    <app-icon name="refresh" class="tw-mr-1" /> Retry
+  </button>
+</div>
+
+<ng-container *ngIf="!loading && !error && data">
+  <div class="tw-px-4 tw-py-6 sm:tw-px-8" style="max-width: 1100px; margin: 0 auto;">
+
+    <!-- ── Stat strip ──────────────────────────────────────────────────────── -->
+    <div class="tw-grid tw-grid-cols-2 sm:tw-grid-cols-3 lg:tw-grid-cols-5 tw-gap-2 tw-mb-6">
+
+      <!-- Total Products -->
+      <a routerLink="/merch/products"
+         class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+          <app-icon name="shopping-bag" iconOnly />
+        </div>
+        <div>
+          <div class="tw-text-lg tw-font-semibold tw-leading-tight" style="color:#333;">{{ data.summary.total_products }}</div>
+          <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">Products</div>
+        </div>
+      </a>
+
+      <!-- Active Products -->
+      <a routerLink="/merch/products"
+         class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+          <app-icon name="check-circle" iconOnly />
+        </div>
+        <div>
+          <div class="tw-text-lg tw-font-semibold tw-leading-tight" style="color:#333;">{{ data.summary.active_products }}</div>
+          <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">Active</div>
+        </div>
+      </a>
+
+      <!-- All-time sales -->
+      <a routerLink="/merch/sales"
+         class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+          <app-icon name="currency" iconOnly />
+        </div>
+        <div>
+          <div class="tw-text-lg tw-font-semibold tw-leading-tight" style="color:#333;">{{ formatShort(data.summary.total_earnings) }}</div>
+          <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">All-Time Sales</div>
+        </div>
+      </a>
+
+      <!-- Last 30 days -->
+      <a routerLink="/merch/sales"
+         class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+          <app-icon name="chart-bar" iconOnly />
+        </div>
+        <div>
+          <div class="tw-text-lg tw-font-semibold tw-leading-tight" style="color:#333;">{{ formatShort(data.summary.earnings_last_30_days) }}</div>
+          <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">Last 30 days</div>
+        </div>
+      </a>
+
+      <!-- Out of stock -->
+      <a routerLink="/merch/products"
+         class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors tw-col-span-2 sm:tw-col-span-1">
+        <div class="tw-text-xl tw-flex-shrink-0"
+             [class.tw-text-danger]="data.summary.out_of_stock_count > 0"
+             [class.tw-opacity-70]="data.summary.out_of_stock_count === 0"
+             [class.tw-text-gray-400]="data.summary.out_of_stock_count === 0">
+          <app-icon name="warning" iconOnly />
+        </div>
+        <div>
+          <div class="tw-text-lg tw-font-semibold tw-leading-tight"
+               [style.color]="data.summary.out_of_stock_count > 0 ? '#ef4444' : '#333'">
+            {{ data.summary.out_of_stock_count }}
+          </div>
+          <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">Out of Stock</div>
+        </div>
+      </a>
+
+    </div>
+
+    <!-- ── Main 2-col grid ──────────────────────────────────────────────────── -->
+    <div class="tw-grid tw-grid-cols-1 lg:tw-grid-cols-3 tw-gap-4">
+
+      <!-- Left col (2fr) -->
+      <div class="tw-col-span-1 lg:tw-col-span-2 tw-flex tw-flex-col tw-gap-4">
+
+        <!-- Sales Trend -->
+        <div class="card">
+          <div class="card-header tw-flex tw-items-center tw-justify-between">
+            <h5 class="tw-mb-0"><app-icon name="chart-bar" class="tw-mr-2 tw-opacity-60" />Sales Trend</h5>
+            <span class="tw-text-xs tw-text-muted">Last 12 months</span>
+          </div>
+          <div class="card-body">
+            <div *ngIf="!hasSalesTrendData" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No sales data yet.</div>
+            <div *ngIf="hasSalesTrendData" class="tw-flex tw-items-end tw-gap-1" style="height: 120px;">
+              <ng-container *ngFor="let item of data.sales_trend">
+                <div class="tw-flex tw-flex-col tw-items-center tw-flex-1" style="min-width: 0;">
+                  <div class="tw-w-full tw-rounded-sm tw-transition-all"
+                       style="background: var(--brand-color, #667eea); opacity: 0.8;"
+                       [style.height.%]="salesTrendBarHeight(item.total)"
+                       [title]="formatMonth(item.month) + ': ' + formatCurrency(item.total)">
+                  </div>
+                  <div class="tw-text-gray-400 tw-mt-1 tw-text-center" style="font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;">
+                    {{ formatMonth(item.month) }}
+                  </div>
+                </div>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+
+        <!-- Latest Sales -->
+        <div class="card">
+          <div class="card-header tw-flex tw-items-center tw-justify-between">
+            <h5 class="tw-mb-0"><app-icon name="currency" class="tw-mr-2 tw-opacity-60" />Latest Sales</h5>
+            <a routerLink="/merch/sales" class="tw-text-xs tw-text-muted hover:tw-text-gray-700 tw-no-underline">View all</a>
+          </div>
+          <div class="card-body tw-p-0">
+            <div *ngIf="!data.latest_sales?.length" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No sales recorded yet.</div>
+            <div *ngFor="let sale of data.latest_sales; let last = last"
+                 class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3"
+                 [class.tw-border-b]="!last"
+                 [class.tw-border-gray-100]="!last">
+              <div class="tw-flex-shrink-0 tw-rounded tw-bg-gray-100 tw-overflow-hidden tw-flex tw-items-center tw-justify-center"
+                   style="width: 36px; height: 36px;">
+                <img *ngIf="getProductImage(sale.product)" [src]="getProductImage(sale.product)" class="tw-w-full tw-h-full tw-object-cover" />
+                <app-icon *ngIf="!getProductImage(sale.product)" name="shopping-bag" iconOnly class="tw-text-gray-400" />
+              </div>
+              <div class="tw-flex-1 tw-min-w-0">
+                <div class="tw-text-sm tw-font-medium tw-truncate" style="color:#333;">{{ sale.product?.name || 'Unknown Product' }}</div>
+                <div class="tw-text-xs tw-text-muted">{{ sale.date_recorded | date:'MMM d, y' }}</div>
+              </div>
+              <div class="tw-flex-shrink-0 tw-text-sm tw-font-semibold" style="color:#333;">{{ formatCurrency(sale.amount) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sales by Type (donut) -->
+        <div class="card">
+          <div class="card-header">
+            <h5 class="tw-mb-0"><app-icon name="layers" class="tw-mr-2 tw-opacity-60" />Sales by Type</h5>
+          </div>
+          <div class="card-body">
+            <div *ngIf="salesTypeTotal === 0" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No sales recorded yet.</div>
+            <div *ngIf="salesTypeTotal > 0" class="tw-flex tw-items-center tw-gap-6">
+
+              <!-- SVG donut -->
+              <div class="tw-flex-shrink-0" style="width:112px;height:112px;position:relative;">
+                <svg width="112" height="112" viewBox="0 0 112 112" style="transform:rotate(-90deg);">
+                  <!-- background track -->
+                  <circle cx="56" cy="56" r="40" fill="none" stroke="#f3f4f6" stroke-width="16"></circle>
+                  <!-- segments -->
+                  <ng-container *ngFor="let seg of donutSegments()">
+                    <circle cx="56" cy="56" r="40" fill="none"
+                            [attr.stroke]="seg.color"
+                            stroke-width="16"
+                            stroke-linecap="butt"
+                            [attr.stroke-dasharray]="seg.dasharray + ' ' + donutCircumference"
+                            [attr.stroke-dashoffset]="seg.dashoffset">
+                    </circle>
+                  </ng-container>
+                </svg>
+                <!-- centre label -->
+                <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                  <div class="tw-text-sm tw-font-semibold tw-leading-tight" style="color:#333;">{{ formatShort(salesTypeTotal) }}</div>
+                  <div class="tw-text-[10px]" style="color:#999;">total</div>
+                </div>
+              </div>
+
+              <!-- Legend -->
+              <div class="tw-flex tw-flex-col tw-gap-2.5 tw-flex-1">
+                <div class="tw-flex tw-items-center tw-gap-2">
+                  <span class="tw-flex-shrink-0 tw-rounded-full tw-inline-block" style="width:10px;height:10px;background:var(--brand-color,#667eea);"></span>
+                  <div class="tw-flex-1 tw-min-w-0">
+                    <div class="tw-text-xs tw-font-medium" style="color:#333;">Release-linked</div>
+                    <div class="tw-text-[11px]" style="color:#999;">{{ formatShort(data.sales_by_type.release_linked.total) }} · {{ data.sales_by_type.release_linked.count }} entries</div>
+                  </div>
+                  <div class="tw-text-xs tw-font-semibold tw-flex-shrink-0" style="color:#555;">{{ (data.sales_by_type.release_linked.total / salesTypeTotal * 100).toFixed(0) }}%</div>
+                </div>
+                <div class="tw-flex tw-items-center tw-gap-2">
+                  <span class="tw-flex-shrink-0 tw-rounded-full tw-inline-block" style="width:10px;height:10px;background:#f59e0b;"></span>
+                  <div class="tw-flex-1 tw-min-w-0">
+                    <div class="tw-text-xs tw-font-medium" style="color:#333;">Artist-linked</div>
+                    <div class="tw-text-[11px]" style="color:#999;">{{ formatShort(data.sales_by_type.artist_linked.total) }} · {{ data.sales_by_type.artist_linked.count }} entries</div>
+                  </div>
+                  <div class="tw-text-xs tw-font-semibold tw-flex-shrink-0" style="color:#555;">{{ (data.sales_by_type.artist_linked.total / salesTypeTotal * 100).toFixed(0) }}%</div>
+                </div>
+                <div class="tw-flex tw-items-center tw-gap-2">
+                  <span class="tw-flex-shrink-0 tw-rounded-full tw-inline-block" style="width:10px;height:10px;background:#10b981;"></span>
+                  <div class="tw-flex-1 tw-min-w-0">
+                    <div class="tw-text-xs tw-font-medium" style="color:#333;">Standalone</div>
+                    <div class="tw-text-[11px]" style="color:#999;">{{ formatShort(data.sales_by_type.unlinked.total) }} · {{ data.sales_by_type.unlinked.count }} entries</div>
+                  </div>
+                  <div class="tw-text-xs tw-font-semibold tw-flex-shrink-0" style="color:#555;">{{ (data.sales_by_type.unlinked.total / salesTypeTotal * 100).toFixed(0) }}%</div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right col (1fr) -->
+      <div class="tw-col-span-1 tw-flex tw-flex-col tw-gap-4">
+
+        <!-- Top Products -->
+        <div class="card">
+          <div class="card-header">
+            <h5 class="tw-mb-0"><app-icon name="star" class="tw-mr-2 tw-opacity-60" />Top Products</h5>
+          </div>
+          <div class="card-body tw-p-0">
+            <div *ngIf="!data.top_products?.length" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No sales data yet.</div>
+            <div *ngFor="let item of data.top_products; let i = index; let last = last"
+                 class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-cursor-pointer hover:tw-bg-gray-50 tw-transition-colors"
+                 [class.tw-border-b]="!last" [class.tw-border-gray-100]="!last"
+                 [routerLink]="['/merch/products', item.product.id]">
+              <div class="tw-flex-shrink-0 tw-w-5 tw-text-center tw-text-xs tw-font-bold tw-text-muted">{{ i + 1 }}</div>
+              <div class="tw-flex-shrink-0 tw-rounded tw-bg-gray-100 tw-overflow-hidden tw-flex tw-items-center tw-justify-center"
+                   style="width: 32px; height: 32px;">
+                <img *ngIf="getProductImage(item.product)" [src]="getProductImage(item.product)" class="tw-w-full tw-h-full tw-object-cover" />
+                <app-icon *ngIf="!getProductImage(item.product)" name="shopping-bag" iconOnly class="tw-text-gray-400" style="font-size: 12px;" />
+              </div>
+              <div class="tw-flex-1 tw-min-w-0">
+                <div class="tw-text-sm tw-font-medium tw-truncate" style="color:#333;">{{ item.product.name }}</div>
+                <div *ngIf="item.product.release?.title || item.product.artist?.name" class="tw-text-xs tw-text-muted tw-truncate">
+                  <app-icon [name]="item.product.release?.title ? 'music' : 'headphones'" iconOnly class="tw-mr-0.5" style="font-size: 10px;" />
+                  {{ item.product.release?.title || item.product.artist?.name }}
+                </div>
+              </div>
+              <div class="tw-flex-shrink-0 tw-text-xs tw-font-semibold tw-text-muted">{{ formatShort(item.total_earnings) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent Products -->
+        <div class="card">
+          <div class="card-header tw-flex tw-items-center tw-justify-between">
+            <h5 class="tw-mb-0"><app-icon name="clock" class="tw-mr-2 tw-opacity-60" />Recent Products</h5>
+            <a routerLink="/merch/products" class="tw-text-xs tw-text-muted hover:tw-text-gray-700 tw-no-underline">View all</a>
+          </div>
+          <div class="card-body tw-p-0">
+            <div *ngIf="!data.recent_products?.length" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No products yet.</div>
+            <div *ngFor="let product of data.recent_products; let last = last"
+                 class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-cursor-pointer hover:tw-bg-gray-50 tw-transition-colors"
+                 [class.tw-border-b]="!last" [class.tw-border-gray-100]="!last"
+                 [routerLink]="['/merch/products', product.id]">
+              <div class="tw-flex-shrink-0 tw-rounded tw-bg-gray-100 tw-overflow-hidden tw-flex tw-items-center tw-justify-center"
+                   style="width: 32px; height: 32px;">
+                <img *ngIf="getProductImage(product)" [src]="getProductImage(product)" class="tw-w-full tw-h-full tw-object-cover" />
+                <app-icon *ngIf="!getProductImage(product)" name="shopping-bag" iconOnly class="tw-text-gray-400" style="font-size: 12px;" />
+              </div>
+              <div class="tw-flex-1 tw-min-w-0">
+                <div class="tw-text-sm tw-font-medium tw-truncate" style="color:#333;">{{ product.name }}</div>
+                <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-0.5">
+                  <span *ngFor="let cat of product.categories?.slice(0, 2)"
+                        class="tw-inline-block tw-rounded tw-px-1.5 tw-py-0.5 tw-text-white"
+                        style="font-size: 10px;"
+                        [style.background-color]="cat.color || '#6b7280'">{{ cat.name }}</span>
+                </div>
+              </div>
+              <span class="status-badge" [class.status-success]="product.status === 'active'" [class.status-secondary]="product.status !== 'active'">
+                {{ product.status }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Out of Stock -->
+        <div class="card" *ngIf="data.out_of_stock?.length > 0">
+          <div class="card-header">
+            <h5 class="tw-mb-0 tw-text-danger"><app-icon name="warning" class="tw-mr-2" />Out of Stock</h5>
+          </div>
+          <div class="card-body tw-p-0">
+            <div *ngFor="let product of data.out_of_stock; let last = last"
+                 class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-cursor-pointer hover:tw-bg-gray-50 tw-transition-colors"
+                 [class.tw-border-b]="!last" [class.tw-border-gray-100]="!last"
+                 [routerLink]="['/merch/products', product.id, 'inventory']">
+              <div class="tw-flex-shrink-0 tw-rounded tw-bg-gray-100 tw-overflow-hidden tw-flex tw-items-center tw-justify-center"
+                   style="width: 32px; height: 32px;">
+                <img *ngIf="getProductImage(product)" [src]="getProductImage(product)" class="tw-w-full tw-h-full tw-object-cover" />
+                <app-icon *ngIf="!getProductImage(product)" name="shopping-bag" iconOnly class="tw-text-gray-400" style="font-size: 12px;" />
+              </div>
+              <div class="tw-flex-1 tw-min-w-0">
+                <div class="tw-text-sm tw-font-medium tw-truncate" style="color:#333;">{{ product.name }}</div>
+                <div *ngIf="product.out_of_stock_locations?.length" class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-0.5">
+                  <span *ngFor="let loc of product.out_of_stock_locations"
+                        class="tw-inline-block tw-rounded tw-px-1.5 tw-py-0.5 tw-bg-red-50 tw-text-red-600"
+                        style="font-size: 10px;">
+                    <app-icon name="map-pin" iconOnly style="font-size: 9px;" /> {{ loc.location_name }}
+                  </span>
+                </div>
+              </div>
+              <span class="status-badge status-danger">0 units</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</ng-container>

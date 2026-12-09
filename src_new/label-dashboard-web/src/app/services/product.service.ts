@@ -122,4 +122,8 @@ export class ProductService {
   setProductCategories(productId: number, categoryIds: number[]): Observable<ProductCategory[]> {
     return this.http.put<ProductCategory[]>(`${this.baseUrl}/products/${productId}/categories`, { category_ids: categoryIds }, { headers: this.getAuthHeaders() });
   }
+
+  getMerchDashboard(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/products/dashboard`, { headers: this.getAuthHeaders() });
+  }
 }
