@@ -1137,8 +1137,7 @@ export const completeOnboarding = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Complete onboarding error:', error);
     res.status(500).json({
-      error: 'Internal server error',
-      details: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Internal server error'
     });
   }
 };
