@@ -9,12 +9,14 @@ import {
   SyncMatchedCategoryPair,
   SyncOptions,
   SyncResults,
+  SyncIgnoreEntry,
 } from '../../../services/woocommerce-sync.service';
 import {
   LoyverseSyncService,
   LoyverseSyncPreview,
   LoyverseSyncOptions,
   LoyverseSyncResults,
+  LoyverseSyncIgnoreEntry,
 } from '../../../services/loyverse-sync.service';
 import { NotificationService } from '../../../services/notification.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
@@ -61,6 +63,10 @@ export class MerchIntegrationsComponent implements OnInit {
   wcShowIgnoredItems = false;
   wcIgnoredCollapsed = true;
 
+  // Pending ignore/unignore state — key format: "source:type:id"
+  wcPendingIgnore = new Set<string>();
+  wcPendingUnignore = new Set<string>();
+
   // -------------------------------------------------------------------------
   // Loyverse sync modal state
   // -------------------------------------------------------------------------
@@ -89,6 +95,10 @@ export class MerchIntegrationsComponent implements OnInit {
 
   lsShowIgnoredItems = false;
   lsIgnoredCollapsed = true;
+
+  // Pending ignore/unignore state — key format: "source:type:id"
+  lsPendingIgnore = new Set<string>();
+  lsPendingUnignore = new Set<string>();
 
   constructor(
     private adminService: AdminService,
@@ -130,6 +140,8 @@ export class MerchIntegrationsComponent implements OnInit {
     this.wcOnlyDashProdCollapsed = false;
     this.wcShowIgnoredItems = false;
     this.wcIgnoredCollapsed = true;
+    this.wcPendingIgnore.clear();
+    this.wcPendingUnignore.clear();
     this.showSyncModal = true;
     this.loadPreview();
   }
@@ -138,7 +150,17 @@ export class MerchIntegrationsComponent implements OnInit {
     this.showSyncModal = false;
   }
 
+  private wcPendingKey(type: 'product' | 'category', source: 'dashboard' | 'external', id: string | number): string {
+    return `${source}:${type}:${id}`;
+  }
+
+  private lsPendingKey(type: 'product' | 'category', source: 'dashboard' | 'external', id: string | number): string {
+    return `${source}:${type}:${id}`;
+  }
+
   private loadPreview(): void {
+    this.wcPendingIgnore.clear();
+    this.wcPendingUnignore.clear();
     this.loadingPreview = true;
     this.woocommerceSyncService.getSyncPreview(this.wcShowIgnoredItems).subscribe({
       next: (data) => {
@@ -185,49 +207,31 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   wcIgnoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): void {
-    this.woocommerceSyncService.ignoreItem(itemType, source, itemId).subscribe({
-      next: () => {
-        // Remove from selection sets and reload preview
-        if (source === 'dashboard') {
-          const id = Number(itemId);
-          if (itemType === 'product') {
-            this.selectedDashProductsToPush.delete(id);
-            this.selectedMatchedProducts.delete(id);
-          } else {
-            this.selectedDashCategoriesToPush.delete(id);
-            this.selectedMatchedCategories.delete(id);
-          }
-        } else {
-          if (itemType === 'product') this.selectedWcProductsToImport.delete(itemId as number);
-          else this.selectedWcCategoriesToImport.delete(itemId as number);
-        }
-        // Reload to get fresh ignored annotation state
-        this.selectedMatchedProducts.clear();
-        this.selectedWcProductsToImport.clear();
-        this.selectedDashProductsToPush.clear();
-        this.selectedMatchedCategories.clear();
-        this.selectedWcCategoriesToImport.clear();
-        this.selectedDashCategoriesToPush.clear();
-        this.loadPreview();
-      },
-      error: () => this.notificationService.showError('Failed to ignore item.'),
-    });
+    const key = this.wcPendingKey(itemType, source, itemId);
+    this.wcPendingIgnore.add(key);
+    this.wcPendingUnignore.delete(key);
+    // Remove from selection so it won't be synced
+    if (source === 'dashboard') {
+      const id = Number(itemId);
+      if (itemType === 'product') { this.selectedDashProductsToPush.delete(id); this.selectedMatchedProducts.delete(id); }
+      else { this.selectedDashCategoriesToPush.delete(id); this.selectedMatchedCategories.delete(id); }
+    } else {
+      if (itemType === 'product') this.selectedWcProductsToImport.delete(itemId as number);
+      else this.selectedWcCategoriesToImport.delete(itemId as number);
+    }
   }
 
-  wcUnignoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): void {
-    this.woocommerceSyncService.unignoreItem(itemType, source, itemId).subscribe({
-      next: () => {
-        // Reload preview — newly unignored item will appear as normal
-        this.selectedMatchedProducts.clear();
-        this.selectedWcProductsToImport.clear();
-        this.selectedDashProductsToPush.clear();
-        this.selectedMatchedCategories.clear();
-        this.selectedWcCategoriesToImport.clear();
-        this.selectedDashCategoriesToPush.clear();
-        this.loadPreview();
-      },
-      error: () => this.notificationService.showError('Failed to remove item from ignore list.'),
-    });
+  wcUnignorePending(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): void {
+    const key = this.wcPendingKey(itemType, source, itemId);
+    this.wcPendingIgnore.delete(key);
+  }
+
+  wcIsItemPendingIgnore(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): boolean {
+    return this.wcPendingIgnore.has(this.wcPendingKey(itemType, source, itemId));
+  }
+
+  wcIsItemPendingUnignore(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): boolean {
+    return this.wcPendingUnignore.has(this.wcPendingKey(itemType, source, itemId));
   }
 
   toggleMatchedProduct(dashId: number): void {
@@ -236,8 +240,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleWcProductImport(wcId: number, item?: any): void {
-    if (this.wcShowIgnoredItems && item?.is_ignored) {
-      this.wcUnignoreItem('product', 'external', wcId);
+    if (item?.is_ignored) {
+      const key = this.wcPendingKey('product', 'external', wcId);
+      this.wcPendingUnignore.add(key);
+      this.wcPendingIgnore.delete(key);
+      this.selectedWcProductsToImport.add(wcId);
       return;
     }
     if (this.selectedWcProductsToImport.has(wcId)) this.selectedWcProductsToImport.delete(wcId);
@@ -245,8 +252,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleDashProductPush(dashId: number, item?: any): void {
-    if (this.wcShowIgnoredItems && item?.is_ignored) {
-      this.wcUnignoreItem('product', 'dashboard', dashId);
+    if (item?.is_ignored) {
+      const key = this.wcPendingKey('product', 'dashboard', dashId);
+      this.wcPendingUnignore.add(key);
+      this.wcPendingIgnore.delete(key);
+      this.selectedDashProductsToPush.add(dashId);
       return;
     }
     if (this.selectedDashProductsToPush.has(dashId)) this.selectedDashProductsToPush.delete(dashId);
@@ -259,8 +269,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleWcCategoryImport(wcId: number, item?: any): void {
-    if (this.wcShowIgnoredItems && item?.is_ignored) {
-      this.wcUnignoreItem('category', 'external', wcId);
+    if (item?.is_ignored) {
+      const key = this.wcPendingKey('category', 'external', wcId);
+      this.wcPendingUnignore.add(key);
+      this.wcPendingIgnore.delete(key);
+      this.selectedWcCategoriesToImport.add(wcId);
       return;
     }
     if (this.selectedWcCategoriesToImport.has(wcId)) this.selectedWcCategoriesToImport.delete(wcId);
@@ -268,8 +281,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleDashCategoryPush(dashId: number, item?: any): void {
-    if (this.wcShowIgnoredItems && item?.is_ignored) {
-      this.wcUnignoreItem('category', 'dashboard', dashId);
+    if (item?.is_ignored) {
+      const key = this.wcPendingKey('category', 'dashboard', dashId);
+      this.wcPendingUnignore.add(key);
+      this.wcPendingIgnore.delete(key);
+      this.selectedDashCategoriesToPush.add(dashId);
       return;
     }
     if (this.selectedDashCategoriesToPush.has(dashId)) this.selectedDashCategoriesToPush.delete(dashId);
@@ -368,6 +384,11 @@ export class MerchIntegrationsComponent implements OnInit {
   confirmSync(): void {
     if (!this.preview) return;
 
+    const parseIgnoreKey = (key: string): SyncIgnoreEntry => {
+      const [source, item_type, ...idParts] = key.split(':');
+      return { source: source as 'dashboard' | 'external', item_type: item_type as 'product' | 'category', item_id: idParts.join(':') };
+    };
+
     const options: SyncOptions = {
       matched_products: Array.from(this.selectedMatchedProducts).map((dashId) => {
         const match = this.preview!.products.matched.find((m) => m.dashboard_product.id === dashId)!;
@@ -381,6 +402,8 @@ export class MerchIntegrationsComponent implements OnInit {
       }),
       wc_categories_to_import: Array.from(this.selectedWcCategoriesToImport),
       dashboard_categories_to_push: Array.from(this.selectedDashCategoriesToPush),
+      itemsToIgnore: Array.from(this.wcPendingIgnore).map(parseIgnoreKey),
+      itemsToUnignore: Array.from(this.wcPendingUnignore).map(parseIgnoreKey),
     };
 
     this.syncStep = 'syncing';
@@ -477,6 +500,8 @@ export class MerchIntegrationsComponent implements OnInit {
     this.lsOnlyDashProdCollapsed = false;
     this.lsShowIgnoredItems = false;
     this.lsIgnoredCollapsed = true;
+    this.lsPendingIgnore.clear();
+    this.lsPendingUnignore.clear();
     this.showLoyverseSyncModal = true;
     this.loadLoyversePreview();
   }
@@ -486,6 +511,8 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   private loadLoyversePreview(): void {
+    this.lsPendingIgnore.clear();
+    this.lsPendingUnignore.clear();
     this.loadingLoyversePreview = true;
     this.loyverseSyncService.getSyncPreview(this.lsShowIgnoredItems).subscribe({
       next: (data) => {
@@ -531,33 +558,31 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   lsIgnoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): void {
-    this.loyverseSyncService.ignoreItem(itemType, source, itemId).subscribe({
-      next: () => {
-        this.selectedLoyverseMatchedProducts.clear();
-        this.selectedLoyverseProductsToImport.clear();
-        this.selectedDashProductsToPushToLoyverse.clear();
-        this.selectedLoyverseMatchedCategories.clear();
-        this.selectedLoyverseCategoriesToImport.clear();
-        this.selectedDashCategoriesToPushToLoyverse.clear();
-        this.loadLoyversePreview();
-      },
-      error: () => this.notificationService.showError('Failed to ignore item.'),
-    });
+    const key = this.lsPendingKey(itemType, source, itemId);
+    this.lsPendingIgnore.add(key);
+    this.lsPendingUnignore.delete(key);
+    // Remove from selection so it won't be synced
+    if (source === 'dashboard') {
+      const id = Number(itemId);
+      if (itemType === 'product') { this.selectedDashProductsToPushToLoyverse.delete(id); this.selectedLoyverseMatchedProducts.delete(id); }
+      else { this.selectedDashCategoriesToPushToLoyverse.delete(id); this.selectedLoyverseMatchedCategories.delete(id); }
+    } else {
+      if (itemType === 'product') this.selectedLoyverseProductsToImport.delete(String(itemId));
+      else this.selectedLoyverseCategoriesToImport.delete(String(itemId));
+    }
   }
 
-  lsUnignoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): void {
-    this.loyverseSyncService.unignoreItem(itemType, source, itemId).subscribe({
-      next: () => {
-        this.selectedLoyverseMatchedProducts.clear();
-        this.selectedLoyverseProductsToImport.clear();
-        this.selectedDashProductsToPushToLoyverse.clear();
-        this.selectedLoyverseMatchedCategories.clear();
-        this.selectedLoyverseCategoriesToImport.clear();
-        this.selectedDashCategoriesToPushToLoyverse.clear();
-        this.loadLoyversePreview();
-      },
-      error: () => this.notificationService.showError('Failed to remove item from ignore list.'),
-    });
+  lsUnignorePending(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): void {
+    const key = this.lsPendingKey(itemType, source, itemId);
+    this.lsPendingIgnore.delete(key);
+  }
+
+  lsIsItemPendingIgnore(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): boolean {
+    return this.lsPendingIgnore.has(this.lsPendingKey(itemType, source, itemId));
+  }
+
+  lsIsItemPendingUnignore(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): boolean {
+    return this.lsPendingUnignore.has(this.lsPendingKey(itemType, source, itemId));
   }
 
   toggleLoyverseMatchedProduct(dashId: number): void {
@@ -566,8 +591,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleLoyverseProductImport(loyId: string, item?: any): void {
-    if (this.lsShowIgnoredItems && item?.is_ignored) {
-      this.lsUnignoreItem('product', 'external', loyId);
+    if (item?.is_ignored) {
+      const key = this.lsPendingKey('product', 'external', loyId);
+      this.lsPendingUnignore.add(key);
+      this.lsPendingIgnore.delete(key);
+      this.selectedLoyverseProductsToImport.add(loyId);
       return;
     }
     if (this.selectedLoyverseProductsToImport.has(loyId)) this.selectedLoyverseProductsToImport.delete(loyId);
@@ -575,8 +603,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleDashProductPushToLoyverse(dashId: number, item?: any): void {
-    if (this.lsShowIgnoredItems && item?.is_ignored) {
-      this.lsUnignoreItem('product', 'dashboard', dashId);
+    if (item?.is_ignored) {
+      const key = this.lsPendingKey('product', 'dashboard', dashId);
+      this.lsPendingUnignore.add(key);
+      this.lsPendingIgnore.delete(key);
+      this.selectedDashProductsToPushToLoyverse.add(dashId);
       return;
     }
     if (this.selectedDashProductsToPushToLoyverse.has(dashId)) this.selectedDashProductsToPushToLoyverse.delete(dashId);
@@ -589,8 +620,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleLoyverseCategoryImport(loyId: string, item?: any): void {
-    if (this.lsShowIgnoredItems && item?.is_ignored) {
-      this.lsUnignoreItem('category', 'external', loyId);
+    if (item?.is_ignored) {
+      const key = this.lsPendingKey('category', 'external', loyId);
+      this.lsPendingUnignore.add(key);
+      this.lsPendingIgnore.delete(key);
+      this.selectedLoyverseCategoriesToImport.add(loyId);
       return;
     }
     if (this.selectedLoyverseCategoriesToImport.has(loyId)) this.selectedLoyverseCategoriesToImport.delete(loyId);
@@ -598,8 +632,11 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleDashCategoryPushToLoyverse(dashId: number, item?: any): void {
-    if (this.lsShowIgnoredItems && item?.is_ignored) {
-      this.lsUnignoreItem('category', 'dashboard', dashId);
+    if (item?.is_ignored) {
+      const key = this.lsPendingKey('category', 'dashboard', dashId);
+      this.lsPendingUnignore.add(key);
+      this.lsPendingIgnore.delete(key);
+      this.selectedDashCategoriesToPushToLoyverse.add(dashId);
       return;
     }
     if (this.selectedDashCategoriesToPushToLoyverse.has(dashId)) this.selectedDashCategoriesToPushToLoyverse.delete(dashId);
@@ -698,6 +735,11 @@ export class MerchIntegrationsComponent implements OnInit {
   confirmLoyverseSync(): void {
     if (!this.loyversePreview) return;
 
+    const parseLsIgnoreKey = (key: string): LoyverseSyncIgnoreEntry => {
+      const [source, item_type, ...idParts] = key.split(':');
+      return { source: source as 'dashboard' | 'external', item_type: item_type as 'product' | 'category', item_id: idParts.join(':') };
+    };
+
     const options: LoyverseSyncOptions = {
       matched_products: Array.from(this.selectedLoyverseMatchedProducts).map((dashId) => {
         const match = this.loyversePreview!.products.matched.find((m) => m.dashboard_product.id === dashId)!;
@@ -711,6 +753,8 @@ export class MerchIntegrationsComponent implements OnInit {
       }),
       loyverse_categories_to_import: Array.from(this.selectedLoyverseCategoriesToImport),
       dashboard_categories_to_push: Array.from(this.selectedDashCategoriesToPushToLoyverse),
+      itemsToIgnore: Array.from(this.lsPendingIgnore).map(parseLsIgnoreKey),
+      itemsToUnignore: Array.from(this.lsPendingUnignore).map(parseLsIgnoreKey),
     };
 
     this.loyverseSyncStep = 'syncing';

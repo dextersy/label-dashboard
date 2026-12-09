@@ -57,6 +57,12 @@ export interface LoyverseSyncPreview {
   categories: LoyverseSyncCategoryGroup;
 }
 
+export interface LoyverseSyncIgnoreEntry {
+  item_type: 'product' | 'category';
+  source: 'dashboard' | 'external';
+  item_id: string | number;
+}
+
 export interface LoyverseSyncOptions {
   matched_products: { dashboard_product_id: number; loyverse_item_id: string }[];
   loyverse_products_to_import: string[];
@@ -64,6 +70,8 @@ export interface LoyverseSyncOptions {
   matched_categories: { dashboard_category_id: number; loyverse_category_id: string }[];
   loyverse_categories_to_import: string[];
   dashboard_categories_to_push: number[];
+  itemsToIgnore?: LoyverseSyncIgnoreEntry[];
+  itemsToUnignore?: LoyverseSyncIgnoreEntry[];
 }
 
 export interface LoyverseSyncResults {
@@ -95,21 +103,6 @@ export class LoyverseSyncService {
       headers: this.getAuthHeaders(),
       params,
     });
-  }
-
-  ignoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): Observable<{ success: boolean }> {
-    return this.http.post<{ success: boolean }>(
-      `${this.baseUrl}/loyverse-sync/ignore`,
-      { item_type: itemType, source, item_id: itemId },
-      { headers: this.getAuthHeaders() },
-    );
-  }
-
-  unignoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): Observable<{ success: boolean }> {
-    return this.http.delete<{ success: boolean }>(
-      `${this.baseUrl}/loyverse-sync/ignore`,
-      { headers: this.getAuthHeaders(), body: { item_type: itemType, source, item_id: itemId } },
-    );
   }
 
   executeSync(options: LoyverseSyncOptions): Observable<{ success: boolean; results: LoyverseSyncResults }> {

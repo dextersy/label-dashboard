@@ -976,6 +976,8 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
       matched_categories = [],
       loyverse_categories_to_import = [],
       dashboard_categories_to_push = [],
+      itemsToIgnore = [],
+      itemsToUnignore = [],
     } = req.body;
 
     // Fetch all Loyverse items and categories upfront to avoid per-item GET calls
@@ -1396,6 +1398,49 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error pushing product: ${e.message}`);
       }
+    }
+
+    // -------------------------------------------------------------------------
+    // Persist ignore / unignore changes atomically with the sync
+    // -------------------------------------------------------------------------
+    try {
+      type IgnoreItem = { item_type: 'product' | 'category'; source: 'dashboard' | 'external'; item_id: string | number };
+
+      for (const item of itemsToIgnore as IgnoreItem[]) {
+        if (item.source === 'dashboard') {
+          const numId = parseInt(String(item.item_id), 10);
+          if (!isNaN(numId)) {
+            if (item.item_type === 'product') {
+              await Product.update({ ignore_loyverse_sync: true }, { where: { id: numId, brand_id: brandId } });
+            } else {
+              await ProductCategory.update({ ignore_loyverse_sync: true }, { where: { id: numId, brand_id: brandId } });
+            }
+          }
+        } else {
+          await SyncIgnoreExternal.findOrCreate({
+            where: { brand_id: brandId, integration: 'loyverse', item_type: item.item_type, external_id: String(item.item_id) },
+          });
+        }
+      }
+
+      for (const item of itemsToUnignore as IgnoreItem[]) {
+        if (item.source === 'dashboard') {
+          const numId = parseInt(String(item.item_id), 10);
+          if (!isNaN(numId)) {
+            if (item.item_type === 'product') {
+              await Product.update({ ignore_loyverse_sync: false }, { where: { id: numId, brand_id: brandId } });
+            } else {
+              await ProductCategory.update({ ignore_loyverse_sync: false }, { where: { id: numId, brand_id: brandId } });
+            }
+          }
+        } else {
+          await SyncIgnoreExternal.destroy({
+            where: { brand_id: brandId, integration: 'loyverse', item_type: item.item_type, external_id: String(item.item_id) },
+          });
+        }
+      }
+    } catch (ignoreErr) {
+      console.error('[executeLoyverseSync] Failed to persist ignore/unignore changes:', ignoreErr);
     }
 
     return res.json({ success: true, results });

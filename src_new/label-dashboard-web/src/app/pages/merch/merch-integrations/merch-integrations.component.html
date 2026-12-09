@@ -286,23 +286,35 @@
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (wcc of preview.categories.only_on_woocommerce; track wcc.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-blue-300]="selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored"
-                               [class.tw-bg-blue-50]="selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored"
-                               [class.tw-border-gray-200]="wcc.is_ignored"
-                               [class.tw-bg-gray-50]="wcc.is_ignored"
-                               [class.tw-border-gray-100]="!selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored">
+                               [class.tw-border-blue-300]="selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored && !wcIsItemPendingIgnore('category', 'external', wcc.id)"
+                               [class.tw-bg-blue-50]="selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored && !wcIsItemPendingIgnore('category', 'external', wcc.id)"
+                               [class.tw-border-gray-200]="wcc.is_ignored && !wcIsItemPendingUnignore('category', 'external', wcc.id)"
+                               [class.tw-bg-gray-50]="wcc.is_ignored && !wcIsItemPendingUnignore('category', 'external', wcc.id)"
+                               [class.tw-border-orange-200]="wcIsItemPendingIgnore('category', 'external', wcc.id)"
+                               [class.tw-bg-orange-50]="wcIsItemPendingIgnore('category', 'external', wcc.id)"
+                               [class.tw-border-gray-100]="!selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored && !wcIsItemPendingIgnore('category', 'external', wcc.id)">
                             <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
                                      [checked]="selectedWcCategoriesToImport.has(wcc.id)"
-                                     [disabled]="wcc.is_ignored && !wcShowIgnoredItems"
                                      (change)="toggleWcCategoryImport(wcc.id, wcc)" />
-                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="wcc.is_ignored" [class.tw-line-through]="wcc.is_ignored">{{ wcc.name }}</span>
-                              @if (wcc.is_ignored) {
+                              <span class="tw-font-medium tw-truncate tw-flex-1"
+                                    [class.tw-text-gray-400]="(wcc.is_ignored && !wcIsItemPendingUnignore('category', 'external', wcc.id)) || wcIsItemPendingIgnore('category', 'external', wcc.id)"
+                                    [class.tw-line-through]="(wcc.is_ignored && !wcIsItemPendingUnignore('category', 'external', wcc.id)) || wcIsItemPendingIgnore('category', 'external', wcc.id)">{{ wcc.name }}</span>
+                              @if (wcc.is_ignored && wcIsItemPendingUnignore('category', 'external', wcc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0">Will restore</span>
+                              } @else if (wcc.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
+                              }
+                              @if (wcIsItemPendingIgnore('category', 'external', wcc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0">Will ignore</span>
                               }
                               <span class="tw-text-xs tw-text-gray-400 tw-shrink-0">#{{ wcc.id }}</span>
                             </label>
-                            @if (!wcc.is_ignored) {
+                            @if (wcIsItemPendingIgnore('category', 'external', wcc.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcUnignorePending('category', 'external', wcc.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!wcc.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('category', 'external', wcc.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -332,26 +344,38 @@
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (wcp of preview.products.only_on_woocommerce; track wcp.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-blue-300]="selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored"
-                               [class.tw-bg-blue-50]="selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored"
-                               [class.tw-border-gray-200]="wcp.is_ignored"
-                               [class.tw-bg-gray-50]="wcp.is_ignored"
-                               [class.tw-border-gray-100]="!selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored">
+                               [class.tw-border-blue-300]="selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored && !wcIsItemPendingIgnore('product', 'external', wcp.id)"
+                               [class.tw-bg-blue-50]="selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored && !wcIsItemPendingIgnore('product', 'external', wcp.id)"
+                               [class.tw-border-gray-200]="wcp.is_ignored && !wcIsItemPendingUnignore('product', 'external', wcp.id)"
+                               [class.tw-bg-gray-50]="wcp.is_ignored && !wcIsItemPendingUnignore('product', 'external', wcp.id)"
+                               [class.tw-border-orange-200]="wcIsItemPendingIgnore('product', 'external', wcp.id)"
+                               [class.tw-bg-orange-50]="wcIsItemPendingIgnore('product', 'external', wcp.id)"
+                               [class.tw-border-gray-100]="!selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored && !wcIsItemPendingIgnore('product', 'external', wcp.id)">
                             <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
                                      [checked]="selectedWcProductsToImport.has(wcp.id)"
-                                     [disabled]="wcp.is_ignored && !wcShowIgnoredItems"
                                      (change)="toggleWcProductImport(wcp.id, wcp)" />
-                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="wcp.is_ignored">
-                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="wcp.is_ignored">{{ wcp.name }}</div>
+                              <div class="tw-min-w-0 tw-flex-1"
+                                   [class.tw-opacity-50]="(wcp.is_ignored && !wcIsItemPendingUnignore('product', 'external', wcp.id)) || wcIsItemPendingIgnore('product', 'external', wcp.id)">
+                                <div class="tw-font-medium tw-truncate"
+                                     [class.tw-line-through]="(wcp.is_ignored && !wcIsItemPendingUnignore('product', 'external', wcp.id)) || wcIsItemPendingIgnore('product', 'external', wcp.id)">{{ wcp.name }}</div>
                                 @if (wcp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ wcp.sku }}</div> }
                               </div>
-                              @if (wcp.is_ignored) {
+                              @if (wcp.is_ignored && wcIsItemPendingUnignore('product', 'external', wcp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0 tw-self-start tw-mt-0.5">Will restore</span>
+                              } @else if (wcp.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-self-start tw-mt-0.5">Ignored</span>
+                              }
+                              @if (wcIsItemPendingIgnore('product', 'external', wcp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0 tw-self-start tw-mt-0.5">Will ignore</span>
                               }
                               <span class="tw-text-xs tw-text-gray-400 tw-shrink-0 tw-self-start tw-mt-0.5">#{{ wcp.id }}</span>
                             </label>
-                            @if (!wcp.is_ignored) {
+                            @if (wcIsItemPendingIgnore('product', 'external', wcp.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcUnignorePending('product', 'external', wcp.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!wcp.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('product', 'external', wcp.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -393,22 +417,34 @@
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of preview.categories.only_on_dashboard; track dc.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-green-300]="selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored"
-                               [class.tw-bg-green-50]="selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored"
-                               [class.tw-border-gray-200]="dc.is_ignored"
-                               [class.tw-bg-gray-50]="dc.is_ignored"
-                               [class.tw-border-gray-100]="!selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored">
+                               [class.tw-border-green-300]="selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored && !wcIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-bg-green-50]="selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored && !wcIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-border-gray-200]="dc.is_ignored && !wcIsItemPendingUnignore('category', 'dashboard', dc.id)"
+                               [class.tw-bg-gray-50]="dc.is_ignored && !wcIsItemPendingUnignore('category', 'dashboard', dc.id)"
+                               [class.tw-border-orange-200]="wcIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-bg-orange-50]="wcIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-border-gray-100]="!selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored && !wcIsItemPendingIgnore('category', 'dashboard', dc.id)">
                             <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
                                      [checked]="selectedDashCategoriesToPush.has(dc.id)"
-                                     [disabled]="dc.is_ignored && !wcShowIgnoredItems"
                                      (change)="toggleDashCategoryPush(dc.id, dc)" />
-                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="dc.is_ignored" [class.tw-line-through]="dc.is_ignored">{{ dc.name }}</span>
-                              @if (dc.is_ignored) {
+                              <span class="tw-font-medium tw-truncate tw-flex-1"
+                                    [class.tw-text-gray-400]="(dc.is_ignored && !wcIsItemPendingUnignore('category', 'dashboard', dc.id)) || wcIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                                    [class.tw-line-through]="(dc.is_ignored && !wcIsItemPendingUnignore('category', 'dashboard', dc.id)) || wcIsItemPendingIgnore('category', 'dashboard', dc.id)">{{ dc.name }}</span>
+                              @if (dc.is_ignored && wcIsItemPendingUnignore('category', 'dashboard', dc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0">Will restore</span>
+                              } @else if (dc.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
                               }
+                              @if (wcIsItemPendingIgnore('category', 'dashboard', dc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0">Will ignore</span>
+                              }
                             </label>
-                            @if (!dc.is_ignored) {
+                            @if (wcIsItemPendingIgnore('category', 'dashboard', dc.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcUnignorePending('category', 'dashboard', dc.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!dc.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('category', 'dashboard', dc.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -438,25 +474,37 @@
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of preview.products.only_on_dashboard; track dp.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-green-300]="selectedDashProductsToPush.has(dp.id) && !dp.is_ignored"
-                               [class.tw-bg-green-50]="selectedDashProductsToPush.has(dp.id) && !dp.is_ignored"
-                               [class.tw-border-gray-200]="dp.is_ignored"
-                               [class.tw-bg-gray-50]="dp.is_ignored"
-                               [class.tw-border-gray-100]="!selectedDashProductsToPush.has(dp.id) && !dp.is_ignored">
+                               [class.tw-border-green-300]="selectedDashProductsToPush.has(dp.id) && !dp.is_ignored && !wcIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-bg-green-50]="selectedDashProductsToPush.has(dp.id) && !dp.is_ignored && !wcIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-border-gray-200]="dp.is_ignored && !wcIsItemPendingUnignore('product', 'dashboard', dp.id)"
+                               [class.tw-bg-gray-50]="dp.is_ignored && !wcIsItemPendingUnignore('product', 'dashboard', dp.id)"
+                               [class.tw-border-orange-200]="wcIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-bg-orange-50]="wcIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-border-gray-100]="!selectedDashProductsToPush.has(dp.id) && !dp.is_ignored && !wcIsItemPendingIgnore('product', 'dashboard', dp.id)">
                             <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
                                      [checked]="selectedDashProductsToPush.has(dp.id)"
-                                     [disabled]="dp.is_ignored && !wcShowIgnoredItems"
                                      (change)="toggleDashProductPush(dp.id, dp)" />
-                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="dp.is_ignored">
-                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="dp.is_ignored">{{ dp.name }}</div>
+                              <div class="tw-min-w-0 tw-flex-1"
+                                   [class.tw-opacity-50]="(dp.is_ignored && !wcIsItemPendingUnignore('product', 'dashboard', dp.id)) || wcIsItemPendingIgnore('product', 'dashboard', dp.id)">
+                                <div class="tw-font-medium tw-truncate"
+                                     [class.tw-line-through]="(dp.is_ignored && !wcIsItemPendingUnignore('product', 'dashboard', dp.id)) || wcIsItemPendingIgnore('product', 'dashboard', dp.id)">{{ dp.name }}</div>
                                 @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
                               </div>
-                              @if (dp.is_ignored) {
+                              @if (dp.is_ignored && wcIsItemPendingUnignore('product', 'dashboard', dp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0 tw-mt-0.5">Will restore</span>
+                              } @else if (dp.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-mt-0.5">Ignored</span>
                               }
+                              @if (wcIsItemPendingIgnore('product', 'dashboard', dp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0 tw-mt-0.5">Will ignore</span>
+                              }
                             </label>
-                            @if (!dp.is_ignored) {
+                            @if (wcIsItemPendingIgnore('product', 'dashboard', dp.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcUnignorePending('product', 'dashboard', dp.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!dp.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('product', 'dashboard', dp.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -748,22 +796,34 @@
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (loyc of loyversePreview.categories.only_on_loyverse; track loyc.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-blue-300]="selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored"
-                               [class.tw-bg-blue-50]="selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored"
-                               [class.tw-border-gray-200]="loyc.is_ignored"
-                               [class.tw-bg-gray-50]="loyc.is_ignored"
-                               [class.tw-border-gray-100]="!selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored">
+                               [class.tw-border-blue-300]="selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored && !lsIsItemPendingIgnore('category', 'external', loyc.id)"
+                               [class.tw-bg-blue-50]="selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored && !lsIsItemPendingIgnore('category', 'external', loyc.id)"
+                               [class.tw-border-gray-200]="loyc.is_ignored && !lsIsItemPendingUnignore('category', 'external', loyc.id)"
+                               [class.tw-bg-gray-50]="loyc.is_ignored && !lsIsItemPendingUnignore('category', 'external', loyc.id)"
+                               [class.tw-border-orange-200]="lsIsItemPendingIgnore('category', 'external', loyc.id)"
+                               [class.tw-bg-orange-50]="lsIsItemPendingIgnore('category', 'external', loyc.id)"
+                               [class.tw-border-gray-100]="!selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored && !lsIsItemPendingIgnore('category', 'external', loyc.id)">
                             <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
                                      [checked]="selectedLoyverseCategoriesToImport.has(loyc.id)"
-                                     [disabled]="loyc.is_ignored && !lsShowIgnoredItems"
                                      (change)="toggleLoyverseCategoryImport(loyc.id, loyc)" />
-                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="loyc.is_ignored" [class.tw-line-through]="loyc.is_ignored">{{ loyc.name }}</span>
-                              @if (loyc.is_ignored) {
+                              <span class="tw-font-medium tw-truncate tw-flex-1"
+                                    [class.tw-text-gray-400]="(loyc.is_ignored && !lsIsItemPendingUnignore('category', 'external', loyc.id)) || lsIsItemPendingIgnore('category', 'external', loyc.id)"
+                                    [class.tw-line-through]="(loyc.is_ignored && !lsIsItemPendingUnignore('category', 'external', loyc.id)) || lsIsItemPendingIgnore('category', 'external', loyc.id)">{{ loyc.name }}</span>
+                              @if (loyc.is_ignored && lsIsItemPendingUnignore('category', 'external', loyc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0">Will restore</span>
+                              } @else if (loyc.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
                               }
+                              @if (lsIsItemPendingIgnore('category', 'external', loyc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0">Will ignore</span>
+                              }
                             </label>
-                            @if (!loyc.is_ignored) {
+                            @if (lsIsItemPendingIgnore('category', 'external', loyc.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsUnignorePending('category', 'external', loyc.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!loyc.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('category', 'external', loyc.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -793,25 +853,37 @@
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (loyp of loyversePreview.products.only_on_loyverse; track loyp.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-blue-300]="selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored"
-                               [class.tw-bg-blue-50]="selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored"
-                               [class.tw-border-gray-200]="loyp.is_ignored"
-                               [class.tw-bg-gray-50]="loyp.is_ignored"
-                               [class.tw-border-gray-100]="!selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored">
+                               [class.tw-border-blue-300]="selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored && !lsIsItemPendingIgnore('product', 'external', loyp.id)"
+                               [class.tw-bg-blue-50]="selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored && !lsIsItemPendingIgnore('product', 'external', loyp.id)"
+                               [class.tw-border-gray-200]="loyp.is_ignored && !lsIsItemPendingUnignore('product', 'external', loyp.id)"
+                               [class.tw-bg-gray-50]="loyp.is_ignored && !lsIsItemPendingUnignore('product', 'external', loyp.id)"
+                               [class.tw-border-orange-200]="lsIsItemPendingIgnore('product', 'external', loyp.id)"
+                               [class.tw-bg-orange-50]="lsIsItemPendingIgnore('product', 'external', loyp.id)"
+                               [class.tw-border-gray-100]="!selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored && !lsIsItemPendingIgnore('product', 'external', loyp.id)">
                             <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
                                      [checked]="selectedLoyverseProductsToImport.has(loyp.id)"
-                                     [disabled]="loyp.is_ignored && !lsShowIgnoredItems"
                                      (change)="toggleLoyverseProductImport(loyp.id, loyp)" />
-                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="loyp.is_ignored">
-                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="loyp.is_ignored">{{ loyp.item_name }}</div>
+                              <div class="tw-min-w-0 tw-flex-1"
+                                   [class.tw-opacity-50]="(loyp.is_ignored && !lsIsItemPendingUnignore('product', 'external', loyp.id)) || lsIsItemPendingIgnore('product', 'external', loyp.id)">
+                                <div class="tw-font-medium tw-truncate"
+                                     [class.tw-line-through]="(loyp.is_ignored && !lsIsItemPendingUnignore('product', 'external', loyp.id)) || lsIsItemPendingIgnore('product', 'external', loyp.id)">{{ loyp.item_name }}</div>
                                 @if (loyp.reference_id) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ loyp.reference_id }}</div> }
                               </div>
-                              @if (loyp.is_ignored) {
+                              @if (loyp.is_ignored && lsIsItemPendingUnignore('product', 'external', loyp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0 tw-mt-0.5">Will restore</span>
+                              } @else if (loyp.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-mt-0.5">Ignored</span>
                               }
+                              @if (lsIsItemPendingIgnore('product', 'external', loyp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0 tw-mt-0.5">Will ignore</span>
+                              }
                             </label>
-                            @if (!loyp.is_ignored) {
+                            @if (lsIsItemPendingIgnore('product', 'external', loyp.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsUnignorePending('product', 'external', loyp.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!loyp.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('product', 'external', loyp.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -854,22 +926,34 @@
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of loyversePreview.categories.only_on_dashboard; track dc.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-green-300]="selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored"
-                               [class.tw-bg-green-50]="selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored"
-                               [class.tw-border-gray-200]="dc.is_ignored"
-                               [class.tw-bg-gray-50]="dc.is_ignored"
-                               [class.tw-border-gray-100]="!selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored">
+                               [class.tw-border-green-300]="selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored && !lsIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-bg-green-50]="selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored && !lsIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-border-gray-200]="dc.is_ignored && !lsIsItemPendingUnignore('category', 'dashboard', dc.id)"
+                               [class.tw-bg-gray-50]="dc.is_ignored && !lsIsItemPendingUnignore('category', 'dashboard', dc.id)"
+                               [class.tw-border-orange-200]="lsIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-bg-orange-50]="lsIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                               [class.tw-border-gray-100]="!selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored && !lsIsItemPendingIgnore('category', 'dashboard', dc.id)">
                             <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
                                      [checked]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
-                                     [disabled]="dc.is_ignored && !lsShowIgnoredItems"
                                      (change)="toggleDashCategoryPushToLoyverse(dc.id, dc)" />
-                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="dc.is_ignored" [class.tw-line-through]="dc.is_ignored">{{ dc.name }}</span>
-                              @if (dc.is_ignored) {
+                              <span class="tw-font-medium tw-truncate tw-flex-1"
+                                    [class.tw-text-gray-400]="(dc.is_ignored && !lsIsItemPendingUnignore('category', 'dashboard', dc.id)) || lsIsItemPendingIgnore('category', 'dashboard', dc.id)"
+                                    [class.tw-line-through]="(dc.is_ignored && !lsIsItemPendingUnignore('category', 'dashboard', dc.id)) || lsIsItemPendingIgnore('category', 'dashboard', dc.id)">{{ dc.name }}</span>
+                              @if (dc.is_ignored && lsIsItemPendingUnignore('category', 'dashboard', dc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0">Will restore</span>
+                              } @else if (dc.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
                               }
+                              @if (lsIsItemPendingIgnore('category', 'dashboard', dc.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0">Will ignore</span>
+                              }
                             </label>
-                            @if (!dc.is_ignored) {
+                            @if (lsIsItemPendingIgnore('category', 'dashboard', dc.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsUnignorePending('category', 'dashboard', dc.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!dc.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('category', 'dashboard', dc.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
@@ -899,25 +983,37 @@
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of loyversePreview.products.only_on_dashboard; track dp.id) {
                           <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
-                               [class.tw-border-green-300]="selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored"
-                               [class.tw-bg-green-50]="selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored"
-                               [class.tw-border-gray-200]="dp.is_ignored"
-                               [class.tw-bg-gray-50]="dp.is_ignored"
-                               [class.tw-border-gray-100]="!selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored">
+                               [class.tw-border-green-300]="selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored && !lsIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-bg-green-50]="selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored && !lsIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-border-gray-200]="dp.is_ignored && !lsIsItemPendingUnignore('product', 'dashboard', dp.id)"
+                               [class.tw-bg-gray-50]="dp.is_ignored && !lsIsItemPendingUnignore('product', 'dashboard', dp.id)"
+                               [class.tw-border-orange-200]="lsIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-bg-orange-50]="lsIsItemPendingIgnore('product', 'dashboard', dp.id)"
+                               [class.tw-border-gray-100]="!selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored && !lsIsItemPendingIgnore('product', 'dashboard', dp.id)">
                             <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
                               <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
                                      [checked]="selectedDashProductsToPushToLoyverse.has(dp.id)"
-                                     [disabled]="dp.is_ignored && !lsShowIgnoredItems"
                                      (change)="toggleDashProductPushToLoyverse(dp.id, dp)" />
-                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="dp.is_ignored">
-                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="dp.is_ignored">{{ dp.name }}</div>
+                              <div class="tw-min-w-0 tw-flex-1"
+                                   [class.tw-opacity-50]="(dp.is_ignored && !lsIsItemPendingUnignore('product', 'dashboard', dp.id)) || lsIsItemPendingIgnore('product', 'dashboard', dp.id)">
+                                <div class="tw-font-medium tw-truncate"
+                                     [class.tw-line-through]="(dp.is_ignored && !lsIsItemPendingUnignore('product', 'dashboard', dp.id)) || lsIsItemPendingIgnore('product', 'dashboard', dp.id)">{{ dp.name }}</div>
                                 @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
                               </div>
-                              @if (dp.is_ignored) {
+                              @if (dp.is_ignored && lsIsItemPendingUnignore('product', 'dashboard', dp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-green-100 tw-text-green-700 tw-shrink-0 tw-mt-0.5">Will restore</span>
+                              } @else if (dp.is_ignored) {
                                 <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-mt-0.5">Ignored</span>
                               }
+                              @if (lsIsItemPendingIgnore('product', 'dashboard', dp.id)) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-shrink-0 tw-mt-0.5">Will ignore</span>
+                              }
                             </label>
-                            @if (!dp.is_ignored) {
+                            @if (lsIsItemPendingIgnore('product', 'dashboard', dp.id)) {
+                              <button type="button" title="Undo ignore" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-orange-500 hover:tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsUnignorePending('product', 'dashboard', dp.id)">
+                                <app-icon name="x" style="width:13px;height:13px;" />
+                              </button>
+                            } @else if (!dp.is_ignored) {
                               <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('product', 'dashboard', dp.id)">
                                 <app-icon name="eye-off" style="width:13px;height:13px;" />
                               </button>
