@@ -1025,7 +1025,8 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     const totalProducts = await Product.count({ where: productWhere });
 
     // Fetch active product IDs once — reused for inventory and out-of-stock detection
-    const activeProductRows = await Product.findAll({ where: { ...productWhere, status: 'active' }, attributes: ['id'], raw: true });
+    // Include track_inventory so we never flag products that don't track stock
+    const activeProductRows = await Product.findAll({ where: { ...productWhere, status: 'active' }, attributes: ['id', 'track_inventory'], raw: true });
     const activeProducts = activeProductRows.length;
     const allActiveProductIds = (activeProductRows as any[]).map((p: any) => p.id);
 
@@ -1058,18 +1059,21 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
         })
       : [];
 
+    // Build a set of products that actually track inventory
+    const trackedProductIds = new Set((activeProductRows as any[]).filter((p: any) => p.track_inventory).map((p: any) => p.id));
+
     const outOfStockProductIds = new Set<number>();
     let totalInventoryUnits = 0;
     for (const row of inventoryTotals) {
       const qty = parseInt(row.total, 10) || 0;
       totalInventoryUnits += qty;
-      if (qty <= 0) outOfStockProductIds.add(row.product_id);
+      if (qty <= 0 && trackedProductIds.has(row.product_id)) outOfStockProductIds.add(row.product_id);
     }
 
-    // Active products with NO inventory rows at all are also out-of-stock
+    // Active tracked products with NO inventory rows at all are also out-of-stock
     const productsWithInventory = new Set(inventoryTotals.map((r: any) => r.product_id));
     for (const p of activeProductRows as any[]) {
-      if (!productsWithInventory.has(p.id)) outOfStockProductIds.add(p.id);
+      if (p.track_inventory && !productsWithInventory.has(p.id)) outOfStockProductIds.add(p.id);
     }
 
     const outOfStockCount = outOfStockProductIds.size;
@@ -1109,7 +1113,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       });
 
       const outOfStockProducts = await Product.findAll({
-        where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active' },
+        where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active', track_inventory: true },
         include: [
           { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
         ],
