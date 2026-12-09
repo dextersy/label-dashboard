@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 
@@ -11,12 +11,14 @@ export interface LoyverseItem {
   image_url: string | null;
   category_id: string | null;
   variants: Array<{ variant_id: string; sku: string | null; price: number | null }>;
+  is_ignored?: boolean;
 }
 
 export interface LoyverseCategory {
   id: string;
   name: string;
   color: string | null;
+  is_ignored?: boolean;
 }
 
 export interface LoyverseFieldSummary {
@@ -57,6 +59,12 @@ export interface LoyverseSyncPreview {
   categories: LoyverseSyncCategoryGroup;
 }
 
+export interface LoyverseSyncIgnoreEntry {
+  item_type: 'product' | 'category';
+  source: 'dashboard' | 'external';
+  item_id: string | number;
+}
+
 export interface LoyverseSyncOptions {
   matched_products: { dashboard_product_id: number; loyverse_item_id: string }[];
   loyverse_products_to_import: string[];
@@ -64,6 +72,8 @@ export interface LoyverseSyncOptions {
   matched_categories: { dashboard_category_id: number; loyverse_category_id: string }[];
   loyverse_categories_to_import: string[];
   dashboard_categories_to_push: number[];
+  itemsToIgnore?: LoyverseSyncIgnoreEntry[];
+  itemsToUnignore?: LoyverseSyncIgnoreEntry[];
 }
 
 export interface LoyverseSyncResults {
@@ -89,14 +99,16 @@ export class LoyverseSyncService {
     return new HttpHeaders({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
   }
 
-  getSyncPreview(): Observable<LoyverseSyncPreview> {
+  getSyncPreview(showIgnored = false): Observable<LoyverseSyncPreview> {
+    const params = showIgnored ? new HttpParams().set('showIgnored', 'true') : undefined;
     return this.http.get<LoyverseSyncPreview>(`${this.baseUrl}/loyverse-sync/preview`, {
       headers: this.getAuthHeaders(),
+      params,
     });
   }
 
-  executeSync(options: LoyverseSyncOptions): Observable<{ success: boolean; results: LoyverseSyncResults }> {
-    return this.http.post<{ success: boolean; results: LoyverseSyncResults }>(
+  executeSync(options: LoyverseSyncOptions): Observable<{ success: boolean; results: LoyverseSyncResults; ignoreError: string | null }> {
+    return this.http.post<{ success: boolean; results: LoyverseSyncResults; ignoreError: string | null }>(
       `${this.baseUrl}/loyverse-sync/sync`,
       options,
       { headers: this.getAuthHeaders() },

@@ -18,6 +18,7 @@ import {
   ProductAttribute,
   ProductVariantAttribute,
   Location,
+  SyncIgnoreExternal,
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { sendWebhookErrorNotification } from '../utils/emailService';
@@ -892,6 +893,8 @@ async function syncVariantsBidirectional(
 export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
+    const showIgnored = req.query['showIgnored'] === 'true';
+
     const brand = await Brand.findByPk(brandId);
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
     if (!brand.woocommerce_enabled) {
@@ -908,9 +911,10 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
     } catch (urlErr: any) {
       return res.status(400).json({ error: urlErr.message });
     }
-    const [wcProductsResult, wcCategoriesResult] = await Promise.all([
+    const [wcProductsResult, wcCategoriesResult, externalIgnoreRecords] = await Promise.all([
       fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products`, woocommerce_consumer_key, woocommerce_consumer_secret),
       fetchAllWcPages(`${storeUrl}/wp-json/wc/v3/products/categories`, woocommerce_consumer_key, woocommerce_consumer_secret),
+      SyncIgnoreExternal.findAll({ where: { brand_id: brandId, integration: 'woocommerce' } }),
     ]);
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
@@ -933,6 +937,36 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       ProductCategory.findAll({ where: { brand_id: brandId, deleted_at: { [Op.is as any]: null } } }),
     ]);
 
+    // Build ignore sets
+    const ignoredExternalProductIds = new Set<string>();
+    const ignoredExternalCategoryIds = new Set<string>();
+    for (const rec of externalIgnoreRecords) {
+      if (rec.item_type === 'product') ignoredExternalProductIds.add(rec.external_id);
+      else ignoredExternalCategoryIds.add(rec.external_id);
+    }
+
+    const allDashProducts = dashboardProducts.map((p) => p.toJSON());
+    const allDashCategories = dashboardCategories.map((c) => c.toJSON());
+    const allWcProducts = wcProductsResult.items;
+    const allWcCategories = wcCategoriesResult.items;
+
+    // Filter or annotate depending on showIgnored
+    const filteredDashProducts = showIgnored
+      ? allDashProducts.map((p: any) => ({ ...p, is_ignored: p.ignore_woocommerce_sync === true }))
+      : allDashProducts.filter((p: any) => !p.ignore_woocommerce_sync);
+
+    const filteredDashCategories = showIgnored
+      ? allDashCategories.map((c: any) => ({ ...c, is_ignored: c.ignore_woocommerce_sync === true }))
+      : allDashCategories.filter((c: any) => !c.ignore_woocommerce_sync);
+
+    const filteredWcProducts = showIgnored
+      ? allWcProducts.map((p: any) => ({ ...p, is_ignored: ignoredExternalProductIds.has(String(p.id)) }))
+      : allWcProducts.filter((p: any) => !ignoredExternalProductIds.has(String(p.id)));
+
+    const filteredWcCategories = showIgnored
+      ? allWcCategories.map((c: any) => ({ ...c, is_ignored: ignoredExternalCategoryIds.has(String(c.id)) }))
+      : allWcCategories.filter((c: any) => !ignoredExternalCategoryIds.has(String(c.id)));
+
     const warnings: string[] = [];
     if (wcProductsResult.truncated) {
       warnings.push(`Only the first ${WC_PAGE_LIMIT} WooCommerce products were loaded. Some products may not appear in the preview.`);
@@ -943,14 +977,8 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
 
     return res.json({
       warnings,
-      products: matchProducts(
-        dashboardProducts.map((p) => p.toJSON()),
-        wcProductsResult.items,
-      ),
-      categories: matchCategories(
-        dashboardCategories.map((c) => c.toJSON()),
-        wcCategoriesResult.items,
-      ),
+      products: matchProducts(filteredDashProducts, filteredWcProducts),
+      categories: matchCategories(filteredDashCategories, filteredWcCategories),
     });
   } catch (err: any) {
     console.error('WooCommerce sync preview error:', err);
@@ -1001,6 +1029,8 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       matched_categories = [],
       wc_categories_to_import = [],
       dashboard_categories_to_push = [],
+      itemsToIgnore = [],
+      itemsToUnignore = [],
     } = req.body;
 
     const results = {
@@ -1453,7 +1483,52 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       }
     }
 
-    return res.json({ success: true, results });
+    // -------------------------------------------------------------------------
+    // Persist ignore / unignore changes
+    // -------------------------------------------------------------------------
+    type IgnoreItem = { item_type: 'product' | 'category'; source: 'dashboard' | 'external'; item_id: string | number };
+    let ignoreError: string | null = null;
+
+    try {
+      for (const item of itemsToIgnore as IgnoreItem[]) {
+        if (item.source === 'dashboard') {
+          const numId = parseInt(String(item.item_id), 10);
+          if (!isNaN(numId)) {
+            if (item.item_type === 'product') {
+              await Product.update({ ignore_woocommerce_sync: true }, { where: { id: numId, brand_id: brandId } });
+            } else {
+              await ProductCategory.update({ ignore_woocommerce_sync: true }, { where: { id: numId, brand_id: brandId } });
+            }
+          }
+        } else {
+          await SyncIgnoreExternal.findOrCreate({
+            where: { brand_id: brandId, integration: 'woocommerce', item_type: item.item_type, external_id: String(item.item_id) },
+          });
+        }
+      }
+
+      for (const item of itemsToUnignore as IgnoreItem[]) {
+        if (item.source === 'dashboard') {
+          const numId = parseInt(String(item.item_id), 10);
+          if (!isNaN(numId)) {
+            if (item.item_type === 'product') {
+              await Product.update({ ignore_woocommerce_sync: false }, { where: { id: numId, brand_id: brandId } });
+            } else {
+              await ProductCategory.update({ ignore_woocommerce_sync: false }, { where: { id: numId, brand_id: brandId } });
+            }
+          }
+        } else {
+          await SyncIgnoreExternal.destroy({
+            where: { brand_id: brandId, integration: 'woocommerce', item_type: item.item_type, external_id: String(item.item_id) },
+          });
+        }
+      }
+    } catch (ignoreErr) {
+      console.error('[executeWoocommerceSync] Failed to persist ignore/unignore changes:', ignoreErr);
+      ignoreError = 'Sync completed, but some ignore list changes could not be saved. Please try again.';
+    }
+
+    return res.json({ success: true, results, ignoreError });
   } catch (err: any) {
     console.error('WooCommerce sync execute error:', err);
     sendWebhookErrorNotification({
