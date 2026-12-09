@@ -46,7 +46,19 @@ export interface TableColumn {
   tabletClass?: string; // CSS classes for tablet responsiveness
   showBreakdownButton?: boolean; // Show breakdown button for earnings columns
   showBreakdownAlways?: boolean; // Show breakdown button even when value is 0 (e.g. for columns that may have pending records)
-  renderHtml?: boolean; // Render formatter output as HTML instead of text
+  /**
+   * Render formatter output as HTML instead of plain text.
+   *
+   * SECURITY CONTRACT:
+   * - If the formatter returns a plain string, it goes through Angular's sanitizer which strips
+   *   inline styles. This is safe for formatters that only use CSS classes.
+   * - If the formatter needs inline styles, it MUST return
+   *   `this.sanitizer.bypassSecurityTrustHtml(html)` (a SafeHtml object) instead of a plain string.
+   *   In that case, ALL user-supplied data embedded in the HTML string MUST be escaped with
+   *   escapeHtml() before insertion. Failure to do so creates XSS vulnerabilities.
+   * - Static strings, CSS class names, and numeric values do not need escaping.
+   */
+  renderHtml?: boolean;
   cardHeader?: boolean; // Use this column as the card title in mobile view
   hideDataLabel?: boolean; // Hide the data-label prefix in mobile card view
   maxWidth?: string; // Cap column width and wrap text (e.g. '200px')
