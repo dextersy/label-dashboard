@@ -122,7 +122,7 @@ function wcRequest(
         'Content-Type': 'application/json',
         ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
       },
-      timeout: 15000,
+      timeout: 30000,
       ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
     };
 
@@ -1858,10 +1858,12 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     if (targetWcId) {
       // Update existing WC product
       const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      console.log(`[pushProductToWoocommerce] PUT product start — wc_id=${targetWcId} t=${Date.now()}`);
       const result = await wcRequest(
         `${storeUrl}/wp-json/wc/v3/products/${targetWcId}`,
         wcKey, wcSecret, 'PUT', payload,
       );
+      console.log(`[pushProductToWoocommerce] PUT product done — status=${result.status} t=${Date.now()}`);
       if (result.status < 200 || result.status >= 300) {
         const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
         if (result.status === 404 || (result.body?.code ?? '').includes('invalid_id')) {
@@ -1878,7 +1880,9 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       // Create new WC product — all existing variant woocommerce_ids are stale
       isNewWcProduct = true;
       const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      console.log(`[pushProductToWoocommerce] POST product start — t=${Date.now()}`);
       const result = await wcRequest(`${storeUrl}/wp-json/wc/v3/products`, wcKey, wcSecret, 'POST', payload);
+      console.log(`[pushProductToWoocommerce] POST product done — status=${result.status} t=${Date.now()}`);
       if (result.status < 200 || result.status >= 300) {
         const wcMsg = result.body?.message || result.body?.code || JSON.stringify(result.body);
         return res.status(502).json({ error: `WooCommerce returned HTTP ${result.status}: ${wcMsg}` });
@@ -1910,19 +1914,23 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
 
         if (dv.woocommerce_id && !isNewWcProduct) {
           // Update existing WC variation
+          console.log(`[pushProductToWoocommerce] PUT variation start — var_id=${dv.id} wc_var_id=${dv.woocommerce_id} t=${Date.now()}`);
           const putResult = await wcRequest(
             `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${dv.woocommerce_id}`,
             wcKey, wcSecret, 'PUT', varPayload,
           );
+          console.log(`[pushProductToWoocommerce] PUT variation done — status=${putResult.status} t=${Date.now()}`);
           if (putResult.status >= 300) {
             console.warn(`[pushProductToWoocommerce] PUT variation ${dv.woocommerce_id} failed: status=${putResult.status}`, putResult.body);
           }
         } else {
           // Create new WC variation (new product, or stale woocommerce_id from deleted product)
+          console.log(`[pushProductToWoocommerce] POST variation start — var_id=${dv.id} t=${Date.now()}`);
           const varResult = await wcRequest(
             `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations`,
             wcKey, wcSecret, 'POST', varPayload,
           );
+          console.log(`[pushProductToWoocommerce] POST variation done — status=${varResult.status} t=${Date.now()}`);
           if (varResult.status >= 200 && varResult.status < 300) {
             await ProductVariant.update({ woocommerce_id: varResult.body.id }, { where: { id: dv.id } });
           } else {
