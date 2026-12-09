@@ -79,6 +79,7 @@ import ProductVariantAttribute from './ProductVariantAttribute';
 import Location from './Location';
 import ProductInventory from './ProductInventory';
 import InventoryTransaction from './InventoryTransaction';
+import SyncIgnoreExternal from './SyncIgnoreExternal';
 
 // Define relationships
 // Brand relationships
@@ -624,6 +625,7 @@ export {
   Location,
   ProductInventory,
   InventoryTransaction,
+  SyncIgnoreExternal,
 };
 
 // Initialize database connection

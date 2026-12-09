@@ -139,6 +139,22 @@
                   </div>
                 }
 
+                <!-- Show ignored items toggle -->
+                <div class="tw-flex tw-items-center tw-justify-end tw-mb-4">
+                  <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-select-none">
+                    <span class="tw-text-xs tw-text-gray-500">Show ignored items</span>
+                    <button type="button"
+                            class="tw-relative tw-inline-flex tw-h-5 tw-w-9 tw-shrink-0 tw-items-center tw-rounded-full tw-transition-colors tw-border-0"
+                            [class.tw-bg-purple-600]="wcShowIgnoredItems"
+                            [class.tw-bg-gray-200]="!wcShowIgnoredItems"
+                            (click)="toggleWcShowIgnoredItems()">
+                      <span class="tw-inline-block tw-h-3.5 tw-w-3.5 tw-rounded-full tw-bg-white tw-shadow tw-transition-transform"
+                            [class.tw-translate-x-4]="wcShowIgnoredItems"
+                            [class.tw-translate-x-0.5]="!wcShowIgnoredItems"></span>
+                    </button>
+                  </label>
+                </div>
+
                 <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
 
                   <div>
@@ -269,16 +285,29 @@
                       @if (!wcOnlyWcCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (wcc of preview.categories.only_on_woocommerce; track wcc.id) {
-                          <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-blue-300]="selectedWcCategoriesToImport.has(wcc.id)"
-                                 [class.tw-bg-blue-50]="selectedWcCategoriesToImport.has(wcc.id)"
-                                 [class.tw-border-gray-100]="!selectedWcCategoriesToImport.has(wcc.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
-                                   [checked]="selectedWcCategoriesToImport.has(wcc.id)"
-                                   (change)="toggleWcCategoryImport(wcc.id)" />
-                            <span class="tw-font-medium tw-truncate tw-flex-1">{{ wcc.name }}</span>
-                            <span class="tw-text-xs tw-text-gray-400 tw-shrink-0">#{{ wcc.id }}</span>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-blue-300]="selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored"
+                               [class.tw-bg-blue-50]="selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored"
+                               [class.tw-border-gray-200]="wcc.is_ignored"
+                               [class.tw-bg-gray-50]="wcc.is_ignored"
+                               [class.tw-border-gray-100]="!selectedWcCategoriesToImport.has(wcc.id) && !wcc.is_ignored">
+                            <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
+                                     [checked]="selectedWcCategoriesToImport.has(wcc.id)"
+                                     [disabled]="wcc.is_ignored && !wcShowIgnoredItems"
+                                     (change)="toggleWcCategoryImport(wcc.id, wcc)" />
+                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="wcc.is_ignored" [class.tw-line-through]="wcc.is_ignored">{{ wcc.name }}</span>
+                              @if (wcc.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
+                              }
+                              <span class="tw-text-xs tw-text-gray-400 tw-shrink-0">#{{ wcc.id }}</span>
+                            </label>
+                            @if (!wcc.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('category', 'external', wcc.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!wcOnlyWcCatCollapsed) -->
@@ -302,19 +331,32 @@
                       @if (!wcOnlyWcProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (wcp of preview.products.only_on_woocommerce; track wcp.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-blue-300]="selectedWcProductsToImport.has(wcp.id)"
-                                 [class.tw-bg-blue-50]="selectedWcProductsToImport.has(wcp.id)"
-                                 [class.tw-border-gray-100]="!selectedWcProductsToImport.has(wcp.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
-                                   [checked]="selectedWcProductsToImport.has(wcp.id)"
-                                   (change)="toggleWcProductImport(wcp.id)" />
-                            <div class="tw-min-w-0 tw-flex-1">
-                              <div class="tw-font-medium tw-truncate">{{ wcp.name }}</div>
-                              @if (wcp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ wcp.sku }}</div> }
-                            </div>
-                            <span class="tw-text-xs tw-text-gray-400 tw-shrink-0">#{{ wcp.id }}</span>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-blue-300]="selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored"
+                               [class.tw-bg-blue-50]="selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored"
+                               [class.tw-border-gray-200]="wcp.is_ignored"
+                               [class.tw-bg-gray-50]="wcp.is_ignored"
+                               [class.tw-border-gray-100]="!selectedWcProductsToImport.has(wcp.id) && !wcp.is_ignored">
+                            <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
+                                     [checked]="selectedWcProductsToImport.has(wcp.id)"
+                                     [disabled]="wcp.is_ignored && !wcShowIgnoredItems"
+                                     (change)="toggleWcProductImport(wcp.id, wcp)" />
+                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="wcp.is_ignored">
+                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="wcp.is_ignored">{{ wcp.name }}</div>
+                                @if (wcp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ wcp.sku }}</div> }
+                              </div>
+                              @if (wcp.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-self-start tw-mt-0.5">Ignored</span>
+                              }
+                              <span class="tw-text-xs tw-text-gray-400 tw-shrink-0 tw-self-start tw-mt-0.5">#{{ wcp.id }}</span>
+                            </label>
+                            @if (!wcp.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('product', 'external', wcp.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!wcOnlyWcProdCollapsed) -->
@@ -350,15 +392,28 @@
                       @if (!wcOnlyDashCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of preview.categories.only_on_dashboard; track dc.id) {
-                          <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-green-300]="selectedDashCategoriesToPush.has(dc.id)"
-                                 [class.tw-bg-green-50]="selectedDashCategoriesToPush.has(dc.id)"
-                                 [class.tw-border-gray-100]="!selectedDashCategoriesToPush.has(dc.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
-                                   [checked]="selectedDashCategoriesToPush.has(dc.id)"
-                                   (change)="toggleDashCategoryPush(dc.id)" />
-                            <span class="tw-font-medium tw-truncate">{{ dc.name }}</span>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-green-300]="selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored"
+                               [class.tw-bg-green-50]="selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored"
+                               [class.tw-border-gray-200]="dc.is_ignored"
+                               [class.tw-bg-gray-50]="dc.is_ignored"
+                               [class.tw-border-gray-100]="!selectedDashCategoriesToPush.has(dc.id) && !dc.is_ignored">
+                            <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
+                                     [checked]="selectedDashCategoriesToPush.has(dc.id)"
+                                     [disabled]="dc.is_ignored && !wcShowIgnoredItems"
+                                     (change)="toggleDashCategoryPush(dc.id, dc)" />
+                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="dc.is_ignored" [class.tw-line-through]="dc.is_ignored">{{ dc.name }}</span>
+                              @if (dc.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
+                              }
+                            </label>
+                            @if (!dc.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('category', 'dashboard', dc.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!wcOnlyDashCatCollapsed) -->
@@ -382,18 +437,31 @@
                       @if (!wcOnlyDashProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of preview.products.only_on_dashboard; track dp.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-green-300]="selectedDashProductsToPush.has(dp.id)"
-                                 [class.tw-bg-green-50]="selectedDashProductsToPush.has(dp.id)"
-                                 [class.tw-border-gray-100]="!selectedDashProductsToPush.has(dp.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
-                                   [checked]="selectedDashProductsToPush.has(dp.id)"
-                                   (change)="toggleDashProductPush(dp.id)" />
-                            <div class="tw-min-w-0">
-                              <div class="tw-font-medium tw-truncate">{{ dp.name }}</div>
-                              @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
-                            </div>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-green-300]="selectedDashProductsToPush.has(dp.id) && !dp.is_ignored"
+                               [class.tw-bg-green-50]="selectedDashProductsToPush.has(dp.id) && !dp.is_ignored"
+                               [class.tw-border-gray-200]="dp.is_ignored"
+                               [class.tw-bg-gray-50]="dp.is_ignored"
+                               [class.tw-border-gray-100]="!selectedDashProductsToPush.has(dp.id) && !dp.is_ignored">
+                            <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
+                                     [checked]="selectedDashProductsToPush.has(dp.id)"
+                                     [disabled]="dp.is_ignored && !wcShowIgnoredItems"
+                                     (change)="toggleDashProductPush(dp.id, dp)" />
+                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="dp.is_ignored">
+                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="dp.is_ignored">{{ dp.name }}</div>
+                                @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
+                              </div>
+                              @if (dp.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-mt-0.5">Ignored</span>
+                              }
+                            </label>
+                            @if (!dp.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); wcIgnoreItem('product', 'dashboard', dp.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!wcOnlyDashProdCollapsed) -->
@@ -537,6 +605,22 @@
                   </div>
                 }
 
+                <!-- Show ignored items toggle -->
+                <div class="tw-flex tw-items-center tw-justify-end tw-mb-4">
+                  <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer tw-select-none">
+                    <span class="tw-text-xs tw-text-gray-500">Show ignored items</span>
+                    <button type="button"
+                            class="tw-relative tw-inline-flex tw-h-5 tw-w-9 tw-shrink-0 tw-items-center tw-rounded-full tw-transition-colors tw-border-0"
+                            [class.tw-bg-purple-600]="lsShowIgnoredItems"
+                            [class.tw-bg-gray-200]="!lsShowIgnoredItems"
+                            (click)="toggleLsShowIgnoredItems()">
+                      <span class="tw-inline-block tw-h-3.5 tw-w-3.5 tw-rounded-full tw-bg-white tw-shadow tw-transition-transform"
+                            [class.tw-translate-x-4]="lsShowIgnoredItems"
+                            [class.tw-translate-x-0.5]="!lsShowIgnoredItems"></span>
+                    </button>
+                  </label>
+                </div>
+
                 <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
 
                   <!-- Matched -->
@@ -663,15 +747,28 @@
                       @if (!lsOnlyLoyverseCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (loyc of loyversePreview.categories.only_on_loyverse; track loyc.id) {
-                          <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-blue-300]="selectedLoyverseCategoriesToImport.has(loyc.id)"
-                                 [class.tw-bg-blue-50]="selectedLoyverseCategoriesToImport.has(loyc.id)"
-                                 [class.tw-border-gray-100]="!selectedLoyverseCategoriesToImport.has(loyc.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
-                                   [checked]="selectedLoyverseCategoriesToImport.has(loyc.id)"
-                                   (change)="toggleLoyverseCategoryImport(loyc.id)" />
-                            <span class="tw-font-medium tw-truncate">{{ loyc.name }}</span>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-blue-300]="selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored"
+                               [class.tw-bg-blue-50]="selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored"
+                               [class.tw-border-gray-200]="loyc.is_ignored"
+                               [class.tw-bg-gray-50]="loyc.is_ignored"
+                               [class.tw-border-gray-100]="!selectedLoyverseCategoriesToImport.has(loyc.id) && !loyc.is_ignored">
+                            <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0"
+                                     [checked]="selectedLoyverseCategoriesToImport.has(loyc.id)"
+                                     [disabled]="loyc.is_ignored && !lsShowIgnoredItems"
+                                     (change)="toggleLoyverseCategoryImport(loyc.id, loyc)" />
+                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="loyc.is_ignored" [class.tw-line-through]="loyc.is_ignored">{{ loyc.name }}</span>
+                              @if (loyc.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
+                              }
+                            </label>
+                            @if (!loyc.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('category', 'external', loyc.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!lsOnlyLoyverseCatCollapsed) -->
@@ -695,18 +792,31 @@
                       @if (!lsOnlyLoyverseProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (loyp of loyversePreview.products.only_on_loyverse; track loyp.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-blue-300]="selectedLoyverseProductsToImport.has(loyp.id)"
-                                 [class.tw-bg-blue-50]="selectedLoyverseProductsToImport.has(loyp.id)"
-                                 [class.tw-border-gray-100]="!selectedLoyverseProductsToImport.has(loyp.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
-                                   [checked]="selectedLoyverseProductsToImport.has(loyp.id)"
-                                   (change)="toggleLoyverseProductImport(loyp.id)" />
-                            <div class="tw-min-w-0 tw-flex-1">
-                              <div class="tw-font-medium tw-truncate">{{ loyp.item_name }}</div>
-                              @if (loyp.reference_id) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ loyp.reference_id }}</div> }
-                            </div>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-blue-300]="selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored"
+                               [class.tw-bg-blue-50]="selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored"
+                               [class.tw-border-gray-200]="loyp.is_ignored"
+                               [class.tw-bg-gray-50]="loyp.is_ignored"
+                               [class.tw-border-gray-100]="!selectedLoyverseProductsToImport.has(loyp.id) && !loyp.is_ignored">
+                            <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-blue-600 tw-shrink-0 tw-mt-0.5"
+                                     [checked]="selectedLoyverseProductsToImport.has(loyp.id)"
+                                     [disabled]="loyp.is_ignored && !lsShowIgnoredItems"
+                                     (change)="toggleLoyverseProductImport(loyp.id, loyp)" />
+                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="loyp.is_ignored">
+                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="loyp.is_ignored">{{ loyp.item_name }}</div>
+                                @if (loyp.reference_id) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ loyp.reference_id }}</div> }
+                              </div>
+                              @if (loyp.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-mt-0.5">Ignored</span>
+                              }
+                            </label>
+                            @if (!loyp.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('product', 'external', loyp.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!lsOnlyLoyverseProdCollapsed) -->
@@ -743,15 +853,28 @@
                       @if (!lsOnlyDashCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (dc of loyversePreview.categories.only_on_dashboard; track dc.id) {
-                          <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-green-300]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
-                                 [class.tw-bg-green-50]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
-                                 [class.tw-border-gray-100]="!selectedDashCategoriesToPushToLoyverse.has(dc.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
-                                   [checked]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
-                                   (change)="toggleDashCategoryPushToLoyverse(dc.id)" />
-                            <span class="tw-font-medium tw-truncate">{{ dc.name }}</span>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-green-300]="selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored"
+                               [class.tw-bg-green-50]="selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored"
+                               [class.tw-border-gray-200]="dc.is_ignored"
+                               [class.tw-bg-gray-50]="dc.is_ignored"
+                               [class.tw-border-gray-100]="!selectedDashCategoriesToPushToLoyverse.has(dc.id) && !dc.is_ignored">
+                            <label class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0"
+                                     [checked]="selectedDashCategoriesToPushToLoyverse.has(dc.id)"
+                                     [disabled]="dc.is_ignored && !lsShowIgnoredItems"
+                                     (change)="toggleDashCategoryPushToLoyverse(dc.id, dc)" />
+                              <span class="tw-font-medium tw-truncate tw-flex-1" [class.tw-text-gray-400]="dc.is_ignored" [class.tw-line-through]="dc.is_ignored">{{ dc.name }}</span>
+                              @if (dc.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0">Ignored</span>
+                              }
+                            </label>
+                            @if (!dc.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('category', 'dashboard', dc.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!lsOnlyDashCatCollapsed) -->
@@ -775,18 +898,31 @@
                       @if (!lsOnlyDashProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (dp of loyversePreview.products.only_on_dashboard; track dp.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
-                                 [class.tw-border-green-300]="selectedDashProductsToPushToLoyverse.has(dp.id)"
-                                 [class.tw-bg-green-50]="selectedDashProductsToPushToLoyverse.has(dp.id)"
-                                 [class.tw-border-gray-100]="!selectedDashProductsToPushToLoyverse.has(dp.id)">
-                            <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
-                                   [checked]="selectedDashProductsToPushToLoyverse.has(dp.id)"
-                                   (change)="toggleDashProductPushToLoyverse(dp.id)" />
-                            <div class="tw-min-w-0">
-                              <div class="tw-font-medium tw-truncate">{{ dp.name }}</div>
-                              @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
-                            </div>
-                          </label>
+                          <div class="tw-flex tw-items-center tw-gap-1 tw-rounded-lg tw-border tw-text-sm"
+                               [class.tw-border-green-300]="selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored"
+                               [class.tw-bg-green-50]="selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored"
+                               [class.tw-border-gray-200]="dp.is_ignored"
+                               [class.tw-bg-gray-50]="dp.is_ignored"
+                               [class.tw-border-gray-100]="!selectedDashProductsToPushToLoyverse.has(dp.id) && !dp.is_ignored">
+                            <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-flex-1 tw-cursor-pointer tw-min-w-0">
+                              <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-green-600 tw-shrink-0 tw-mt-0.5"
+                                     [checked]="selectedDashProductsToPushToLoyverse.has(dp.id)"
+                                     [disabled]="dp.is_ignored && !lsShowIgnoredItems"
+                                     (change)="toggleDashProductPushToLoyverse(dp.id, dp)" />
+                              <div class="tw-min-w-0 tw-flex-1" [class.tw-opacity-50]="dp.is_ignored">
+                                <div class="tw-font-medium tw-truncate" [class.tw-line-through]="dp.is_ignored">{{ dp.name }}</div>
+                                @if (dp.sku) { <div class="tw-text-xs tw-text-gray-400">SKU: {{ dp.sku }}</div> }
+                              </div>
+                              @if (dp.is_ignored) {
+                                <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-gray-100 tw-text-gray-500 tw-shrink-0 tw-mt-0.5">Ignored</span>
+                              }
+                            </label>
+                            @if (!dp.is_ignored) {
+                              <button type="button" title="Ignore this item" class="tw-shrink-0 tw-px-2 tw-py-1 tw-text-gray-400 hover:tw-text-red-500 tw-bg-transparent tw-border-0 tw-cursor-pointer" (click)="$event.preventDefault(); lsIgnoreItem('product', 'dashboard', dp.id)">
+                                <app-icon name="eye-off" style="width:13px;height:13px;" />
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                       } <!-- end @if (!lsOnlyDashProdCollapsed) -->

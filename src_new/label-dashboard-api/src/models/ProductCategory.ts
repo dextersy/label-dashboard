@@ -13,6 +13,8 @@ interface ProductCategoryAttributes {
   woocommerce_id?: number | null;
   shopify_id?: string | null;
   loyverse_id?: string | null;
+  ignore_woocommerce_sync?: boolean;
+  ignore_loyverse_sync?: boolean;
   created_at?: Date;
   updated_at?: Date;
   deleted_at?: Date | null;
@@ -32,6 +34,8 @@ class ProductCategory extends Model<ProductCategoryAttributes, ProductCategoryCr
   public woocommerce_id?: number | null;
   public shopify_id?: string | null;
   public loyverse_id?: string | null;
+  public ignore_woocommerce_sync?: boolean;
+  public ignore_loyverse_sync?: boolean;
 
   public readonly created_at!: Date;
   public readonly updated_at!: Date;
@@ -89,6 +93,16 @@ ProductCategory.init(
     loyverse_id: {
       type: DataTypes.STRING(64),
       allowNull: true,
+    },
+    ignore_woocommerce_sync: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    ignore_loyverse_sync: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
     deleted_at: {
       type: DataTypes.DATE,

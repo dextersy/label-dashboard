@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 
@@ -89,10 +89,27 @@ export class LoyverseSyncService {
     return new HttpHeaders({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
   }
 
-  getSyncPreview(): Observable<LoyverseSyncPreview> {
+  getSyncPreview(showIgnored = false): Observable<LoyverseSyncPreview> {
+    const params = showIgnored ? new HttpParams().set('showIgnored', 'true') : undefined;
     return this.http.get<LoyverseSyncPreview>(`${this.baseUrl}/loyverse-sync/preview`, {
       headers: this.getAuthHeaders(),
+      params,
     });
+  }
+
+  ignoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): Observable<{ success: boolean }> {
+    return this.http.post<{ success: boolean }>(
+      `${this.baseUrl}/loyverse-sync/ignore`,
+      { item_type: itemType, source, item_id: itemId },
+      { headers: this.getAuthHeaders() },
+    );
+  }
+
+  unignoreItem(itemType: 'product' | 'category', source: 'dashboard' | 'external', itemId: string | number): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(
+      `${this.baseUrl}/loyverse-sync/ignore`,
+      { headers: this.getAuthHeaders(), body: { item_type: itemType, source, item_id: itemId } },
+    );
   }
 
   executeSync(options: LoyverseSyncOptions): Observable<{ success: boolean; results: LoyverseSyncResults }> {

@@ -11,6 +11,7 @@ import {
   unregisterLoyverseWebhook,
   getLoyverseWebhookStatus,
 } from '../controllers/loyverseWebhookController';
+import { ignoreLoyverseItem, unignoreLoyverseItem } from '../controllers/syncIgnoreController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 
 const router = Router();
@@ -20,6 +21,10 @@ router.use(authenticateToken);
 // Brand-level sync (admin only)
 router.get('/preview', requireAdmin, getLoyverseSyncPreview as any);
 router.post('/sync', requireAdmin, executeLoyverseSync as any);
+
+// Ignore list management (admin only)
+router.post('/ignore', requireAdmin, ignoreLoyverseItem as any);
+router.delete('/ignore', requireAdmin, unignoreLoyverseItem as any);
 
 // Per-product Loyverse settings (admin only); :id = product id
 router.put('/products/:id/settings', requireAdmin, updateProductLoyverseSettings as any);

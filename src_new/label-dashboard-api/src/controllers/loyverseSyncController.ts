@@ -29,6 +29,7 @@ import {
   ProductAttribute,
   ProductVariantAttribute,
   Location,
+  SyncIgnoreExternal,
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { sendWebhookErrorNotification } from '../utils/emailService';
@@ -868,6 +869,8 @@ async function syncVariantsBidirectional(
 export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) => {
   try {
     const brandId = req.user.brand_id;
+    const showIgnored = req.query['showIgnored'] === 'true';
+
     const brand = await Brand.findByPk(brandId);
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
     if (!(brand as any).loyverse_enabled) {
@@ -878,14 +881,15 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
       return res.status(400).json({ error: 'Loyverse API key is not configured.' });
     }
 
-    const [loyItemsResult, loyCategoriesResult] = await Promise.all([
+    const [loyItemsResult, loyCategoriesResult, externalIgnoreRecords] = await Promise.all([
       fetchAllLoyversePages(apiKey, '/items'),
       fetchAllLoyversePages(apiKey, '/categories'),
+      SyncIgnoreExternal.findAll({ where: { brand_id: brandId, integration: 'loyverse' } }),
     ]);
 
     // Filter out deleted items
-    const loyItems = loyItemsResult.items.filter((i: any) => !i.deleted_at);
-    const loyCategories = loyCategoriesResult.items.filter((c: any) => !c.deleted_at);
+    const allLoyItems = loyItemsResult.items.filter((i: any) => !i.deleted_at);
+    const allLoyCategories = loyCategoriesResult.items.filter((c: any) => !c.deleted_at);
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
       Product.findAll({
@@ -899,6 +903,34 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
       ProductCategory.findAll({ where: { brand_id: brandId, deleted_at: { [Op.is as any]: null } } }),
     ]);
 
+    // Build ignore sets
+    const ignoredExternalProductIds = new Set<string>();
+    const ignoredExternalCategoryIds = new Set<string>();
+    for (const rec of externalIgnoreRecords) {
+      if (rec.item_type === 'product') ignoredExternalProductIds.add(rec.external_id);
+      else ignoredExternalCategoryIds.add(rec.external_id);
+    }
+
+    const allDashProducts = dashboardProducts.map((p) => p.toJSON());
+    const allDashCategories = dashboardCategories.map((c) => c.toJSON());
+
+    // Filter or annotate depending on showIgnored
+    const filteredDashProducts = showIgnored
+      ? allDashProducts.map((p: any) => ({ ...p, is_ignored: p.ignore_loyverse_sync === true }))
+      : allDashProducts.filter((p: any) => !p.ignore_loyverse_sync);
+
+    const filteredDashCategories = showIgnored
+      ? allDashCategories.map((c: any) => ({ ...c, is_ignored: c.ignore_loyverse_sync === true }))
+      : allDashCategories.filter((c: any) => !c.ignore_loyverse_sync);
+
+    const filteredLoyItems = showIgnored
+      ? allLoyItems.map((p: any) => ({ ...p, is_ignored: ignoredExternalProductIds.has(String(p.id)) }))
+      : allLoyItems.filter((p: any) => !ignoredExternalProductIds.has(String(p.id)));
+
+    const filteredLoyCategories = showIgnored
+      ? allLoyCategories.map((c: any) => ({ ...c, is_ignored: ignoredExternalCategoryIds.has(String(c.id)) }))
+      : allLoyCategories.filter((c: any) => !ignoredExternalCategoryIds.has(String(c.id)));
+
     const warnings: string[] = [];
     if (loyItemsResult.truncated) {
       warnings.push(`Only the first ${LOYVERSE_PAGE_LIMIT} Loyverse items were loaded. Some products may not appear in the preview.`);
@@ -909,14 +941,8 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
 
     return res.json({
       warnings,
-      products: matchProducts(
-        dashboardProducts.map((p) => p.toJSON()),
-        loyItems,
-      ),
-      categories: matchCategories(
-        dashboardCategories.map((c) => c.toJSON()),
-        loyCategories,
-      ),
+      products: matchProducts(filteredDashProducts, filteredLoyItems),
+      categories: matchCategories(filteredDashCategories, filteredLoyCategories),
     });
   } catch (err: any) {
     console.error('Loyverse sync preview error:', err);
