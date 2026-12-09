@@ -20,6 +20,7 @@ export class SummaryViewTabComponent implements OnInit {
   startDate: string = '';
   endDate: string = '';
   earningsSummary: EarningsSummary | null = null;
+  merchBreakdownExpanded = false;
 
   // Earnings list state
   earnings: any[] = [];
