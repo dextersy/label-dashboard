@@ -8,7 +8,7 @@
 <!-- Error -->
 <div *ngIf="error && !loading" class="tw-flex tw-items-center tw-justify-between tw-px-4 tw-py-3 tw-m-4 tw-rounded-lg tw-border tw-border-red-200 tw-bg-red-50 tw-text-red-800 tw-text-sm">
   <span><app-icon name="warning" class="tw-mr-2" />{{ error }}</span>
-  <button class="btn btn-sm btn-danger" (click)="ngOnInit()">
+  <button class="btn btn-sm btn-danger" (click)="loadData()">
     <app-icon name="refresh" class="tw-mr-1" /> Retry
   </button>
 </div>
@@ -100,8 +100,8 @@
             <span class="tw-text-xs tw-text-muted">Last 12 months</span>
           </div>
           <div class="card-body">
-            <div *ngIf="!data.sales_trend?.length || salesTrendMax <= 0" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No sales data yet.</div>
-            <div *ngIf="data.sales_trend?.length && salesTrendMax > 0" class="tw-flex tw-items-end tw-gap-1" style="height: 120px;">
+            <div *ngIf="!hasSalesTrendData" class="tw-text-sm tw-text-muted tw-text-center tw-py-6">No sales data yet.</div>
+            <div *ngIf="hasSalesTrendData" class="tw-flex tw-items-end tw-gap-1" style="height: 120px;">
               <ng-container *ngFor="let item of data.sales_trend">
                 <div class="tw-flex tw-flex-col tw-items-center tw-flex-1" style="min-width: 0;">
                   <div class="tw-w-full tw-rounded-sm tw-transition-all"

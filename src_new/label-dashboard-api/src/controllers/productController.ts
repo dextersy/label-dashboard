@@ -1023,9 +1023,13 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
 
     // ── Summary counts ───────────────────────────────────────────────────────
     const totalProducts = await Product.count({ where: productWhere });
-    const activeProducts = await Product.count({ where: { ...productWhere, status: 'active' } });
 
-    // All merch earnings for this brand's products
+    // Fetch active product IDs once — reused for inventory and out-of-stock detection
+    const activeProductRows = await Product.findAll({ where: { ...productWhere, status: 'active' }, attributes: ['id'], raw: true });
+    const activeProducts = activeProductRows.length;
+    const allActiveProductIds = (activeProductRows as any[]).map((p: any) => p.id);
+
+    // All merch earnings — includes release_id/artist_id for sales-by-type and top-products in one query
     const allEarnings = await Earning.findAll({
       where: { type: 'Merch' },
       include: [{ model: Product, as: 'product', where: productWhere, attributes: ['id', 'release_id', 'artist_id'] }],
@@ -1041,25 +1045,29 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       .filter((e: any) => new Date(e.date_recorded) >= thirtyDaysAgo)
       .reduce((sum: number, e: any) => sum + parseFloat(e.amount || 0), 0);
 
-    // Inventory: sum all inventory for brand's products
-    const inventoryTotals = await (ProductInventory as any).findAll({
-      where: { product_id: { [Op.in]: accessibleProductIds ?? (await Product.findAll({ where: productWhere, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.id))) } },
-      attributes: ['product_id', [fn('SUM', col('quantity')), 'total']],
-      group: ['product_id'],
-      raw: true,
-    });
+    // Inventory: use the already-fetched active product IDs — no extra subquery needed
+    const inventoryProductIds = allActiveProductIds.length > 0 ? allActiveProductIds
+      : (accessibleProductIds ?? (await Product.findAll({ where: productWhere, attributes: ['id'], raw: true }) as any[]).map((r: any) => r.id));
+
+    const inventoryTotals: any[] = inventoryProductIds.length > 0
+      ? await (ProductInventory as any).findAll({
+          where: { product_id: { [Op.in]: inventoryProductIds } },
+          attributes: ['product_id', [fn('SUM', col('quantity')), 'total']],
+          group: ['product_id'],
+          raw: true,
+        })
+      : [];
 
     const outOfStockProductIds = new Set<number>();
     let totalInventoryUnits = 0;
-    for (const row of inventoryTotals as any[]) {
+    for (const row of inventoryTotals) {
       const qty = parseInt(row.total, 10) || 0;
       totalInventoryUnits += qty;
       if (qty <= 0) outOfStockProductIds.add(row.product_id);
     }
 
-    // Also count active products with NO inventory rows at all
-    const productsWithInventory = new Set((inventoryTotals as any[]).map((r: any) => r.product_id));
-    const activeProductRows = await Product.findAll({ where: { ...productWhere, status: 'active' }, attributes: ['id'], raw: true });
+    // Active products with NO inventory rows at all are also out-of-stock
+    const productsWithInventory = new Set(inventoryTotals.map((r: any) => r.product_id));
     for (const p of activeProductRows as any[]) {
       if (!productsWithInventory.has(p.id)) outOfStockProductIds.add(p.id);
     }
@@ -1091,15 +1099,15 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     });
 
     // ── Out of stock products (with per-location breakdown) ──────────────────
-    // Fetch all brand locations so we can show which location has 0 stock
-    const brandLocations = await Location.findAll({
-      where: { brand_id: brandId },
-      attributes: ['id', 'name'],
-      order: [['is_default', 'DESC'], ['name', 'ASC']],
-    });
-
     const outOfStockList: any[] = [];
     if (outOfStockProductIds.size > 0) {
+      // Only fetch locations when we actually need them
+      const brandLocations = await Location.findAll({
+        where: { brand_id: brandId },
+        attributes: ['id', 'name'],
+        order: [['is_default', 'DESC'], ['name', 'ASC']],
+      });
+
       const outOfStockProducts = await Product.findAll({
         where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active' },
         include: [
@@ -1109,44 +1117,41 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
         limit: 10,
       });
 
-      // Fetch per-location inventory for these products
-      const oosPids = outOfStockProducts.map((p: any) => p.id);
-      const locationInventory = await (ProductInventory as any).findAll({
-        where: { product_id: { [Op.in]: oosPids } },
-        attributes: ['product_id', 'location_id', [fn('SUM', col('quantity')), 'total']],
-        group: ['product_id', 'location_id'],
-        raw: true,
-      });
-
-      // Build map: productId -> locationId -> quantity
+      // Per-location inventory for these products (only needed when >1 location)
       const stockMap: Record<number, Record<number, number>> = {};
-      for (const row of locationInventory as any[]) {
-        if (!stockMap[row.product_id]) stockMap[row.product_id] = {};
-        stockMap[row.product_id][row.location_id] = parseInt(row.total, 10) || 0;
+      if (brandLocations.length > 1) {
+        const oosPids = outOfStockProducts.map((p: any) => p.id);
+        const locationInventory: any[] = await (ProductInventory as any).findAll({
+          where: { product_id: { [Op.in]: oosPids } },
+          attributes: ['product_id', 'location_id', [fn('SUM', col('quantity')), 'total']],
+          group: ['product_id', 'location_id'],
+          raw: true,
+        });
+        for (const row of locationInventory) {
+          if (!stockMap[row.product_id]) stockMap[row.product_id] = {};
+          stockMap[row.product_id][row.location_id] = parseInt(row.total, 10) || 0;
+        }
       }
 
       for (const p of outOfStockProducts) {
         const pJson = (p as any).toJSON();
-        // Build location breakdown: only locations where stock is 0 or missing
-        const locationBreakdown = brandLocations.map((loc: any) => ({
-          location_id: loc.id,
-          location_name: loc.name,
-          quantity: stockMap[p.id]?.[loc.id] ?? 0,
-        })).filter((l: any) => l.quantity <= 0);
+        // Only include location breakdown when there are multiple locations to distinguish
+        const locationBreakdown = brandLocations.length > 1
+          ? brandLocations
+              .map((loc: any) => ({
+                location_id: loc.id,
+                location_name: loc.name,
+                quantity: stockMap[p.id]?.[loc.id] ?? 0,
+              }))
+              .filter((l: any) => l.quantity <= 0)
+          : [];
         outOfStockList.push({ ...pJson, out_of_stock_locations: locationBreakdown });
       }
     }
 
-    // ── Sales by type ────────────────────────────────────────────────────────
-    const earningsFull = await Earning.findAll({
-      where: { type: 'Merch' },
-      include: [{ model: Product, as: 'product', where: productWhere, attributes: ['id', 'release_id', 'artist_id'] }],
-      attributes: ['amount'],
-      raw: true,
-    });
-
+    // ── Sales by type — reuses allEarnings (no extra query needed) ───────────
     const salesByType = { release_linked: { count: 0, total: 0 }, artist_linked: { count: 0, total: 0 }, unlinked: { count: 0, total: 0 } };
-    for (const e of earningsFull as any[]) {
+    for (const e of allEarnings as any[]) {
       const amount = parseFloat(e.amount || 0);
       if (e['product.release_id']) {
         salesByType.release_linked.count++;

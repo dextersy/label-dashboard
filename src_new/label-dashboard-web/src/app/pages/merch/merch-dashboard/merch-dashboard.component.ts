@@ -19,6 +19,12 @@ export class MerchDashboardComponent implements OnInit {
   constructor(private productService: ProductService) {}
 
   ngOnInit(): void {
+    this.loadData();
+  }
+
+  loadData(): void {
+    this.loading = true;
+    this.error = null;
     this.productService.getMerchDashboard().subscribe({
       next: (d) => { this.data = d; this.loading = false; },
       error: () => { this.error = 'Failed to load dashboard data.'; this.loading = false; },
@@ -47,11 +53,16 @@ export class MerchDashboardComponent implements OnInit {
   }
 
   get salesTrendMax(): number {
-    if (!this.data?.sales_trend?.length) return 1;
-    return Math.max(...this.data.sales_trend.map((t: any) => t.total), 1);
+    if (!this.data?.sales_trend?.length) return 0;
+    return Math.max(...this.data.sales_trend.map((t: any) => t.total));
+  }
+
+  get hasSalesTrendData(): boolean {
+    return this.salesTrendMax > 0;
   }
 
   salesTrendBarHeight(total: number): number {
+    if (this.salesTrendMax === 0) return 2;
     return Math.max(2, Math.round((total / this.salesTrendMax) * 100));
   }
 
