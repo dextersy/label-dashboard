@@ -338,7 +338,7 @@ async function processBulkEarningsJob(earnings: any[], brandId: number): Promise
     ? `${createdRows.length} imported, ${failedRows.length} skipped/errored`
     : `${createdRows.length} imported successfully`;
   const adminUserIds = await getBrandAndParentAdminUserIds(brandId);
-  await createNotificationsForUsers(adminUserIds, brandId, 'bulk_import_complete', notifTitle, notifMessage, '/admin/earnings');
+  await createNotificationsForUsers(adminUserIds, brandId, 'bulk_import_complete', notifTitle, notifMessage, '/labels/reports/music-earnings');
 
   // Build CSV attachments
   const importedCsvHeader = 'catalog_no,release_title,type,description,date,amount\n';
