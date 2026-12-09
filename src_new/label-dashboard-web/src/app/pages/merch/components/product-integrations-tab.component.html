@@ -77,11 +77,12 @@
               <p class="tw-text-sm tw-font-medium tw-text-purple-800 tw-mb-1">Match found in WooCommerce</p>
               <p class="tw-text-sm tw-text-purple-700 tw-mb-3">
                 Found "{{ pendingWcMatch.wc_name }}" (ID #{{ pendingWcMatch.wc_id }}{{ pendingWcMatch.wc_sku ? ', SKU: ' + pendingWcMatch.wc_sku : '' }}) via {{ pendingWcMatch.match_type }}.
-                Link this product and push current details to WooCommerce?
+                Link this product and push current details to WooCommerce, or create a new product instead?
               </p>
-              <div class="tw-flex tw-gap-2">
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
                 <button class="btn btn-sm btn-primary" (click)="confirmLinkAndSync()">Link &amp; Enable Sync</button>
-                <button class="btn btn-sm btn-secondary" (click)="cancelSyncToggle()">Cancel</button>
+                <button class="btn btn-sm btn-secondary" (click)="confirmCreateNewInWc()">Create New Product</button>
+                <button class="btn btn-sm btn-light" (click)="cancelSyncToggle()">Cancel</button>
               </div>
             </div>
           }
@@ -213,11 +214,12 @@
               <p class="tw-text-sm tw-font-medium tw-text-purple-800 tw-mb-1">Match found in Loyverse</p>
               <p class="tw-text-sm tw-text-purple-700 tw-mb-3">
                 Found "{{ pendingLoyMatch.loyverse_name }}"{{ pendingLoyMatch.loyverse_sku ? ' (SKU: ' + pendingLoyMatch.loyverse_sku + ')' : '' }} via {{ pendingLoyMatch.match_type }}.
-                Link this product and push current details to Loyverse?
+                Link this product and push current details to Loyverse, or create a new item instead?
               </p>
-              <div class="tw-flex tw-gap-2">
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
                 <button class="btn btn-sm btn-primary" (click)="confirmLoyLinkAndSync()">Link &amp; Enable Sync</button>
-                <button class="btn btn-sm btn-secondary" (click)="cancelLoySyncToggle()">Cancel</button>
+                <button class="btn btn-sm btn-secondary" (click)="confirmCreateNewInLoyverse()">Create New Item</button>
+                <button class="btn btn-sm btn-light" (click)="cancelLoySyncToggle()">Cancel</button>
               </div>
             </div>
           }

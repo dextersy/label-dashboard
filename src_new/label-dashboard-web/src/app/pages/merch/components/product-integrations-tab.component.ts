@@ -202,6 +202,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     });
   }
 
+  confirmCreateNewInWc(): void {
+    this.pendingWcMatch = null;
+    this.confirmPushToWc();
+  }
+
   confirmPushToWc(): void {
     if (!this.productId) return;
     this.syncToggleStep = 'saving';
@@ -336,6 +341,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.notificationService.showError(err?.error?.error ?? 'Failed to link product to Loyverse.');
       },
     });
+  }
+
+  confirmCreateNewInLoyverse(): void {
+    this.pendingLoyMatch = null;
+    this.confirmPushToLoyverse();
   }
 
   confirmPushToLoyverse(): void {
