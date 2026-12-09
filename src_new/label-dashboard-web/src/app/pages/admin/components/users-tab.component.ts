@@ -54,7 +54,7 @@ export class UsersTabComponent implements OnInit {
       const name = this.getAudienceDisplayName(item);
       const idx = this.getAvatarColorIndex(name);
       const initials = this.getInitials(name);
-      return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${initials}</span>${name}</span>`;
+      return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${this.escapeHtml(initials)}</span>${this.escapeHtml(name)}</span>`;
     }},
     { key: 'email_address', label: 'Email Address', type: 'text', searchable: true, sortable: true },
     { key: 'contact_number', label: 'Contact Number', type: 'text', searchable: false, sortable: false },
@@ -69,7 +69,7 @@ export class UsersTabComponent implements OnInit {
       formatter: (item: any) => {
         const level: string = item.card_level ?? 'Silver';
         const cls = level.toLowerCase();
-        return `<span class="status-badge status-${cls}">${level}</span>`;
+        return `<span class="status-badge status-${this.escapeHtml(cls)}">${this.escapeHtml(level)}</span>`;
       }},
     { key: 'created_at', label: 'Registered', type: 'date', searchable: false, sortable: true }
   ];
@@ -141,7 +141,7 @@ export class UsersTabComponent implements OnInit {
       const name = this.getUserDisplayName(item);
       const idx = this.getAvatarColorIndex(name);
       const initials = this.getInitials(name);
-      return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${initials}</span>${item.username}</span>`;
+      return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${this.escapeHtml(initials)}</span>${this.escapeHtml(item.username)}</span>`;
     }},
     { key: 'first_name', label: 'First Name', type: 'text', searchable: true, sortable: true },
     { key: 'last_name', label: 'Last Name', type: 'text', searchable: true, sortable: true },
@@ -155,7 +155,7 @@ export class UsersTabComponent implements OnInit {
       const name = item.name || item.username || '?';
       const idx = this.getAvatarColorIndex(name);
       const initials = this.getInitials(name);
-      return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${initials}</span>${item.username}</span>`;
+      return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${this.escapeHtml(initials)}</span>${this.escapeHtml(item.username)}</span>`;
     }},
     { key: 'name', label: 'Name', type: 'text', searchable: true, sortable: true },
     { key: 'date_and_time', label: 'Time', type: 'date', searchable: true, sortable: true, renderHtml: true,
@@ -177,11 +177,11 @@ export class UsersTabComponent implements OnInit {
     { key: 'result', label: 'Result', type: 'text', searchable: true, sortable: true, renderHtml: true, formatter: (item) => {
       const result = item.result;
       if (result === 'Success' || result === 'Successful') {
-        return `<span class="status-badge status-success">${result}</span>`;
+        return `<span class="status-badge status-success">${this.escapeHtml(result)}</span>`;
       } else if (result === 'Failed') {
-        return `<span class="status-badge status-danger">${result}</span>`;
+        return `<span class="status-badge status-danger">${this.escapeHtml(result)}</span>`;
       }
-      return result;
+      return this.escapeHtml(result);
     }},
     { key: 'auth_method', label: 'Method', type: 'text', searchable: false, sortable: true, renderHtml: true, formatter: (item) => {
       if (item.auth_method === 'google') return `<span class="status-badge status-info">Google</span>`;
@@ -213,6 +213,12 @@ export class UsersTabComponent implements OnInit {
   getAvatarColor(name: string): string {
     const colors = ['#6366f1','#8b5cf6','#ec4899','#f59e0b','#10b981','#3b82f6','#14b8a6','#f97316'];
     return colors[this.getAvatarColorIndex(name)];
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 
   constructor(

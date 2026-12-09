@@ -22,6 +22,8 @@ interface ProductAttributes {
   sync_to_loyverse?: boolean;
   loyverse_inventory_location_id?: number | null;
   barcode?: string | null;
+  ignore_woocommerce_sync?: boolean;
+  ignore_loyverse_sync?: boolean;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -45,6 +47,8 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public sync_to_loyverse?: boolean;
   public loyverse_inventory_location_id?: number | null;
   public barcode?: string | null;
+  public ignore_woocommerce_sync?: boolean;
+  public ignore_loyverse_sync?: boolean;
 
   // Association properties
   public brand?: any;
@@ -144,6 +148,16 @@ Product.init(
     barcode: {
       type: DataTypes.STRING(255),
       allowNull: true,
+    },
+    ignore_woocommerce_sync: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    ignore_loyverse_sync: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
   },
   {

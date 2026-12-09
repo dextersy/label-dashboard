@@ -20,6 +20,7 @@ export class SummaryViewTabComponent implements OnInit {
   startDate: string = '';
   endDate: string = '';
   earningsSummary: EarningsSummary | null = null;
+  merchBreakdownExpanded = false;
 
   // Earnings list state
   earnings: any[] = [];
@@ -37,10 +38,10 @@ export class SummaryViewTabComponent implements OnInit {
   ];
 
   formatReleaseCell(item: any): any {
-    const title = item.release_title || '(None)';
-    const src = item.cover_art || this.coverArtPlaceholder;
+    const title = this.escapeHtml(item.release_title || '(None)');
+    const src = this.escapeHtml(item.cover_art || this.coverArtPlaceholder);
     const subcaption = item.product_name
-      ? `<span style="display:block;font-size:0.75rem;color:#9ca3af">${item.product_sku ? item.product_sku + ' · ' : ''}${item.product_name}</span>`
+      ? `<span style="display:block;font-size:0.75rem;color:#9ca3af">${item.product_sku ? this.escapeHtml(item.product_sku) + ' · ' : ''}${this.escapeHtml(item.product_name)}</span>`
       : '';
     const html = `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${src}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0"><span>${title}${subcaption}</span></span>`;
     return this.sanitizer.bypassSecurityTrustHtml(html);
@@ -156,5 +157,11 @@ export class SummaryViewTabComponent implements OnInit {
 
   getAmountClass(amount: number | undefined): string {
     return amount !== undefined && amount < 0 ? 'text-danger' : '';
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 }

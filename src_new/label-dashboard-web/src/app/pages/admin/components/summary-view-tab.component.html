@@ -80,6 +80,21 @@
           <span class="financial-item-label">Merch Sales</span>
           <span class="financial-item-value" [ngClass]="getAmountClass(earningsSummary.merch_earnings)">{{ formatCurrency(earningsSummary.merch_earnings) }}</span>
           <app-icon name="tag" iconOnly class="financial-item-icon" />
+          <div class="ticket-stats__breakdown" *ngIf="earningsSummary.merch_earnings > 0">
+            <button type="button" class="ticket-stats__breakdown-toggle" (click)="merchBreakdownExpanded = !merchBreakdownExpanded">
+              By type <app-icon [name]="merchBreakdownExpanded ? 'chevron-up' : 'chevron-down'" />
+            </button>
+            <div class="ticket-stats__breakdown-body" *ngIf="merchBreakdownExpanded">
+              <div class="ticket-stats__breakdown-row">
+                <span class="ticket-stats__breakdown-label">Release</span>
+                <span class="ticket-stats__breakdown-value">{{ formatCurrency(earningsSummary.merch_release_earnings) }}</span>
+              </div>
+              <div class="ticket-stats__breakdown-row">
+                <span class="ticket-stats__breakdown-label">Non-release</span>
+                <span class="ticket-stats__breakdown-value">{{ formatCurrency(earningsSummary.merch_non_release_earnings) }}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

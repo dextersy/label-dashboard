@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 
@@ -10,6 +10,7 @@ export interface WcProduct {
   status: string;
   price: string;
   type: string;
+  is_ignored?: boolean;
 }
 
 export interface WcCategory {
@@ -18,6 +19,7 @@ export interface WcCategory {
   slug: string;
   description: string;
   count: number;
+  is_ignored?: boolean;
 }
 
 export interface FieldSummary {
@@ -58,6 +60,12 @@ export interface SyncPreview {
   categories: SyncCategoryGroup;
 }
 
+export interface SyncIgnoreEntry {
+  item_type: 'product' | 'category';
+  source: 'dashboard' | 'external';
+  item_id: string | number;
+}
+
 export interface SyncOptions {
   matched_products: { dashboard_product_id: number; wc_product_id: number }[];
   wc_products_to_import: number[];
@@ -65,6 +73,8 @@ export interface SyncOptions {
   matched_categories: { dashboard_category_id: number; wc_category_id: number }[];
   wc_categories_to_import: number[];
   dashboard_categories_to_push: number[];
+  itemsToIgnore?: SyncIgnoreEntry[];
+  itemsToUnignore?: SyncIgnoreEntry[];
 }
 
 export interface SyncResults {
@@ -88,14 +98,16 @@ export class WoocommerceSyncService {
     return new HttpHeaders({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' });
   }
 
-  getSyncPreview(): Observable<SyncPreview> {
+  getSyncPreview(showIgnored = false): Observable<SyncPreview> {
+    const params = showIgnored ? new HttpParams().set('showIgnored', 'true') : undefined;
     return this.http.get<SyncPreview>(`${this.baseUrl}/woocommerce-sync/preview`, {
       headers: this.getAuthHeaders(),
+      params,
     });
   }
 
-  executeSync(options: SyncOptions): Observable<{ success: boolean; results: SyncResults }> {
-    return this.http.post<{ success: boolean; results: SyncResults }>(
+  executeSync(options: SyncOptions): Observable<{ success: boolean; results: SyncResults; ignoreError: string | null }> {
+    return this.http.post<{ success: boolean; results: SyncResults; ignoreError: string | null }>(
       `${this.baseUrl}/woocommerce-sync/sync`,
       options,
       { headers: this.getAuthHeaders() },

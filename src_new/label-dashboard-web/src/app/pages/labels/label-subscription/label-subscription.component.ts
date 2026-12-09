@@ -83,7 +83,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     },
     {
       key: 'invoice_number', label: 'Invoice #', renderHtml: true,
-      formatter: (item) => `<span class="tw-bg-gray-100 tw-text-gray-600 tw-rounded tw-px-2 tw-py-0.5 tw-text-xs tw-font-medium">${item.invoice_number}</span>`,
+      formatter: (item) => `<span class="tw-bg-gray-100 tw-text-gray-600 tw-rounded tw-px-2 tw-py-0.5 tw-text-xs tw-font-medium">${this.escapeHtml(item.invoice_number)}</span>`,
       mobileGroup: 'summary',
     },
     { key: 'plan', label: 'Plan', formatter: (item) => item.plan?.name ?? '—' },
@@ -116,14 +116,14 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     {
       key: 'paypal_transaction_id', label: 'Transaction ID', renderHtml: true,
       formatter: (item) => item.paypal_transaction_id
-        ? `<span class="tw-bg-gray-100 tw-text-gray-600 tw-rounded tw-px-2 tw-py-0.5 tw-text-xs tw-font-medium">${item.paypal_transaction_id}</span>`
+        ? `<span class="tw-bg-gray-100 tw-text-gray-600 tw-rounded tw-px-2 tw-py-0.5 tw-text-xs tw-font-medium">${this.escapeHtml(item.paypal_transaction_id)}</span>`
         : '—',
       mobileGroup: 'summary',
     },
     {
       key: 'invoice', label: 'Invoice #', renderHtml: true,
       formatter: (item) => item.invoice?.invoice_number
-        ? `<span class="tw-bg-gray-100 tw-text-gray-600 tw-rounded tw-px-2 tw-py-0.5 tw-text-xs tw-font-medium">${item.invoice.invoice_number}</span>`
+        ? `<span class="tw-bg-gray-100 tw-text-gray-600 tw-rounded tw-px-2 tw-py-0.5 tw-text-xs tw-font-medium">${this.escapeHtml(item.invoice.invoice_number)}</span>`
         : '—',
     },
     { key: 'plan', label: 'Plan', formatter: (item) => item.invoice?.plan?.name ?? '—' },
@@ -861,6 +861,12 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
       subscription_update: 'Plan change',
     };
     return map[reason] ?? reason;
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 
   async cancelSubscription(): Promise<void> {
