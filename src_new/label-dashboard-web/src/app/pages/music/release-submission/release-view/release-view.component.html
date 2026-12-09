@@ -3,7 +3,7 @@
   <div class="release-view-header">
     <!-- Title with inline editing (admin only) -->
     <div *ngIf="!isAdmin || !isEditing('title')" class="tw-flex tw-items-center tw-gap-1">
-      <h2 class="release-title tw-mb-0">{{ editingRelease.title }}</h2>
+      <h2 class="release-title tw-mb-0" [title]="editingRelease.title">{{ editingRelease.title }}</h2>
       <button *ngIf="canEdit" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('title')" title="Edit title">
         <app-icon name="edit" iconOnly />
       </button>
