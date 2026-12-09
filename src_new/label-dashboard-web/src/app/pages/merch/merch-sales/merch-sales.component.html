@@ -71,6 +71,20 @@
           </div>
         </div>
 
+        <!-- Release / Non-release breakdown summary -->
+        @if (!loading && filteredEarnings.length > 0) {
+          <div class="tw-grid tw-grid-cols-2 tw-gap-4 tw-mb-4">
+            <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-4">
+              <div class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-1">Release Merch</div>
+              <div class="tw-text-lg tw-font-bold tw-text-gray-800">{{ formatCurrency(releaseMerchTotal) }}</div>
+            </div>
+            <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-4">
+              <div class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-1">Non-release Merch</div>
+              <div class="tw-text-lg tw-font-bold tw-text-gray-800">{{ formatCurrency(nonReleaseMerchTotal) }}</div>
+            </div>
+          </div>
+        }
+
         <app-paginated-table
           title="Earnings"
           [data]="filteredEarnings"

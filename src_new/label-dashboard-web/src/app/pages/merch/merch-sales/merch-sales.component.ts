@@ -146,9 +146,19 @@ export class MerchSalesComponent implements OnInit {
       mobileClass: 'mobile-narrow',
     };
 
+    const releaseCol: TableColumn = {
+      key: 'release',
+      label: 'Release',
+      mobileGroup: 'summary',
+      mobileClass: 'mobile-text',
+      renderHtml: true,
+      formatter: (item: any) => this.renderReleaseCell(item.product),
+    };
+
     this.earningsColumns = [
       dateCol,
       productCol,
+      releaseCol,
       descriptionCol,
       { key: 'amount', label: 'Amount', type: 'number', sortable: true, align: 'right', mobileClass: 'mobile-narrow mobile-number' },
     ];
@@ -168,6 +178,28 @@ export class MerchSalesComponent implements OnInit {
     return this.sanitizer.bypassSecurityTrustHtml(
       `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${src}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0">${name}</span>`
     );
+  }
+
+  private renderReleaseCell(product: any): SafeHtml {
+    if (!product?.release) {
+      return this.sanitizer.bypassSecurityTrustHtml('<span class="tw-text-xs tw-text-gray-400">Non-release</span>');
+    }
+    const label = product.release.catalog_no
+      ? `${product.release.catalog_no} · ${product.release.title}`
+      : product.release.title;
+    return this.sanitizer.bypassSecurityTrustHtml(`<span class="tw-text-sm">${label}</span>`);
+  }
+
+  get releaseMerchTotal(): number {
+    return this.filteredEarnings
+      .filter(e => e.product?.release)
+      .reduce((sum, e) => sum + parseFloat((e.amount || 0).toString()), 0);
+  }
+
+  get nonReleaseMerchTotal(): number {
+    return this.filteredEarnings
+      .filter(e => !e.product?.release)
+      .reduce((sum, e) => sum + parseFloat((e.amount || 0).toString()), 0);
   }
 
   loadData(): void {
