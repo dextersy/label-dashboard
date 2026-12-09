@@ -2427,10 +2427,12 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
 
     // Get all releases and products for the brand
     const releases = await Release.findAll({ where: { brand_id: req.user.brand_id }, attributes: ['id'] });
-    const products = await Product.findAll({ where: { brand_id: req.user.brand_id }, attributes: ['id'] });
+    const products = await Product.findAll({ where: { brand_id: req.user.brand_id }, attributes: ['id', 'release_id'] });
 
     const releaseIds = releases.map(r => r.id);
     const productIds = products.map((p: any) => p.id);
+    const releaseLinkedProductIds = products.filter((p: any) => p.release_id != null).map((p: any) => p.id);
+    const nonReleaseProductIds = products.filter((p: any) => p.release_id == null).map((p: any) => p.id);
 
     const brandScope: any[] = [];
     if (releaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: releaseIds } });
@@ -2469,6 +2471,8 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
       streaming_earnings: 0,
       sync_earnings: 0,
       merch_earnings: 0,
+      merch_release_earnings: 0,
+      merch_non_release_earnings: 0,
     };
 
     // Populate summary with actual earnings
@@ -2492,6 +2496,32 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
           break;
       }
     });
+
+    // Calculate merch breakdown: release-linked vs non-release
+    if (summary.merch_earnings > 0) {
+      const dateFilter = {
+        date_recorded: { [require('sequelize').Op.between]: [start_date, end_date] },
+        type: 'Merch',
+      };
+
+      if (releaseLinkedProductIds.length > 0) {
+        const releaseResult = await Earning.findOne({
+          where: { ...dateFilter, product_id: { [Op.in]: releaseLinkedProductIds } },
+          attributes: [[require('sequelize').fn('sum', require('sequelize').col('amount')), 'total']],
+          raw: true,
+        }) as any;
+        summary.merch_release_earnings = parseFloat(releaseResult?.total) || 0;
+      }
+
+      if (nonReleaseProductIds.length > 0) {
+        const nonReleaseResult = await Earning.findOne({
+          where: { ...dateFilter, product_id: { [Op.in]: nonReleaseProductIds } },
+          attributes: [[require('sequelize').fn('sum', require('sequelize').col('amount')), 'total']],
+          raw: true,
+        }) as any;
+        summary.merch_non_release_earnings = parseFloat(nonReleaseResult?.total) || 0;
+      }
+    }
 
     res.json(summary);
   } catch (error) {

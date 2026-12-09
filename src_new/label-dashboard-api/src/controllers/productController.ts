@@ -955,11 +955,8 @@ export const getMerchEarnings = async (req: AuthRequest, res: Response) => {
     const earnings = await Earning.findAll({
       where: { type: 'Merch' },
       include: [{
-        model: Product, as: 'product', where: productWhere, attributes: ['id', 'name', 'sku', 'release_id'],
-        include: [
-          { model: ProductImage, as: 'images', attributes: ['path'], order: [['sort_order', 'ASC']], limit: 1, separate: true } as any,
-          { model: Release, as: 'release', attributes: ['id', 'title', 'catalog_no'], required: false },
-        ],
+        model: Product, as: 'product', where: productWhere, attributes: ['id', 'name', 'sku'],
+        include: [{ model: ProductImage, as: 'images', attributes: ['path'], order: [['sort_order', 'ASC']], limit: 1, separate: true } as any],
       }],
       order: [['date_recorded', 'DESC']],
     });

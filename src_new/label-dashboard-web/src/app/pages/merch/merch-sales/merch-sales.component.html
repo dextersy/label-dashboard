@@ -72,31 +72,6 @@
         </div>
 
 
-        @if (!loading && filteredEarnings.length > 0) {
-          <div class="tw-mb-3 tw-text-right">
-            <span class="tw-text-sm tw-font-semibold tw-text-gray-700">{{ formatCurrency(filteredTotalEarnings) }}</span>
-            <div class="tw-inline-block tw-ml-3">
-              <button type="button"
-                class="tw-bg-transparent tw-border-0 tw-p-0 tw-text-xs tw-font-medium tw-cursor-pointer tw-inline-flex tw-items-center tw-gap-1 hover:tw-underline"
-                style="color: var(--brand-color, #3b82f6)"
-                (click)="earningsBreakdownExpanded = !earningsBreakdownExpanded">
-                By type <app-icon [name]="earningsBreakdownExpanded ? 'chevron-up' : 'chevron-down'" />
-              </button>
-              @if (earningsBreakdownExpanded) {
-                <div class="tw-mt-1 tw-flex tw-flex-col tw-gap-1 tw-items-end">
-                  <div class="tw-flex tw-justify-between tw-gap-6">
-                    <span class="tw-text-xs tw-text-gray-500">Release</span>
-                    <span class="tw-text-xs tw-font-semibold tw-text-gray-700">{{ formatCurrency(releaseMerchTotal) }}</span>
-                  </div>
-                  <div class="tw-flex tw-justify-between tw-gap-6">
-                    <span class="tw-text-xs tw-text-gray-500">Non-release</span>
-                    <span class="tw-text-xs tw-font-semibold tw-text-gray-700">{{ formatCurrency(nonReleaseMerchTotal) }}</span>
-                  </div>
-                </div>
-              }
-            </div>
-          </div>
-        }
 
         <app-paginated-table
           title="Earnings"
