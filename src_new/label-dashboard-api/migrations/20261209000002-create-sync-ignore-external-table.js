@@ -46,5 +46,7 @@ module.exports = {
 
   async down(queryInterface, Sequelize) {
     await queryInterface.dropTable('sync_ignore_external');
+    await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_sync_ignore_external_integration";');
+    await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_sync_ignore_external_item_type";');
   }
 };

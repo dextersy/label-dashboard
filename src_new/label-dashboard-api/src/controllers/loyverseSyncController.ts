@@ -1401,11 +1401,12 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     }
 
     // -------------------------------------------------------------------------
-    // Persist ignore / unignore changes atomically with the sync
+    // Persist ignore / unignore changes
     // -------------------------------------------------------------------------
-    try {
-      type IgnoreItem = { item_type: 'product' | 'category'; source: 'dashboard' | 'external'; item_id: string | number };
+    type IgnoreItem = { item_type: 'product' | 'category'; source: 'dashboard' | 'external'; item_id: string | number };
+    let ignoreError: string | null = null;
 
+    try {
       for (const item of itemsToIgnore as IgnoreItem[]) {
         if (item.source === 'dashboard') {
           const numId = parseInt(String(item.item_id), 10);
@@ -1441,9 +1442,10 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
       }
     } catch (ignoreErr) {
       console.error('[executeLoyverseSync] Failed to persist ignore/unignore changes:', ignoreErr);
+      ignoreError = 'Sync completed, but some ignore list changes could not be saved. Please try again.';
     }
 
-    return res.json({ success: true, results });
+    return res.json({ success: true, results, ignoreError });
   } catch (err: any) {
     if (err instanceof LoyverseRateLimitError) {
       // Return partial results alongside the rate-limit info so the UI can show

@@ -195,6 +195,9 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleWcShowIgnoredItems(): void {
+    if (this.wcPendingIgnore.size > 0 || this.wcPendingUnignore.size > 0) {
+      if (!confirm('You have unsaved ignore list changes. Toggling this will discard them. Continue?')) return;
+    }
     this.wcShowIgnoredItems = !this.wcShowIgnoredItems;
     // Reload preview with updated showIgnored flag
     this.selectedMatchedProducts.clear();
@@ -413,6 +416,9 @@ export class MerchIntegrationsComponent implements OnInit {
         this.syncResults = data.results;
         this.syncStep = 'results';
         this.syncing = false;
+        if (data.ignoreError) {
+          this.notificationService.showError(data.ignoreError);
+        }
       },
       error: (err) => {
         this.syncing = false;
@@ -547,6 +553,9 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   toggleLsShowIgnoredItems(): void {
+    if (this.lsPendingIgnore.size > 0 || this.lsPendingUnignore.size > 0) {
+      if (!confirm('You have unsaved ignore list changes. Toggling this will discard them. Continue?')) return;
+    }
     this.lsShowIgnoredItems = !this.lsShowIgnoredItems;
     this.selectedLoyverseMatchedProducts.clear();
     this.selectedLoyverseProductsToImport.clear();
@@ -764,6 +773,9 @@ export class MerchIntegrationsComponent implements OnInit {
         this.loyverseSyncResults = data.results;
         this.loyverseSyncStep = 'results';
         this.loyverseSyncing = false;
+        if (data.ignoreError) {
+          this.notificationService.showError(data.ignoreError);
+        }
       },
       error: (err) => {
         this.loyverseSyncing = false;
