@@ -106,8 +106,8 @@ export class WoocommerceSyncService {
     });
   }
 
-  executeSync(options: SyncOptions): Observable<{ success: boolean; results: SyncResults }> {
-    return this.http.post<{ success: boolean; results: SyncResults }>(
+  executeSync(options: SyncOptions): Observable<{ success: boolean; results: SyncResults; ignoreError: string | null }> {
+    return this.http.post<{ success: boolean; results: SyncResults; ignoreError: string | null }>(
       `${this.baseUrl}/woocommerce-sync/sync`,
       options,
       { headers: this.getAuthHeaders() },

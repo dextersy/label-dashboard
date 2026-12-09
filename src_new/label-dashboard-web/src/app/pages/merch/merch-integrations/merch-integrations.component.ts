@@ -19,6 +19,7 @@ import {
   LoyverseSyncIgnoreEntry,
 } from '../../../services/loyverse-sync.service';
 import { NotificationService } from '../../../services/notification.service';
+import { ConfirmationService } from '../../../services/confirmation.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 
@@ -105,6 +106,7 @@ export class MerchIntegrationsComponent implements OnInit {
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
     private notificationService: NotificationService,
+    private confirmationService: ConfirmationService,
   ) {}
 
   ngOnInit(): void {
@@ -194,9 +196,15 @@ export class MerchIntegrationsComponent implements OnInit {
     });
   }
 
-  toggleWcShowIgnoredItems(): void {
+  async toggleWcShowIgnoredItems(): Promise<void> {
     if (this.wcPendingIgnore.size > 0 || this.wcPendingUnignore.size > 0) {
-      if (!confirm('You have unsaved ignore list changes. Toggling this will discard them. Continue?')) return;
+      const confirmed = await this.confirmationService.confirm({
+        title: 'Discard ignore list changes?',
+        message: 'You have unsaved ignore list changes. Toggling this will discard them.',
+        confirmText: 'Discard',
+        type: 'warning',
+      });
+      if (!confirmed) return;
     }
     this.wcShowIgnoredItems = !this.wcShowIgnoredItems;
     // Reload preview with updated showIgnored flag
@@ -552,9 +560,15 @@ export class MerchIntegrationsComponent implements OnInit {
     });
   }
 
-  toggleLsShowIgnoredItems(): void {
+  async toggleLsShowIgnoredItems(): Promise<void> {
     if (this.lsPendingIgnore.size > 0 || this.lsPendingUnignore.size > 0) {
-      if (!confirm('You have unsaved ignore list changes. Toggling this will discard them. Continue?')) return;
+      const confirmed = await this.confirmationService.confirm({
+        title: 'Discard ignore list changes?',
+        message: 'You have unsaved ignore list changes. Toggling this will discard them.',
+        confirmText: 'Discard',
+        type: 'warning',
+      });
+      if (!confirmed) return;
     }
     this.lsShowIgnoredItems = !this.lsShowIgnoredItems;
     this.selectedLoyverseMatchedProducts.clear();

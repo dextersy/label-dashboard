@@ -130,6 +130,7 @@ Set `TICKETING_PARENT_BRAND_ID` in the API `.env` to the brand ID that acts as t
 2. **Reuse Components**: Look for existing Angular components before creating new ones
 3. **Follow Patterns**: Mimic existing code patterns for consistency
 4. **Styling**: Prefer Tailwind (`tw-*`) utility classes for layout, spacing, and component-level styling. Use Bootstrap classes only for structural components that Bootstrap already owns (e.g. `modal`, `card`, `form-check`, `table`) or where a Bootstrap utility is meaningfully shorter and equivalent. Never mix both on the same element.
+5. **Confirmation Dialogs**: Never use the browser's `confirm()` in `label-dashboard-web`. Always use `ConfirmationService` from `src_new/label-dashboard-web/src/app/services/confirmation.service.ts`. Inject it into the component, call `await this.confirmationService.confirm({ title, message, confirmText, type })`, and make the method `async`.
 5. **Never Modify Legacy**: Do not change files in `src/` (legacy PHP code)
 6. **No Automatic Building/Testing**: By default, do not build or test code unless specifically requested by the user. The user will report any build errors or issues that need to be addressed.
 7. **Never Build the App**: Do not run `npm run build`, `npm start`, or any build/test commands. The user will handle building and testing themselves.

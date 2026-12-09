@@ -107,8 +107,8 @@ export class LoyverseSyncService {
     });
   }
 
-  executeSync(options: LoyverseSyncOptions): Observable<{ success: boolean; results: LoyverseSyncResults }> {
-    return this.http.post<{ success: boolean; results: LoyverseSyncResults }>(
+  executeSync(options: LoyverseSyncOptions): Observable<{ success: boolean; results: LoyverseSyncResults; ignoreError: string | null }> {
+    return this.http.post<{ success: boolean; results: LoyverseSyncResults; ignoreError: string | null }>(
       `${this.baseUrl}/loyverse-sync/sync`,
       options,
       { headers: this.getAuthHeaders() },
