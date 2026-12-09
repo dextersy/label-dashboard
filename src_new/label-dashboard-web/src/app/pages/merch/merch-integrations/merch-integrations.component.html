@@ -584,7 +584,7 @@
           @if (syncStep === 'preview' && !loadingPreview) {
             <button type="button" class="btn btn-secondary" (click)="closeSyncModal()">Cancel</button>
             @if (preview && hasAnySyncWork(preview)) {
-              <button type="button" class="btn btn-primary" (click)="confirmSync()" [disabled]="totalSelected === 0">
+              <button type="button" class="btn btn-primary" (click)="confirmSync()" [disabled]="totalSelected === 0 && wcPendingIgnore.size === 0 && wcPendingUnignore.size === 0">
                 Confirm &amp; Sync
                 @if (totalSelected > 0) { <span class="tw-ml-1 tw-opacity-70">({{ totalSelected }})</span> }
               </button>
@@ -1107,7 +1107,7 @@
           @if (loyverseSyncStep === 'preview' && !loadingLoyversePreview) {
             <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Cancel</button>
             @if (loyversePreview && hasAnyLoyverseSyncWork(loyversePreview)) {
-              <button type="button" class="btn btn-primary" (click)="confirmLoyverseSync()" [disabled]="loyverseTotalSelected === 0">
+              <button type="button" class="btn btn-primary" (click)="confirmLoyverseSync()" [disabled]="loyverseTotalSelected === 0 && lsPendingIgnore.size === 0 && lsPendingUnignore.size === 0">
                 Confirm &amp; Sync
                 @if (loyverseTotalSelected > 0) { <span class="tw-ml-1 tw-opacity-70">({{ loyverseTotalSelected }})</span> }
               </button>
