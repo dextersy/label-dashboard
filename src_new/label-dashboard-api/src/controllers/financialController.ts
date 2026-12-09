@@ -2431,8 +2431,10 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
 
     const releaseIds = releases.map(r => r.id);
     const productIds = products.map((p: any) => p.id);
-    const releaseLinkedProductIds = products.filter((p: any) => p.release_id != null).map((p: any) => p.id);
-    const nonReleaseProductIds = products.filter((p: any) => p.release_id == null).map((p: any) => p.id);
+    // Map productId -> whether it has a linked release
+    const productHasRelease = new Map<number, boolean>(
+      products.map((p: any) => [p.id as number, p.release_id != null])
+    );
 
     const brandScope: any[] = [];
     if (releaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: releaseIds } });
@@ -2445,6 +2447,8 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
         streaming_earnings: 0,
         sync_earnings: 0,
         merch_earnings: 0,
+        merch_release_earnings: 0,
+        merch_non_release_earnings: 0,
       });
     }
 
@@ -2497,29 +2501,32 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
       }
     });
 
-    // Calculate merch breakdown: release-linked vs non-release
+    // Calculate merch breakdown using the same brandScope so the totals always reconcile.
+    // Fetch individual merch earnings (not aggregated) and split in JS using the product map.
     if (summary.merch_earnings > 0) {
-      const dateFilter = {
-        date_recorded: { [require('sequelize').Op.between]: [start_date, end_date] },
-        type: 'Merch',
-      };
+      const merchEarnings = await Earning.findAll({
+        where: {
+          [Op.or]: brandScope,
+          type: 'Merch',
+          date_recorded: { [require('sequelize').Op.between]: [start_date, end_date] },
+        },
+        attributes: ['amount', 'product_id', 'release_id'],
+        raw: true,
+      });
 
-      if (releaseLinkedProductIds.length > 0) {
-        const releaseResult = await Earning.findOne({
-          where: { ...dateFilter, product_id: { [Op.in]: releaseLinkedProductIds } },
-          attributes: [[require('sequelize').fn('sum', require('sequelize').col('amount')), 'total']],
-          raw: true,
-        }) as any;
-        summary.merch_release_earnings = parseFloat(releaseResult?.total) || 0;
-      }
-
-      if (nonReleaseProductIds.length > 0) {
-        const nonReleaseResult = await Earning.findOne({
-          where: { ...dateFilter, product_id: { [Op.in]: nonReleaseProductIds } },
-          attributes: [[require('sequelize').fn('sum', require('sequelize').col('amount')), 'total']],
-          raw: true,
-        }) as any;
-        summary.merch_non_release_earnings = parseFloat(nonReleaseResult?.total) || 0;
+      for (const e of merchEarnings as any[]) {
+        const amount = parseFloat(e.amount || 0);
+        if (e.product_id != null) {
+          // Earning linked to a product — split by whether that product has a release
+          if (productHasRelease.get(e.product_id)) {
+            summary.merch_release_earnings += amount;
+          } else {
+            summary.merch_non_release_earnings += amount;
+          }
+        } else {
+          // Earning linked directly to a release (no product) — treat as release merch
+          summary.merch_release_earnings += amount;
+        }
       }
     }
 
