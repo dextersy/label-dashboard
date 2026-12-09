@@ -138,6 +138,12 @@ export class SidebarComponent implements OnInit, OnDestroy {
       adminOnly: false,
       items: [
         {
+          route: '/merch/dashboard',
+          icon: 'chart-bar',
+          title: 'Dashboard',
+          adminOnly: false,
+        },
+        {
           route: '/merch/products',
           icon: 'shopping-bag',
           title: 'Products',
