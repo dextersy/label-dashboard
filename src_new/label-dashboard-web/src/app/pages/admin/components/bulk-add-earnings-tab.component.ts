@@ -503,6 +503,7 @@ export class BulkAddEarningsTabComponent implements OnInit {
       error: (error) => {
         console.error('CSV processing error:', error);
         this.loading = false;
+        this.csvFile = null;
         this.notificationService.showError(
           error.error?.error || 'Error processing CSV file. Please check the format and try again.'
         );
