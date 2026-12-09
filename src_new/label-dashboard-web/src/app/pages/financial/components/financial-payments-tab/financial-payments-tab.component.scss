@@ -9,13 +9,22 @@
 }
 
 .payment-method-action-btn {
-  @apply tw-rounded-btn tw-border tw-border-border-subtle;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
+  @apply tw-rounded tw-border-0 tw-bg-transparent tw-text-muted tw-p-1;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  line-height: 1;
+
+  &:hover {
+    @apply tw-text-body tw-bg-gray-100;
+  }
 
   &.payment-method-delete-btn {
-    @apply tw-text-danger tw-border-danger-dark;
+    @apply tw-text-danger;
+
+    &:hover {
+      @apply tw-bg-red-50;
+    }
   }
 }
 

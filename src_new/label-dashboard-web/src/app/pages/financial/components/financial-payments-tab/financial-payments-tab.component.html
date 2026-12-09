@@ -56,7 +56,7 @@
                           class="btn-icon payment-method-action-btn"
                           (click)="setDefaultPaymentMethod(method.id)"
                           title="Set as default">
-                    <app-icon name="star" iconOnly />
+                    <app-icon name="star" [size]="14" iconOnly />
                   </button>
                   <button *ngIf="!isReadOnly"
                           type="button"
@@ -64,7 +64,7 @@
                           [disabled]="paymentMethods.length === 1 || method.is_default_for_artist"
                           (click)="deletePaymentMethod(method.id)"
                           [title]="method.is_default_for_artist ? 'Cannot delete the default payout account' : (paymentMethods.length === 1 ? 'Cannot delete the only payout account' : 'Delete payout account')">
-                    <app-icon name="trash" iconOnly />
+                    <app-icon name="trash" [size]="14" iconOnly />
                   </button>
                 </div>
               </div>
