@@ -103,6 +103,7 @@ export class BreadcrumbService {
 
     // Merch section
     '/merch': { label: 'Merch', icon: 'shopping-bag' },
+    '/merch/dashboard': { label: 'Dashboard', parent: '/merch' },
     '/merch/products': { label: 'Products', parent: '/merch' },
     '/merch/products/new': { label: 'New Product', parent: '/merch/products' },
     '/merch/products/:id': { label: 'View Product', parent: '/merch/products' },

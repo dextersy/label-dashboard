@@ -995,3 +995,209 @@ export const getMerchExpenses = async (req: AuthRequest, res: Response) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 };
+
+export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+    const isAdmin = req.user.is_admin;
+
+    // For non-admins, limit to their accessible products
+    let accessibleProductIds: number[] | null = null;
+    if (!isAdmin) {
+      accessibleProductIds = await getAccessibleProductIds(req.user.id, brandId);
+      if (accessibleProductIds.length === 0) {
+        return res.json({
+          summary: { total_products: 0, active_products: 0, total_earnings: 0, earnings_last_30_days: 0, out_of_stock_count: 0, total_inventory_units: 0 },
+          recent_products: [],
+          latest_sales: [],
+          out_of_stock: [],
+          sales_by_type: { release_linked: { count: 0, total: 0 }, artist_linked: { count: 0, total: 0 }, unlinked: { count: 0, total: 0 } },
+          sales_trend: [],
+          top_products: [],
+        });
+      }
+    }
+
+    const productWhere: any = { brand_id: brandId };
+    if (accessibleProductIds) productWhere.id = { [Op.in]: accessibleProductIds };
+
+    // ── Summary counts ───────────────────────────────────────────────────────
+    const totalProducts = await Product.count({ where: productWhere });
+    const activeProducts = await Product.count({ where: { ...productWhere, status: 'active' } });
+
+    // All merch earnings for this brand's products
+    const allEarnings = await Earning.findAll({
+      where: { type: 'Merch' },
+      include: [{ model: Product, as: 'product', where: productWhere, attributes: ['id', 'release_id', 'artist_id'] }],
+      attributes: ['id', 'amount', 'date_recorded'],
+      raw: true,
+    });
+
+    const totalEarnings = allEarnings.reduce((sum: number, e: any) => sum + parseFloat(e.amount || 0), 0);
+
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    const earningsLast30 = allEarnings
+      .filter((e: any) => new Date(e.date_recorded) >= thirtyDaysAgo)
+      .reduce((sum: number, e: any) => sum + parseFloat(e.amount || 0), 0);
+
+    // Inventory: sum all inventory for brand's products
+    const inventoryTotals = await (ProductInventory as any).findAll({
+      where: { product_id: { [Op.in]: accessibleProductIds ?? (await Product.findAll({ where: productWhere, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.id))) } },
+      attributes: ['product_id', [fn('SUM', col('quantity')), 'total']],
+      group: ['product_id'],
+      raw: true,
+    });
+
+    const outOfStockProductIds = new Set<number>();
+    let totalInventoryUnits = 0;
+    for (const row of inventoryTotals as any[]) {
+      const qty = parseInt(row.total, 10) || 0;
+      totalInventoryUnits += qty;
+      if (qty <= 0) outOfStockProductIds.add(row.product_id);
+    }
+
+    // Also count active products with NO inventory rows at all
+    const productsWithInventory = new Set((inventoryTotals as any[]).map((r: any) => r.product_id));
+    const activeProductRows = await Product.findAll({ where: { ...productWhere, status: 'active' }, attributes: ['id'], raw: true });
+    for (const p of activeProductRows as any[]) {
+      if (!productsWithInventory.has(p.id)) outOfStockProductIds.add(p.id);
+    }
+
+    const outOfStockCount = outOfStockProductIds.size;
+
+    // ── Recent products ──────────────────────────────────────────────────────
+    const recentProducts = await Product.findAll({
+      where: productWhere,
+      include: [
+        { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+        { model: Release, as: 'release', attributes: ['id', 'title'] },
+        { model: Artist, as: 'artist', attributes: ['id', 'name'] },
+        { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
+      ],
+      order: [['id', 'DESC']],
+      limit: 6,
+    });
+
+    // ── Latest sales ────────────────────────────────────────────────────────
+    const latestSales = await Earning.findAll({
+      where: { type: 'Merch' },
+      include: [{
+        model: Product, as: 'product', where: productWhere, attributes: ['id', 'name', 'sku'],
+        include: [{ model: ProductImage, as: 'images', attributes: ['path'], order: [['sort_order', 'ASC']], limit: 1, separate: true } as any],
+      }],
+      order: [['date_recorded', 'DESC']],
+      limit: 8,
+    });
+
+    // ── Out of stock products ────────────────────────────────────────────────
+    const outOfStockList = outOfStockProductIds.size > 0
+      ? await Product.findAll({
+          where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active' },
+          include: [
+            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+            { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
+          ],
+          order: [['name', 'ASC']],
+          limit: 8,
+        })
+      : [];
+
+    // ── Sales by type ────────────────────────────────────────────────────────
+    const earningsFull = await Earning.findAll({
+      where: { type: 'Merch' },
+      include: [{ model: Product, as: 'product', where: productWhere, attributes: ['id', 'release_id', 'artist_id'] }],
+      attributes: ['amount'],
+      raw: true,
+    });
+
+    const salesByType = { release_linked: { count: 0, total: 0 }, artist_linked: { count: 0, total: 0 }, unlinked: { count: 0, total: 0 } };
+    for (const e of earningsFull as any[]) {
+      const amount = parseFloat(e.amount || 0);
+      if (e['product.release_id']) {
+        salesByType.release_linked.count++;
+        salesByType.release_linked.total += amount;
+      } else if (e['product.artist_id']) {
+        salesByType.artist_linked.count++;
+        salesByType.artist_linked.total += amount;
+      } else {
+        salesByType.unlinked.count++;
+        salesByType.unlinked.total += amount;
+      }
+    }
+
+    // ── Sales trend (last 12 months) ─────────────────────────────────────────
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
+    twelveMonthsAgo.setDate(1);
+    twelveMonthsAgo.setHours(0, 0, 0, 0);
+
+    const trendEarnings = await Earning.findAll({
+      where: { type: 'Merch', date_recorded: { [Op.gte]: twelveMonthsAgo } },
+      include: [{ model: Product, as: 'product', where: productWhere, attributes: [] }],
+      attributes: ['amount', 'date_recorded'],
+      raw: true,
+    });
+
+    const trendMap: Record<string, number> = {};
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      trendMap[key] = 0;
+    }
+    for (const e of trendEarnings as any[]) {
+      const d = new Date(e.date_recorded);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      if (key in trendMap) trendMap[key] += parseFloat(e.amount || 0);
+    }
+    const salesTrend = Object.entries(trendMap).map(([month, total]) => ({ month, total }));
+
+    // ── Top products ─────────────────────────────────────────────────────────
+    const earningsByProduct: Record<number, number> = {};
+    for (const e of allEarnings as any[]) {
+      const pid = e['product.id'];
+      if (pid) earningsByProduct[pid] = (earningsByProduct[pid] || 0) + parseFloat(e.amount || 0);
+    }
+    const topProductIds = Object.entries(earningsByProduct)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 5)
+      .map(([id]) => parseInt(id, 10));
+
+    const topProductDetails = topProductIds.length > 0
+      ? await Product.findAll({
+          where: { id: { [Op.in]: topProductIds } },
+          include: [
+            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+            { model: Release, as: 'release', attributes: ['id', 'title'] },
+            { model: Artist, as: 'artist', attributes: ['id', 'name'] },
+          ],
+        })
+      : [];
+
+    const topProducts = topProductIds.map(pid => ({
+      product: topProductDetails.find((p: any) => p.id === pid)?.toJSON() ?? null,
+      total_earnings: earningsByProduct[pid] || 0,
+    })).filter(t => t.product !== null);
+
+    res.json({
+      summary: {
+        total_products: totalProducts,
+        active_products: activeProducts,
+        total_earnings: totalEarnings,
+        earnings_last_30_days: earningsLast30,
+        out_of_stock_count: outOfStockCount,
+        total_inventory_units: totalInventoryUnits,
+      },
+      recent_products: recentProducts.map((p: any) => p.toJSON()),
+      latest_sales: latestSales.map((e: any) => e.toJSON()),
+      out_of_stock: outOfStockList.map((p: any) => p.toJSON()),
+      sales_by_type: salesByType,
+      sales_trend: salesTrend,
+      top_products: topProducts,
+    });
+  } catch (error) {
+    console.error('Get merch dashboard error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};

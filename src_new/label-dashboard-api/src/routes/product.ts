@@ -17,6 +17,7 @@ import {
   getProductEarnings,
   getMerchEarnings,
   getMerchExpenses,
+  getMerchDashboard,
 } from '../controllers/productController';
 import { getProductCategories, setProductCategories } from '../controllers/productCategoryController';
 import { getProductInventory, adjustInventory, transferInventory, getInventoryHistory } from '../controllers/inventoryController';
@@ -31,6 +32,7 @@ router.use(authenticateToken);
 // Brand-wide merch sales (must be before /:id routes)
 router.get('/sales/earnings', getMerchEarnings);
 router.get('/sales/expenses', getMerchExpenses);
+router.get('/dashboard', getMerchDashboard);
 
 // Product CRUD
 router.get('/', getProducts);

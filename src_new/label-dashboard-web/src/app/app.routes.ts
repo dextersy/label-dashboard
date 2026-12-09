@@ -49,6 +49,7 @@ import { LabelsDashboardComponent } from './pages/labels/labels-dashboard/labels
 import { LabelsDiscographyComponent } from './pages/labels/labels-discography/labels-discography.component';
 import { canDeactivateUnsavedChanges } from './guards/unsaved-changes.guard';
 import { MerchComponent } from './pages/merch/merch.component';
+import { MerchDashboardComponent } from './pages/merch/merch-dashboard/merch-dashboard.component';
 import { ProductFormComponent } from './pages/merch/product-form/product-form.component';
 import { MerchSalesComponent } from './pages/merch/merch-sales/merch-sales.component';
 import { MerchCategoriesComponent } from './pages/merch/merch-categories/merch-categories.component';
@@ -145,7 +146,8 @@ export const routes: Routes = [
     path: 'merch',
     canActivate: [authGuard],
     children: [
-      { path: '', redirectTo: 'products', pathMatch: 'full' },
+      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+      { path: 'dashboard', component: MerchDashboardComponent },
       { path: 'products', component: MerchComponent, data: { tab: 'products' } },
       { path: 'sales', component: MerchSalesComponent },
       { path: 'products/new', component: ProductFormComponent, canActivate: [adminGuard] },
