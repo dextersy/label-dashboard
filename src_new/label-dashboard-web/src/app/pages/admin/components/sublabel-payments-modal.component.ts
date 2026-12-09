@@ -63,10 +63,10 @@ export class SublabelPaymentsModalComponent implements OnChanges {
       mobileGroupMain: true,
       renderHtml: true,
       formatter: (payment: SublabelPayment) => {
-        const desc = payment.description || '<span class="tw-text-gray-400 tw-italic">—</span>';
+        const desc = payment.description ? this.escapeHtml(payment.description) : '<span class="tw-text-gray-400 tw-italic">—</span>';
         const account = this.getPaymentMethodDisplay(payment);
         const accountHtml = account !== 'N/A'
-          ? `<br><span class="tw-text-xs tw-text-gray-400">${account}</span>`
+          ? `<br><span class="tw-text-xs tw-text-gray-400">${this.escapeHtml(account)}</span>`
           : '';
         return `${desc}${accountHtml}`;
       }
@@ -225,12 +225,18 @@ export class SublabelPaymentsModalComponent implements OnChanges {
       case 'failed': {
         let html = '<span class="status-badge status-danger">Failed</span>';
         if (failureReason) {
-          html += `<br><span class="payment-failure-reason">${failureReason}</span>`;
+          html += `<br><span class="payment-failure-reason">${this.escapeHtml(failureReason)}</span>`;
         }
         return html;
       }
       case 'succeeded':
       default:        return '<span class="status-badge status-success">Succeeded</span>';
     }
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 }

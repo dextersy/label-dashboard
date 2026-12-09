@@ -85,7 +85,7 @@ export class EventTicketsTabComponent implements OnInit, OnChanges, OnDestroy {
       formatter: (item) => {
         if (!item.ticket_code) return '—';
         const { bg, color } = this.getTicketTypeColor(item.ticket_type_name);
-        return `<span style="font-size:0.95rem;font-weight:600;letter-spacing:0.05em;background:${bg};border-radius:4px;padding:2px 8px;color:${color};white-space:nowrap;user-select:text">${item.ticket_code}</span>`;
+        return this.sanitizer.bypassSecurityTrustHtml(`<span style="font-size:0.95rem;font-weight:600;letter-spacing:0.05em;background:${bg};border-radius:4px;padding:2px 8px;color:${color};white-space:nowrap;user-select:text">${this.esc(item.ticket_code)}</span>`);
       }
     },
     { key: 'email_address', label: 'Email Address', searchable: true, hidden: true },
@@ -101,7 +101,7 @@ export class EventTicketsTabComponent implements OnInit, OnChanges, OnDestroy {
           item.email_address ? `<span style="display:flex;align-items:center;font-size:0.85rem;color:#6b7280;margin-top:1px">${envelopeSvg}${this.esc(item.email_address)}</span>` : '',
           item.contact_number ? `<span style="display:flex;align-items:center;font-size:0.85rem;color:#6b7280;margin-top:1px">${phoneSvg}${this.esc(item.contact_number)}</span>` : ''
         ].filter(Boolean).join('');
-        return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${this.esc(initials)}</span><span>${this.esc(item.name)}${sub}</span></span>`;
+        return this.sanitizer.bypassSecurityTrustHtml(`<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${this.esc(initials)}</span><span>${this.esc(item.name)}${sub}</span></span>`);
       }
     },
     { key: 'claimed_status', label: 'Claimed / Seats', sortable: false, renderHtml: true, minWidth: '200px', formatter: (item) => {
@@ -122,7 +122,7 @@ export class EventTicketsTabComponent implements OnInit, OnChanges, OnDestroy {
     { key: 'ticket_type_name', label: 'Ticket Type', searchable: true, sortable: true, renderHtml: true, formatter: (item) => {
       const name = item.ticket_type_name || 'Regular';
       const { bg, color } = this.getTicketTypeColor(name);
-      return `<span style="font-size:0.95rem;font-weight:600;background:${bg};border-radius:4px;padding:2px 8px;color:${color};white-space:nowrap">${this.esc(name)}</span>`;
+      return this.sanitizer.bypassSecurityTrustHtml(`<span style="font-size:0.95rem;font-weight:600;background:${bg};border-radius:4px;padding:2px 8px;color:${color};white-space:nowrap">${this.esc(name)}</span>`);
     }},
     { key: 'total_paid', label: 'Total Paid', sortable: false, type: 'number', align: 'right', formatter: (item) => item.status === 'Refunded' ? 'Refunded' : (this.getTotalPaid(item) > 0 ? this.formatCurrency(this.getTotalPaid(item)) : '-') },
     { key: 'platform_fee', label: 'Platform Fee', sortable: false, type: 'number', align: 'right', formatter: (item) => this.getPlatformFee(item) > 0 ? this.formatCurrency(this.getPlatformFee(item)) : '-' },
@@ -130,12 +130,12 @@ export class EventTicketsTabComponent implements OnInit, OnChanges, OnDestroy {
     { key: 'order_timestamp', label: 'Time Ordered', sortable: true, renderHtml: true, formatter: (item) => {
       if (!item.order_timestamp) return '-';
       const full = new Date(item.order_timestamp).toLocaleString();
-      return `<span title="${full}" style="cursor:default">${this.timeAgo(item.order_timestamp)}</span>`;
+      return this.sanitizer.bypassSecurityTrustHtml(`<span title="${this.esc(full)}" style="cursor:default">${this.esc(this.timeAgo(item.order_timestamp))}</span>`);
     }},
     { key: 'date_paid', label: 'Date Paid', sortable: true, renderHtml: true, formatter: (item) => {
       if (!item.date_paid) return '-';
       const full = new Date(item.date_paid).toLocaleString();
-      return `<span title="${full}" style="cursor:default">${this.timeAgo(item.date_paid)}</span>`;
+      return this.sanitizer.bypassSecurityTrustHtml(`<span title="${this.esc(full)}" style="cursor:default">${this.esc(this.timeAgo(item.date_paid))}</span>`);
     }},
   ];
 

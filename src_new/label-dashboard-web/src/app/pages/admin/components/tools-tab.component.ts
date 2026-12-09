@@ -39,19 +39,19 @@ export class ToolsTabComponent implements OnInit, OnDestroy {
     { key: 'recipients', label: 'Recipients', type: 'text', searchable: true, sortable: true, maxWidth: '200px', renderHtml: true, formatter: (item) => {
       const recipients = (item.recipients || '').split(',').map((r: string) => r.trim()).filter((r: string) => r);
       if (recipients.length <= 2) {
-        return recipients.join('<br>');
+        return recipients.map((r: string) => this.escapeHtml(r)).join('<br>');
       }
-      return recipients.slice(0, 2).join('<br>') + `<br><small><em>+ ${recipients.length - 2} more recipient${recipients.length - 2 > 1 ? 's' : ''}</em></small>`;
+      return recipients.slice(0, 2).map((r: string) => this.escapeHtml(r)).join('<br>') + `<br><small><em>+ ${recipients.length - 2} more recipient${recipients.length - 2 > 1 ? 's' : ''}</em></small>`;
     }},
     { key: 'subject', label: 'Subject', type: 'text', searchable: true, sortable: true },
     { key: 'result', label: 'Result', type: 'text', searchable: true, sortable: true, renderHtml: true, formatter: (item) => {
       const result = item.result;
       if (result === 'Success' || result === 'Successful') {
-        return `<span class="status-badge status-success">${result}</span>`;
+        return `<span class="status-badge status-success">${this.escapeHtml(result)}</span>`;
       } else if (result === 'Failed') {
-        return `<span class="status-badge status-danger">${result}</span>`;
+        return `<span class="status-badge status-danger">${this.escapeHtml(result)}</span>`;
       }
-      return result;
+      return this.escapeHtml(result);
     }}
   ];
 
@@ -109,11 +109,11 @@ export class ToolsTabComponent implements OnInit, OnDestroy {
           <html>
           <head>
               <meta charset="utf-8">
-              <title>Email Preview - ${email.subject}</title>
+              <title>Email Preview - ${this.escapeHtml(email.subject)}</title>
               <style>
-                  body { 
-                      margin: 10px; 
-                      font-family: Arial, sans-serif; 
+                  body {
+                      margin: 10px;
+                      font-family: Arial, sans-serif;
                       background-color: #f8f9fa;
                   }
                   .email-content {
@@ -142,13 +142,13 @@ export class ToolsTabComponent implements OnInit, OnDestroy {
           <body>
               <div class="email-content">
                   <div class="email-header">
-                      <h3>${email.subject}</h3>
+                      <h3>${this.escapeHtml(email.subject)}</h3>
                       <div class="email-meta">
-                          <strong>To:</strong> ${email.recipients}<br>
+                          <strong>To:</strong> ${this.escapeHtml(email.recipients)}<br>
                           <strong>Date:</strong> ${this.formatDate(email.timestamp)}
                       </div>
                   </div>
-                  ${email.body}
+                  ${email.body}<!-- email.body is trusted server-generated HTML -->
               </div>
           </body>
           </html>
@@ -177,6 +177,12 @@ export class ToolsTabComponent implements OnInit, OnDestroy {
     if (!dateString) return 'Never';
     const date = new Date(dateString);
     return date.toLocaleDateString('en-US') + ' ' + date.toLocaleTimeString('en-US');
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 
   // Email logs table pagination handlers
