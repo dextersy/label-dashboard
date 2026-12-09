@@ -31,6 +31,8 @@ export class MerchSalesComponent implements OnInit {
 
   private readonly PAGE_SIZE = 10;
 
+  earningsBreakdownExpanded = false;
+
   // Earnings
   earnings: any[] = [];
   filteredEarnings: any[] = [];
