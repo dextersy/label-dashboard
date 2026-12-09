@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { of, Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { AdminService, BrandSettings, BulkEarning, ProcessedEarningRow, CsvProcessingResult } from '../../../services/admin.service';
@@ -99,7 +100,7 @@ export class BulkAddEarningsTabComponent implements OnInit {
           const val = item.matched_product
             ? (item.matched_product.sku || '')
             : (item.matched_release?.catalog_no || '');
-          return `<span style="font-family:monospace;font-size:12px;">${val}</span>`;
+          return this.sanitizer.bypassSecurityTrustHtml(`<span style="font-family:monospace;font-size:12px;">${this.escapeHtml(val)}</span>`);
         }
       },
       {
@@ -150,7 +151,8 @@ export class BulkAddEarningsTabComponent implements OnInit {
     private adminService: AdminService,
     private financialService: FinancialService,
     private notificationService: NotificationService,
-    private confirmationService: ConfirmationService
+    private confirmationService: ConfirmationService,
+    private sanitizer: DomSanitizer
   ) {
     this.initializeBulkEarnings();
 
@@ -503,6 +505,7 @@ export class BulkAddEarningsTabComponent implements OnInit {
       error: (error) => {
         console.error('CSV processing error:', error);
         this.loading = false;
+        this.csvFile = null;
         this.notificationService.showError(
           error.error?.error || 'Error processing CSV file. Please check the format and try again.'
         );
@@ -790,5 +793,11 @@ export class BulkAddEarningsTabComponent implements OnInit {
 
   getAmountClass(amount: number | undefined): string {
     return amount !== undefined && amount < 0 ? 'text-danger' : '';
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 }

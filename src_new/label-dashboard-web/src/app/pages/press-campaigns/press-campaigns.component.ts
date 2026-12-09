@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { QuillModule } from 'ngx-quill';
 import { Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged, takeUntil } from 'rxjs/operators';
@@ -125,7 +126,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
         const typeBadge = c.campaign_type === 'event'
           ? `<span class="status-badge status-info tw-mr-1">Event</span>`
           : `<span class="status-badge status-secondary tw-mr-1">Release</span>`;
-        return `<span style="display:inline-flex;align-items:center;gap:10px;">${avatar}<span><strong>${this.escapeHtml(c.title)}</strong> ${typeBadge}</span></span>`;
+        return this.sanitizer.bypassSecurityTrustHtml(`<span style="display:inline-flex;align-items:center;gap:10px;">${avatar}<span><strong>${this.escapeHtml(c.title)}</strong> ${typeBadge}</span></span>`);
       },
     },
     {
@@ -209,6 +210,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     private notification: NotificationService,
     private planLimitService: PlanLimitService,
     private route: ActivatedRoute,
+    private sanitizer: DomSanitizer,
   ) {}
 
   ngOnInit(): void {

@@ -482,13 +482,19 @@ formatPaymentMethod(payment: LabelPayment): string {
       case 'failed': {
         let html = '<span class="status-badge status-danger">Failed</span>';
         if (failureReason) {
-          html += `<br><span class="payment-failure-reason">${failureReason}</span>`;
+          html += `<br><span class="payment-failure-reason">${this.escapeHtml(failureReason)}</span>`;
         }
         return html;
       }
       case 'succeeded':
       default:        return '<span class="status-badge status-success">Succeeded</span>';
     }
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 
   getAmountClass(amount: number | undefined): string {

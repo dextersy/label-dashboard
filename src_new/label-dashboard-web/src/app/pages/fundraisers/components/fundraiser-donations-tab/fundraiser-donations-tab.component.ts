@@ -192,12 +192,12 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
     }
     const initials = this.getInitials(donation.name);
     const idx = this.getAvatarColorIndex(donation.name);
-    return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${initials}</span>${donation.name}</span>`;
+    return `<span class="avatar-chip"><span class="avatar-chip__circle ac-${idx}">${this.escapeHtml(initials)}</span>${this.escapeHtml(donation.name)}</span>`;
   }
 
   getStatusHtml(status: string): string {
     const badgeClass = this.getStatusBadgeClass(status);
-    return `<span class="${badgeClass}">${status}</span>`;
+    return `<span class="${badgeClass}">${this.escapeHtml(status)}</span>`;
   }
 
   getStatusBadgeClass(status: string): string {
@@ -238,5 +238,11 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
 
   getAvatarColor(name: string): string {
     return this.avatarColors[this.getAvatarColorIndex(name)];
+  }
+
+  private escapeHtml(text: string): string {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   }
 }

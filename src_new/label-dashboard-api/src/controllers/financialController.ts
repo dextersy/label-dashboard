@@ -338,7 +338,7 @@ async function processBulkEarningsJob(earnings: any[], brandId: number): Promise
     ? `${createdRows.length} imported, ${failedRows.length} skipped/errored`
     : `${createdRows.length} imported successfully`;
   const adminUserIds = await getBrandAndParentAdminUserIds(brandId);
-  await createNotificationsForUsers(adminUserIds, brandId, 'bulk_import_complete', notifTitle, notifMessage, '/admin/earnings');
+  await createNotificationsForUsers(adminUserIds, brandId, 'bulk_import_complete', notifTitle, notifMessage, '/labels/reports/music-earnings');
 
   // Build CSV attachments
   const importedCsvHeader = 'catalog_no,release_title,type,description,date,amount\n';
@@ -2427,10 +2427,14 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
 
     // Get all releases and products for the brand
     const releases = await Release.findAll({ where: { brand_id: req.user.brand_id }, attributes: ['id'] });
-    const products = await Product.findAll({ where: { brand_id: req.user.brand_id }, attributes: ['id'] });
+    const products = await Product.findAll({ where: { brand_id: req.user.brand_id }, attributes: ['id', 'release_id'] });
 
     const releaseIds = releases.map(r => r.id);
     const productIds = products.map((p: any) => p.id);
+    // Map productId -> whether it has a linked release
+    const productHasRelease = new Map<number, boolean>(
+      products.map((p: any) => [p.id as number, p.release_id != null])
+    );
 
     const brandScope: any[] = [];
     if (releaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: releaseIds } });
@@ -2443,6 +2447,8 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
         streaming_earnings: 0,
         sync_earnings: 0,
         merch_earnings: 0,
+        merch_release_earnings: 0,
+        merch_non_release_earnings: 0,
       });
     }
 
@@ -2469,6 +2475,8 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
       streaming_earnings: 0,
       sync_earnings: 0,
       merch_earnings: 0,
+      merch_release_earnings: 0,
+      merch_non_release_earnings: 0,
     };
 
     // Populate summary with actual earnings
@@ -2492,6 +2500,35 @@ export const getAdminEarningsSummary = async (req: AuthRequest, res: Response) =
           break;
       }
     });
+
+    // Calculate merch breakdown using the same brandScope so the totals always reconcile.
+    // Fetch individual merch earnings (not aggregated) and split in JS using the product map.
+    if (summary.merch_earnings > 0) {
+      const merchEarnings = await Earning.findAll({
+        where: {
+          [Op.or]: brandScope,
+          type: 'Merch',
+          date_recorded: { [require('sequelize').Op.between]: [start_date, end_date] },
+        },
+        attributes: ['amount', 'product_id', 'release_id'],
+        raw: true,
+      });
+
+      for (const e of merchEarnings as any[]) {
+        const amount = parseFloat(e.amount || 0);
+        if (e.product_id != null) {
+          // Earning linked to a product — split by whether that product has a release
+          if (productHasRelease.get(e.product_id)) {
+            summary.merch_release_earnings += amount;
+          } else {
+            summary.merch_non_release_earnings += amount;
+          }
+        } else {
+          // Earning linked directly to a release (no product) — treat as release merch
+          summary.merch_release_earnings += amount;
+        }
+      }
+    }
 
     res.json(summary);
   } catch (error) {

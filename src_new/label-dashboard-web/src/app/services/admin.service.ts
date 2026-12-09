@@ -205,6 +205,8 @@ export interface EarningsSummary {
   streaming_earnings: number;
   sync_earnings: number;
   merch_earnings: number;
+  merch_release_earnings: number;
+  merch_non_release_earnings: number;
 }
 
 export interface ArtistBalance {

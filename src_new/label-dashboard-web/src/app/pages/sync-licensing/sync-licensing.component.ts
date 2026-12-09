@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { SyncLicensingService, SyncLicensingPitch, SyncLicensingPitchStatus, SongForPitch, SongRecommendation } from '../../services/sync-licensing.service';
 import { NotificationService } from '../../services/notification.service';
@@ -91,7 +92,7 @@ export class SyncLicensingComponent implements OnInit, OnDestroy {
           html += ` <span title="${warnTooltip}" style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;cursor:default">${warnSvg}${warnSongs.length}</span>`;
         }
 
-        return html;
+        return this.sanitizer.bypassSecurityTrustHtml(html);
       }
     },
     {
@@ -104,10 +105,10 @@ export class SyncLicensingComponent implements OnInit, OnDestroy {
         const name = this.getCreatorName(pitch);
         if (name === '-') return '-';
         const initials = this.getCreatorInitials(pitch);
-        return `<span style="display:inline-flex;align-items:center;gap:6px">` +
+        return this.sanitizer.bypassSecurityTrustHtml(`<span style="display:inline-flex;align-items:center;gap:6px">` +
           `<span style="flex-shrink:0;width:20px;height:20px;border-radius:50%;background:#e5e7eb;color:#6b7280;font-size:9px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;line-height:1">${this.escapeHtml(initials)}</span>` +
           `<span>${this.escapeHtml(name)}</span>` +
-          `</span>`;
+          `</span>`);
       }
     },
     {
@@ -217,6 +218,7 @@ export class SyncLicensingComponent implements OnInit, OnDestroy {
     private planLimitService: PlanLimitService,
     private route: ActivatedRoute,
     public audioPlayerService: AudioPlayerService,
+    private sanitizer: DomSanitizer,
   ) {}
 
   ngOnInit(): void {
