@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
-import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory } from '../models';
+import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory, Location } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { pushProductChangesToWooCommerce, pushProductChangesToLoyverse, pushProductImagesToWooCommerce, pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
@@ -1076,7 +1076,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
         { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
       ],
       order: [['id', 'DESC']],
-      limit: 6,
+      limit: 10,
     });
 
     // ── Latest sales ────────────────────────────────────────────────────────
@@ -1087,21 +1087,55 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
         include: [{ model: ProductImage, as: 'images', attributes: ['path'], order: [['sort_order', 'ASC']], limit: 1, separate: true } as any],
       }],
       order: [['date_recorded', 'DESC']],
-      limit: 8,
+      limit: 10,
     });
 
-    // ── Out of stock products ────────────────────────────────────────────────
-    const outOfStockList = outOfStockProductIds.size > 0
-      ? await Product.findAll({
-          where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active' },
-          include: [
-            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
-            { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
-          ],
-          order: [['name', 'ASC']],
-          limit: 8,
-        })
-      : [];
+    // ── Out of stock products (with per-location breakdown) ──────────────────
+    // Fetch all brand locations so we can show which location has 0 stock
+    const brandLocations = await Location.findAll({
+      where: { brand_id: brandId },
+      attributes: ['id', 'name'],
+      order: [['is_default', 'DESC'], ['name', 'ASC']],
+    });
+
+    const outOfStockList: any[] = [];
+    if (outOfStockProductIds.size > 0) {
+      const outOfStockProducts = await Product.findAll({
+        where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active' },
+        include: [
+          { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+        ],
+        order: [['name', 'ASC']],
+        limit: 10,
+      });
+
+      // Fetch per-location inventory for these products
+      const oosPids = outOfStockProducts.map((p: any) => p.id);
+      const locationInventory = await (ProductInventory as any).findAll({
+        where: { product_id: { [Op.in]: oosPids } },
+        attributes: ['product_id', 'location_id', [fn('SUM', col('quantity')), 'total']],
+        group: ['product_id', 'location_id'],
+        raw: true,
+      });
+
+      // Build map: productId -> locationId -> quantity
+      const stockMap: Record<number, Record<number, number>> = {};
+      for (const row of locationInventory as any[]) {
+        if (!stockMap[row.product_id]) stockMap[row.product_id] = {};
+        stockMap[row.product_id][row.location_id] = parseInt(row.total, 10) || 0;
+      }
+
+      for (const p of outOfStockProducts) {
+        const pJson = (p as any).toJSON();
+        // Build location breakdown: only locations where stock is 0 or missing
+        const locationBreakdown = brandLocations.map((loc: any) => ({
+          location_id: loc.id,
+          location_name: loc.name,
+          quantity: stockMap[p.id]?.[loc.id] ?? 0,
+        })).filter((l: any) => l.quantity <= 0);
+        outOfStockList.push({ ...pJson, out_of_stock_locations: locationBreakdown });
+      }
+    }
 
     // ── Sales by type ────────────────────────────────────────────────────────
     const earningsFull = await Earning.findAll({
@@ -1161,7 +1195,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     }
     const topProductIds = Object.entries(earningsByProduct)
       .sort(([, a], [, b]) => b - a)
-      .slice(0, 5)
+      .slice(0, 10)
       .map(([id]) => parseInt(id, 10));
 
     const topProductDetails = topProductIds.length > 0
@@ -1191,7 +1225,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       },
       recent_products: recentProducts.map((p: any) => p.toJSON()),
       latest_sales: latestSales.map((e: any) => e.toJSON()),
-      out_of_stock: outOfStockList.map((p: any) => p.toJSON()),
+      out_of_stock: outOfStockList,
       sales_by_type: salesByType,
       sales_trend: salesTrend,
       top_products: topProducts,
