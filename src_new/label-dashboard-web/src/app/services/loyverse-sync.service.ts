@@ -11,12 +11,14 @@ export interface LoyverseItem {
   image_url: string | null;
   category_id: string | null;
   variants: Array<{ variant_id: string; sku: string | null; price: number | null }>;
+  is_ignored?: boolean;
 }
 
 export interface LoyverseCategory {
   id: string;
   name: string;
   color: string | null;
+  is_ignored?: boolean;
 }
 
 export interface LoyverseFieldSummary {

@@ -10,6 +10,7 @@ export interface WcProduct {
   status: string;
   price: string;
   type: string;
+  is_ignored?: boolean;
 }
 
 export interface WcCategory {
@@ -18,6 +19,7 @@ export interface WcCategory {
   slug: string;
   description: string;
   count: number;
+  is_ignored?: boolean;
 }
 
 export interface FieldSummary {
