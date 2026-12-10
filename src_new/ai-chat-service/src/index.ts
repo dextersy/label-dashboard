@@ -4,12 +4,13 @@ dotenv.config();
 import express from 'express';
 import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
-import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import http from 'http';
 import { buildSystemPrompt } from './system-prompt';
+
+const pty = require('node-pty');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -18,9 +19,15 @@ const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 app.use(cors());
 app.use(express.json());
 
-// Store conversation session IDs (Claude CLI --resume sessions)
-// Map: frontendSessionId -> { claudeSessionId, lastActivity }
-const sessions = new Map<string, { claudeSessionId: string | null; lastActivity: number }>();
+// ─── Session storage ───
+// Each session stores the Claude CLI session ID for --resume.
+// Context is retained across messages via Claude's built-in session resume.
+interface Session {
+  claudeSessionId: string | null;
+  lastActivity: number;
+}
+
+const sessions = new Map<string, Session>();
 
 // Clean up stale sessions every 30 minutes
 setInterval(() => {
@@ -32,7 +39,8 @@ setInterval(() => {
   }
 }, 30 * 60 * 1000);
 
-// Fetch user context from the main API using their token
+// ─── Fetch user context ───
+
 async function fetchUserContext(token: string): Promise<{ name: string; isAdmin: boolean; brandName: string } | null> {
   return new Promise((resolve) => {
     const url = new URL(`${API_BASE_URL}/auth/me`);
@@ -67,7 +75,12 @@ async function fetchUserContext(token: string): Promise<{ name: string; isAdmin:
   });
 }
 
-// POST /chat - Send a message and get a streamed response
+// ─── POST /chat ───
+// Each message spawns `claude -p` with --resume to retain conversation context.
+// Uses node-pty so Claude CLI thinks it has a real terminal (required for
+// --output-format stream-json to work properly).
+// No MCP — Claude uses Bash + curl to call the dashboard API directly.
+
 app.post('/chat', async (req, res) => {
   const { message, sessionId: frontendSessionId } = req.body;
   const authHeader = req.headers.authorization;
@@ -75,27 +88,22 @@ app.post('/chat', async (req, res) => {
   console.log(`[Chat] Received message: "${message?.substring(0, 50)}..."`);
 
   if (!authHeader) {
-    console.log('[Chat] No auth token');
     return res.status(401).json({ error: 'No authorization token provided' });
   }
-
   if (!message) {
     return res.status(400).json({ error: 'No message provided' });
   }
 
   const token = authHeader.replace('Bearer ', '');
 
-  // Validate token by fetching user context
-  console.log('[Chat] Validating token...');
   const userContext = await fetchUserContext(token);
   if (!userContext) {
-    console.log('[Chat] Token validation failed');
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
   console.log(`[Chat] User: ${userContext.name}, Admin: ${userContext.isAdmin}`);
 
   // Get or create session
-  let sessionKey = frontendSessionId || uuidv4();
+  const sessionKey = frontendSessionId || uuidv4();
   if (!sessions.has(sessionKey)) {
     sessions.set(sessionKey, { claudeSessionId: null, lastActivity: Date.now() });
   }
@@ -112,78 +120,69 @@ app.post('/chat', async (req, res) => {
   // Build system prompt
   const systemPrompt = buildSystemPrompt(API_BASE_URL, userContext);
 
-  // Write MCP config to temp file — gives Claude access to dashboard API tools
-  const mcpServerPath = path.resolve(__dirname, '..', 'mcp-server.js');
-  const mcpConfig = {
-    mcpServers: {
-      'dashboard-api': {
-        command: 'node',
-        args: [mcpServerPath],
-        env: {
-          API_BASE_URL: API_BASE_URL,
-          AUTH_TOKEN: token
-        }
-      }
-    }
-  };
-  const mcpConfigPath = path.join(os.tmpdir(), `ai-chat-mcp-${sessionKey}.json`);
-  fs.writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig));
-  console.log(`[Chat] MCP server path: ${mcpServerPath}`);
-  console.log(`[Chat] MCP config written to: ${mcpConfigPath}`);
+  // Write system prompt and message to temp files to avoid shell escaping
+  const promptPath = path.join(os.tmpdir(), `ai-chat-prompt-${sessionKey}.txt`);
+  const msgPath = path.join(os.tmpdir(), `ai-chat-msg-${sessionKey}.txt`);
+  fs.writeFileSync(promptPath, systemPrompt);
+  fs.writeFileSync(msgPath, message);
+  const promptPathUnix = promptPath.replace(/\\/g, '/');
+  const msgPathUnix = msgPath.replace(/\\/g, '/');
 
-  // Write everything to a temp shell script to avoid Windows shell escaping issues
-  // with multi-line system prompts and special characters
-  const scriptPath = path.join(os.tmpdir(), `ai-chat-run-${sessionKey}.sh`);
-  const escapedMessage = message.replace(/'/g, "'\\''");
-  const escapedSystemPrompt = systemPrompt.replace(/'/g, "'\\''");
+  // Build the claude command
+  let cmd = `unset CLAUDECODE CLAUDE_CODE_SSE_PORT CLAUDE_CODE_ENTRYPOINT; claude -p "$(cat '${msgPathUnix}')" --output-format stream-json --verbose --model haiku --max-turns 3 --allowedTools 'Bash' --system-prompt "$(cat '${promptPathUnix}')"`;
 
-  // Convert Windows paths to forward slashes for shell script
-  const mcpConfigPathUnix = mcpConfigPath.replace(/\\/g, '/');
-
-  let scriptContent = `#!/bin/sh\nunset CLAUDECODE\nclaude -p '${escapedMessage}' --output-format stream-json --model sonnet --max-turns 5 --system-prompt '${escapedSystemPrompt}' --mcp-config '${mcpConfigPathUnix}' --allowedTools 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages'`;
-
-  // Resume existing conversation
+  // Resume existing conversation for context retention
   if (session.claudeSessionId) {
-    scriptContent += ` --resume '${session.claudeSessionId}'`;
+    cmd += ` --resume '${session.claudeSessionId}'`;
+    console.log(`[Chat] Resuming session`);
   }
 
-  fs.writeFileSync(scriptPath, scriptContent);
+  // Clean env
+  const cleanEnv: Record<string, string> = {};
+  for (const [key, val] of Object.entries(process.env)) {
+    if (val !== undefined && key !== 'CLAUDECODE' && key !== 'CLAUDE_CODE_SSE_PORT' && key !== 'CLAUDE_CODE_ENTRYPOINT') {
+      cleanEnv[key] = val;
+    }
+  }
+  cleanEnv['DASHBOARD_TOKEN'] = token;
 
-  console.log(`[Chat] Spawning claude via script: ${scriptPath}`);
+  const shell = process.platform === 'win32'
+    ? 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'
+    : '/bin/sh';
 
-  let claudeProcess: ChildProcess;
+  console.log(`[Chat] Spawning claude -p...`);
+
+  let proc: any;
   try {
-    // Remove CLAUDECODE env var to prevent "nested session" error
-    const cleanEnv = { ...process.env };
-    delete cleanEnv.CLAUDECODE;
-
-    claudeProcess = spawn('sh', [scriptPath], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: cleanEnv,
-      windowsHide: true
+    proc = pty.spawn(shell, ['-c', cmd], {
+      name: 'xterm-256color',
+      cols: 32000,
+      rows: 50,
+      cwd: process.cwd(),
+      env: cleanEnv
     });
   } catch (err: any) {
-    console.error(`[Chat] Failed to spawn claude:`, err.message);
+    console.error(`[Chat] Failed to spawn:`, err.message);
     res.write(`data: ${JSON.stringify({ type: 'error', content: 'Failed to start AI process' })}\n\n`);
     res.end();
     return;
   }
 
-  console.log(`[Chat] Claude process spawned (PID: ${claudeProcess.pid})`);
+  console.log(`[Chat] Claude spawned (PID: ${proc.pid})`);
 
-  let stdoutBuffer = '';
-  let gotAnyOutput = false;
+  let outputBuffer = '';
 
-  claudeProcess.stdout?.on('data', (data: Buffer) => {
-    const raw = data.toString();
-    if (!gotAnyOutput) {
-      console.log(`[Chat] First stdout chunk received (${raw.length} bytes)`);
-      gotAnyOutput = true;
-    }
+  proc.onData((raw: string) => {
+    // Strip ANSI escape codes
+    const cleaned = raw
+      .replace(/\x1B\[[0-9;?]*[a-zA-Z]/g, '')
+      .replace(/\x1B\][^\x07\x1B]*[\x07]/g, '')
+      .replace(/\x1B\(B/g, '')
+      .replace(/\r/g, '');
 
-    stdoutBuffer += raw;
-    const lines = stdoutBuffer.split('\n');
-    stdoutBuffer = lines.pop() || '';
+    outputBuffer += cleaned;
+    const lines = outputBuffer.split('\n');
+    outputBuffer = lines.pop() || '';
 
     for (const line of lines) {
       const trimmed = line.trim();
@@ -192,65 +191,56 @@ app.post('/chat', async (req, res) => {
       try {
         const msg = JSON.parse(trimmed);
 
-        if (msg.type === 'assistant' && msg.subtype === 'text') {
-          res.write(`data: ${JSON.stringify({ type: 'text', content: msg.content })}\n\n`);
+        if (msg.type === 'assistant' && msg.message?.content) {
+          for (const block of msg.message.content) {
+            if (block.type === 'text' && block.text) {
+              res.write(`data: ${JSON.stringify({ type: 'text', content: block.text })}\n\n`);
+            }
+          }
         } else if (msg.type === 'result') {
-          // Capture session ID for resume
           if (msg.session_id) {
             session.claudeSessionId = msg.session_id;
-            console.log(`[Chat] Session ID captured: ${msg.session_id}`);
+            console.log(`[Chat] Session ID captured for resume`);
           }
-          // Send final result
           if (msg.result) {
             res.write(`data: ${JSON.stringify({ type: 'result', content: msg.result })}\n\n`);
           }
         } else if (msg.type === 'error') {
-          console.error(`[Chat] Claude error:`, msg);
+          console.error(`[Chat] Claude error:`, msg.error?.message || msg);
           res.write(`data: ${JSON.stringify({ type: 'error', content: msg.error?.message || 'Unknown error' })}\n\n`);
         } else {
-          // Log other message types for debugging
-          console.log(`[Chat] Other msg type: ${msg.type}/${msg.subtype || ''}`);
+          // Log non-content messages for debugging
+          if (msg.type === 'system' && msg.subtype === 'init') {
+            const mcpStatuses = (msg.mcp_servers || []).map((s: any) => `${s.name}:${s.status}`);
+            console.log(`[Chat] MCP servers: ${mcpStatuses.join(', ')}`);
+          }
+          console.log(`[Chat] Stream: ${msg.type}/${msg.subtype || ''}`);
         }
       } catch {
-        // Not valid JSON line — log it for debugging
-        if (trimmed.length > 0) {
-          console.log(`[Chat] Non-JSON stdout: ${trimmed.substring(0, 200)}`);
-        }
+        // Not JSON — ignore (PTY control sequences, etc.)
       }
     }
   });
 
-  claudeProcess.stderr?.on('data', (data: Buffer) => {
-    const text = data.toString().trim();
-    if (text) {
-      console.error(`[Chat] Claude stderr: ${text}`);
-    }
-  });
-
-  claudeProcess.on('close', (code) => {
-    console.log(`[Chat] Claude process exited (code: ${code})`);
+  proc.onExit(({ exitCode }: { exitCode: number }) => {
+    console.log(`[Chat] Claude exited (code: ${exitCode})`);
     // Clean up temp files
-    try { fs.unlinkSync(mcpConfigPath); } catch {}
-    try { fs.unlinkSync(scriptPath); } catch {}
+    try { fs.unlinkSync(promptPath); } catch {}
+    try { fs.unlinkSync(msgPath); } catch {}
 
     res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
-    res.end();
-  });
-
-  claudeProcess.on('error', (err) => {
-    console.error(`[Chat] Claude process error:`, err.message);
-    res.write(`data: ${JSON.stringify({ type: 'error', content: err.message })}\n\n`);
     res.end();
   });
 
   // Handle client disconnect
   req.on('close', () => {
     console.log(`[Chat] Client disconnected`);
-    claudeProcess.kill();
+    try { proc.kill(); } catch {}
   });
 });
 
-// POST /chat/reset - Reset a session (start fresh)
+// ─── POST /chat/reset ───
+
 app.post('/chat/reset', (req, res) => {
   const { sessionId } = req.body;
   if (sessionId && sessions.has(sessionId)) {
@@ -259,9 +249,10 @@ app.post('/chat/reset', (req, res) => {
   res.json({ success: true });
 });
 
-// Health check
+// ─── Health check ───
+
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'ai-chat-service' });
+  res.json({ status: 'ok', service: 'ai-chat-service', activeSessions: sessions.size });
 });
 
 app.listen(PORT, () => {
