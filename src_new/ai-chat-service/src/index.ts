@@ -131,15 +131,15 @@ app.post('/chat', async (req, res) => {
   console.log(`[Chat] MCP server path: ${mcpServerPath}`);
   console.log(`[Chat] MCP config written to: ${mcpConfigPath}`);
 
-  // Build Claude CLI args
+  // Build Claude CLI args — message passed via stdin to avoid shell escaping
   const args = [
-    '-p', message,
     '--output-format', 'stream-json',
     '--model', 'sonnet',
     '--max-turns', '5',
     '--system-prompt', systemPrompt,
     '--mcp-config', mcpConfigPath,
     '--allowedTools', 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages',
+    '-p', '-',  // read prompt from stdin
   ];
 
   // Resume existing conversation
@@ -147,17 +147,20 @@ app.post('/chat', async (req, res) => {
     args.push('--resume', session.claudeSessionId);
   }
 
-  console.log(`[Chat] Spawning claude CLI...`);
-  console.log(`[Chat] Args: claude ${args.map(a => a.length > 100 ? a.substring(0, 100) + '...' : a).join(' ')}`);
+  console.log(`[Chat] Spawning claude CLI (no shell mode)...`);
 
   let claudeProcess: ChildProcess;
   try {
+    // No shell: true — avoids Windows shell escaping issues
     claudeProcess = spawn('claude', args, {
       stdio: ['pipe', 'pipe', 'pipe'],
-      shell: true,
       env: { ...process.env },
       windowsHide: true
     });
+
+    // Write message to stdin and close it
+    claudeProcess.stdin?.write(message);
+    claudeProcess.stdin?.end();
   } catch (err: any) {
     console.error(`[Chat] Failed to spawn claude:`, err.message);
     res.write(`data: ${JSON.stringify({ type: 'error', content: 'Failed to start AI process' })}\n\n`);
