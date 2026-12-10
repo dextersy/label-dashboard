@@ -13,6 +13,7 @@ import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 
 @Component({
   selector: 'app-label-integrations',
+  standalone: true,
   imports: [
     CommonModule,
     FormsModule,

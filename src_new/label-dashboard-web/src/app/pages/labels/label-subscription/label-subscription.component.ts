@@ -15,6 +15,7 @@ import { PaginatedTableComponent, PaginationInfo, TableColumn } from '../../../c
 
 @Component({
   selector: 'app-label-subscription',
+  standalone: true,
   imports: [CommonModule, FormsModule, BreadcrumbComponent, IconComponent, RouterLink, InPageNavComponent, PaginatedTableComponent, VinylSpinnerComponent],
   templateUrl: './label-subscription.component.html',
   styleUrls: ['./label-subscription.component.scss'],
