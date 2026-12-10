@@ -137,7 +137,10 @@ app.post('/chat', async (req, res) => {
   const escapedMessage = message.replace(/'/g, "'\\''");
   const escapedSystemPrompt = systemPrompt.replace(/'/g, "'\\''");
 
-  let scriptContent = `#!/bin/sh\nclaude -p '${escapedMessage}' --output-format stream-json --model sonnet --max-turns 5 --system-prompt '${escapedSystemPrompt}' --mcp-config '${mcpConfigPath}' --allowedTools 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages'`;
+  // Convert Windows paths to forward slashes for shell script
+  const mcpConfigPathUnix = mcpConfigPath.replace(/\\/g, '/');
+
+  let scriptContent = `#!/bin/sh\nunset CLAUDECODE\nclaude -p '${escapedMessage}' --output-format stream-json --model sonnet --max-turns 5 --system-prompt '${escapedSystemPrompt}' --mcp-config '${mcpConfigPathUnix}' --allowedTools 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages'`;
 
   // Resume existing conversation
   if (session.claudeSessionId) {
@@ -150,9 +153,13 @@ app.post('/chat', async (req, res) => {
 
   let claudeProcess: ChildProcess;
   try {
+    // Remove CLAUDECODE env var to prevent "nested session" error
+    const cleanEnv = { ...process.env };
+    delete cleanEnv.CLAUDECODE;
+
     claudeProcess = spawn('sh', [scriptPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env },
+      env: cleanEnv,
       windowsHide: true
     });
   } catch (err: any) {
