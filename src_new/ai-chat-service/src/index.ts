@@ -106,19 +106,37 @@ app.post('/chat', async (req, res) => {
   res.setHeader('X-Session-Id', sessionKey);
   res.flushHeaders();
 
-  // Build system prompt and write to temp file (avoids shell escaping issues on Windows)
+  // Build system prompt
   const systemPrompt = buildSystemPrompt(API_BASE_URL, userContext);
-  const promptPath = path.join(os.tmpdir(), `ai-chat-prompt-${sessionKey}.txt`);
-  fs.writeFileSync(promptPath, systemPrompt);
 
-  // Build Claude CLI args — use --verbose for debugging
+  // Write MCP config to temp file — gives Claude access to dashboard API tools
+  const mcpServerPath = path.resolve(__dirname, '..', 'mcp-server.js');
+  const mcpConfig = {
+    mcpServers: {
+      'dashboard-api': {
+        command: 'node',
+        args: [mcpServerPath],
+        env: {
+          API_BASE_URL: API_BASE_URL,
+          AUTH_TOKEN: token
+        }
+      }
+    }
+  };
+  const mcpConfigPath = path.join(os.tmpdir(), `ai-chat-mcp-${sessionKey}.json`);
+  fs.writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig));
+  console.log(`[Chat] MCP server path: ${mcpServerPath}`);
+  console.log(`[Chat] MCP config written to: ${mcpConfigPath}`);
+
+  // Build Claude CLI args
   const args = [
     '-p', message,
     '--output-format', 'stream-json',
     '--model', 'sonnet',
-    '--max-turns', '3',
-    '--no-tool-use',
+    '--max-turns', '5',
     '--system-prompt', systemPrompt,
+    '--mcp-config', mcpConfigPath,
+    '--allowedTools', 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages',
   ];
 
   // Resume existing conversation
@@ -205,7 +223,7 @@ app.post('/chat', async (req, res) => {
   claudeProcess.on('close', (code) => {
     console.log(`[Chat] Claude process exited (code: ${code})`);
     // Clean up temp files
-    try { fs.unlinkSync(promptPath); } catch {}
+    try { fs.unlinkSync(mcpConfigPath); } catch {}
 
     res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
     res.end();

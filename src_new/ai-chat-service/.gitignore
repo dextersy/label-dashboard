@@ -1,6 +1,5 @@
 node_modules/
 dist/
-*.js
-*.js.map
-*.d.ts
-!tsconfig.json
+src/**/*.js
+src/**/*.js.map
+src/**/*.d.ts
