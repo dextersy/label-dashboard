@@ -1,116 +1,139 @@
-<!-- Floating toggle button -->
-<button
-  *ngIf="!isOpen"
-  class="ai-chat-fab"
-  (click)="openWidget()"
-  title="AI Assistant">
-  <i class="fa-solid fa-robot"></i>
-</button>
+<!-- Fullscreen view (claude.ai style) -->
+<div class="ai-chat-fullscreen" *ngIf="isFullscreen">
 
-<!-- Fullscreen overlay -->
-<div class="ai-chat-overlay" *ngIf="isFullscreen" [class.ai-chat-overlay--landing]="isLandingVisible">
-
-  <!-- Fullscreen landing state -->
-  <div *ngIf="isLandingVisible" class="ai-chat-fullscreen-landing">
-    <button class="ai-chat-fullscreen-landing__close" (click)="dismissLanding()" title="Dismiss">
-      <i class="fa-solid fa-xmark"></i>
-    </button>
-    <div class="ai-chat-fullscreen-landing__content">
-      <div class="ai-chat-landing__icon">
-        <i class="fa-solid fa-robot"></i>
-      </div>
-      <h2 class="ai-chat-fullscreen-landing__title">What would you like to do?</h2>
-      <p class="ai-chat-fullscreen-landing__subtitle">
-        I can help you find information, navigate the dashboard, or look up your data.
-      </p>
-      <div class="ai-chat-fullscreen-landing__suggestions">
-        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat(); chatService.sendMessage('Show me my latest earnings')">
-          <i class="fa-solid fa-chart-line"></i> View latest earnings
-        </button>
-        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat(); chatService.sendMessage('Show me upcoming events')">
-          <i class="fa-solid fa-calendar"></i> Upcoming events
-        </button>
-        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat(); chatService.sendMessage('Take me to my releases')">
-          <i class="fa-solid fa-music"></i> Go to releases
-        </button>
-        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat()">
-          <i class="fa-solid fa-keyboard"></i> Type my own question
-        </button>
-      </div>
-      <label class="ai-chat-autoshow-toggle">
-        <input type="checkbox" [checked]="neverAutoShow" (change)="toggleNeverAutoShow()">
-        <span>Don't show this on app load</span>
-      </label>
+  <!-- Top bar: branding left, actions right -->
+  <div class="ai-chat-fs-topbar">
+    <div class="ai-chat-fs-topbar__brand">
+      <i class="fa-solid fa-wand-magic-sparkles"></i>
+      <span>Spindly Assist</span>
     </div>
-  </div>
-
-  <!-- Fullscreen chat state -->
-  <div *ngIf="!isLandingVisible" class="ai-chat-fullscreen-chat">
-    <!-- Header -->
-    <div class="ai-chat-header">
-      <div class="ai-chat-header__title">
-        <i class="fa-solid fa-robot"></i>
-        <span>AI Assistant</span>
-      </div>
-      <div class="ai-chat-header__actions">
-        <button (click)="resetChat()" title="New conversation" class="ai-chat-header__btn">
-          <i class="fa-solid fa-rotate-right"></i>
-        </button>
-        <button (click)="minimizeToWidget()" title="Minimize to widget" class="ai-chat-header__btn">
-          <i class="fa-solid fa-window-restore"></i>
-        </button>
-        <button (click)="dismiss()" title="Close" class="ai-chat-header__btn">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-    </div>
-
-    <!-- Messages -->
-    <div class="ai-chat-messages" #messagesContainer>
-      <div *ngIf="messages.length === 0" class="ai-chat-empty">
-        <p class="tw-text-muted">Ask me anything about your dashboard...</p>
-      </div>
-
-      <div *ngFor="let msg of messages" class="ai-chat-message" [class.ai-chat-message--user]="msg.role === 'user'" [class.ai-chat-message--assistant]="msg.role === 'assistant'">
-        <div class="ai-chat-message__bubble">
-          <div *ngIf="msg.role === 'user'" class="ai-chat-message__content">{{ msg.content }}</div>
-          <div *ngIf="msg.role === 'assistant'" class="ai-chat-message__content ai-chat-message__content--markdown" [innerHTML]="renderMarkdown(msg.content)"></div>
-          <button
-            *ngIf="msg.navigatePath"
-            class="ai-chat-message__nav-btn"
-            (click)="navigateTo(msg.navigatePath!)">
-            <i class="fa-solid fa-arrow-right"></i> Go to page
-          </button>
-        </div>
-      </div>
-
-      <!-- Streaming indicator -->
-      <div *ngIf="isStreaming && messages.length > 0 && messages[messages.length - 1].content === ''" class="ai-chat-message ai-chat-message--assistant">
-        <div class="ai-chat-message__bubble">
-          <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
-        </div>
-      </div>
-    </div>
-
-    <!-- Input -->
-    <div class="ai-chat-input ai-chat-input--fullscreen">
-      <textarea
-        #messageInput
-        [(ngModel)]="inputMessage"
-        (keydown)="onKeyDown($event)"
-        placeholder="Type a message..."
-        rows="1"
-        [disabled]="isStreaming"
-        class="ai-chat-input__field"></textarea>
-      <button
-        class="ai-chat-input__send"
-        (click)="sendMessage()"
-        [disabled]="isStreaming || !inputMessage.trim()"
-        title="Send">
-        <i class="fa-solid fa-paper-plane"></i>
+    <div class="ai-chat-fs-topbar__actions">
+      <button (click)="resetChat()" title="New conversation" class="ai-chat-fs-topbar__btn">
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+      <button (click)="minimizeToWidget()" title="Minimize to widget" class="ai-chat-fs-topbar__btn">
+        <i class="fa-solid fa-window-restore"></i>
+      </button>
+      <button (click)="dismiss()" title="Close" class="ai-chat-fs-topbar__btn">
+        <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
   </div>
+
+  <!-- Empty state: centered vertically -->
+  <div *ngIf="messages.length === 0 && !isStreaming" class="ai-chat-fs-empty-state">
+    <div class="ai-chat-fs-empty-state__center">
+      <div class="ai-chat-fs-empty-state__icon">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+      </div>
+      <h2 class="ai-chat-fs-empty-state__title">What would you like to do?</h2>
+
+      <!-- Input box (centered) -->
+      <div class="ai-chat-fs-input ai-chat-fs-input--centered">
+        <textarea
+          #messageInput
+          [(ngModel)]="inputMessage"
+          (keydown)="onKeyDown($event)"
+          placeholder="Ask me anything about your dashboard..."
+          rows="2"
+          [disabled]="isStreaming"
+          class="ai-chat-fs-input__field"></textarea>
+        <button
+          class="ai-chat-fs-input__send"
+          (click)="sendMessage()"
+          [disabled]="isStreaming || !inputMessage.trim()"
+          title="Send">
+          <i class="fa-solid fa-paper-plane"></i>
+        </button>
+      </div>
+
+      <!-- Suggestion chips -->
+      <div class="ai-chat-fs-empty-state__suggestions">
+        <button class="ai-chat-chip" (click)="chatService.sendMessage('Show me my latest earnings')">
+          <i class="fa-solid fa-chart-line"></i> View latest earnings
+        </button>
+        <button class="ai-chat-chip" (click)="chatService.sendMessage('Show me upcoming events')">
+          <i class="fa-solid fa-calendar"></i> Upcoming events
+        </button>
+        <button class="ai-chat-chip" (click)="chatService.sendMessage('Take me to my releases')">
+          <i class="fa-solid fa-music"></i> Go to releases
+        </button>
+      </div>
+
+      <!-- Toggle + dismiss below -->
+      <div class="ai-chat-fs-empty-state__footer">
+        <label class="ai-chat-autoshow-toggle">
+          <input type="checkbox" [checked]="neverAutoShow" (change)="toggleNeverAutoShow()">
+          <span>Don't show on app load</span>
+        </label>
+        <button class="ai-chat-fs-dismiss" (click)="dismiss()">Dismiss</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Conversation state: messages + bottom input -->
+  <ng-container *ngIf="messages.length > 0 || isStreaming">
+    <!-- Scrollable messages area -->
+    <div class="ai-chat-fs-messages-area" #messagesContainer>
+      <div class="ai-chat-fs-messages-col">
+        <div *ngFor="let msg of messages" class="ai-chat-fs-msg" [class.ai-chat-fs-msg--user]="msg.role === 'user'" [class.ai-chat-fs-msg--assistant]="msg.role === 'assistant'">
+          <div class="ai-chat-fs-msg__icon" *ngIf="msg.role === 'assistant'">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </div>
+          <div class="ai-chat-fs-msg__body">
+            <div *ngIf="msg.role === 'user'" class="ai-chat-fs-msg__content">{{ msg.content }}</div>
+            <div *ngIf="msg.role === 'assistant'" class="ai-chat-fs-msg__content ai-chat-fs-msg__content--markdown" [innerHTML]="renderMarkdown(msg.content)"></div>
+            <button
+              *ngIf="msg.navigatePath"
+              class="ai-chat-message__nav-btn"
+              (click)="navigateTo(msg.navigatePath!)">
+              <i class="fa-solid fa-arrow-right"></i> Go to page
+            </button>
+          </div>
+        </div>
+
+        <!-- Streaming indicator -->
+        <div *ngIf="isStreaming && messages.length > 0 && messages[messages.length - 1].content === ''" class="ai-chat-fs-msg ai-chat-fs-msg--assistant">
+          <div class="ai-chat-fs-msg__icon">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </div>
+          <div class="ai-chat-fs-msg__body">
+            <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom input -->
+    <div class="ai-chat-fs-input-area">
+      <div class="ai-chat-fs-input-col">
+        <div class="ai-chat-fs-input">
+          <textarea
+            #messageInput
+            [(ngModel)]="inputMessage"
+            (keydown)="onKeyDown($event)"
+            placeholder="Type a message..."
+            rows="1"
+            [disabled]="isStreaming"
+            class="ai-chat-fs-input__field"></textarea>
+          <button
+            class="ai-chat-fs-input__send"
+            (click)="sendMessage()"
+            [disabled]="isStreaming || !inputMessage.trim()"
+            title="Send">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </div>
+        <div class="ai-chat-fs-input-footer">
+          <label class="ai-chat-autoshow-toggle">
+            <input type="checkbox" [checked]="neverAutoShow" (change)="toggleNeverAutoShow()">
+            <span>Don't show on app load</span>
+          </label>
+          <button class="ai-chat-fs-dismiss" (click)="dismiss()">Dismiss</button>
+        </div>
+      </div>
+    </div>
+  </ng-container>
 </div>
 
 <!-- Widget panel (small, bottom-left) -->
@@ -125,7 +148,7 @@
     </div>
     <div class="ai-chat-landing__body">
       <div class="ai-chat-landing__icon">
-        <i class="fa-solid fa-robot"></i>
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
       </div>
       <h3 class="ai-chat-landing__title">What would you like to do?</h3>
       <p class="ai-chat-landing__subtitle">
@@ -153,8 +176,8 @@
     <!-- Header -->
     <div class="ai-chat-header">
       <div class="ai-chat-header__title">
-        <i class="fa-solid fa-robot"></i>
-        <span>AI Assistant</span>
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <span>Spindly Assist</span>
       </div>
       <div class="ai-chat-header__actions">
         <button (click)="resetChat()" title="New conversation" class="ai-chat-header__btn">

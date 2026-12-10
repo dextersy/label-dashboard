@@ -95,6 +95,17 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       })
     );
 
+    // Listen for navbar toggle
+    this.subscriptions.push(
+      this.chatService.toggle$.subscribe(() => {
+        if (this.isOpen) {
+          this.viewMode = 'closed';
+        } else {
+          this.openWidget();
+        }
+      })
+    );
+
     // If onboarding is not currently showing, try auto-open immediately
     // (handles page refresh when already logged in and onboarding completed)
     this.tryAutoOpen();
@@ -127,11 +138,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
     this.hasAutoOpened = true;
 
-    // Auto-open as fullscreen overlay with landing
-    if (this.messages.length === 0) {
-      this.isLandingVisible = true;
-    }
-    this.viewMode = 'fullscreen';
+    // Brief delay so the user sees the dashboard before the overlay appears
+    setTimeout(() => {
+      if (this.viewMode === 'closed') {
+        this.viewMode = 'fullscreen';
+      }
+    }, 2000);
   }
 
   /** FAB click — opens widget mode */
