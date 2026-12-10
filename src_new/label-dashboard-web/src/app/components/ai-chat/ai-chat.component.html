@@ -1,16 +1,122 @@
-<!-- Floating toggle button - positioned to not conflict with tawk.to (which is bottom-right) -->
+<!-- Floating toggle button -->
 <button
   *ngIf="!isOpen"
   class="ai-chat-fab"
-  (click)="toggleChat()"
+  (click)="openWidget()"
   title="AI Assistant">
   <i class="fa-solid fa-robot"></i>
 </button>
 
-<!-- Chat panel -->
-<div class="ai-chat-panel" *ngIf="isOpen" [class.ai-chat-panel--landing]="isLandingVisible">
+<!-- Fullscreen overlay -->
+<div class="ai-chat-overlay" *ngIf="isFullscreen" [class.ai-chat-overlay--landing]="isLandingVisible">
 
-  <!-- Landing state -->
+  <!-- Fullscreen landing state -->
+  <div *ngIf="isLandingVisible" class="ai-chat-fullscreen-landing">
+    <button class="ai-chat-fullscreen-landing__close" (click)="dismissLanding()" title="Dismiss">
+      <i class="fa-solid fa-xmark"></i>
+    </button>
+    <div class="ai-chat-fullscreen-landing__content">
+      <div class="ai-chat-landing__icon">
+        <i class="fa-solid fa-robot"></i>
+      </div>
+      <h2 class="ai-chat-fullscreen-landing__title">What would you like to do?</h2>
+      <p class="ai-chat-fullscreen-landing__subtitle">
+        I can help you find information, navigate the dashboard, or look up your data.
+      </p>
+      <div class="ai-chat-fullscreen-landing__suggestions">
+        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat(); chatService.sendMessage('Show me my latest earnings')">
+          <i class="fa-solid fa-chart-line"></i> View latest earnings
+        </button>
+        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat(); chatService.sendMessage('Show me upcoming events')">
+          <i class="fa-solid fa-calendar"></i> Upcoming events
+        </button>
+        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat(); chatService.sendMessage('Take me to my releases')">
+          <i class="fa-solid fa-music"></i> Go to releases
+        </button>
+        <button class="ai-chat-suggestion ai-chat-suggestion--large" (click)="startChat()">
+          <i class="fa-solid fa-keyboard"></i> Type my own question
+        </button>
+      </div>
+      <label class="ai-chat-autoshow-toggle">
+        <input type="checkbox" [checked]="neverAutoShow" (change)="toggleNeverAutoShow()">
+        <span>Don't show this on app load</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Fullscreen chat state -->
+  <div *ngIf="!isLandingVisible" class="ai-chat-fullscreen-chat">
+    <!-- Header -->
+    <div class="ai-chat-header">
+      <div class="ai-chat-header__title">
+        <i class="fa-solid fa-robot"></i>
+        <span>AI Assistant</span>
+      </div>
+      <div class="ai-chat-header__actions">
+        <button (click)="resetChat()" title="New conversation" class="ai-chat-header__btn">
+          <i class="fa-solid fa-rotate-right"></i>
+        </button>
+        <button (click)="minimizeToWidget()" title="Minimize to widget" class="ai-chat-header__btn">
+          <i class="fa-solid fa-window-restore"></i>
+        </button>
+        <button (click)="dismiss()" title="Close" class="ai-chat-header__btn">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div class="ai-chat-messages" #messagesContainer>
+      <div *ngIf="messages.length === 0" class="ai-chat-empty">
+        <p class="tw-text-muted">Ask me anything about your dashboard...</p>
+      </div>
+
+      <div *ngFor="let msg of messages" class="ai-chat-message" [class.ai-chat-message--user]="msg.role === 'user'" [class.ai-chat-message--assistant]="msg.role === 'assistant'">
+        <div class="ai-chat-message__bubble">
+          <div *ngIf="msg.role === 'user'" class="ai-chat-message__content">{{ msg.content }}</div>
+          <div *ngIf="msg.role === 'assistant'" class="ai-chat-message__content ai-chat-message__content--markdown" [innerHTML]="renderMarkdown(msg.content)"></div>
+          <button
+            *ngIf="msg.navigatePath"
+            class="ai-chat-message__nav-btn"
+            (click)="navigateTo(msg.navigatePath!)">
+            <i class="fa-solid fa-arrow-right"></i> Go to page
+          </button>
+        </div>
+      </div>
+
+      <!-- Streaming indicator -->
+      <div *ngIf="isStreaming && messages.length > 0 && messages[messages.length - 1].content === ''" class="ai-chat-message ai-chat-message--assistant">
+        <div class="ai-chat-message__bubble">
+          <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
+        </div>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="ai-chat-input ai-chat-input--fullscreen">
+      <textarea
+        #messageInput
+        [(ngModel)]="inputMessage"
+        (keydown)="onKeyDown($event)"
+        placeholder="Type a message..."
+        rows="1"
+        [disabled]="isStreaming"
+        class="ai-chat-input__field"></textarea>
+      <button
+        class="ai-chat-input__send"
+        (click)="sendMessage()"
+        [disabled]="isStreaming || !inputMessage.trim()"
+        title="Send">
+        <i class="fa-solid fa-paper-plane"></i>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Widget panel (small, bottom-left) -->
+<div class="ai-chat-panel" *ngIf="isOpen && !isFullscreen">
+
+  <!-- Widget landing state -->
   <div *ngIf="isLandingVisible" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
       <button class="ai-chat-landing__close" (click)="dismissLanding()" title="Dismiss">
@@ -42,7 +148,7 @@
     </div>
   </div>
 
-  <!-- Chat state -->
+  <!-- Widget chat state -->
   <div *ngIf="!isLandingVisible" class="ai-chat-conversation">
     <!-- Header -->
     <div class="ai-chat-header">
@@ -54,7 +160,10 @@
         <button (click)="resetChat()" title="New conversation" class="ai-chat-header__btn">
           <i class="fa-solid fa-rotate-right"></i>
         </button>
-        <button (click)="toggleChat()" title="Minimize" class="ai-chat-header__btn">
+        <button (click)="maximize()" title="Fullscreen" class="ai-chat-header__btn">
+          <i class="fa-solid fa-expand"></i>
+        </button>
+        <button (click)="minimizeWidget()" title="Minimize" class="ai-chat-header__btn">
           <i class="fa-solid fa-minus"></i>
         </button>
       </div>

@@ -6,7 +6,12 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { marked } from 'marked';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
+import { OnboardingService } from '../../services/onboarding.service';
+import { AuthService } from '../../services/auth.service';
 import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.component';
+
+const STORAGE_KEY_DISMISSED_UNTIL = 'ai_chat_dismissed_until';
+const STORAGE_KEY_NEVER_AUTOSHOW = 'ai_chat_never_autoshow';
 
 @Component({
   selector: 'app-ai-chat',
@@ -19,24 +24,36 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   @ViewChild('messagesContainer') messagesContainer!: ElementRef;
   @ViewChild('messageInput') messageInput!: ElementRef;
 
-  isOpen = false;
-  isLandingVisible = true; // Show the landing prompt on first load
+  /** 'closed' = FAB only, 'widget' = small panel, 'fullscreen' = overlay */
+  viewMode: 'closed' | 'widget' | 'fullscreen' = 'closed';
+  isLandingVisible = true;
   inputMessage = '';
   messages: ChatMessage[] = [];
   isStreaming = false;
+  neverAutoShow = false;
   private subscriptions: Subscription[] = [];
   private shouldScrollToBottom = false;
+  private hasAutoOpened = false;
 
   constructor(
     public chatService: AiChatService,
     private router: Router,
-    private sanitizer: DomSanitizer
+    private sanitizer: DomSanitizer,
+    private onboardingService: OnboardingService,
+    private authService: AuthService
   ) {
-    // Configure marked for inline-friendly output
     marked.setOptions({
       breaks: true,
       gfm: true
     });
+  }
+
+  get isOpen(): boolean {
+    return this.viewMode !== 'closed';
+  }
+
+  get isFullscreen(): boolean {
+    return this.viewMode === 'fullscreen';
   }
 
   renderMarkdown(content: string): SafeHtml {
@@ -45,11 +62,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   ngOnInit(): void {
+    this.neverAutoShow = localStorage.getItem(STORAGE_KEY_NEVER_AUTOSHOW) === 'true';
+
     this.subscriptions.push(
       this.chatService.messages$.subscribe(msgs => {
         this.messages = msgs;
         this.shouldScrollToBottom = true;
-        // If there are existing messages, we're resuming — skip the landing
         if (msgs.length > 0) {
           this.isLandingVisible = false;
         }
@@ -59,17 +77,27 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       })
     );
 
-    // Check if chat was previously dismissed this session
-    const dismissed = sessionStorage.getItem('ai_chat_dismissed');
-    if (dismissed) {
-      this.isLandingVisible = false;
-    }
+    // Listen for onboarding completion to auto-open chat
+    this.subscriptions.push(
+      this.onboardingService.showOnboarding$.subscribe(show => {
+        if (!show && !this.hasAutoOpened) {
+          // Onboarding just finished (or wasn't needed) — try auto-open
+          this.tryAutoOpen();
+        }
+      })
+    );
 
-    // Auto-open landing on first visit after login if no messages
-    if (this.messages.length === 0 && !dismissed) {
-      this.isOpen = true;
-      this.isLandingVisible = true;
-    }
+    // Also listen for login to handle cases where onboarding is already done
+    this.subscriptions.push(
+      this.authService.loginSuccess$.subscribe(() => {
+        // Reset so we can auto-open after onboarding on this login
+        this.hasAutoOpened = false;
+      })
+    );
+
+    // If onboarding is not currently showing, try auto-open immediately
+    // (handles page refresh when already logged in and onboarding completed)
+    this.tryAutoOpen();
   }
 
   ngAfterViewChecked(): void {
@@ -83,17 +111,68 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.subscriptions.forEach(s => s.unsubscribe());
   }
 
-  toggleChat(): void {
-    this.isOpen = !this.isOpen;
-    if (this.isOpen && !this.isLandingVisible) {
+  private tryAutoOpen(): void {
+    if (this.hasAutoOpened || this.isOpen) return;
+    if (this.neverAutoShow) {
+      this.hasAutoOpened = true;
+      return;
+    }
+
+    // Check 24-hour cooldown
+    const dismissedUntil = localStorage.getItem(STORAGE_KEY_DISMISSED_UNTIL);
+    if (dismissedUntil && Date.now() < parseInt(dismissedUntil, 10)) {
+      this.hasAutoOpened = true;
+      return;
+    }
+
+    this.hasAutoOpened = true;
+
+    // Auto-open as fullscreen overlay with landing
+    if (this.messages.length === 0) {
+      this.isLandingVisible = true;
+    }
+    this.viewMode = 'fullscreen';
+  }
+
+  /** FAB click — opens widget mode */
+  openWidget(): void {
+    this.viewMode = 'widget';
+    if (!this.isLandingVisible) {
       setTimeout(() => this.focusInput(), 100);
     }
   }
 
+  /** Minimize to FAB and set 24h cooldown */
+  dismiss(): void {
+    this.viewMode = 'closed';
+    localStorage.setItem(STORAGE_KEY_DISMISSED_UNTIL, String(Date.now() + 24 * 60 * 60 * 1000));
+  }
+
+  /** Close fullscreen, go to widget */
+  minimizeToWidget(): void {
+    this.viewMode = 'widget';
+    setTimeout(() => this.focusInput(), 100);
+  }
+
+  /** Expand widget to fullscreen */
+  maximize(): void {
+    this.viewMode = 'fullscreen';
+    setTimeout(() => this.focusInput(), 100);
+  }
+
+  /** Close button on landing overlay */
   dismissLanding(): void {
     this.isLandingVisible = false;
-    this.isOpen = false;
-    sessionStorage.setItem('ai_chat_dismissed', 'true');
+    this.dismiss();
+  }
+
+  toggleNeverAutoShow(): void {
+    this.neverAutoShow = !this.neverAutoShow;
+    if (this.neverAutoShow) {
+      localStorage.setItem(STORAGE_KEY_NEVER_AUTOSHOW, 'true');
+    } else {
+      localStorage.removeItem(STORAGE_KEY_NEVER_AUTOSHOW);
+    }
   }
 
   startChat(): void {
@@ -118,12 +197,19 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   navigateTo(path: string): void {
     this.router.navigateByUrl(path);
-    this.isOpen = false;
+    // When clicking a link, collapse to widget and set 24h cooldown
+    this.viewMode = 'widget';
+    localStorage.setItem(STORAGE_KEY_DISMISSED_UNTIL, String(Date.now() + 24 * 60 * 60 * 1000));
   }
 
   async resetChat(): Promise<void> {
     await this.chatService.resetSession();
     this.isLandingVisible = true;
+  }
+
+  /** Minimize widget to FAB (no 24h cooldown — just hide) */
+  minimizeWidget(): void {
+    this.viewMode = 'closed';
   }
 
   private scrollToBottom(): void {
