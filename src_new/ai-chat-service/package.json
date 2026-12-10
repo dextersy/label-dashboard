@@ -4,7 +4,7 @@
   "description": "AI Chat service using Claude CLI headless for the label dashboard",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "ts-node src/index.ts",
+    "dev": "npx ts-node src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js"
   },
