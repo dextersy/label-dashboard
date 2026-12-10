@@ -1,3 +1,6 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
 import express from 'express';
 import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
@@ -9,7 +12,7 @@ import http from 'http';
 import { buildSystemPrompt } from './system-prompt';
 
 const app = express();
-const PORT = 4000;
+const PORT = parseInt(process.env.PORT || '4000', 10);
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 
 app.use(cors());
