@@ -3,6 +3,8 @@ import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
+import fs from 'fs';
+import os from 'os';
 import http from 'http';
 import { buildSystemPrompt } from './system-prompt';
 
@@ -67,7 +69,10 @@ app.post('/chat', async (req, res) => {
   const { message, sessionId: frontendSessionId } = req.body;
   const authHeader = req.headers.authorization;
 
+  console.log(`[Chat] Received message: "${message?.substring(0, 50)}..."`);
+
   if (!authHeader) {
+    console.log('[Chat] No auth token');
     return res.status(401).json({ error: 'No authorization token provided' });
   }
 
@@ -78,10 +83,13 @@ app.post('/chat', async (req, res) => {
   const token = authHeader.replace('Bearer ', '');
 
   // Validate token by fetching user context
+  console.log('[Chat] Validating token...');
   const userContext = await fetchUserContext(token);
   if (!userContext) {
+    console.log('[Chat] Token validation failed');
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  console.log(`[Chat] User: ${userContext.name}, Admin: ${userContext.isAdmin}`);
 
   // Get or create session
   let sessionKey = frontendSessionId || uuidv4();
@@ -96,37 +104,21 @@ app.post('/chat', async (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Session-Id', sessionKey);
+  res.flushHeaders();
 
-  // Build Claude CLI args
+  // Build system prompt and write to temp file (avoids shell escaping issues on Windows)
   const systemPrompt = buildSystemPrompt(API_BASE_URL, userContext);
+  const promptPath = path.join(os.tmpdir(), `ai-chat-prompt-${sessionKey}.txt`);
+  fs.writeFileSync(promptPath, systemPrompt);
 
-  const mcpServerPath = path.join(__dirname, 'mcp-server.js');
-  const mcpConfig = {
-    mcpServers: {
-      'dashboard-api': {
-        command: 'node',
-        args: [mcpServerPath],
-        env: {
-          API_BASE_URL: API_BASE_URL,
-          AUTH_TOKEN: token
-        }
-      }
-    }
-  };
-
-  // Write MCP config to a temp file
-  const fs = require('fs');
-  const os = require('os');
-  const configPath = path.join(os.tmpdir(), `mcp-${sessionKey}.json`);
-  fs.writeFileSync(configPath, JSON.stringify(mcpConfig));
-
+  // Build Claude CLI args — use --verbose for debugging
   const args = [
     '-p', message,
     '--output-format', 'stream-json',
     '--model', 'sonnet',
-    '--max-turns', '5',
+    '--max-turns', '3',
+    '--no-tool-use',
     '--system-prompt', systemPrompt,
-    '--mcp-config', configPath,
   ];
 
   // Resume existing conversation
@@ -134,23 +126,37 @@ app.post('/chat', async (req, res) => {
     args.push('--resume', session.claudeSessionId);
   }
 
+  console.log(`[Chat] Spawning claude CLI...`);
+  console.log(`[Chat] Args: claude ${args.map(a => a.length > 100 ? a.substring(0, 100) + '...' : a).join(' ')}`);
+
   let claudeProcess: ChildProcess;
   try {
     claudeProcess = spawn('claude', args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: true,
-      env: { ...process.env }
+      env: { ...process.env },
+      windowsHide: true
     });
   } catch (err: any) {
+    console.error(`[Chat] Failed to spawn claude:`, err.message);
     res.write(`data: ${JSON.stringify({ type: 'error', content: 'Failed to start AI process' })}\n\n`);
     res.end();
     return;
   }
 
+  console.log(`[Chat] Claude process spawned (PID: ${claudeProcess.pid})`);
+
   let stdoutBuffer = '';
+  let gotAnyOutput = false;
 
   claudeProcess.stdout?.on('data', (data: Buffer) => {
-    stdoutBuffer += data.toString();
+    const raw = data.toString();
+    if (!gotAnyOutput) {
+      console.log(`[Chat] First stdout chunk received (${raw.length} bytes)`);
+      gotAnyOutput = true;
+    }
+
+    stdoutBuffer += raw;
     const lines = stdoutBuffer.split('\n');
     stdoutBuffer = lines.pop() || '';
 
@@ -167,16 +173,24 @@ app.post('/chat', async (req, res) => {
           // Capture session ID for resume
           if (msg.session_id) {
             session.claudeSessionId = msg.session_id;
+            console.log(`[Chat] Session ID captured: ${msg.session_id}`);
           }
           // Send final result
           if (msg.result) {
             res.write(`data: ${JSON.stringify({ type: 'result', content: msg.result })}\n\n`);
           }
         } else if (msg.type === 'error') {
+          console.error(`[Chat] Claude error:`, msg);
           res.write(`data: ${JSON.stringify({ type: 'error', content: msg.error?.message || 'Unknown error' })}\n\n`);
+        } else {
+          // Log other message types for debugging
+          console.log(`[Chat] Other msg type: ${msg.type}/${msg.subtype || ''}`);
         }
       } catch {
-        // Not valid JSON line, skip
+        // Not valid JSON line — log it for debugging
+        if (trimmed.length > 0) {
+          console.log(`[Chat] Non-JSON stdout: ${trimmed.substring(0, 200)}`);
+        }
       }
     }
   });
@@ -184,25 +198,28 @@ app.post('/chat', async (req, res) => {
   claudeProcess.stderr?.on('data', (data: Buffer) => {
     const text = data.toString().trim();
     if (text) {
-      console.error(`[Claude stderr] ${text}`);
+      console.error(`[Chat] Claude stderr: ${text}`);
     }
   });
 
-  claudeProcess.on('close', () => {
-    // Clean up temp config
-    try { fs.unlinkSync(configPath); } catch {}
+  claudeProcess.on('close', (code) => {
+    console.log(`[Chat] Claude process exited (code: ${code})`);
+    // Clean up temp files
+    try { fs.unlinkSync(promptPath); } catch {}
 
     res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
     res.end();
   });
 
   claudeProcess.on('error', (err) => {
+    console.error(`[Chat] Claude process error:`, err.message);
     res.write(`data: ${JSON.stringify({ type: 'error', content: err.message })}\n\n`);
     res.end();
   });
 
   // Handle client disconnect
   req.on('close', () => {
+    console.log(`[Chat] Client disconnected`);
     claudeProcess.kill();
   });
 });
