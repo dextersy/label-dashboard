@@ -163,6 +163,14 @@ const startServer = async () => {
     app.use(cookieParser());
     console.log('🔒 Body parsers: Configured after security middleware');
 
+    // DEV ONLY: artificial response delay to test loading spinners locally
+    // Set API_DELAY_MS in your .env to enable (e.g. API_DELAY_MS=1500)
+    if (process.env.NODE_ENV !== 'production' && process.env.API_DELAY_MS) {
+      const delayMs = parseInt(process.env.API_DELAY_MS, 10);
+      app.use((_req, _res, next) => setTimeout(next, delayMs));
+      console.log(`🐢 DEV: Artificial API delay enabled — ${delayMs}ms per request`);
+    }
+
     // Import and register routes (must be done after CORS and CSRF middleware)
     console.log('📦 Loading route modules...');
 
