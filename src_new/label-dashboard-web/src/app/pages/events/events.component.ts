@@ -23,6 +23,7 @@ import { EventFormComponent } from '../event-form/event-form.component';
 import { EventAddOnsComponent } from './event-add-ons/event-add-ons.component';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { HasUnsavedChanges } from '../../guards/unsaved-changes.guard';
 import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-page-nav/in-page-nav.component';
 
@@ -40,6 +41,7 @@ export type EventSelection = Event;
  * for event management, ticket tracking, and referral management.
  */
 @Component({
+    standalone: true,
     selector: 'app-events',
     imports: [
         CommonModule,
@@ -56,7 +58,8 @@ export type EventSelection = Event;
         EventAddOnsComponent,
         BreadcrumbComponent,
         IconComponent,
-        InPageNavComponent],
+        InPageNavComponent,
+        VinylSpinnerComponent],
     templateUrl: './events.component.html',
     styleUrl: './events.component.scss'
 })

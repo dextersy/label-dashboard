@@ -16,6 +16,7 @@ import { ReleaseTask } from '../../models/release-task.model';
 import { Artist } from '../../models/artist.model';
 import { environment } from 'environments/environment';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 interface DashboardStats {
   totalReleases: number;
@@ -44,6 +45,7 @@ interface DashboardData {
 }
 
 @Component({
+    standalone: true,
     selector: 'app-dashboard',
     imports: [
         CommonModule,
@@ -51,7 +53,8 @@ interface DashboardData {
         OnboardingChecklistComponent,
         LatestReleaseCardComponent,
         BreadcrumbComponent,
-        IconComponent
+        IconComponent,
+        VinylSpinnerComponent
     ],
     templateUrl: './dashboard.component.html',
     styleUrl: './dashboard.component.scss',

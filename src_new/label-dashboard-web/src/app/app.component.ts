@@ -13,6 +13,7 @@ import { ReleaseSubmittedModalComponent } from './components/shared/release-subm
 import { AudioPlayerPopupComponent } from './components/shared/audio-player-popup/audio-player-popup.component';
 import { OnboardingComponent } from './components/onboarding/onboarding.component';
 import { UpgradePlanModalComponent } from './components/shared/upgrade-plan-modal/upgrade-plan-modal.component';
+import { VinylSpinnerComponent } from './components/shared/vinyl-spinner/vinyl-spinner.component';
 import { BrandService } from './services/brand.service';
 import { AuthService } from './services/auth.service';
 import { AdminService, SublabelCompletionEvent } from './services/admin.service';
@@ -27,7 +28,7 @@ import { filter } from 'rxjs/operators';
 
 @Component({
     selector: 'app-root',
-    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent],
+    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss'
 })

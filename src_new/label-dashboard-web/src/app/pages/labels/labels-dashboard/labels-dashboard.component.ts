@@ -28,6 +28,7 @@ function hashName(name: string): number {
   return h;
 }
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { SublabelEarningsChartComponent } from '../components/sublabel-earnings-chart/sublabel-earnings-chart.component';
 import { LatestRelease } from '../../dashboard/components/latest-albums/latest-albums.component';
 import { PipelineStage } from '../../dashboard/components/release-pipeline/release-pipeline.component';
@@ -80,6 +81,7 @@ interface DashboardData {
 }
 
 @Component({
+    standalone: true,
   selector: 'app-labels-dashboard',
   imports: [
     CommonModule,
@@ -88,6 +90,7 @@ interface DashboardData {
     BalanceTableComponent,
     BreadcrumbComponent,
     IconComponent,
+    VinylSpinnerComponent,
     SublabelEarningsChartComponent,
   ],
   templateUrl: './labels-dashboard.component.html',

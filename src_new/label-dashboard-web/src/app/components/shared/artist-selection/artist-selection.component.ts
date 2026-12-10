@@ -12,12 +12,13 @@ import { environment } from 'environments/environment';
 import { Artist } from '../../../models/artist.model';
 import { ModalToBodyDirective } from '../../../directives/modal-to-body.directive';
 import { IconComponent } from '../icon/icon.component';
+import { VinylSpinnerComponent } from '../vinyl-spinner/vinyl-spinner.component';
 
 export type { Artist };
 
 @Component({
     selector: 'app-artist-selection',
-    imports: [CommonModule, FormsModule, ModalToBodyDirective, IconComponent],
+    imports: [CommonModule, FormsModule, ModalToBodyDirective, IconComponent, VinylSpinnerComponent],
     templateUrl: './artist-selection.component.html',
     styleUrl: './artist-selection.component.scss'
 })

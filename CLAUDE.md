@@ -148,6 +148,8 @@ Two documents in `src_new/label-dashboard-web/` must be consulted for all Angula
 - **`FRONTEND_STRUCTURE.md`** — Read this before creating any new Angular file. It defines where files go, naming conventions, placement rules, architectural patterns, and import path depths.
 - **`DESIGN_SYSTEM.md`** — **Must be read before creating any new page or UI component.** Use native heading tags (`h1`–`h5`) — never replicate heading styles with Tailwind utility classes. Use `tw-text-muted`, `tw-text-body`, `tw-text-heading` for text colors. Use the `status-badge` classes for status indicators. It covers typography, colors, cards, buttons, forms, tables, loading states, modals, icons, layout shell, and the full API for every shared component (`FloatingActionBarComponent`, `PaginatedTableComponent`, `DateRangeFilterComponent`, `InPageNavComponent`, etc.).
 
+**Loading states rule**: Always use `<app-vinyl-spinner>` for loading indicators in `label-dashboard-web`. Never use `.loading-dots`, Bootstrap `spinner-border`, or any other spinner for new code. Import `VinylSpinnerComponent` in the component's `imports` array. Use size modifier classes on the host: `vinyl-spinner--xs` (20px, inline), `vinyl-spinner--sm` (32px), `vinyl-spinner--md` (48px, panels/pages), `vinyl-spinner--lg` (72px, full-screen). Add `tw-mx-auto` when centering. See DESIGN_SYSTEM.md → Loading States for full usage.
+
 ## Database Configuration
 
 The API connects to PostgreSQL using Sequelize ORM. Database configuration is handled in:

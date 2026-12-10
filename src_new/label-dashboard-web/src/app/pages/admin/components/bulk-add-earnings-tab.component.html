@@ -711,7 +711,7 @@
 
   <!-- Loading State -->
   <div *ngIf="loading" class="tw-py-4 tw-text-center">
-    <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+    <app-vinyl-spinner class="vinyl-spinner--md tw-mx-auto"></app-vinyl-spinner>
     <p class="tw-mt-2 tw-text-muted">Previewing CSV file...</p>
   </div>
 </div><!-- /csv panel -->
@@ -744,7 +744,7 @@
               [disabled]="integrationLoading || !integrationStartDate || !integrationEndDate">
         <span *ngIf="!integrationLoading"><app-icon name="download" class="tw-mr-1.5" />Fetch</span>
         <span *ngIf="integrationLoading">
-          <span class="spinner-border spinner-border-sm tw-mr-1.5" role="status" aria-hidden="true"></span>Fetching...
+          <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1.5"></app-vinyl-spinner>Fetching...
         </span>
       </button>
     </div>
@@ -822,7 +822,7 @@
               [disabled]="integrationLoading || !integrationStartDate || !integrationEndDate">
         <span *ngIf="!integrationLoading"><app-icon name="download" class="tw-mr-1.5" />Fetch</span>
         <span *ngIf="integrationLoading">
-          <span class="spinner-border spinner-border-sm tw-mr-1.5" role="status" aria-hidden="true"></span>Fetching...
+          <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1.5"></app-vinyl-spinner>Fetching...
         </span>
       </button>
     </div>

@@ -3,10 +3,11 @@ import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Document } from '../../../pages/financial/financial.component';
 import { IconComponent } from '../icon/icon.component';
+import { VinylSpinnerComponent } from '../vinyl-spinner/vinyl-spinner.component';
 
 @Component({
     selector: 'app-document-viewer',
-    imports: [CommonModule, IconComponent],
+    imports: [CommonModule, IconComponent, VinylSpinnerComponent],
     templateUrl: './document-viewer.component.html',
     styleUrl: './document-viewer.component.scss'
 })

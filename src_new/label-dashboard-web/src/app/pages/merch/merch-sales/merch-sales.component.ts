@@ -12,11 +12,12 @@ import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.compo
 import { InPageNavComponent, InPageNavTab } from '../../../components/shared/in-page-nav/in-page-nav.component';
 import { PaginatedTableComponent, TableColumn, PaginationInfo, SortInfo, HeaderAction } from '../../../components/shared/paginated-table/paginated-table.component';
 import { DateRangeFilterComponent, DateRangeSelection } from '../../../components/shared/date-range-filter/date-range-filter.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 @Component({
   selector: 'app-merch-sales',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent, InPageNavComponent, PaginatedTableComponent, DateRangeFilterComponent],
+  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent, InPageNavComponent, PaginatedTableComponent, DateRangeFilterComponent, VinylSpinnerComponent],
   templateUrl: './merch-sales.component.html',
 })
 export class MerchSalesComponent implements OnInit {

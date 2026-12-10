@@ -2,6 +2,7 @@ import { Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, S
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IconComponent } from '../icon/icon.component';
+import { VinylSpinnerComponent } from '../vinyl-spinner/vinyl-spinner.component';
 import { SafeHtml, DomSanitizer } from '@angular/platform-browser';
 
 export interface PaginationInfo {
@@ -80,7 +81,7 @@ export interface SortInfo {
 
 @Component({
     selector: 'app-paginated-table',
-    imports: [CommonModule, FormsModule, IconComponent],
+    imports: [CommonModule, FormsModule, IconComponent, VinylSpinnerComponent],
     templateUrl: './paginated-table.component.html',
     styleUrl: './paginated-table.component.scss'
 })
