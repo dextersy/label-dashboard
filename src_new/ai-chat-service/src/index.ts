@@ -16,7 +16,9 @@ const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 
-app.use(cors());
+app.use(cors({
+  exposedHeaders: ['X-Session-Id']
+}));
 app.use(express.json());
 
 // ─── Session storage ───
@@ -104,11 +106,13 @@ app.post('/chat', async (req, res) => {
 
   // Get or create session
   const sessionKey = frontendSessionId || uuidv4();
-  if (!sessions.has(sessionKey)) {
+  const isExisting = sessions.has(sessionKey);
+  if (!isExisting) {
     sessions.set(sessionKey, { claudeSessionId: null, lastActivity: Date.now() });
   }
   const session = sessions.get(sessionKey)!;
   session.lastActivity = Date.now();
+  console.log(`[Chat] Session key: ${sessionKey.substring(0, 8)}, existing: ${isExisting}, claudeSessionId: ${session.claudeSessionId ? 'yes' : 'null'}, frontendSessionId: ${frontendSessionId ? frontendSessionId.substring(0, 8) : 'null'}`);
 
   // Set up SSE
   res.setHeader('Content-Type', 'text/event-stream');
