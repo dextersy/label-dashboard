@@ -29,7 +29,7 @@
       Select an Artist
     </div>
     <div *ngIf="loading && !isNewArtistMode" class="loading-inline">
-      <img src="assets/vinyl-spinner.svg" class="vinyl-spinner vinyl-spinner--xs" alt="Loading">Loading...
+      <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>Loading...
     </div>
     <span class="caret" *ngIf="!isNewArtistMode"></span>
   </button>

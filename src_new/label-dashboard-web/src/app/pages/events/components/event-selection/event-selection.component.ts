@@ -4,10 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Event } from '../../../../services/event.service';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 @Component({
     selector: 'app-event-selection',
-    imports: [CommonModule, FormsModule, IconComponent],
+    imports: [CommonModule, FormsModule, IconComponent, VinylSpinnerComponent],
     templateUrl: './event-selection.component.html',
     styleUrl: './event-selection.component.scss'
 })

@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Fundraiser } from '../../../../services/fundraiser.service';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 @Component({
   selector: 'app-fundraiser-selection',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, VinylSpinnerComponent],
   templateUrl: './fundraiser-selection.component.html',
   styleUrl: './fundraiser-selection.component.scss'
 })
