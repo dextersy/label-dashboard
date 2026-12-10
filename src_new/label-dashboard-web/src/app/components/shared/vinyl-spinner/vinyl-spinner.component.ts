@@ -42,11 +42,7 @@ import { Component } from '@angular/core';
       /* Default size — override with .vinyl-spinner--xs/sm/md/lg on the host */
       width: 48px;
       height: 48px;
-      animation: vinyl-spin 1.8s linear infinite;
-    }
-    @keyframes vinyl-spin {
-      from { transform: rotate(0deg); }
-      to   { transform: rotate(360deg); }
+        animation: vinyl-spin 1.8s linear infinite;
     }
   `],
 })

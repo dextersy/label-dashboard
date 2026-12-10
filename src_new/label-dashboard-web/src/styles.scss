@@ -695,6 +695,12 @@ input.material:not(:focus)::placeholder {
   to   { transform: rotate(360deg); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .vinyl-spinner, app-vinyl-spinner {
+    animation: none !important;
+  }
+}
+
 /* Wrapper for centred vinyl loading states */
 .vinyl-loading-center {
   display: flex;
