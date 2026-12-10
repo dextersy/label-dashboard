@@ -331,18 +331,18 @@
             </div>
           </div>
 
-          <!-- Special instructions -->
-          <div *ngIf="selectedTicketType?.special_instructions"
-            class="tw-mb-4 tw-flex tw-items-start tw-gap-2 tw-text-sm tw-text-green-700 tw-bg-green-50 tw-border tw-border-green-200 tw-rounded-lg tw-px-3 tw-py-2.5">
-            <app-icon name="info" class="tw-flex-shrink-0 tw-mt-0.5" />
-            <span>{{ selectedTicketType?.special_instructions }}</span>
-          </div>
-
           <!-- Single type display -->
           <div *ngIf="getAvailableTicketTypes().length <= 1"
             class="tw-mb-4 tw-flex tw-items-center tw-justify-between tw-bg-gray-50 tw-rounded-lg tw-px-4 tw-py-3 tw-text-sm">
             <span class="tw-font-medium tw-text-gray-700">{{ selectedTicketType?.name || event.ticket_naming || 'Regular' }}</span>
             <span class="tw-font-bold tw-text-gray-900">{{ formatPriceDisplay(selectedTicketType?.price ?? event.ticket_price) }}</span>
+          </div>
+
+          <!-- Special instructions -->
+          <div *ngIf="selectedTicketType?.special_instructions"
+            class="tw-mb-4 tw-flex tw-items-start tw-gap-2 tw-text-sm tw-text-green-700 tw-bg-green-50 tw-border tw-border-green-200 tw-rounded-lg tw-px-3 tw-py-2.5">
+            <app-icon name="info" class="tw-flex-shrink-0 tw-mt-0.5" />
+            <span>{{ selectedTicketType?.special_instructions }}</span>
           </div>
 
           <!-- Quantity -->
