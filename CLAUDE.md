@@ -114,6 +114,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details.
 16. **Product Sync Work**: Before any product sync change (new field, new platform, webhook, conflict checker), read **`PRODUCT_SYNC.md`** in full.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
+18. **AI Chat System Prompt**: Whenever a new API route or frontend page/view URL is added, also add it to the system prompt in `src_new/ai-chat-service/src/system-prompt.ts`. API endpoints go in the "Available API endpoints" list, and frontend routes go in the "Dashboard pages" list.
 
 ## Angular Frontend Reference
 
