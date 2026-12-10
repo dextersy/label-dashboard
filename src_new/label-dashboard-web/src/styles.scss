@@ -656,6 +656,55 @@ input.material:not(:focus)::placeholder {
   100% { transform: rotate(360deg); }
 }
 
+/* ── Vinyl record spinner ──────────────────────────────────────────────────── */
+/* Spins at 33⅓ RPM (1.8 s/revolution) — matches a real LP                   */
+.vinyl-spinner {
+  display: block;
+  animation: vinyl-spin 1.8s linear infinite;
+  /* Default size — override with size modifiers below */
+  width: 48px;
+  height: 48px;
+}
+
+/* xs: used inside selection dropdowns alongside loading text */
+.vinyl-spinner--xs {
+  width: 20px;
+  height: 20px;
+}
+
+/* sm: compact contexts */
+.vinyl-spinner--sm {
+  width: 32px;
+  height: 32px;
+}
+
+/* md: table / document loading panels */
+.vinyl-spinner--md {
+  width: 48px;
+  height: 48px;
+}
+
+/* lg: full-screen / full-page loading overlays */
+.vinyl-spinner--lg {
+  width: 72px;
+  height: 72px;
+}
+
+@keyframes vinyl-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* Wrapper for centred vinyl loading states */
+.vinyl-loading-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+}
+
 /* Inline loading text with spinner */
 .loading-inline {
   display: inline-flex;

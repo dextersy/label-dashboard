@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <!-- Vinyl body gradient: subtle off-centre sheen like real vinyl -->
+    <radialGradient id="vinylBody" cx="38%" cy="36%" r="68%">
+      <stop offset="0%"   stop-color="#2a2a3c"/>
+      <stop offset="45%"  stop-color="#141420"/>
+      <stop offset="100%" stop-color="#09090f"/>
+    </radialGradient>
+    <!-- Label gradient: teal, slightly lighter at top-left -->
+    <radialGradient id="labelFill" cx="40%" cy="38%" r="65%">
+      <stop offset="0%"   stop-color="#01c4b6"/>
+      <stop offset="100%" stop-color="#016f68"/>
+    </radialGradient>
+    <!-- Thin specular arc mask -->
+    <clipPath id="recordClip">
+      <circle cx="50" cy="50" r="49"/>
+    </clipPath>
+  </defs>
+
+  <!-- ── Record body ── -->
+  <circle cx="50" cy="50" r="49" fill="url(#vinylBody)"/>
+
+  <!-- ── Pressed-groove rings (alternating ridge / valley) ── -->
+  <!-- Each pair of strokes simulates the two sides of a groove wall -->
+  <circle cx="50" cy="50" r="46.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="45.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="43.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="42.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="40.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="39.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="37.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="36.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="34.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="33.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="31.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="30.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="28.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="27.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+  <circle cx="50" cy="50" r="25.5" fill="none" stroke="#2e2e42" stroke-width="1.0"/>
+  <circle cx="50" cy="50" r="24.0" fill="none" stroke="#101019" stroke-width="0.6"/>
+
+  <!-- ── Specular highlight arc (top-left sheen, like a glossy surface) ── -->
+  <path d="M 22 28 A 32 32 0 0 1 56 19" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="4" stroke-linecap="round" clip-path="url(#recordClip)"/>
+
+  <!-- ── Centre label ── -->
+  <circle cx="50" cy="50" r="21" fill="url(#labelFill)"/>
+  <!-- Label edge ring -->
+  <circle cx="50" cy="50" r="21" fill="none" stroke="#018a81" stroke-width="0.6"/>
+  <!-- Inner label ring (decorative, like the printed ring on real labels) -->
+  <circle cx="50" cy="50" r="17.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="0.5"/>
+  <circle cx="50" cy="50" r="15"   fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="0.4"/>
+
+  <!-- ── Spindle hole ── -->
+  <circle cx="50" cy="50" r="3.2" fill="#09090f"/>
+  <circle cx="50" cy="50" r="3.2" fill="none" stroke="#2e2e42" stroke-width="0.5"/>
+</svg>
