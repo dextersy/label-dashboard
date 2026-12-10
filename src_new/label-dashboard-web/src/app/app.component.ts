@@ -12,6 +12,7 @@ import { EventPublishedModalComponent } from './components/shared/event-publishe
 import { ReleaseSubmittedModalComponent } from './components/shared/release-submitted-modal/release-submitted-modal.component';
 import { AudioPlayerPopupComponent } from './components/shared/audio-player-popup/audio-player-popup.component';
 import { OnboardingComponent } from './components/onboarding/onboarding.component';
+import { AiChatComponent } from './components/ai-chat/ai-chat.component';
 import { UpgradePlanModalComponent } from './components/shared/upgrade-plan-modal/upgrade-plan-modal.component';
 import { VinylSpinnerComponent } from './components/shared/vinyl-spinner/vinyl-spinner.component';
 import { BrandService } from './services/brand.service';
@@ -28,7 +29,7 @@ import { filter } from 'rxjs/operators';
 
 @Component({
     selector: 'app-root',
-    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent],
+    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent, AiChatComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss'
 })
@@ -42,7 +43,7 @@ export class AppComponent implements OnInit, OnDestroy {
   constructor(
     private router: Router,
     private brandService: BrandService,
-    private authService: AuthService,
+    public authService: AuthService,
     private adminService: AdminService,
     private notificationService: NotificationService,
     private sidebarService: SidebarService,

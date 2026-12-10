@@ -13,6 +13,7 @@ API_DIR="$SCRIPT_DIR/src_new/label-dashboard-api"
 WEB_DIR="$SCRIPT_DIR/src_new/label-dashboard-web"
 SPINDLY_DIR="$SCRIPT_DIR/src_new/spindly.app"
 TICKETING_DIR="$SCRIPT_DIR/src_new/ticketing-app"
+AI_CHAT_DIR="$SCRIPT_DIR/src_new/ai-chat-service"
 
 API_LOG="$SCRIPT_DIR/dev_api.log"
 WEB_LOG="$SCRIPT_DIR/dev_web.log"
@@ -20,6 +21,7 @@ WEB_SUBBRAND_LOG="$SCRIPT_DIR/dev_web_subbrand.log"
 NGROK_LOG="$SCRIPT_DIR/dev_ngrok.log"
 SPINDLY_LOG="$SCRIPT_DIR/dev_spindly.log"
 TICKETING_LOG="$SCRIPT_DIR/dev_ticketing.log"
+AI_CHAT_LOG="$SCRIPT_DIR/dev_ai_chat.log"
 
 SMEE_URL="https://smee.io/CmkvBO6jTmDcCFbc"
 NGROK_DOMAIN="$1"
@@ -40,6 +42,7 @@ echo "Web subbrand logs:  $WEB_SUBBRAND_LOG"
 echo "Ngrok logs:         $NGROK_LOG"
 echo "Spindly logs:       $SPINDLY_LOG"
 echo "Ticketing logs:     $TICKETING_LOG"
+echo "AI Chat logs:       $AI_CHAT_LOG"
 
 # Start ngrok tunnel
 if [ -n "$NGROK_DOMAIN" ]; then
@@ -133,6 +136,13 @@ npx ng serve --port 4201 --configuration=local > "$TICKETING_LOG" 2>&1 &
 TICKETING_PID=$!
 echo "Ticketing app portal started (PID: $TICKETING_PID)"
 
+# Start AI Chat service
+echo "Starting AI Chat service..."
+cd "$AI_CHAT_DIR"
+npm run dev > "$AI_CHAT_LOG" 2>&1 &
+AI_CHAT_PID=$!
+echo "AI Chat service started (PID: $AI_CHAT_PID)"
+
 echo ""
 echo "All services started!"
 echo "Press Ctrl+C to stop all services"
@@ -148,6 +158,7 @@ cleanup() {
     [ -n "$WEB_SUBBRAND_PID" ] && kill $WEB_SUBBRAND_PID 2>/dev/null
     [ -n "$SPINDLY_PID" ] && kill $SPINDLY_PID 2>/dev/null
     [ -n "$TICKETING_PID" ] && kill $TICKETING_PID 2>/dev/null
+    [ -n "$AI_CHAT_PID" ] && kill $AI_CHAT_PID 2>/dev/null
     echo "All services stopped."
     exit 0
 }
