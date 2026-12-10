@@ -4,11 +4,12 @@ import { RouterModule } from '@angular/router';
 import { ProductService } from '../../../services/product.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 @Component({
   selector: 'app-merch-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterModule, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, RouterModule, IconComponent, BreadcrumbComponent, VinylSpinnerComponent],
   templateUrl: './merch-dashboard.component.html',
 })
 export class MerchDashboardComponent implements OnInit {

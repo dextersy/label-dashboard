@@ -7,6 +7,7 @@ import { NotificationService } from '../../../services/notification.service';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { FloatingActionBarComponent } from '../../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 
@@ -17,7 +18,8 @@ import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
     FormsModule,
     BreadcrumbComponent,
     FloatingActionBarComponent,
-    IconComponent
+    IconComponent,
+    VinylSpinnerComponent
   ],
   templateUrl: './label-integrations.component.html',
   styleUrls: []

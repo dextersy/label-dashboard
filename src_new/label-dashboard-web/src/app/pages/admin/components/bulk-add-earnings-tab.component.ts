@@ -12,6 +12,7 @@ import { ConfirmationService } from '../../../services/confirmation.service';
 import { PaginatedTableComponent, TableColumn, PaginationInfo } from '../../../components/shared/paginated-table/paginated-table.component';
 import { FloatingActionBarComponent } from '../../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 interface CsvEarningRow {
   catalog_no: string;
@@ -22,7 +23,7 @@ interface CsvEarningRow {
 
 @Component({
     selector: 'app-bulk-add-earnings-tab',
-    imports: [CommonModule, FormsModule, RouterLink, PaginatedTableComponent, FloatingActionBarComponent, IconComponent],
+    imports: [CommonModule, FormsModule, RouterLink, PaginatedTableComponent, FloatingActionBarComponent, IconComponent, VinylSpinnerComponent],
     templateUrl: './bulk-add-earnings-tab.component.html',
     styleUrl: './bulk-add-earnings-tab.component.scss'
 })

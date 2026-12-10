@@ -3,7 +3,7 @@
 <app-breadcrumb></app-breadcrumb>
 
 <div *ngIf="loading" class="tw-flex tw-items-center tw-justify-center tw-py-16">
-  <div class="spinner-border text-secondary" role="status"></div>
+  <app-vinyl-spinner class="vinyl-spinner--md"></app-vinyl-spinner>
 </div>
 
 <div *ngIf="!loading && brandSettings" class="tw-flex tw-flex-col tw-gap-6">
@@ -147,7 +147,7 @@
                         class="btn btn-sm btn-secondary"
                         [disabled]="testingIntegration === 'loyverse' || !editingSettings.loyverse_api_key"
                         (click)="testConnection('loyverse')">
-                  <span *ngIf="testingIntegration === 'loyverse'" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <app-vinyl-spinner *ngIf="testingIntegration === 'loyverse'" class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
                   <app-icon *ngIf="testingIntegration !== 'loyverse'" name="plug" />
                   {{ testingIntegration === 'loyverse' ? 'Testing…' : 'Test connection' }}
                 </button>
@@ -178,7 +178,7 @@
               <!-- Webhook status (shown after test or on load) -->
               <div class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
                 <ng-container *ngIf="loyverseWebhookRegistering">
-                  <span class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
                   <span class="tw-text-muted">Registering inventory webhook…</span>
                 </ng-container>
                 <ng-container *ngIf="!loyverseWebhookRegistering && loyverseWebhookStatus !== null">
@@ -331,7 +331,7 @@
                         class="btn btn-sm btn-secondary"
                         [disabled]="testingIntegration === 'woocommerce' || !editingSettings.woocommerce_url || !editingSettings.woocommerce_consumer_key || !editingSettings.woocommerce_consumer_secret"
                         (click)="testConnection('woocommerce')">
-                  <span *ngIf="testingIntegration === 'woocommerce'" class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <app-vinyl-spinner *ngIf="testingIntegration === 'woocommerce'" class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
                   <app-icon *ngIf="testingIntegration !== 'woocommerce'" name="plug" />
                   {{ testingIntegration === 'woocommerce' ? 'Testing…' : 'Test connection' }}
                 </button>
@@ -357,7 +357,7 @@
               <!-- Webhook status (shown after test or on load) -->
               <div class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
                 <ng-container *ngIf="webhookRegistering">
-                  <span class="spinner-border spinner-border-sm tw-mr-1" role="status"></span>
+                  <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
                   <span class="tw-text-muted">Registering inventory webhook…</span>
                 </ng-container>
                 <ng-container *ngIf="!webhookRegistering && webhookStatus !== null">

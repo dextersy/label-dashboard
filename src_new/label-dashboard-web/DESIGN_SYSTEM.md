@@ -654,14 +654,44 @@ Selector: `app-date-range-filter`.
 
 ## Loading States
 
-Three built-in patterns defined in `src/styles.scss`:
+### Vinyl Spinner (`<app-vinyl-spinner>`) — **use this for all new loading states**
+
+The standard loading indicator across the app. An animated spinning vinyl record that inherits the brand color via `--brand-color`.
+
+**Component:** `src/app/components/shared/vinyl-spinner/vinyl-spinner.component.ts`
+**Import:** `import { VinylSpinnerComponent } from '../../components/shared/vinyl-spinner/vinyl-spinner.component';`
+
+```html
+<!-- Page/panel loading -->
+<div *ngIf="loading" class="tw-py-12 tw-text-center">
+  <app-vinyl-spinner class="vinyl-spinner--md tw-mx-auto"></app-vinyl-spinner>
+</div>
+
+<!-- Inline loading (inside a button or alongside text) -->
+<app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner> Loading...
+```
+
+**Size modifier classes** (applied to the host element, defined in `src/styles.scss`):
+
+| Class | Size | Use |
+|-------|------|-----|
+| `vinyl-spinner--xs` | 20px | Inline — inside selection dropdowns, alongside loading text |
+| `vinyl-spinner--sm` | 32px | Compact contexts |
+| `vinyl-spinner--md` | 48px | Table / document / panel loading |
+| `vinyl-spinner--lg` | 72px | Full-page / full-screen loading overlays |
+
+Add `tw-mx-auto` when centering inside a `tw-text-center` container.
+
+Always add `VinylSpinnerComponent` to the component's `imports` array.
+
+### Legacy patterns (do not use in new code)
 
 | Class | Use |
 |-------|-----|
-| `.loading-dots` | Three-dot animated indicator — used inside `PaginatedTableComponent` |
+| `.loading-dots` | Three-dot animated indicator — legacy, avoid in new code |
 | `.loading-overlay` | Full-screen fixed overlay with blur backdrop |
 | `.loading-overlay-relative` | Absolute overlay scoped to a positioned container |
-| `.loading-spinner` | Inline 16px spinning border |
+| `.loading-spinner` | Inline 16px spinning border — legacy, avoid in new code |
 | `.loading-inline` | `display: inline-flex` wrapper for spinner + text |
 
 ---

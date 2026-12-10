@@ -9,12 +9,13 @@ import { ConfirmationService, ConfirmationDialogData, ConfirmationDialogDetail }
 import { environment } from '../../../../environments/environment';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { InPageNavComponent, InPageNavTab } from '../../../components/shared/in-page-nav/in-page-nav.component';
 import { PaginatedTableComponent, PaginationInfo, TableColumn } from '../../../components/shared/paginated-table/paginated-table.component';
 
 @Component({
   selector: 'app-label-subscription',
-  imports: [CommonModule, FormsModule, BreadcrumbComponent, IconComponent, RouterLink, InPageNavComponent, PaginatedTableComponent],
+  imports: [CommonModule, FormsModule, BreadcrumbComponent, IconComponent, RouterLink, InPageNavComponent, PaginatedTableComponent, VinylSpinnerComponent],
   templateUrl: './label-subscription.component.html',
   styleUrls: ['./label-subscription.component.scss'],
 })
