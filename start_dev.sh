@@ -34,6 +34,7 @@ WEB_PORT="${2:-80}"
 > "$NGROK_LOG"
 > "$SPINDLY_LOG"
 > "$TICKETING_LOG"
+> "$AI_CHAT_LOG"
 
 echo "Starting development services..."
 echo "API logs:           $API_LOG"
