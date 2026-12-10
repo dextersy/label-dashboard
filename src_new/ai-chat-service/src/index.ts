@@ -131,36 +131,30 @@ app.post('/chat', async (req, res) => {
   console.log(`[Chat] MCP server path: ${mcpServerPath}`);
   console.log(`[Chat] MCP config written to: ${mcpConfigPath}`);
 
-  // Build Claude CLI args — message passed via stdin to avoid shell escaping
-  const args = [
-    '--output-format', 'stream-json',
-    '--model', 'sonnet',
-    '--max-turns', '5',
-    '--system-prompt', systemPrompt,
-    '--mcp-config', mcpConfigPath,
-    '--allowedTools', 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages',
-    '-p', '-',  // read prompt from stdin
-  ];
+  // Write everything to a temp shell script to avoid Windows shell escaping issues
+  // with multi-line system prompts and special characters
+  const scriptPath = path.join(os.tmpdir(), `ai-chat-run-${sessionKey}.sh`);
+  const escapedMessage = message.replace(/'/g, "'\\''");
+  const escapedSystemPrompt = systemPrompt.replace(/'/g, "'\\''");
+
+  let scriptContent = `#!/bin/sh\nclaude -p '${escapedMessage}' --output-format stream-json --model sonnet --max-turns 5 --system-prompt '${escapedSystemPrompt}' --mcp-config '${mcpConfigPath}' --allowedTools 'mcp__dashboard-api__api_get,mcp__dashboard-api__search_pages'`;
 
   // Resume existing conversation
   if (session.claudeSessionId) {
-    args.push('--resume', session.claudeSessionId);
+    scriptContent += ` --resume '${session.claudeSessionId}'`;
   }
 
-  console.log(`[Chat] Spawning claude CLI (no shell mode)...`);
+  fs.writeFileSync(scriptPath, scriptContent);
+
+  console.log(`[Chat] Spawning claude via script: ${scriptPath}`);
 
   let claudeProcess: ChildProcess;
   try {
-    // No shell: true — avoids Windows shell escaping issues
-    claudeProcess = spawn('claude', args, {
+    claudeProcess = spawn('sh', [scriptPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env },
       windowsHide: true
     });
-
-    // Write message to stdin and close it
-    claudeProcess.stdin?.write(message);
-    claudeProcess.stdin?.end();
   } catch (err: any) {
     console.error(`[Chat] Failed to spawn claude:`, err.message);
     res.write(`data: ${JSON.stringify({ type: 'error', content: 'Failed to start AI process' })}\n\n`);
@@ -230,6 +224,7 @@ app.post('/chat', async (req, res) => {
     console.log(`[Chat] Claude process exited (code: ${code})`);
     // Clean up temp files
     try { fs.unlinkSync(mcpConfigPath); } catch {}
+    try { fs.unlinkSync(scriptPath); } catch {}
 
     res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
     res.end();
