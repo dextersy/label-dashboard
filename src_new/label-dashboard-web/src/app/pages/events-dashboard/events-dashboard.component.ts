@@ -78,6 +78,7 @@ interface CampaignsDashboardData {
 }
 
 @Component({
+    standalone: true,
     selector: 'app-events-dashboard',
     imports: [
         CommonModule,

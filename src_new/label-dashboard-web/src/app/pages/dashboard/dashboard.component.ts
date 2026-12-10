@@ -45,6 +45,7 @@ interface DashboardData {
 }
 
 @Component({
+    standalone: true,
     selector: 'app-dashboard',
     imports: [
         CommonModule,

@@ -23,6 +23,7 @@ interface CsvEarningRow {
 
 @Component({
     selector: 'app-bulk-add-earnings-tab',
+    standalone: true,
     imports: [CommonModule, FormsModule, RouterLink, PaginatedTableComponent, FloatingActionBarComponent, IconComponent, VinylSpinnerComponent],
     templateUrl: './bulk-add-earnings-tab.component.html',
     styleUrl: './bulk-add-earnings-tab.component.scss'

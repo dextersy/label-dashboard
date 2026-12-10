@@ -41,6 +41,7 @@ export type EventSelection = Event;
  * for event management, ticket tracking, and referral management.
  */
 @Component({
+    standalone: true,
     selector: 'app-events',
     imports: [
         CommonModule,

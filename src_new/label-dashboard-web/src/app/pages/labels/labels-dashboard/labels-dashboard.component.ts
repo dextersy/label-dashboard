@@ -81,6 +81,7 @@ interface DashboardData {
 }
 
 @Component({
+    standalone: true,
   selector: 'app-labels-dashboard',
   imports: [
     CommonModule,

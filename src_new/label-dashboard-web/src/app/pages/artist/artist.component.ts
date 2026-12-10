@@ -22,6 +22,7 @@ import { HasUnsavedChanges } from '../../guards/unsaved-changes.guard';
 export type TabType = 'profile' | 'gallery' | 'releases' | 'team' | 'manage-epk';
 
 @Component({
+    standalone: true,
     selector: 'app-artist',
     imports: [
         CommonModule,
