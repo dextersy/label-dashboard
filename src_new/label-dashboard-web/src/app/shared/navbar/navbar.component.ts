@@ -12,6 +12,7 @@ import { environment } from '../../../environments/environment';
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 import { InAppNotificationService } from '../../services/in-app-notification.service';
+import { AiChatService } from '../../services/ai-chat.service';
 
 @Component({
     selector: 'app-navbar',
@@ -43,7 +44,8 @@ export class NavbarComponent implements OnInit, OnDestroy {
     private artistStateService: ArtistStateService,
     private workspaceService: WorkspaceService,
     private brandService: BrandService,
-    private inAppNotificationService: InAppNotificationService
+    private inAppNotificationService: InAppNotificationService,
+    private aiChatService: AiChatService
   ) {}
 
   ngOnInit(): void {
@@ -216,6 +218,10 @@ export class NavbarComponent implements OnInit, OnDestroy {
 
   toggleSidebar(): void {
     this.sidebarService.toggleSidebar();
+  }
+
+  toggleAiChat(): void {
+    this.aiChatService.toggleChat();
   }
 
   toggleUserDropdown(): void {

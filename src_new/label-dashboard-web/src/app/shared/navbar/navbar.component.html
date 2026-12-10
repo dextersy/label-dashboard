@@ -41,6 +41,11 @@
     <!-- Right group: Notification Bell + User menu -->
     <div class="navbar-right-group">
 
+      <!-- AI Chat toggle -->
+      <button *ngIf="isLoggedIn" class="navbar-ai-btn" (click)="toggleAiChat()" title="Spindly Assist">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+      </button>
+
       <!-- Notification Bell -->
       <app-notification-bell *ngIf="isLoggedIn"></app-notification-bell>
 

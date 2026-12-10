@@ -18,6 +18,14 @@ export class AiChatService {
   private chatUrl = environment.aiChatUrl || 'http://localhost:4000';
   private sessionId: string | null = null;
 
+  /** Emits when the navbar button is clicked to toggle the chat */
+  private toggleSubject = new Subject<void>();
+  public toggle$ = this.toggleSubject.asObservable();
+
+  toggleChat(): void {
+    this.toggleSubject.next();
+  }
+
   private messagesSubject = new BehaviorSubject<ChatMessage[]>([]);
   messages$ = this.messagesSubject.asObservable();
 
