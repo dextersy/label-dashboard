@@ -13,6 +13,7 @@ import { EventService, Event as AppEvent } from '../../services/event.service';
 import { FundraiserService } from '../../services/fundraiser.service';
 import { environment } from 'environments/environment';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 interface CampaignsDashboardStats {
   activeEvents: number;
@@ -82,8 +83,9 @@ interface CampaignsDashboardData {
         CommonModule,
         RouterModule,
         AnalyticsPanelComponent,
-        BreadcrumbComponent
-, IconComponent],
+        BreadcrumbComponent,
+        IconComponent,
+        VinylSpinnerComponent],
     templateUrl: './events-dashboard.component.html',
     styleUrl: './events-dashboard.component.scss'
 })

@@ -20,6 +20,7 @@ import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-pag
 import { FloatingActionBarComponent } from '../../components/shared/floating-action-bar/floating-action-bar.component';
 import { EventWalkInSettingsComponent } from '../events/components/event-walk-in-settings/event-walk-in-settings.component';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { EventListingTabComponent } from '../events/components/event-listing-tab/event-listing-tab.component';
 import { EventAccessTabComponent } from '../events/components/event-access-tab/event-access-tab.component';
 
@@ -74,6 +75,7 @@ export type EventFormSection = 'details' | 'ticketing' | 'scanner' | 'walk-in' |
     FloatingActionBarComponent,
     EventWalkInSettingsComponent,
     IconComponent,
+    VinylSpinnerComponent,
     EventListingTabComponent,
     EventAccessTabComponent
   ],

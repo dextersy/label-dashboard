@@ -16,6 +16,7 @@ import { AuthService } from '../../services/auth.service';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { environment } from '../../../environments/environment';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { HasUnsavedChanges } from '../../guards/unsaved-changes.guard';
 
 export type TabType = 'profile' | 'gallery' | 'releases' | 'team' | 'manage-epk';
@@ -31,6 +32,7 @@ export type TabType = 'profile' | 'gallery' | 'releases' | 'team' | 'manage-epk'
         ArtistManageEpkTabComponent,
         BreadcrumbComponent,
         IconComponent,
+        VinylSpinnerComponent,
         RouterLink],
     templateUrl: './artist.component.html',
     styleUrl: './artist.component.scss'

@@ -1,15 +1,16 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ConnectionMonitorService } from '../../services/connection-monitor.service';
+import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.component';
 import { Observable } from 'rxjs';
 
 @Component({
     selector: 'app-connection-overlay',
-    imports: [CommonModule],
+    imports: [CommonModule, VinylSpinnerComponent],
     template: `
     <div *ngIf="!(isConnected$ | async)" class="connection-overlay">
       <div class="connection-message">
-        <div class="spinner-border text-light mb-3" role="status" aria-hidden="true"></div>
+        <app-vinyl-spinner class="vinyl-spinner--md tw-mx-auto tw-mb-3" style="color:#ffffff"></app-vinyl-spinner>
         <h4 class="text-white mb-2">Lost your connection</h4>
         <p class="text-white-50 mb-0">Please check your internet connection.<br>This page will automatically refresh once we get a connection.</p>
       </div>
@@ -35,11 +36,6 @@ import { Observable } from 'rxjs';
       background-color: rgba(0, 0, 0, 0.9);
       border-radius: 10px;
       border: 2px solid rgba(255, 255, 255, 0.1);
-    }
-
-    .spinner-border {
-      width: 3rem;
-      height: 3rem;
     }
 
     h4 {
