@@ -2044,31 +2044,35 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
         }
       }
     } else if (!dpJson.has_variants && product.woocommerce_id && !isNewWcProduct) {
-      // Product was converted from variable to simple — delete all WC variations
-      // and convert the WC product type to simple.
-      try {
+      // Product may have been converted from variable to simple — check if WC
+      // still has variations and clean them up. Skip entirely for products that
+      // were always simple (no variant rows with woocommerce_ids to clean up).
+      const staleVarCount = await ProductVariant.count({
+        where: { product_id: dpJson.id, woocommerce_id: { [Op.ne]: null } },
+      });
+      if (staleVarCount > 0) try {
         const wcVarList = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations?per_page=100`,
           wcKey, wcSecret, 'GET',
         );
-        if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
+        if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body) && wcVarList.body.length > 0) {
           for (const wcv of wcVarList.body) {
             await wcRequest(
               `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
               wcKey, wcSecret, 'DELETE',
             );
           }
+          // Clear all variant woocommerce_ids since WC variations no longer exist
+          await ProductVariant.update(
+            { woocommerce_id: null },
+            { where: { product_id: dpJson.id } },
+          );
+          await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+            wcKey, wcSecret, 'PUT',
+            { type: 'simple', attributes: [] },
+          );
         }
-        // Clear all variant woocommerce_ids since WC variations no longer exist
-        await ProductVariant.update(
-          { woocommerce_id: null },
-          { where: { product_id: dpJson.id } },
-        );
-        await wcRequest(
-          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
-          wcKey, wcSecret, 'PUT',
-          { type: 'simple', attributes: [] },
-        );
       } catch (convErr) {
         console.warn('[pushProductToWoocommerce] Could not convert WC product to simple:', convErr);
       }
