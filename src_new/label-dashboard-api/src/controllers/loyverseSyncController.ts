@@ -853,13 +853,15 @@ async function syncVariantsBidirectional(
     }
   }
 
-  // Dashboard-only variants: push to Loyverse (handled via full item update outside tx)
+  // Identify dashboard-only variants (not matched to any Loyverse variant)
+  const dashboardOnlyVariants = existingVariants.filter((v: any) => !matchedDashVarIds.has(v.id));
+
   if (!product.has_variants) {
     product.has_variants = true;
     await product.save({ transaction: t });
   }
 
-  return variantLoyChanges;
+  return { variantLoyChanges, dashboardOnlyVariants };
 }
 
 // ---------------------------------------------------------------------------
@@ -1166,17 +1168,25 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
             (dp as any).__loyImageToPush = (img as any).path;
           }
 
-          // Variant sync — returns variant-level changes to push to Loyverse
-          (dp as any).__variantLoyChanges = await syncVariantsBidirectional(dp, loyItem, apiKey, t);
+          // Variant sync — returns variant-level changes and dashboard-only variants
+          (dp as any).__variantSyncResult = await syncVariantsBidirectional(dp, loyItem, apiKey, t);
         });
 
         if (!dp) continue;
 
         // Always include variants in the payload — Loyverse treats a missing variants
         // field as "clear all variants". Merge any variant-level field changes on top
-        // of the existing variants from loyItem so stores/prices are preserved.
-        const variantLoyChanges: any[] = (dp as any).__variantLoyChanges ?? [];
+        // of the existing variants from loyItem, append dashboard-only variants as new,
+        // and omit Loyverse-only variants that were deleted from the dashboard.
+        const { variantLoyChanges = [], dashboardOnlyVariants = [] } = (dp as any).__variantSyncResult ?? {};
         const existingLoyVariants: any[] = loyItem.variants ?? [];
+
+        // Build a set of Loyverse variant IDs that are matched to dashboard variants
+        const allDashVariants = await ProductVariant.findAll({ where: { product_id: dp.id } });
+        const matchedLoyIds = new Set<string>(
+          (allDashVariants as any[]).filter((v: any) => v.loyverse_id).map((v: any) => v.loyverse_id),
+        );
+
         // Sanitize variant stores: strip low_stock when track_stock is false/null —
         // Loyverse rejects low_stock on non-tracked variants.
         const sanitizeLoyVariant = (lv: any) => ({
@@ -1186,13 +1196,48 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
             return s;
           }),
         });
-        if (variantLoyChanges.length > 0) {
-          loyChanges.variants = existingLoyVariants.map((lv: any) => {
+
+        // Start with matched Loyverse variants (preserve stores/stock), apply field changes
+        const mergedVariants = existingLoyVariants
+          .filter((lv: any) => matchedLoyIds.has(lv.variant_id))
+          .map((lv: any) => {
             const changes = variantLoyChanges.find((vc: any) => vc.variant_id === lv.variant_id);
             return sanitizeLoyVariant(changes ? { ...lv, ...changes } : lv);
           });
-        } else {
-          loyChanges.variants = existingLoyVariants.map(sanitizeLoyVariant);
+
+        // Append dashboard-only variants as new Loyverse variants
+        for (const dv of dashboardOnlyVariants as any[]) {
+          const attrs: any[] = await ProductVariantAttribute.findAll({
+            where: { variant_id: dv.id },
+            include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }],
+          } as any);
+          const attrVals = attrs.map((a: any) => a.attributeValue);
+          const newVar: any = {
+            default_pricing_type: 'FIXED',
+            default_price: dv.price_override ?? (dp as any).price ?? 0,
+          };
+          if (dv.sku) newVar.sku = dv.sku;
+          newVar.option1_value = attrVals[0]?.value ?? dv.sku ?? String(mergedVariants.length + 1);
+          if (attrVals[1]) newVar.option2_value = attrVals[1].value;
+          if (attrVals[2]) newVar.option3_value = attrVals[2].value;
+          mergedVariants.push(newVar);
+        }
+
+        loyChanges.variants = mergedVariants;
+
+        // If new variants were added, ensure option names are set on the item
+        if (dashboardOnlyVariants.length > 0 && mergedVariants.length > 1) {
+          const firstDashVariant = (allDashVariants as any[]).find((v: any) => v.id);
+          if (firstDashVariant) {
+            const attrs: any[] = await ProductVariantAttribute.findAll({
+              where: { variant_id: firstDashVariant.id },
+              include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }],
+            } as any);
+            const attrNames = attrs.map((a: any) => a.attributeValue?.attribute?.name);
+            if (attrNames[0]) loyChanges.option1_name = attrNames[0];
+            if (attrNames[1]) loyChanges.option2_name = attrNames[1];
+            if (attrNames[2]) loyChanges.option3_name = attrNames[2];
+          }
         }
 
         // Push field changes to Loyverse
@@ -1205,6 +1250,16 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           } else if (pushResult.status < 200 || pushResult.status >= 300) {
             const msg = pushResult.body?.message || pushResult.body?.error || JSON.stringify(pushResult.body);
             results.errors.push(`Failed to push changes to Loyverse item ${loyChanges.id}: HTTP ${pushResult.status} — ${msg}`);
+          } else if (dashboardOnlyVariants.length > 0 && Array.isArray(pushResult.body?.variants)) {
+            // Map returned variant IDs for newly pushed dashboard variants
+            for (const rv of pushResult.body.variants) {
+              if (!rv.variant_id || matchedLoyIds.has(rv.variant_id)) continue;
+              // Match by SKU to find the dashboard variant
+              if (rv.sku) {
+                const match = (dashboardOnlyVariants as any[]).find((dv: any) => dv.sku && dv.sku === rv.sku);
+                if (match) await ProductVariant.update({ loyverse_id: rv.variant_id }, { where: { id: match.id } });
+              }
+            }
           }
         }
 

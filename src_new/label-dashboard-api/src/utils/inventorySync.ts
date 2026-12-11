@@ -13,6 +13,9 @@ import ProductVariant from '../models/ProductVariant';
 import ProductImage from '../models/ProductImage';
 import ProductCategory from '../models/ProductCategory';
 import ProductProductCategory from '../models/ProductProductCategory';
+import ProductAttributeValue from '../models/ProductAttributeValue';
+import ProductAttribute from '../models/ProductAttribute';
+import ProductVariantAttribute from '../models/ProductVariantAttribute';
 import Brand from '../models/Brand';
 import Location from '../models/Location';
 import ProductInventory from '../models/ProductInventory';
@@ -22,7 +25,10 @@ import ProductInventory from '../models/ProductInventory';
 // controller to keep this utility self-contained and testable in isolation)
 // ---------------------------------------------------------------------------
 
-function wcPut(urlStr: string, key: string, secret: string, body: object): Promise<{ status: number; body: any }> {
+function wcRequest(
+  urlStr: string, key: string, secret: string,
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE', body?: object,
+): Promise<{ status: number; body: any }> {
   return new Promise((resolve, reject) => {
     // Over plain HTTP, the Authorization header is often stripped by nginx/Apache
     // before reaching PHP. Use query-string auth instead, which always works.
@@ -37,23 +43,26 @@ function wcPut(urlStr: string, key: string, secret: string, body: object): Promi
     }
 
     const parsed = new URL(resolvedUrl);
-    const bodyStr = JSON.stringify(body);
+    const bodyStr = body ? JSON.stringify(body) : '';
     const isHttps = parsed.protocol === 'https:';
     const transport = isHttps ? https : http;
     const isLocalDev = parsed.hostname === 'localhost'
       || /^127\./.test(parsed.hostname)
       || parsed.hostname.endsWith('.local');
+    const headers: Record<string, string | number> = {
+      ...extraHeaders,
+      Accept: 'application/json',
+    };
+    if (body) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(bodyStr);
+    }
     const options: any = {
       hostname: parsed.hostname,
       port: parsed.port || (isHttps ? 443 : 80),
       path: parsed.pathname + parsed.search,
-      method: 'PUT' as const,
-      headers: {
-        ...extraHeaders,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(bodyStr),
-      },
+      method,
+      headers,
       timeout: 15000,
       ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
     };
@@ -68,11 +77,16 @@ function wcPut(urlStr: string, key: string, secret: string, body: object): Promi
       });
     });
 
-    req.on('timeout', () => { req.destroy(); reject(new Error('WC PUT timed out')); });
+    req.on('timeout', () => { req.destroy(); reject(new Error(`WC ${method} timed out`)); });
     req.on('error', reject);
-    req.write(bodyStr);
+    if (bodyStr) req.write(bodyStr);
     req.end();
   });
+}
+
+/** Backwards-compat alias. */
+function wcPut(urlStr: string, key: string, secret: string, body: object): Promise<{ status: number; body: any }> {
+  return wcRequest(urlStr, key, secret, 'PUT', body);
 }
 
 
@@ -1066,25 +1080,39 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     const images = await ProductImage.findAll({
       where: { product_id: productId },
       order: [['sort_order', 'ASC']],
-      attributes: ['path'],
+      attributes: ['id', 'path', 'woocommerce_image_id'],
     });
 
-    const wcImages = images
-      .filter((img: any) => {
-        if (!img.path?.startsWith('http')) return false;
+    // Use stored WC image IDs when available to avoid re-sideloading;
+    // fall back to { src } for new images that haven't been pushed yet.
+    const wcImages: Array<{ id?: number; src?: string }> = [];
+    for (const img of images as any[]) {
+      if (img.woocommerce_image_id) {
+        wcImages.push({ id: img.woocommerce_image_id });
+      } else if (img.path?.startsWith('http')) {
         try {
           const h = new URL(img.path).hostname.toLowerCase();
           if (h === 'localhost' || /^127\./.test(h) || /^10\./.test(h) ||
               /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
-              h.endsWith('.local')) return false;
-        } catch { return false; }
-        return true;
-      })
-      .map((img: any) => ({ src: img.path }));
+              h.endsWith('.local')) continue;
+        } catch { continue; }
+        wcImages.push({ src: img.path });
+      }
+    }
 
     const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}`;
     console.log(`[inventorySync] pushing ${wcImages.length} images to WC product ${wcProductId}`);
     const result = await wcPut(url, wcKey, wcSecret, { images: wcImages });
+    // Save returned WC image IDs back to ProductImage rows
+    if (result.status >= 200 && result.status < 300 && Array.isArray(result.body?.images)) {
+      const dbImages = images as any[];
+      const resImages: any[] = result.body.images;
+      for (let i = 0; i < dbImages.length && i < resImages.length; i++) {
+        if (dbImages[i].id && resImages[i].id && dbImages[i].woocommerce_image_id !== resImages[i].id) {
+          await ProductImage.update({ woocommerce_image_id: resImages[i].id }, { where: { id: dbImages[i].id } });
+        }
+      }
+    }
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] WC product images PUT failed (${result.status}):`, result.body);
       if (isInvalidIdResponse(result)) {
@@ -1095,5 +1123,284 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     }
   } catch (err) {
     console.error('[inventorySync] pushProductImagesToWooCommerce error:', err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Full product push — used when variants or attributes change structurally
+// (create/delete variant, change attribute values). These push the entire
+// product+variants to the channel, since structural changes cannot be
+// expressed as a single field update.
+// ---------------------------------------------------------------------------
+
+/** Helper: resolve WC credentials and sync flags for a product. Returns null if push should be skipped. */
+async function getWcContext(productId: number): Promise<{
+  product: any; brand: any; wcUrl: string; wcKey: string; wcSecret: string; wcProductId: number;
+} | null> {
+  const product = await Product.findByPk(productId);
+  if (!product) return null;
+  if (!(product as any).sync_to_woocommerce) return null;
+  const wcProductId = (product as any).woocommerce_id;
+  if (!wcProductId) return null;
+  const brand = await Brand.findByPk((product as any).brand_id);
+  if (!brand || !(brand as any).woocommerce_enabled) return null;
+  const wcUrl: string | undefined = (brand as any).woocommerce_url;
+  const wcKey: string | undefined = (brand as any).woocommerce_consumer_key;
+  const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
+  if (!wcUrl || !wcKey || !wcSecret) return null;
+  return { product, brand, wcUrl, wcKey, wcSecret, wcProductId };
+}
+
+/** Helper: resolve Loyverse credentials and sync flags for a product. Returns null if push should be skipped. */
+async function getLoyContext(productId: number): Promise<{
+  product: any; brand: any; apiKey: string; loyProductId: string;
+} | null> {
+  const product = await Product.findByPk(productId);
+  if (!product) return null;
+  if (!(product as any).sync_to_loyverse) return null;
+  const loyProductId: string | undefined = (product as any).loyverse_id;
+  if (!loyProductId) return null;
+  const brand = await Brand.findByPk((product as any).brand_id);
+  if (!brand || !(brand as any).loyverse_enabled) return null;
+  const apiKey: string | undefined = (brand as any).loyverse_api_key;
+  if (!apiKey) return null;
+  return { product, brand, apiKey, loyProductId };
+}
+
+/**
+ * Push the full product structure (attributes + all variants) to WooCommerce.
+ * Used after creating/deleting variants or changing attribute values, since
+ * these structural changes require updating the parent product's attributes
+ * list and creating/deleting WC variations.
+ */
+export async function pushFullProductToWooCommerce(productId: number): Promise<void> {
+  try {
+    const ctx = await getWcContext(productId);
+    if (!ctx) return;
+    const { product, wcUrl, wcKey, wcSecret, wcProductId } = ctx;
+
+    // Load product with variants and attributes
+    const fullProduct = await Product.findByPk(productId, {
+      include: [
+        {
+          model: ProductVariant, as: 'variants',
+          include: [{
+            model: ProductVariantAttribute, as: 'variantAttributes',
+            include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+          }],
+        },
+      ],
+    });
+    if (!fullProduct) return;
+    const dp = (fullProduct as any).toJSON();
+
+    const isVariable = dp.has_variants && dp.variants?.length > 0;
+
+    // 1. Update parent product attributes list
+    const parentPayload: any = {};
+    if (isVariable) {
+      parentPayload.type = 'variable';
+      const attrMap = new Map<string, Set<string>>();
+      for (const v of dp.variants) {
+        for (const va of v.variantAttributes ?? []) {
+          const name = va.attributeValue?.attribute?.name ?? 'Attribute';
+          const val = va.attributeValue?.value ?? '';
+          if (!val) continue;
+          if (!attrMap.has(name)) attrMap.set(name, new Set());
+          attrMap.get(name)!.add(val);
+        }
+      }
+      parentPayload.attributes = Array.from(attrMap.entries()).map(([name, values]) => ({
+        name, visible: true, variation: true, options: Array.from(values),
+      }));
+    }
+    if (Object.keys(parentPayload).length > 0) {
+      await wcRequest(`${wcUrl}/wp-json/wc/v3/products/${wcProductId}`, wcKey, wcSecret, 'PUT', parentPayload);
+    }
+
+    // 2. Sync variations — create/update/delete
+    if (isVariable) {
+      const pushedWcVarIds = new Set<number>();
+
+      for (const dv of dp.variants) {
+        const varPayload: any = {
+          sku: dv.sku ?? '',
+          regular_price: dv.price_override != null ? String(dv.price_override) : (dp.price != null ? String(dp.price) : ''),
+          status: (dv.status ?? 'active') === 'active' ? 'publish' : 'draft',
+          attributes: (dv.variantAttributes ?? []).map((va: any) => ({
+            name: va.attributeValue?.attribute?.name ?? 'Attribute',
+            option: va.attributeValue?.value ?? '',
+          })),
+        };
+
+        if (dv.woocommerce_id) {
+          const putResult = await wcRequest(
+            `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${dv.woocommerce_id}`,
+            wcKey, wcSecret, 'PUT', varPayload,
+          );
+          if (putResult.status >= 200 && putResult.status < 300) {
+            pushedWcVarIds.add(dv.woocommerce_id);
+          } else if (isInvalidIdResponse(putResult)) {
+            // Stale ID — create as new
+            const postResult = await wcRequest(
+              `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations`,
+              wcKey, wcSecret, 'POST', varPayload,
+            );
+            if (postResult.status >= 200 && postResult.status < 300) {
+              await ProductVariant.update({ woocommerce_id: postResult.body.id }, { where: { id: dv.id } });
+              pushedWcVarIds.add(postResult.body.id);
+            }
+          }
+        } else {
+          const postResult = await wcRequest(
+            `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations`,
+            wcKey, wcSecret, 'POST', varPayload,
+          );
+          if (postResult.status >= 200 && postResult.status < 300) {
+            await ProductVariant.update({ woocommerce_id: postResult.body.id }, { where: { id: dv.id } });
+            pushedWcVarIds.add(postResult.body.id);
+          }
+        }
+      }
+
+      // Delete orphaned WC variations
+      const wcVarList = await wcRequest(
+        `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations?per_page=100`,
+        wcKey, wcSecret, 'GET',
+      );
+      if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
+        for (const wcv of wcVarList.body) {
+          if (!pushedWcVarIds.has(wcv.id)) {
+            await wcRequest(
+              `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcv.id}?force=true`,
+              wcKey, wcSecret, 'DELETE',
+            );
+          }
+        }
+      }
+    }
+
+    console.log(`[inventorySync] pushed full product structure to WC product ${wcProductId}`);
+  } catch (err) {
+    console.error('[inventorySync] pushFullProductToWooCommerce error:', err);
+  }
+}
+
+/**
+ * Push the full product structure to Loyverse.
+ * Loyverse requires POSTing the full item payload (no partial updates for
+ * variant structure changes). Rebuilds the item from current DB state.
+ */
+export async function pushFullProductToLoyverse(productId: number): Promise<void> {
+  try {
+    const ctx = await getLoyContext(productId);
+    if (!ctx) return;
+    const { product, apiKey, loyProductId } = ctx;
+
+    // Load product with variants and attribute values
+    const fullProduct = await Product.findByPk(productId, {
+      include: [
+        { model: ProductCategory, as: 'categories', attributes: ['loyverse_id'], through: { attributes: [] } },
+        {
+          model: ProductVariant, as: 'variants',
+          include: [{ model: ProductAttributeValue, as: 'attributeValues', through: { attributes: [] }, include: [{ model: ProductAttribute, as: 'attribute', attributes: ['name'] }] }],
+        },
+      ],
+    });
+    if (!fullProduct) return;
+    const dp = (fullProduct as any).toJSON();
+
+    // Fetch current Loyverse item to preserve stores/track_stock
+    const itemResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
+    if (itemResult.status !== 200) {
+      if (itemResult.status === 404) {
+        (product as any).loyverse_id = null;
+        await product.save();
+      }
+      return;
+    }
+    const loyItem = itemResult.body;
+
+    const linkedCategory = (dp.categories ?? []).find((c: any) => c.loyverse_id);
+
+    const payload: any = {
+      id: loyProductId,
+      item_name: dp.name ?? '',
+      description: dp.description ?? '',
+      reference_id: dp.sku ?? '',
+      track_stock: loyItem.track_stock,
+      category_id: linkedCategory?.loyverse_id ?? loyItem.category_id ?? null,
+    };
+
+    if (dp.has_variants && dp.variants?.length > 0) {
+      // Multi-variant
+      const firstAttrs: any[] = dp.variants[0]?.attributeValues ?? [];
+      payload.option1_name = firstAttrs[0]?.attribute?.name ?? 'Variant';
+      payload.option2_name = firstAttrs[1]?.attribute?.name ?? null;
+      payload.option3_name = firstAttrs[2]?.attribute?.name ?? null;
+
+      payload.variants = dp.variants.map((v: any, idx: number) => {
+        const vp: any = {
+          default_pricing_type: 'FIXED',
+          default_price: v.price_override ?? dp.price ?? 0,
+        };
+        if (v.sku) vp.sku = v.sku;
+        if (v.loyverse_id) vp.variant_id = v.loyverse_id;
+        const attrVals: any[] = v.attributeValues ?? [];
+        vp.option1_value = attrVals[0]?.value ?? v.sku ?? String(idx + 1);
+        if (attrVals[1]) vp.option2_value = attrVals[1].value;
+        if (attrVals[2]) vp.option3_value = attrVals[2].value;
+
+        // Preserve existing stores data for matched variants
+        if (v.loyverse_id) {
+          const existingLoyVariant = (loyItem.variants ?? []).find((lv: any) => lv.variant_id === v.loyverse_id);
+          if (existingLoyVariant?.stores) vp.stores = existingLoyVariant.stores;
+        }
+        return vp;
+      });
+    } else {
+      // Simple product
+      const vp: any = {
+        default_pricing_type: 'FIXED',
+        default_price: dp.price ?? 0,
+      };
+      if (dp.sku) vp.sku = dp.sku;
+      if (dp.barcode) vp.barcode = dp.barcode;
+      const firstVariant = dp.variants?.[0];
+      if (firstVariant?.loyverse_id) {
+        vp.variant_id = firstVariant.loyverse_id;
+        const existingLoyVariant = (loyItem.variants ?? []).find((lv: any) => lv.variant_id === firstVariant.loyverse_id);
+        if (existingLoyVariant?.stores) vp.stores = existingLoyVariant.stores;
+      }
+      payload.variants = [vp];
+    }
+
+    const result = await loyversePost(apiKey, '/items', payload);
+    if (result.status >= 200 && result.status < 300) {
+      // Map returned variant IDs back to dashboard
+      const returnedVariants: any[] = result.body?.variants ?? [];
+      for (const rv of returnedVariants) {
+        if (!rv.variant_id) continue;
+        // Try to match by existing loyverse_id first
+        const existingMatch = (dp.variants ?? []).find((v: any) => v.loyverse_id === rv.variant_id);
+        if (existingMatch) continue; // already mapped
+        // Match by SKU
+        if (rv.sku) {
+          const skuMatch = (dp.variants ?? []).find((v: any) => v.sku && v.sku === rv.sku && !v.loyverse_id);
+          if (skuMatch) {
+            await ProductVariant.update({ loyverse_id: rv.variant_id }, { where: { id: skuMatch.id } });
+          }
+        }
+      }
+      console.log(`[inventorySync] pushed full product structure to Loyverse item ${loyProductId}`);
+    } else {
+      console.warn(`[inventorySync] Loyverse full product push failed (${result.status}):`, result.body);
+      if (result.status === 404) {
+        (product as any).loyverse_id = null;
+        await product.save();
+      }
+    }
+  } catch (err) {
+    console.error('[inventorySync] pushFullProductToLoyverse error:', err);
   }
 }

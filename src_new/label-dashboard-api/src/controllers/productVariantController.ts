@@ -8,7 +8,12 @@ import {
   ProductAttribute,
   ProductInventory,
 } from '../models';
-import { pushVariantChangesToWooCommerce, pushVariantChangesToLoyverse } from '../utils/inventorySync';
+import {
+  pushVariantChangesToWooCommerce,
+  pushVariantChangesToLoyverse,
+  pushFullProductToWooCommerce,
+  pushFullProductToLoyverse,
+} from '../utils/inventorySync';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -112,6 +117,10 @@ export const createProductVariant = async (req: AuthRequest, res: Response) => {
       return created;
     });
 
+    // Push structural change (new variant) to synced channels (best-effort, non-blocking)
+    pushFullProductToWooCommerce(productId);
+    pushFullProductToLoyverse(productId);
+
     const full = await loadVariantWithAttributes(variant.id);
     res.status(201).json(full);
   } catch (error) {
@@ -175,13 +184,20 @@ export const updateProductVariant = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    // Push only the changed fields to WooCommerce and Loyverse (best-effort, non-blocking)
-    const variantChanges: Parameters<typeof pushVariantChangesToWooCommerce>[2] = {};
-    if (sku !== undefined) variantChanges.sku = sku?.trim() || null;
-    if (price_override !== undefined) variantChanges.price_override = price_override != null ? parseFloat(price_override) : null;
-    if (status !== undefined) variantChanges.status = status;
-    pushVariantChangesToWooCommerce(productId, variantId, variantChanges);
-    pushVariantChangesToLoyverse(productId, variantId, variantChanges);
+    // Push changes to synced channels (best-effort, non-blocking)
+    if (attribute_value_ids !== undefined) {
+      // Attribute values changed — requires full product push (structural change)
+      pushFullProductToWooCommerce(productId);
+      pushFullProductToLoyverse(productId);
+    } else {
+      // Field-only changes — push just the variant fields
+      const variantChanges: Parameters<typeof pushVariantChangesToWooCommerce>[2] = {};
+      if (sku !== undefined) variantChanges.sku = sku?.trim() || null;
+      if (price_override !== undefined) variantChanges.price_override = price_override != null ? parseFloat(price_override) : null;
+      if (status !== undefined) variantChanges.status = status;
+      pushVariantChangesToWooCommerce(productId, variantId, variantChanges);
+      pushVariantChangesToLoyverse(productId, variantId, variantChanges);
+    }
 
     const full = await loadVariantWithAttributes(variantId);
     res.json(full);
@@ -216,6 +232,11 @@ export const deleteProductVariant = async (req: AuthRequest, res: Response) => {
     }
 
     await variant.destroy();
+
+    // Push structural change (deleted variant) to synced channels (best-effort, non-blocking)
+    pushFullProductToWooCommerce(productId);
+    pushFullProductToLoyverse(productId);
+
     res.json({ message: 'Variant deleted' });
   } catch (error) {
     console.error('Delete product variant error:', error);
