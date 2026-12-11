@@ -833,3 +833,27 @@
     &:not(:disabled):hover { opacity: 0.9; }
   }
 }
+
+// ==========================================
+// Thinking indicator
+// ==========================================
+.ai-chat-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #94a3b8;
+  font-style: italic;
+
+  &__dots::after {
+    content: '';
+    animation: thinkingDots 1.4s steps(4, end) infinite;
+  }
+}
+
+@keyframes thinkingDots {
+  0%  { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+}

@@ -98,7 +98,7 @@
             <i class="fa-solid fa-wand-magic-sparkles"></i>
           </div>
           <div class="ai-chat-fs-msg__body">
-            <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
+            <span class="ai-chat-thinking"><app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner> Thinking<span class="ai-chat-thinking__dots"></span></span>
           </div>
         </div>
       </div>
@@ -214,7 +214,7 @@
       <!-- Streaming indicator -->
       <div *ngIf="isStreaming && messages.length > 0 && messages[messages.length - 1].content === ''" class="ai-chat-message ai-chat-message--assistant">
         <div class="ai-chat-message__bubble">
-          <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
+          <span class="ai-chat-thinking"><app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner> Thinking<span class="ai-chat-thinking__dots"></span></span>
         </div>
       </div>
     </div>
