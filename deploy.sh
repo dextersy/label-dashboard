@@ -89,7 +89,7 @@ send_notification() {
     else
         subject="[Deploy FAILED] Full deployment"
     fi
-    body="Deploy target : Full (API + Web + Spindly + Ticketing + Lambda jobs)
+    body="Deploy target : Full (API + Web + Spindly + Ticketing + AI Chat + Lambda jobs)
 Status        : ${DEPLOY_STATUS}
 Server        : ${SFTP_USER}@${PRODUCTION_HOST}
 Total time    : ${total_time}
@@ -175,7 +175,7 @@ print_status "Loading configuration from $CONFIG_FILE"
 source "$CONFIG_FILE"
 
 # Validate required configuration
-if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] || [ -z "$BACKEND_DEPLOY_PATH" ] || [ -z "$FRONTEND_DEPLOY_PATH" ] || [ -z "$SPINDLY_DEPLOY_PATH" ] || [ -z "$TICKETING_APP_DEPLOY_PATH" ]; then
+if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] || [ -z "$BACKEND_DEPLOY_PATH" ] || [ -z "$FRONTEND_DEPLOY_PATH" ] || [ -z "$SPINDLY_DEPLOY_PATH" ] || [ -z "$TICKETING_APP_DEPLOY_PATH" ] || [ -z "$AI_CHAT_DEPLOY_PATH" ]; then
     print_error "Missing required configuration. Please check deploy.config"
     exit 1
 fi
@@ -191,7 +191,9 @@ API_BUILD_COMMAND=${API_BUILD_COMMAND:-"npm run build"}
 WEB_BUILD_COMMAND=${WEB_BUILD_COMMAND:-"npm run build"}
 SPINDLY_BUILD_COMMAND=${SPINDLY_BUILD_COMMAND:-"npm run build"}
 TICKETING_BUILD_COMMAND=${TICKETING_BUILD_COMMAND:-"npm run build"}
+AI_CHAT_BUILD_COMMAND=${AI_CHAT_BUILD_COMMAND:-"npm run build"}
 PM2_APP_NAME=${PM2_APP_NAME:-"app"}
+AI_CHAT_PM2_APP_NAME=${AI_CHAT_PM2_APP_NAME:-"ai-chat-service"}
 
 DEPLOY_STATUS="failed"
 trap 'send_notification' EXIT
@@ -202,6 +204,7 @@ print_status "Backend path: $BACKEND_DEPLOY_PATH"
 print_status "Frontend path: $FRONTEND_DEPLOY_PATH"
 print_status "Spindly landing path: $SPINDLY_DEPLOY_PATH"
 print_status "Ticketing App path: $TICKETING_APP_DEPLOY_PATH"
+print_status "AI Chat Service path: $AI_CHAT_DEPLOY_PATH"
 
 if [ "$SKIP_BUILD" = true ]; then
     print_warning "🚀 Fast deployment mode: Build step will be skipped"
@@ -239,6 +242,8 @@ if [ "$SKIP_BUILD" = true ]; then
         { print_error "Spindly dist directory not found. Build first or run without --skip-build"; exit 1; }
     [ ! -d "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" ] && \
         { print_error "Ticketing App dist directory not found. Build first or run without --skip-build"; exit 1; }
+    [ ! -d "$SCRIPT_DIR/src_new/ai-chat-service/dist" ] && \
+        { print_error "AI Chat Service dist directory not found. Build first or run without --skip-build"; exit 1; }
     for job_dir in "$JOBS_DIR"/*/; do
         job_name=$(basename "$job_dir")
         [ ! -f "$job_dir/${job_name}.zip" ] && \
@@ -336,6 +341,20 @@ else
     ) > "$BUILD_LOG_DIR/ticketing.log" 2>&1 &
     PID_TICKETING=$!
 
+    # --- AI Chat Service ---
+    (
+        cd "$SCRIPT_DIR/src_new/ai-chat-service"
+        echo "[INFO] Building AI Chat Service..."
+        if [ ! -d "node_modules" ]; then
+            echo "[INFO] Installing AI Chat Service dependencies..."
+            npm install
+        fi
+        eval "$AI_CHAT_BUILD_COMMAND"
+        [ ! -d "dist" ] && { echo "[ERROR] AI Chat Service build failed - dist directory not found"; exit 1; }
+        echo "[SUCCESS] AI Chat Service build completed"
+    ) > "$BUILD_LOG_DIR/ai-chat.log" 2>&1 &
+    PID_AI_CHAT=$!
+
     # --- Lambda Jobs ---
     declare -a JOB_NAMES=()
     declare -a JOB_PIDS=()
@@ -363,6 +382,7 @@ else
     wait $PID_WEB;       EXIT_WEB=$?
     wait $PID_SPINDLY;   EXIT_SPINDLY=$?
     wait $PID_TICKETING; EXIT_TICKETING=$?
+    wait $PID_AI_CHAT;   EXIT_AI_CHAT=$?
 
     declare -a JOB_EXIT_CODES=()
     for pid in "${JOB_PIDS[@]}"; do
@@ -383,6 +403,9 @@ else
     print_status "=== Ticketing App Build Log ==="
     cat "$BUILD_LOG_DIR/ticketing.log"
     echo ""
+    print_status "=== AI Chat Service Build Log ==="
+    cat "$BUILD_LOG_DIR/ai-chat.log"
+    echo ""
     for job_name in "${JOB_NAMES[@]}"; do
         print_status "=== Lambda Job: $job_name Build Log ==="
         cat "$BUILD_LOG_DIR/job-${job_name}.log"
@@ -393,10 +416,11 @@ else
 
     # Check for failures
     BUILD_ERRORS=0
-    [ $EXIT_API -ne 0 ]       && { print_error "API build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_WEB -ne 0 ]       && { print_error "Web build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_SPINDLY -ne 0 ]   && { print_error "Spindly build failed";      BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_TICKETING -ne 0 ] && { print_error "Ticketing App build failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    [ $EXIT_API -ne 0 ]       && { print_error "API build failed";              BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    [ $EXIT_WEB -ne 0 ]       && { print_error "Web build failed";              BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    [ $EXIT_SPINDLY -ne 0 ]   && { print_error "Spindly build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    [ $EXIT_TICKETING -ne 0 ] && { print_error "Ticketing App build failed";     BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    [ $EXIT_AI_CHAT -ne 0 ]   && { print_error "AI Chat Service build failed";   BUILD_ERRORS=$((BUILD_ERRORS+1)); }
     for i in "${!JOB_NAMES[@]}"; do
         [ "${JOB_EXIT_CODES[$i]}" -ne 0 ] && { print_error "Lambda job '${JOB_NAMES[$i]}' package failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
     done
@@ -602,6 +626,54 @@ fi
 
 print_success "✅ Phase 5: PM2 application '$PM2_APP_NAME' restarted successfully"
 end_phase "Phase 5: PM2 restart"
+
+# Phase 5b: Deploy AI Chat Service
+start_phase
+print_status "Phase 5b: Deploying AI Chat Service..."
+
+AI_CHAT_NEEDS_NPM=false
+AI_CHAT_LOCAL_HASH=$(md5sum "$SCRIPT_DIR/src_new/ai-chat-service/package-lock.json" 2>/dev/null | awk '{print $1}')
+AI_CHAT_REMOTE_HASH=$(ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
+    "md5sum $AI_CHAT_DEPLOY_PATH/package-lock.json 2>/dev/null | awk '{print \$1}'" 2>/dev/null || echo "")
+if [ "$AI_CHAT_LOCAL_HASH" != "$AI_CHAT_REMOTE_HASH" ] || [ -z "$AI_CHAT_LOCAL_HASH" ]; then
+    AI_CHAT_NEEDS_NPM=true
+fi
+
+# Clean server (preserve node_modules)
+ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
+    "find $AI_CHAT_DEPLOY_PATH -maxdepth 1 -mindepth 1 ! -name 'node_modules' ! -name '.*' -exec rm -rf {} + 2>/dev/null; mkdir -p $AI_CHAT_DEPLOY_PATH"
+
+# Upload package files
+cd "$SCRIPT_DIR/src_new/ai-chat-service"
+tar czf - package.json package-lock.json | \
+    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no \
+        "$SFTP_USER@$PRODUCTION_HOST" "cd $AI_CHAT_DEPLOY_PATH && tar xzf -"
+
+if [ "$AI_CHAT_NEEDS_NPM" = true ]; then
+    print_status "Phase 5b: Installing production dependencies on server..."
+    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
+        "cd $AI_CHAT_DEPLOY_PATH && npm install --omit=dev"
+fi
+
+# Upload dist
+if tar czf - -C "$SCRIPT_DIR/src_new/ai-chat-service/dist" . | \
+    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no \
+        "$SFTP_USER@$PRODUCTION_HOST" "tar xzf - -C $AI_CHAT_DEPLOY_PATH"; then
+    print_success "AI Chat Service dist files uploaded"
+else
+    print_error "Failed to upload AI Chat Service dist files"
+    exit 1
+fi
+
+# Restart PM2
+ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" << EOF
+    cd $AI_CHAT_DEPLOY_PATH
+    pm2 restart $AI_CHAT_PM2_APP_NAME --update-env || pm2 start index.js --name $AI_CHAT_PM2_APP_NAME
+EOF
+[ $? -ne 0 ] && { print_error "Failed to restart AI Chat Service PM2 process"; exit 1; }
+
+print_success "✅ Phase 5b: AI Chat Service deployed and running"
+end_phase "Phase 5b: Deploy AI Chat Service"
 
 # Phase 6: Upload Web files (keeping maintenance.html)
 start_phase

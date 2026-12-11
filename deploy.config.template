@@ -11,12 +11,14 @@ BACKEND_DEPLOY_PATH="/var/www/label-dashboard-api"
 FRONTEND_DEPLOY_PATH="/var/www/label-dashboard-web"
 SPINDLY_DEPLOY_PATH="/var/www/spindly-landing"
 TICKETING_APP_DEPLOY_PATH="/var/www/ticketing-app"
+AI_CHAT_DEPLOY_PATH="/var/www/ai-chat-service"
 
 # Build Configuration
 API_BUILD_COMMAND="npm run build"
 WEB_BUILD_COMMAND="npm run build -- --configuration production"
 SPINDLY_BUILD_COMMAND="npm run build"
 TICKETING_BUILD_COMMAND="npm run build"
+AI_CHAT_BUILD_COMMAND="npm run build"
 
 # Ticketing App Configuration
 # Domain where public show listings are served (used by the organizer portal to generate links)
@@ -27,6 +29,7 @@ TICKETING_API_URL="https://your-api-server.com:3001/api"
 
 # PM2 Configuration
 PM2_APP_NAME="app"
+AI_CHAT_PM2_APP_NAME="ai-chat-service"
 
 # API Keys Configuration (Optional)
 # If not set here, the script will check environment variables
