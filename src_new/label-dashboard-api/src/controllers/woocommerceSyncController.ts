@@ -1932,6 +1932,9 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     // Push variants with inventory if this is a variable product
     console.log(`[pushProductToWoocommerce] has_variants=${dpJson.has_variants}, variants=${dpJson.variants?.length}, wc_id=${product.woocommerce_id}, syncLocationId=${syncLocationId}`);
     if (dpJson.has_variants && dpJson.variants?.length > 0 && product.woocommerce_id) {
+      // Track which WC variation IDs are still in use (for orphan cleanup below)
+      const pushedWcVarIds = new Set<number>();
+
       for (const dv of dpJson.variants) {
         const varPayload: any = {
           sku: dv.sku ?? '',
@@ -1959,6 +1962,8 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
           console.log(`[pushProductToWoocommerce] PUT variation done — status=${putResult.status} t=${Date.now()}`);
           if (putResult.status >= 300) {
             console.warn(`[pushProductToWoocommerce] PUT variation ${dv.woocommerce_id} failed: status=${putResult.status}`, putResult.body);
+          } else {
+            pushedWcVarIds.add(dv.woocommerce_id);
           }
         } else {
           // Create new WC variation (new product, or stale woocommerce_id from deleted product)
@@ -1970,10 +1975,58 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
           console.log(`[pushProductToWoocommerce] POST variation done — status=${varResult.status} t=${Date.now()}`);
           if (varResult.status >= 200 && varResult.status < 300) {
             await ProductVariant.update({ woocommerce_id: varResult.body.id }, { where: { id: dv.id } });
+            pushedWcVarIds.add(varResult.body.id);
           } else {
             console.warn(`[pushProductToWoocommerce] POST variation for variant ${dv.id} failed: status=${varResult.status}`, varResult.body);
           }
         }
+      }
+
+      // Delete WC variations that no longer exist in the dashboard (deleted or revised away)
+      if (!isNewWcProduct) {
+        try {
+          const wcVarList = await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations?per_page=100`,
+            wcKey, wcSecret, 'GET',
+          );
+          if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
+            for (const wcv of wcVarList.body) {
+              if (!pushedWcVarIds.has(wcv.id)) {
+                console.log(`[pushProductToWoocommerce] DELETE orphaned WC variation ${wcv.id}`);
+                await wcRequest(
+                  `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
+                  wcKey, wcSecret, 'DELETE',
+                );
+              }
+            }
+          }
+        } catch (cleanupErr) {
+          console.warn('[pushProductToWoocommerce] Could not clean up orphaned WC variations:', cleanupErr);
+        }
+      }
+    } else if (!dpJson.has_variants && product.woocommerce_id && !isNewWcProduct) {
+      // Product was converted from variable to simple — delete all WC variations
+      // and convert the WC product type to simple.
+      try {
+        const wcVarList = await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations?per_page=100`,
+          wcKey, wcSecret, 'GET',
+        );
+        if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
+          for (const wcv of wcVarList.body) {
+            await wcRequest(
+              `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
+              wcKey, wcSecret, 'DELETE',
+            );
+          }
+        }
+        await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+          wcKey, wcSecret, 'PUT',
+          { type: 'simple', attributes: [] },
+        );
+      } catch (convErr) {
+        console.warn('[pushProductToWoocommerce] Could not convert WC product to simple:', convErr);
       }
     }
 
