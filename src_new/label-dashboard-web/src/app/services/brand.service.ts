@@ -121,6 +121,8 @@ export class BrandService {
     const b = parseInt(hex.substring(4, 6), 16);
     const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     document.documentElement.style.setProperty('--brand-color-text', luminance > 0.5 ? '#1a1a1a' : '#ffffff');
+    // For spinners/icons on light backgrounds: use brand color unless it's too light to see
+    document.documentElement.style.setProperty('--brand-spinner-color', luminance > 0.85 ? '#6b7280' : brandColor);
 
     // Precomputed tints (brand color blended with white) for gradient usage
     document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);

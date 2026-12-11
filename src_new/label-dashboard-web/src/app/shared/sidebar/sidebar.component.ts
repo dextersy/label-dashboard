@@ -577,7 +577,12 @@ export class SidebarComponent implements OnInit, OnDestroy {
     this.brandColor = '#e8ecef'; // Fixed light gray sidebar background
     this.textColor = '#495057';
     this.iconColor = '#6c757d';
-    this.activeColor = settings.brand_color; // Brand color used for active item highlighting
+    // Brand color for active item highlighting; fall back to gray if too light for the sidebar
+    const hex = (settings.brand_color || '#3b82f6').replace('#', '');
+    const lum = (0.299 * parseInt(hex.substring(0, 2), 16)
+              + 0.587 * parseInt(hex.substring(2, 4), 16)
+              + 0.114 * parseInt(hex.substring(4, 6), 16)) / 255;
+    this.activeColor = lum > 0.85 ? '#6b7280' : settings.brand_color;
 
     // Apply feature flags
     this.featureSublabels = settings.feature_sublabels !== false;

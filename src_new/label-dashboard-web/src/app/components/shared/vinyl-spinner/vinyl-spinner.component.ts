@@ -38,7 +38,7 @@ import { Component } from '@angular/core';
   styles: [`
     :host {
       display: block;
-      color: var(--brand-color, #019d92);
+      color: var(--brand-spinner-color, #9ca3af);
       /* Default size — override with .vinyl-spinner--xs/sm/md/lg on the host */
       width: 48px;
       height: 48px;
