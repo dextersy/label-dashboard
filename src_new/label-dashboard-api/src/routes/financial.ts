@@ -66,7 +66,7 @@ router.post('/earnings/preview-csv', requireAdmin, upload.single('csv_file'), pr
 router.post('/earnings/preview-loyverse', requireAdmin, previewLoyverseEarnings);
 router.post('/earnings/preview-woocommerce', requireAdmin, previewWoocommerceEarnings);
 router.get('/earnings/csv', downloadEarningsCSV); // CSV route before :id route
-router.get('/earnings', getEarnings);
+router.get('/earnings', requireAdmin, getEarnings);
 router.get('/earnings/:id', getEarningById);
 router.get('/artists/:artist_id/earnings', getEarningsByArtist);
 

@@ -1498,45 +1498,16 @@ export const getEarnings = async (req: AuthRequest, res: Response) => {
     const pageSize = parseInt(limit as string);
     const offset = (pageNum - 1) * pageSize;
 
-    // Scope earnings: always by brand, and for non-admin users also by artist access.
-    // Brand scope is always enforced to prevent cross-brand data leaks.
+    // Brand scope: admin-only endpoint, scope to brand's releases and products
     const brandId = req.user.brand_id;
     const [brandReleaseIds, brandProductIds] = await Promise.all([
       Release.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.id)),
       Product.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((p: any) => p.id)),
     ]);
 
-    let allowedReleaseIds = brandReleaseIds;
-    let allowedProductIds = brandProductIds;
-
-    if (!req.user.is_admin) {
-      // Non-admin: further restrict to releases/products linked to accessible artists
-      const artistAccess = await ArtistAccess.findAll({
-        where: { user_id: req.user.id, status: 'Accepted' },
-        attributes: ['artist_id'],
-        raw: true
-      });
-      const accessibleArtistIds = artistAccess.map((a: any) => a.artist_id);
-
-      if (accessibleArtistIds.length === 0) {
-        return res.json({ earnings: [], pagination: { current_page: 1, total_pages: 0, total_count: 0, per_page: pageSize, has_next: false, has_prev: false } });
-      }
-
-      const [artistReleaseIds, artistProductIds] = await Promise.all([
-        ReleaseArtist.findAll({ where: { artist_id: { [Op.in]: accessibleArtistIds } }, attributes: ['release_id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.release_id)),
-        ProductArtist.findAll({ where: { artist_id: { [Op.in]: accessibleArtistIds } }, attributes: ['product_id'], raw: true }).then((rows: any[]) => rows.map((p: any) => p.product_id)),
-      ]);
-
-      // Intersect with brand IDs to enforce both brand + artist access
-      const artistReleaseSet = new Set(artistReleaseIds);
-      const artistProductSet = new Set(artistProductIds);
-      allowedReleaseIds = brandReleaseIds.filter(id => artistReleaseSet.has(id));
-      allowedProductIds = brandProductIds.filter(id => artistProductSet.has(id));
-    }
-
     const brandScope: any[] = [];
-    if (allowedReleaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: allowedReleaseIds } });
-    if (allowedProductIds.length > 0) brandScope.push({ product_id: { [Op.in]: allowedProductIds } });
+    if (brandReleaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: brandReleaseIds } });
+    if (brandProductIds.length > 0) brandScope.push({ product_id: { [Op.in]: brandProductIds } });
 
     if (brandScope.length === 0) {
       return res.json({ earnings: [], pagination: { current_page: 1, total_pages: 0, total_count: 0, per_page: pageSize, has_next: false, has_prev: false } });
