@@ -551,7 +551,7 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
 }
 
 function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
-  const isVariable = product.has_variants && product.variants?.length > 1;
+  const isVariable = product.has_variants && product.variants?.length > 0;
   const type = isVariable ? 'variable' : 'simple';
 
   const categories = (product.categories ?? [])
@@ -579,10 +579,16 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
     description: product.description ?? '',
     short_description: '',
     sku: product.sku ?? '',
-    regular_price: product.price != null ? String(product.price) : '',
     categories,
     images,
   };
+
+  // Variable products use per-variation pricing; setting regular_price on the
+  // parent causes WC to surface a misleading price and can make it look like
+  // every variation requires a price override in the dashboard.
+  if (!isVariable) {
+    base.regular_price = product.price != null ? String(product.price) : '';
+  }
 
   // For variable products, stock is managed at the variation level — not the product level.
   if (!isVariable && inventoryQty != null) {
@@ -1857,7 +1863,38 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
 
     if (targetWcId) {
       // Update existing WC product
-      const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      const payload: any = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+
+      // Preserve existing WC image IDs to avoid re-sideloading (which can leave
+      // orphaned media items — "uploaded to WP but not attached to the product").
+      // When the image count hasn't changed, keep the existing WC IDs.
+      // When images were added, keep existing IDs and sideload only the new ones.
+      try {
+        const wcGet = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${targetWcId}`, wcKey, wcSecret, 'GET');
+        if (wcGet.status >= 200 && wcGet.status < 300 && Array.isArray(wcGet.body?.images)) {
+          const wcImages: Array<{ id: number; src: string }> = wcGet.body.images;
+          const dashImages: Array<{ src: string }> = payload.images ?? [];
+
+          if (dashImages.length > 0 && wcImages.length > 0) {
+            if (dashImages.length <= wcImages.length) {
+              // Same or fewer images — keep existing WC IDs (trimmed to new count)
+              payload.images = wcImages.slice(0, dashImages.length).map((img: any) => ({ id: img.id }));
+            } else {
+              // More images than WC has — keep existing IDs, sideload new ones
+              const merged: Array<{ id?: number; src?: string }> = wcImages.map((img: any) => ({ id: img.id }));
+              for (let i = wcImages.length; i < dashImages.length; i++) {
+                merged.push({ src: dashImages[i].src });
+              }
+              payload.images = merged;
+            }
+          }
+          // dashImages empty → payload.images stays empty → clears WC images (intentional)
+          // wcImages empty → payload.images stays as { src } array → sideloads fresh (correct)
+        }
+      } catch (imgErr) {
+        console.warn('[pushProductToWoocommerce] Could not fetch existing WC images, will re-upload:', imgErr);
+      }
+
       console.log(`[pushProductToWoocommerce] PUT product start — wc_id=${targetWcId} t=${Date.now()}`);
       const result = await wcRequest(
         `${storeUrl}/wp-json/wc/v3/products/${targetWcId}`,
