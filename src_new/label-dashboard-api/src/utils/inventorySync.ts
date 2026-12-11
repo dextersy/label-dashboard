@@ -1263,14 +1263,22 @@ export async function pushFullProductToWooCommerce(productId: number): Promise<v
         }
       }
 
-      // Delete orphaned WC variations
+      // Delete orphaned WC variations — use DB as source of truth to avoid
+      // deleting variations whose push simply failed.
+      const dbVariants = await ProductVariant.findAll({
+        where: { product_id: productId },
+        attributes: ['woocommerce_id'],
+      });
+      const ownedWcIds = new Set<number>(
+        (dbVariants as any[]).filter((v) => v.woocommerce_id).map((v) => v.woocommerce_id),
+      );
       const wcVarList = await wcRequest(
         `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations?per_page=100`,
         wcKey, wcSecret, 'GET',
       );
       if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
         for (const wcv of wcVarList.body) {
-          if (!pushedWcVarIds.has(wcv.id)) {
+          if (!ownedWcIds.has(wcv.id)) {
             await wcRequest(
               `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcv.id}?force=true`,
               wcKey, wcSecret, 'DELETE',

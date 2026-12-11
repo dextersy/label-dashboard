@@ -2012,7 +2012,9 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
         }
       }
 
-      // Delete WC variations that no longer exist in the dashboard (deleted or revised away)
+      // Delete WC variations that no longer exist in the dashboard (deleted or revised away).
+      // Use the DB as source of truth (not pushedWcVarIds) to avoid deleting variations
+      // whose push simply failed — only delete if no dashboard variant owns that WC ID.
       if (!isNewWcProduct) {
         try {
           const wcVarList = await wcRequest(
@@ -2020,9 +2022,18 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
             wcKey, wcSecret, 'GET',
           );
           if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
+            // Collect all woocommerce_ids currently claimed by dashboard variants
+            const dbVariants = await ProductVariant.findAll({
+              where: { product_id: dpJson.id },
+              attributes: ['woocommerce_id'],
+            });
+            const ownedWcIds = new Set<number>(
+              (dbVariants as any[]).filter((v) => v.woocommerce_id).map((v) => v.woocommerce_id),
+            );
+
             const deletedWcIds: number[] = [];
             for (const wcv of wcVarList.body) {
-              if (!pushedWcVarIds.has(wcv.id)) {
+              if (!ownedWcIds.has(wcv.id)) {
                 console.log(`[pushProductToWoocommerce] DELETE orphaned WC variation ${wcv.id}`);
                 await wcRequest(
                   `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
