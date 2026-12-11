@@ -1500,34 +1500,10 @@ export const getEarnings = async (req: AuthRequest, res: Response) => {
 
     // Scope earnings by brand, and for non-admin users also by artist access
     const brandId = req.user.brand_id;
-
-    let allowedReleaseIds: number[];
-    let allowedProductIds: number[];
-
-    if (req.user.is_admin) {
-      // Admin: all releases and products for this brand
-      [allowedReleaseIds, allowedProductIds] = await Promise.all([
-        Release.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.id)),
-        Product.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((p: any) => p.id)),
-      ]);
-    } else {
-      // Non-admin: only releases/products linked to artists the user has access to
-      const artistAccess = await ArtistAccess.findAll({
-        where: { user_id: req.user.id, status: 'Accepted' },
-        attributes: ['artist_id'],
-        raw: true
-      });
-      const accessibleArtistIds = artistAccess.map((a: any) => a.artist_id);
-
-      if (accessibleArtistIds.length === 0) {
-        return res.json({ earnings: [], pagination: { current_page: 1, total_pages: 0, total_count: 0, per_page: pageSize, has_next: false, has_prev: false } });
-      }
-
-      [allowedReleaseIds, allowedProductIds] = await Promise.all([
-        ReleaseArtist.findAll({ where: { artist_id: { [Op.in]: accessibleArtistIds } }, attributes: ['release_id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.release_id)),
-        ProductArtist.findAll({ where: { artist_id: { [Op.in]: accessibleArtistIds } }, attributes: ['product_id'], raw: true }).then((rows: any[]) => rows.map((p: any) => p.product_id)),
-      ]);
-    }
+    const [brandReleaseIds, brandProductIds] = await Promise.all([
+      Release.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.id)),
+      Product.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((p: any) => p.id)),
+    ]);
 
     const brandScope: any[] = [];
     if (allowedReleaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: allowedReleaseIds } });

@@ -36,6 +36,14 @@ export class AiChatService {
   navigate$ = new Subject<string>();
 
   constructor(private authService: AuthService) {
+    // Clear chat session when user logs out or changes
+    this.authService.currentUser.subscribe(user => {
+      if (!user) {
+        // User logged out — clear session to prevent token leaking across users
+        this.clearOnLogout();
+      }
+    });
+
     // Restore session from sessionStorage (persists across page refresh, not across logins)
     this.sessionId = sessionStorage.getItem('ai_chat_session_id');
     const savedMessages = sessionStorage.getItem('ai_chat_messages');

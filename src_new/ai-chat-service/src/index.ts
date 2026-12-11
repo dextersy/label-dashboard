@@ -26,6 +26,7 @@ app.use(express.json());
 // Context is retained across messages via Claude's built-in session resume.
 interface Session {
   claudeSessionId: string | null;
+  userName: string;  // Track which user owns this session
   lastActivity: number;
 }
 
@@ -104,15 +105,19 @@ app.post('/chat', async (req, res) => {
   }
   console.log(`[Chat] User: ${userContext.name}, Admin: ${userContext.isAdmin}`);
 
-  // Get or create session
+  // Get or create session — invalidate if the user changed (security: prevent token leaking)
   const sessionKey = frontendSessionId || uuidv4();
-  const isExisting = sessions.has(sessionKey);
-  if (!isExisting) {
-    sessions.set(sessionKey, { claudeSessionId: null, lastActivity: Date.now() });
+  const existing = sessions.get(sessionKey);
+  if (existing && existing.userName !== userContext.name) {
+    console.log(`[Chat] User changed on session ${sessionKey.substring(0, 8)} — resetting`);
+    sessions.delete(sessionKey);
+  }
+  if (!sessions.has(sessionKey)) {
+    sessions.set(sessionKey, { claudeSessionId: null, userName: userContext.name, lastActivity: Date.now() });
   }
   const session = sessions.get(sessionKey)!;
   session.lastActivity = Date.now();
-  console.log(`[Chat] Session key: ${sessionKey.substring(0, 8)}, existing: ${isExisting}, claudeSessionId: ${session.claudeSessionId ? 'yes' : 'null'}, frontendSessionId: ${frontendSessionId ? frontendSessionId.substring(0, 8) : 'null'}`);
+  console.log(`[Chat] Session: ${sessionKey.substring(0, 8)}, resume: ${session.claudeSessionId ? 'yes' : 'no'}`);
 
   // Set up SSE
   res.setHeader('Content-Type', 'text/event-stream');
@@ -122,7 +127,7 @@ app.post('/chat', async (req, res) => {
   res.flushHeaders();
 
   // Build system prompt
-  const systemPrompt = buildSystemPrompt(API_BASE_URL, userContext);
+  const systemPrompt = buildSystemPrompt(API_BASE_URL, token, userContext);
 
   // Write system prompt and message to temp files to avoid shell escaping
   const promptPath = path.join(os.tmpdir(), `ai-chat-prompt-${sessionKey}.txt`);
@@ -199,6 +204,8 @@ app.post('/chat', async (req, res) => {
           for (const block of msg.message.content) {
             if (block.type === 'text' && block.text) {
               res.write(`data: ${JSON.stringify({ type: 'text', content: block.text })}\n\n`);
+            } else if (block.type === 'tool_use') {
+              console.log(`[Chat] Tool call: ${block.name} ${JSON.stringify(block.input).substring(0, 300)}`);
             }
           }
         } else if (msg.type === 'result') {
@@ -217,6 +224,20 @@ app.post('/chat', async (req, res) => {
           if (msg.type === 'system' && msg.subtype === 'init') {
             const mcpStatuses = (msg.mcp_servers || []).map((s: any) => `${s.name}:${s.status}`);
             console.log(`[Chat] MCP servers: ${mcpStatuses.join(', ')}`);
+          }
+          if (msg.type === 'user' && msg.tool_use_result) {
+            // Log tool call results (API responses, errors)
+            const result = typeof msg.tool_use_result === 'string'
+              ? msg.tool_use_result.substring(0, 300)
+              : JSON.stringify(msg.tool_use_result).substring(0, 300);
+            console.log(`[Chat] Tool result: ${result}`);
+          } else if (msg.type === 'assistant' && msg.message?.content) {
+            // Log tool use requests (what Claude is calling)
+            for (const block of msg.message.content) {
+              if (block.type === 'tool_use') {
+                console.log(`[Chat] Tool call: ${block.name} ${JSON.stringify(block.input).substring(0, 200)}`);
+              }
+            }
           }
           console.log(`[Chat] Stream: ${msg.type}/${msg.subtype || ''}`);
         }
