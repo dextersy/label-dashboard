@@ -536,6 +536,23 @@ export async function pushProductChangesToWooCommerce(
         await product.save();
       }
     }
+
+    // When the product price changes, also update WC variations that inherit
+    // the product price (no price_override set). WC ignores regular_price on
+    // variable product parents — only per-variation prices matter.
+    if ('price' in changes && (product as any).has_variants) {
+      const newPrice = changes.price != null ? String(changes.price) : '';
+      const variants = await ProductVariant.findAll({ where: { product_id: productId } });
+      for (const v of variants as any[]) {
+        if (v.price_override != null) continue; // has its own override — skip
+        if (!v.woocommerce_id) continue;
+        const varUrl = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${v.woocommerce_id}`;
+        const varResult = await wcPut(varUrl, wcKey, wcSecret, { regular_price: newPrice });
+        if (varResult.status < 200 || varResult.status >= 300) {
+          console.warn(`[inventorySync] WC variation ${v.woocommerce_id} price PUT failed (${varResult.status})`);
+        }
+      }
+    }
   } catch (err) {
     console.error('[inventorySync] pushProductChangesToWooCommerce error:', err);
   }
