@@ -311,7 +311,7 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     // Price: WC populates wcp.price for variable products too (shows the min variation price),
     // so we compare it against the dashboard base price for all product types.
     const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
-    const rawWcPrice = wcp.regular_price || wcp.price;
+    const rawWcPrice = wcp.sale_price || wcp.regular_price || wcp.price;
     const wcPrice = rawWcPrice ? parseFloat(rawWcPrice).toFixed(2) : null;
     if (fieldConflict(dpPrice, wcPrice)) {
       conflicting.push({ field: 'price', dashboard_value: dpPrice, external_value: wcPrice });
