@@ -1,0 +1,27 @@
+{
+  "name": "product-sync-checker-lambda",
+  "version": "1.0.0",
+  "description": "AWS Lambda function that checks all synced products for conflicts against WooCommerce/Loyverse and emails brand admins with a detailed report.",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "test:local": "npm run build && node dist/local-test.js",
+    "package": "npm run build && bestzip product-sync-checker.zip dist node_modules package.json",
+    "deploy": "npm run package && aws lambda update-function-code --function-name product-sync-checker --zip-file fileb://product-sync-checker.zip"
+  },
+  "keywords": ["aws", "lambda", "product", "sync", "woocommerce", "loyverse"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.11.0",
+    "nodemailer": "^9.0.3"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.140",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^6.4.17",
+    "bestzip": "^2.2.1",
+    "dotenv": "^16.4.5",
+    "typescript": "^5.5.3"
+  }
+}
