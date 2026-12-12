@@ -1,0 +1,654 @@
+/**
+ * productSyncCheckerController.ts
+ *
+ * Returns a structured conflict report for all brands that have WooCommerce
+ * or Loyverse sync enabled. Email sending is handled by the Lambda job.
+ *
+ * System endpoint: GET /api/system/product-sync-conflicts
+ *
+ * Conflict types checked:
+ *   - Product info: name, SKU, price, status — with actual dashboard vs external values
+ *   - Inventory: stock quantity for simple AND variable products/variants
+ *     (checked per variant at the configured sync location)
+ */
+
+import { Request, Response } from 'express';
+import http from 'http';
+import https from 'https';
+import { URL } from 'url';
+import { Op } from 'sequelize';
+import {
+  Brand,
+  Product,
+  ProductVariant,
+  ProductInventory,
+  User,
+} from '../models/index';
+import { getBrandFrontendUrl } from '../utils/brandUtils';
+
+// ---------------------------------------------------------------------------
+// HTTP helpers
+// ---------------------------------------------------------------------------
+
+function wcRequest(
+  urlStr: string,
+  key: string,
+  secret: string,
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const isHttp = urlStr.startsWith('http://');
+    let resolvedUrl = urlStr;
+    const extraHeaders: Record<string, string> = {};
+    if (isHttp) {
+      const sep = urlStr.includes('?') ? '&' : '?';
+      resolvedUrl = `${urlStr}${sep}consumer_key=${encodeURIComponent(key)}&consumer_secret=${encodeURIComponent(secret)}`;
+    } else {
+      extraHeaders['Authorization'] = `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}`;
+    }
+
+    const parsed = new URL(resolvedUrl);
+    const isHttps = parsed.protocol === 'https:';
+    const transport = isHttps ? https : http;
+    const isLocalDev = parsed.hostname === 'localhost'
+      || /^127\./.test(parsed.hostname)
+      || parsed.hostname.endsWith('.local');
+    const options: any = {
+      hostname: parsed.hostname,
+      port: parsed.port || (isHttps ? 443 : 80),
+      path: parsed.pathname + parsed.search,
+      method: 'GET',
+      headers: { ...extraHeaders, Accept: 'application/json' },
+      timeout: 30000,
+      ...(isHttps && isLocalDev ? { rejectUnauthorized: false } : {}),
+    };
+
+    const req = transport.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        let body: any = {};
+        try { body = JSON.parse(data); } catch { body = {}; }
+        resolve({ status: res.statusCode ?? 0, body });
+      });
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('WC request timed out')); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function fetchAllWcPages(baseUrl: string, key: string, secret: string): Promise<any[]> {
+  const items: any[] = [];
+  let page = 1;
+  const perPage = 100;
+  while (true) {
+    const url = `${baseUrl}?per_page=${perPage}&page=${page}`;
+    const result = await wcRequest(url, key, secret);
+    if (result.status !== 200 || !Array.isArray(result.body) || result.body.length === 0) {
+      if (result.status !== 200) {
+        throw new Error(`WC API returned HTTP ${result.status}: ${JSON.stringify(result.body).slice(0, 200)}`);
+      }
+      break;
+    }
+    items.push(...result.body);
+    if (result.body.length < perPage || items.length >= 2000) break;
+    page++;
+  }
+  return items;
+}
+
+async function fetchWcVariations(baseUrl: string, key: string, secret: string, wcProductId: number): Promise<any[]> {
+  return fetchAllWcPages(`${baseUrl}/${wcProductId}/variations`, key, secret);
+}
+
+function loyverseRequest(
+  apiKey: string,
+  path: string,
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const LOYVERSE_API_BASE = 'https://api.loyverse.com/v1.0';
+    const url = path.startsWith('http') ? path : `${LOYVERSE_API_BASE}${path}`;
+    const parsed = new URL(url);
+    const options: any = {
+      hostname: parsed.hostname,
+      port: parsed.port || 443,
+      path: parsed.pathname + parsed.search,
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      timeout: 15000,
+    };
+
+    const req = https.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => {
+        let body: any = {};
+        try { body = JSON.parse(data); } catch { body = {}; }
+        resolve({ status: res.statusCode ?? 0, body });
+      });
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('Loyverse request timed out')); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function fetchAllLoyverseItems(apiKey: string): Promise<any[]> {
+  const items: any[] = [];
+  let cursor: string | null = null;
+  while (true) {
+    const path = `/items?limit=250${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+    const result = await loyverseRequest(apiKey, path);
+    if (result.status !== 200 || !Array.isArray(result.body?.items)) {
+      if (result.status !== 200) {
+        throw new Error(`Loyverse API returned HTTP ${result.status}: ${JSON.stringify(result.body).slice(0, 200)}`);
+      }
+      break;
+    }
+    items.push(...result.body.items);
+    cursor = result.body.cursor ?? null;
+    if (!cursor || items.length >= 5000) break;
+  }
+  return items;
+}
+
+// ---------------------------------------------------------------------------
+// Field comparison helpers
+// ---------------------------------------------------------------------------
+
+function isEmpty(v: any): boolean {
+  return v == null || v === '';
+}
+
+/** Returns true only when both sides have a non-empty value that differs. */
+function fieldConflict(dashVal: any, extVal: any): boolean {
+  if (isEmpty(dashVal) || isEmpty(extVal)) return false;
+  return String(dashVal).trim() !== String(extVal).trim();
+}
+
+function normalizeWcStatus(dashStatus: string): string {
+  return dashStatus === 'active' ? 'publish' : 'draft';
+}
+
+/** Decode common HTML entities that WooCommerce encodes in text fields (e.g. &amp; → &). */
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
+// ---------------------------------------------------------------------------
+// Types — exported so the Lambda can type the API response
+// ---------------------------------------------------------------------------
+
+export interface ConflictingField {
+  field: string;
+  dashboard_value: string | null;
+  external_value: string | null;
+}
+
+export interface ProductConflict {
+  product_id: number;
+  product_name: string;
+  external_id: string | number;
+  conflicting_fields: ConflictingField[];
+}
+
+export interface InventoryConflict {
+  product_id: number;
+  product_name: string;
+  variant_id: number | null;
+  variant_label: string | null;
+  dashboard_qty: number;
+  external_qty: number;
+}
+
+export interface PlatformCheckResult {
+  platform: 'woocommerce' | 'loyverse';
+  total_checked: number;
+  error: string | null;
+  product_conflicts: ProductConflict[];
+  inventory_conflicts: InventoryConflict[];
+}
+
+export interface BrandConflictReport {
+  brand_id: number;
+  brand_name: string;
+  logo_url: string | null;
+  brand_color: string | null;
+  dashboard_url: string;
+  admin_emails: string[];
+  has_conflicts: boolean;
+  platforms: PlatformCheckResult[];
+}
+
+export interface SyncConflictsResponse {
+  checked_at: string;
+  duration_ms: number;
+  brands: BrandConflictReport[];
+}
+
+// ---------------------------------------------------------------------------
+// WooCommerce brand check
+// ---------------------------------------------------------------------------
+
+async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
+  const result: PlatformCheckResult = {
+    platform: 'woocommerce',
+    total_checked: 0,
+    error: null,
+    product_conflicts: [],
+    inventory_conflicts: [],
+  };
+
+  const products = await Product.findAll({
+    where: {
+      brand_id: brand.id,
+      sync_to_woocommerce: true,
+      woocommerce_id: { [Op.not]: null },
+      status: 'active',
+    },
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variants',
+        required: false,
+        where: { woocommerce_id: { [Op.not]: null }, status: 'active' },
+        attributes: ['id', 'sku', 'woocommerce_id'],
+      },
+    ],
+    attributes: [
+      'id', 'name', 'sku', 'price', 'status',
+      'woocommerce_id', 'track_inventory', 'woocommerce_inventory_location_id',
+      'has_variants',
+    ],
+  });
+
+  if (products.length === 0) return result;
+
+  const wcBaseUrl = `${(brand.woocommerce_url as string).replace(/\/$/, '')}/wp-json/wc/v3/products`;
+  let wcProducts: any[];
+  try {
+    wcProducts = await fetchAllWcPages(
+      wcBaseUrl,
+      brand.woocommerce_consumer_key,
+      brand.woocommerce_consumer_secret,
+    );
+  } catch (err: any) {
+    result.error = `Could not reach WooCommerce: ${err.message}`;
+    console.error(`[product-sync-checker] WC fetch failed for brand ${brand.id}:`, err.message);
+    return result;
+  }
+
+  const wcById = new Map<number, any>(wcProducts.map((p) => [p.id, p]));
+
+  for (const dp of products) {
+    const wcp = wcById.get(dp.woocommerce_id!);
+    if (!wcp) continue; // product missing on WC — orphan cleanup is handled by the sync job
+
+    result.total_checked++;
+
+    // --- product info conflicts ---
+    const conflicting: ConflictingField[] = [];
+
+    // Decode HTML entities from WC text fields (WC encodes & as &amp; etc.)
+    const wcName = decodeHtmlEntities(wcp.name ?? '');
+    const wcSku = decodeHtmlEntities(wcp.sku ?? '');
+
+    if (fieldConflict(dp.name, wcName)) {
+      conflicting.push({ field: 'name', dashboard_value: dp.name, external_value: wcName });
+    }
+
+    if (fieldConflict(dp.sku, wcSku)) {
+      conflicting.push({ field: 'sku', dashboard_value: dp.sku ?? null, external_value: wcSku || null });
+    }
+
+    // Price: WC populates wcp.price for variable products too (shows the min variation price),
+    // so we compare it against the dashboard base price for all product types.
+    const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+    const rawWcPrice = wcp.regular_price || wcp.price;
+    const wcPrice = rawWcPrice ? parseFloat(rawWcPrice).toFixed(2) : null;
+    if (fieldConflict(dpPrice, wcPrice)) {
+      conflicting.push({ field: 'price', dashboard_value: dpPrice, external_value: wcPrice });
+    }
+
+    const dpStatusWc = normalizeWcStatus(dp.status);
+    if (fieldConflict(dpStatusWc, wcp.status)) {
+      conflicting.push({ field: 'status', dashboard_value: dpStatusWc, external_value: wcp.status });
+    }
+
+    if (conflicting.length > 0) {
+      result.product_conflicts.push({
+        product_id: dp.id,
+        product_name: dp.name,
+        external_id: dp.woocommerce_id!,
+        conflicting_fields: conflicting,
+      });
+    }
+
+    if (!dp.track_inventory || dp.woocommerce_inventory_location_id == null) continue;
+
+    if (!dp.has_variants) {
+      // Simple product inventory
+      if (wcp.manage_stock === true && wcp.stock_quantity != null) {
+        const invRow = await ProductInventory.findOne({
+          where: { product_id: dp.id, location_id: dp.woocommerce_inventory_location_id, variant_id: null },
+          attributes: ['quantity'],
+        });
+        const dashQty = invRow?.quantity ?? 0;
+        const wcQty = wcp.stock_quantity as number;
+        if (dashQty !== wcQty) {
+          result.inventory_conflicts.push({
+            product_id: dp.id, product_name: dp.name,
+            variant_id: null, variant_label: null,
+            dashboard_qty: dashQty, external_qty: wcQty,
+          });
+        }
+      }
+    } else {
+      // Variable product — check each variant
+      const variants: any[] = (dp as any).variants ?? [];
+      if (variants.length === 0) continue;
+
+      let wcVariations: any[];
+      try {
+        wcVariations = await fetchWcVariations(
+          wcBaseUrl, brand.woocommerce_consumer_key, brand.woocommerce_consumer_secret, dp.woocommerce_id!,
+        );
+      } catch {
+        continue; // skip inventory for this product on API error
+      }
+
+      const wcVarById = new Map<number, any>(wcVariations.map((v) => [v.id, v]));
+
+      for (const variant of variants) {
+        if (!variant.woocommerce_id) continue;
+        const wcVar = wcVarById.get(variant.woocommerce_id);
+        if (!wcVar || wcVar.manage_stock !== true || wcVar.stock_quantity == null) continue;
+
+        const invRow = await ProductInventory.findOne({
+          where: { product_id: dp.id, location_id: dp.woocommerce_inventory_location_id, variant_id: variant.id },
+          attributes: ['quantity'],
+        });
+        const dashQty = invRow?.quantity ?? 0;
+        const wcQty = wcVar.stock_quantity as number;
+        if (dashQty !== wcQty) {
+          result.inventory_conflicts.push({
+            product_id: dp.id, product_name: dp.name,
+            variant_id: variant.id,
+            variant_label: variant.sku ?? `Variant #${variant.id}`,
+            dashboard_qty: dashQty, external_qty: wcQty,
+          });
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Loyverse brand check
+// ---------------------------------------------------------------------------
+
+async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
+  const result: PlatformCheckResult = {
+    platform: 'loyverse',
+    total_checked: 0,
+    error: null,
+    product_conflicts: [],
+    inventory_conflicts: [],
+  };
+
+  const products = await Product.findAll({
+    where: {
+      brand_id: brand.id,
+      sync_to_loyverse: true,
+      loyverse_id: { [Op.not]: null },
+      status: 'active',
+    },
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variants',
+        required: false,
+        where: { loyverse_id: { [Op.not]: null }, status: 'active' },
+        attributes: ['id', 'sku', 'loyverse_id'],
+      },
+    ],
+    attributes: [
+      'id', 'name', 'sku', 'price', 'status',
+      'loyverse_id', 'track_inventory', 'loyverse_inventory_location_id',
+      'has_variants',
+    ],
+  });
+
+  if (products.length === 0) return result;
+
+  let loyverseItems: any[];
+  try {
+    loyverseItems = await fetchAllLoyverseItems(brand.loyverse_api_key);
+  } catch (err: any) {
+    result.error = `Could not reach Loyverse: ${err.message}`;
+    console.error(`[product-sync-checker] Loyverse fetch failed for brand ${brand.id}:`, err.message);
+    return result;
+  }
+
+  const loyById = new Map<string, any>(loyverseItems.map((i) => [i.id, i]));
+
+  for (const dp of products) {
+    const loy = loyById.get(dp.loyverse_id!);
+    if (!loy) continue;
+
+    result.total_checked++;
+
+    // --- product info conflicts ---
+    const conflicting: ConflictingField[] = [];
+
+    const loyName = decodeHtmlEntities(loy.item_name ?? '');
+    if (fieldConflict(dp.name, loyName)) {
+      conflicting.push({ field: 'name', dashboard_value: dp.name, external_value: loyName });
+    }
+
+    // Loyverse stores price on variants — loy.variants[0] holds the base/default price
+    // for both simple and variable products.
+    const loyDefaultVariant = Array.isArray(loy.variants) ? loy.variants[0] : null;
+    if (loyDefaultVariant) {
+      const loyPrice = loyDefaultVariant.default_price != null
+        ? parseFloat(String(loyDefaultVariant.default_price)).toFixed(2)
+        : null;
+      const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+      if (fieldConflict(dpPrice, loyPrice)) {
+        conflicting.push({ field: 'price', dashboard_value: dpPrice, external_value: loyPrice });
+      }
+    }
+
+    // Loyverse only has ACTIVE / DELETED — no draft state.
+    // Only flag when Loyverse says DELETED but our product is still active.
+    if (loy.status === 'DELETED' && dp.status === 'active') {
+      conflicting.push({
+        field: 'status',
+        dashboard_value: 'active',
+        external_value: 'DELETED (removed from Loyverse)',
+      });
+    }
+
+    if (conflicting.length > 0) {
+      result.product_conflicts.push({
+        product_id: dp.id,
+        product_name: dp.name,
+        external_id: dp.loyverse_id!,
+        conflicting_fields: conflicting,
+      });
+    }
+
+    if (!dp.track_inventory || dp.loyverse_inventory_location_id == null || !brand.loyverse_store_id) continue;
+
+    // One Loyverse inventory request covers all variants for the item
+    let inventoryLevels: any[] = [];
+    try {
+      const invRes = await loyverseRequest(
+        brand.loyverse_api_key,
+        `/inventory?item_id=${dp.loyverse_id}&store_id=${brand.loyverse_store_id}`,
+      );
+      if (invRes.status === 200 && Array.isArray(invRes.body?.inventory_levels)) {
+        inventoryLevels = invRes.body.inventory_levels;
+      }
+    } catch {
+      continue; // non-fatal
+    }
+
+    if (inventoryLevels.length === 0) continue;
+
+    if (!dp.has_variants) {
+      // Simple product — one Loyverse variant
+      const loyVariant = Array.isArray(loy.variants) ? loy.variants[0] : null;
+      if (!loyVariant) continue;
+      const level = inventoryLevels.find((l: any) => l.variant_id === loyVariant.id);
+      if (level == null || level.in_stock == null) continue;
+
+      const invRow = await ProductInventory.findOne({
+        where: { product_id: dp.id, location_id: dp.loyverse_inventory_location_id, variant_id: null },
+        attributes: ['quantity'],
+      });
+      const dashQty = invRow?.quantity ?? 0;
+      const loyQty = Math.round(level.in_stock as number);
+      if (dashQty !== loyQty) {
+        result.inventory_conflicts.push({
+          product_id: dp.id, product_name: dp.name,
+          variant_id: null, variant_label: null,
+          dashboard_qty: dashQty, external_qty: loyQty,
+        });
+      }
+    } else {
+      // Variable product — check each variant
+      const variants: any[] = (dp as any).variants ?? [];
+      if (variants.length === 0) continue;
+
+      const loyLevelByVariantId = new Map<string, any>(
+        inventoryLevels.map((l: any) => [l.variant_id, l]),
+      );
+
+      for (const variant of variants) {
+        if (!variant.loyverse_id) continue;
+        const level = loyLevelByVariantId.get(variant.loyverse_id);
+        if (level == null || level.in_stock == null) continue;
+
+        const invRow = await ProductInventory.findOne({
+          where: { product_id: dp.id, location_id: dp.loyverse_inventory_location_id, variant_id: variant.id },
+          attributes: ['quantity'],
+        });
+        const dashQty = invRow?.quantity ?? 0;
+        const loyQty = Math.round(level.in_stock as number);
+        if (dashQty !== loyQty) {
+          result.inventory_conflicts.push({
+            product_id: dp.id, product_name: dp.name,
+            variant_id: variant.id,
+            variant_label: variant.sku ?? `Variant #${variant.id}`,
+            dashboard_qty: dashQty, external_qty: loyQty,
+          });
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// System endpoint handler — returns structured conflict data, no email sending
+// ---------------------------------------------------------------------------
+
+export const getProductSyncConflicts = async (req: Request, res: Response): Promise<void> => {
+  const startedAt = Date.now();
+
+  try {
+    const brands = await Brand.findAll({
+      where: {
+        [Op.or]: [
+          { woocommerce_enabled: true },
+          { loyverse_enabled: true },
+        ],
+      },
+      attributes: [
+        'id', 'brand_name', 'logo_url', 'brand_color',
+        'woocommerce_enabled', 'woocommerce_url',
+        'woocommerce_consumer_key', 'woocommerce_consumer_secret',
+        'loyverse_enabled', 'loyverse_api_key', 'loyverse_store_id',
+      ],
+    });
+
+    console.log(`[product-sync-checker] Checking ${brands.length} brand(s)…`);
+
+    const reports: BrandConflictReport[] = [];
+
+    for (const brand of brands) {
+      const platforms: PlatformCheckResult[] = [];
+
+      if (
+        brand.woocommerce_enabled &&
+        brand.woocommerce_url &&
+        brand.woocommerce_consumer_key &&
+        brand.woocommerce_consumer_secret
+      ) {
+        const r = await checkBrandWooCommerce(brand);
+        platforms.push(r);
+      }
+
+      if (brand.loyverse_enabled && brand.loyverse_api_key) {
+        const r = await checkBrandLoyverse(brand);
+        platforms.push(r);
+      }
+
+      const hasConflicts = platforms.some(
+        (p) => p.product_conflicts.length > 0 || p.inventory_conflicts.length > 0,
+      );
+
+      // Fetch admin emails
+      const adminUsers = await User.findAll({
+        where: { brand_id: brand.id, is_admin: true },
+        attributes: ['email_address'],
+      });
+      const adminEmails = adminUsers
+        .map((u: any) => u.email_address as string)
+        .filter(Boolean);
+
+      // Resolve dashboard URL (best-effort)
+      let dashboardUrl = '';
+      try {
+        dashboardUrl = await getBrandFrontendUrl(brand.id);
+      } catch {
+        dashboardUrl = process.env.FRONTEND_URL ?? '';
+      }
+
+      reports.push({
+        brand_id: brand.id,
+        brand_name: brand.brand_name,
+        logo_url: brand.logo_url ?? null,
+        brand_color: brand.brand_color ?? null,
+        dashboard_url: dashboardUrl,
+        admin_emails: adminEmails,
+        has_conflicts: hasConflicts,
+        platforms,
+      });
+    }
+
+    const response: SyncConflictsResponse = {
+      checked_at: new Date().toISOString(),
+      duration_ms: Date.now() - startedAt,
+      brands: reports,
+    };
+
+    console.log(`[product-sync-checker] Done in ${response.duration_ms}ms. Brands with conflicts: ${reports.filter((r) => r.has_conflicts).length}/${brands.length}`);
+
+    res.json(response);
+  } catch (err: any) {
+    console.error('[product-sync-checker] Fatal error:', err);
+    res.status(500).json({ error: err.message ?? 'Internal error' });
+  }
+};

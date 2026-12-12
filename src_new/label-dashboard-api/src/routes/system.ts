@@ -17,6 +17,7 @@ import {
   processLabelAutoPayouts,
   processPendingDowngrades,
 } from '../controllers/systemController';
+import { getProductSyncConflicts } from '../controllers/productSyncCheckerController';
 import {
   getSSLDomains,
   getSSLCertDomains,
@@ -64,6 +65,7 @@ router.post('/task-digest/create-notifications', createTaskDigestNotifications);
 router.post('/process-artist-payouts', processArtistPayouts);
 router.post('/process-label-autopayouts', processLabelAutoPayouts);
 router.post('/process-pending-downgrades', processPendingDowngrades);
+router.get('/product-sync-conflicts', getProductSyncConflicts);
 
 // SSL domain management endpoints
 router.get('/ssl-domains', getSSLDomains);
