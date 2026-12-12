@@ -61,9 +61,8 @@
     &.active,
     &.active:focus,
     &.active:focus-visible {
-      color: var(--brand-color, var(--brand-color, #3b82f6));
-      border-left-color: var(--brand-color, var(--brand-color, #3b82f6));
-      background: rgba(0, 0, 0, 0.05);
+      color: var(--brand-spinner-color, #3b82f6);
+      border-left-color: var(--brand-spinner-color, #3b82f6);
     }
 
     &:disabled {
@@ -200,8 +199,8 @@
 
       &.active {
         border-left-color: transparent;
-        border-bottom-color: var(--brand-color, #7c3aed);
-        color: var(--brand-color, #7c3aed);
+        border-bottom-color: var(--brand-spinner-color, #7c3aed);
+        color: var(--brand-spinner-color, #7c3aed);
         background: rgba(0, 0, 0, 0.04);
       }
 
