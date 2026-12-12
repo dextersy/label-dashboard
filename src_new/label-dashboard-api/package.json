@@ -77,7 +77,11 @@
     "nodemon": "^3.1.10",
     "tsx": "^4.21.0"
   },
-  "overrides": {},
+  "overrides": {
+    "adm-zip": "^0.6.1",
+    "unzipper": "^0.12.5",
+    "esbuild": "^0.28.2"
+  },
   "optionalDependencies": {
     "@tensorflow/tfjs-node": "^4.22.0"
   }
