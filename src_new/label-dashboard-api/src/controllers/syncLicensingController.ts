@@ -1,6 +1,10 @@
 import { Request, Response } from 'express';
 import { Op } from 'sequelize';
-import archiver from 'archiver';
+import type { ZipArchive as ZipArchiveType } from 'archiver';
+const getZipArchive = async (opts: ConstructorParameters<typeof ZipArchiveType>[0]): Promise<ZipArchiveType> => {
+  const { ZipArchive } = await import('archiver');
+  return new ZipArchive(opts);
+};
 import { Readable } from 'stream';
 import ExcelJS from 'exceljs';
 import Groq from 'groq-sdk';
@@ -677,9 +681,7 @@ export const downloadMasters = async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', `attachment; filename="${sanitizedTitle}_masters.zip"`);
 
     // Create zip archive
-    const archive = archiver('zip', {
-      zlib: { level: 5 } // Compression level
-    });
+    const archive = await getZipArchive({ zlib: { level: 5 } });
 
     // Handle archive errors
     archive.on('error', (err) => {
