@@ -18,7 +18,11 @@ import { headS3Object, getS3ObjectStream, getS3PublicUrl } from '../utils/s3Serv
 import { getRequestDomain } from '../utils/requestUtils';
 import { getLockedArtistIds } from '../utils/artistUtils';
 import { awardTicketPoints, awardSharePoints } from '../utils/audiencePoints';
-import archiver from 'archiver';
+import type { ZipArchive as ZipArchiveType } from 'archiver';
+const getZipArchive = async (opts: ConstructorParameters<typeof ZipArchiveType>[0]): Promise<ZipArchiveType> => {
+  const { ZipArchive } = await import('archiver');
+  return new ZipArchive(opts);
+};
 import path from 'path';
 
 const paymentService = new PaymentService();
@@ -3498,7 +3502,7 @@ export const downloadArtistPhotos = async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${escapedFileName}"; filename*=UTF-8''${encodedFileName}`);
 
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const archive = await getZipArchive({ zlib: { level: 6 } });
 
     archive.on('error', (err) => {
       console.error('Archiver error:', err);
@@ -3615,7 +3619,7 @@ export const downloadReleaseMastersByUPC = async (req: Request, res: Response) =
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${escapedFileName}"; filename*=UTF-8''${encodedFileName}`);
 
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const archive = await getZipArchive({ zlib: { level: 6 } });
 
     archive.on('error', (err) => {
       console.error('Archiver error:', err);

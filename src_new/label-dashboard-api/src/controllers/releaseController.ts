@@ -4,7 +4,11 @@ import { fn, col, literal, Op } from 'sequelize';
 import { sequelize } from '../config/database';
 import { Release, Artist, ReleaseArtist, Brand, Earning, RecuperableExpense, Song, ReleaseSong, SongCollaborator, SongAuthor, SongComposer, Songwriter, ArtistAccess, User, Royalty, Domain, Product } from '../models';
 import path from 'path';
-import archiver from 'archiver';
+import type { ZipArchive as ZipArchiveType } from 'archiver';
+const getZipArchive = async (opts: ConstructorParameters<typeof ZipArchiveType>[0]): Promise<ZipArchiveType> => {
+  const { ZipArchive } = await import('archiver');
+  return new ZipArchive(opts);
+};
 import { Document, Packer, Paragraph, TextRun, ExternalHyperlink, Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType, HeightRule, TableLayoutType, LineRuleType } from 'docx';
 import { sendReleaseSubmissionNotification, sendReleasePendingNotification } from '../utils/emailService';
 import { createNotificationsForUsers, getBrandAdminUserIds, getBrandAndParentAdminUserIds, getArtistTeamUserIds } from '../utils/notificationService';
@@ -1205,9 +1209,7 @@ export const downloadMasters = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Disposition', `attachment; filename="${escapedFileName}"; filename*=UTF-8''${encodedFileName}`);
 
     // Create zip archive
-    const archive = archiver('zip', {
-      zlib: { level: 6 } // Default compression - audio files don't compress well
-    });
+    const archive = await getZipArchive({ zlib: { level: 6 } });
 
     // Handle archiver errors
     archive.on('error', (err) => {
@@ -1365,7 +1367,7 @@ export const downloadMp3s = async (req: AuthRequest, res: Response) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${escapedFileName}"; filename*=UTF-8''${encodedFileName}`);
 
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const archive = await getZipArchive({ zlib: { level: 6 } });
 
     archive.on('error', (err) => {
       console.error('Archiver error:', err);
