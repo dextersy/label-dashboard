@@ -786,7 +786,7 @@ async function syncVariantsBidirectional(
   apiKey: string,
   t?: Transaction,
   syncLocationId?: number | null,
-): Promise<any[]> {
+): Promise<{ variantLoyChanges: any[]; dashboardOnlyVariants: any[] }> {
   const loyVariants: any[] = loyItem.variants ?? [];
 
   // Single-variant Loyverse items are simple products on the dashboard —
