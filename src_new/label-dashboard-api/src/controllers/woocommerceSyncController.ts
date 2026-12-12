@@ -551,7 +551,7 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
 }
 
 function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
-  const isVariable = product.has_variants && product.variants?.length > 1;
+  const isVariable = product.has_variants && product.variants?.length > 0;
   const type = isVariable ? 'variable' : 'simple';
 
   const categories = (product.categories ?? [])
@@ -579,10 +579,16 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
     description: product.description ?? '',
     short_description: '',
     sku: product.sku ?? '',
-    regular_price: product.price != null ? String(product.price) : '',
     categories,
     images,
   };
+
+  // Variable products use per-variation pricing; setting regular_price on the
+  // parent causes WC to surface a misleading price and can make it look like
+  // every variation requires a price override in the dashboard.
+  if (!isVariable) {
+    base.regular_price = product.price != null ? String(product.price) : '';
+  }
 
   // For variable products, stock is managed at the variation level — not the product level.
   if (!isVariable && inventoryQty != null) {
@@ -612,6 +618,25 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
   }
 
   return base;
+}
+
+// ---------------------------------------------------------------------------
+// syncWcImageIds — after a successful WC product push, store the returned WC
+// image IDs on the corresponding ProductImage rows (matched by position).
+// ---------------------------------------------------------------------------
+
+async function syncWcImageIds(dashImages: any[], wcResponseImages: any[] | undefined): Promise<void> {
+  if (!Array.isArray(wcResponseImages) || !Array.isArray(dashImages)) return;
+  for (let i = 0; i < dashImages.length && i < wcResponseImages.length; i++) {
+    const dashImg = dashImages[i];
+    const wcImg = wcResponseImages[i];
+    if (dashImg?.id && wcImg?.id && dashImg.woocommerce_image_id !== wcImg.id) {
+      await ProductImage.update(
+        { woocommerce_image_id: wcImg.id },
+        { where: { id: dashImg.id } },
+      );
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -921,7 +946,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       Product.findAll({
         where: { brand_id: brandId },
         include: [
-          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
           {
             model: ProductVariant, as: 'variants',
@@ -1163,7 +1188,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       return Product.findOne({
         where: { id: productId, brand_id: brandId },
         include: [
-          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
           {
             model: ProductVariant, as: 'variants',
@@ -1313,6 +1338,16 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (putResult.status === 404 || (putResult.body?.code ?? '').includes('invalid_id')) {
             console.warn(`[syncController] WC product ${wcp.id} no longer exists — clearing woocommerce_id from product ${dp.id}`);
             await Product.update({ woocommerce_id: null }, { where: { id: dp.id } });
+          } else if (putResult.status >= 200 && putResult.status < 300 && wcChanges.images) {
+            // Images were pushed — save the returned WC image IDs
+            const freshImages = await ProductImage.findAll({
+              where: { product_id: dp.id },
+              order: [['sort_order', 'ASC']],
+            });
+            await syncWcImageIds(
+              freshImages.map((img: any) => img.toJSON()),
+              putResult.body?.images,
+            );
           }
         }
 
@@ -1325,7 +1360,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             if (!img.src?.startsWith('http')) continue;
             const s3Url = await downloadImageToS3(img.src, brandId, dp.id);
             if (s3Url) {
-              await ProductImage.create({ product_id: dp.id, path: s3Url, sort_order: (sortBase as number) + 1 + i } as any);
+              await ProductImage.create({
+                product_id: dp.id, path: s3Url, sort_order: (sortBase as number) + 1 + i,
+                woocommerce_image_id: img.id ?? null,
+              } as any);
             }
           }
         }
@@ -1396,7 +1434,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             if (!img.src?.startsWith('http')) continue;
             const s3Url = await downloadImageToS3(img.src, brandId, created.id);
             if (s3Url) {
-              await ProductImage.create({ product_id: created.id, path: s3Url, sort_order: i } as any);
+              await ProductImage.create({
+                product_id: created.id, path: s3Url, sort_order: i,
+                woocommerce_image_id: img.id ?? null,
+              } as any);
             }
           }
         }
@@ -1476,6 +1517,9 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             await ProductVariant.update({ woocommerce_id: wcVarId }, { where: { id: dashVarId }, transaction: t });
           }
         });
+
+        // Store WC image IDs on ProductImage rows
+        await syncWcImageIds(dpJson.images ?? [], result.body?.images);
 
         results.products_pushed++;
       } catch (e: any) {
@@ -1614,7 +1658,7 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
                   const productWithDetails = await Product.findOne({
                     where: { id: product.id, brand_id: brandId },
                     include: [
-                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
                       { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
                       {
                         model: ProductVariant, as: 'variants',
@@ -1815,7 +1859,7 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     const product = await Product.findOne({
       where: { id: productId, brand_id: brandId },
       include: [
-        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
         { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
         {
           model: ProductVariant, as: 'variants',
@@ -1857,7 +1901,24 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
 
     if (targetWcId) {
       // Update existing WC product
-      const payload = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+      const payload: any = buildWcProductPayload(dpJson, storeUrl, productInventoryQty);
+
+      // Use stored woocommerce_image_id to preserve existing WC images and avoid
+      // re-sideloading (which creates orphaned media items in WP). Images with a
+      // stored WC ID are referenced by { id }, new images are sideloaded via { src }.
+      {
+        const dbImages: any[] = dpJson.images ?? [];
+        const imgPayload: Array<{ id?: number; src?: string }> = [];
+        for (const img of dbImages) {
+          if (img.woocommerce_image_id) {
+            imgPayload.push({ id: img.woocommerce_image_id });
+          } else if (img.path?.startsWith('http')) {
+            imgPayload.push({ src: img.path });
+          }
+        }
+        payload.images = imgPayload;
+      }
+
       console.log(`[pushProductToWoocommerce] PUT product start — wc_id=${targetWcId} t=${Date.now()}`);
       const result = await wcRequest(
         `${storeUrl}/wp-json/wc/v3/products/${targetWcId}`,
@@ -1876,6 +1937,10 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       product.woocommerce_id = targetWcId;
       product.sync_to_woocommerce = true;
       await product.save();
+
+      // Store WC image IDs back on dashboard ProductImage rows so subsequent
+      // pushes can reference them by ID instead of re-sideloading.
+      await syncWcImageIds(dpJson.images ?? [], result.body?.images);
     } else {
       // Create new WC product — all existing variant woocommerce_ids are stale
       isNewWcProduct = true;
@@ -1890,11 +1955,16 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       product.woocommerce_id = result.body.id;
       product.sync_to_woocommerce = true;
       await product.save();
+
+      await syncWcImageIds(dpJson.images ?? [], result.body?.images);
     }
 
     // Push variants with inventory if this is a variable product
     console.log(`[pushProductToWoocommerce] has_variants=${dpJson.has_variants}, variants=${dpJson.variants?.length}, wc_id=${product.woocommerce_id}, syncLocationId=${syncLocationId}`);
     if (dpJson.has_variants && dpJson.variants?.length > 0 && product.woocommerce_id) {
+      // Track which WC variation IDs are still in use (for orphan cleanup below)
+      const pushedWcVarIds = new Set<number>();
+
       for (const dv of dpJson.variants) {
         const varPayload: any = {
           sku: dv.sku ?? '',
@@ -1922,6 +1992,8 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
           console.log(`[pushProductToWoocommerce] PUT variation done — status=${putResult.status} t=${Date.now()}`);
           if (putResult.status >= 300) {
             console.warn(`[pushProductToWoocommerce] PUT variation ${dv.woocommerce_id} failed: status=${putResult.status}`, putResult.body);
+          } else {
+            pushedWcVarIds.add(dv.woocommerce_id);
           }
         } else {
           // Create new WC variation (new product, or stale woocommerce_id from deleted product)
@@ -1933,10 +2005,87 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
           console.log(`[pushProductToWoocommerce] POST variation done — status=${varResult.status} t=${Date.now()}`);
           if (varResult.status >= 200 && varResult.status < 300) {
             await ProductVariant.update({ woocommerce_id: varResult.body.id }, { where: { id: dv.id } });
+            pushedWcVarIds.add(varResult.body.id);
           } else {
             console.warn(`[pushProductToWoocommerce] POST variation for variant ${dv.id} failed: status=${varResult.status}`, varResult.body);
           }
         }
+      }
+
+      // Delete WC variations that no longer exist in the dashboard (deleted or revised away).
+      // Use the DB as source of truth (not pushedWcVarIds) to avoid deleting variations
+      // whose push simply failed — only delete if no dashboard variant owns that WC ID.
+      if (!isNewWcProduct) {
+        try {
+          const wcVarList = await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations?per_page=100`,
+            wcKey, wcSecret, 'GET',
+          );
+          if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body)) {
+            // Collect all woocommerce_ids currently claimed by dashboard variants
+            const dbVariants = await ProductVariant.findAll({
+              where: { product_id: dpJson.id },
+              attributes: ['woocommerce_id'],
+            });
+            const ownedWcIds = new Set<number>(
+              (dbVariants as any[]).filter((v) => v.woocommerce_id).map((v) => v.woocommerce_id),
+            );
+
+            const deletedWcIds: number[] = [];
+            for (const wcv of wcVarList.body) {
+              if (!ownedWcIds.has(wcv.id)) {
+                console.log(`[pushProductToWoocommerce] DELETE orphaned WC variation ${wcv.id}`);
+                await wcRequest(
+                  `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
+                  wcKey, wcSecret, 'DELETE',
+                );
+                deletedWcIds.push(wcv.id);
+              }
+            }
+            // Clear stale woocommerce_id on any dashboard variants that pointed to deleted WC variations
+            if (deletedWcIds.length > 0) {
+              await ProductVariant.update(
+                { woocommerce_id: null },
+                { where: { product_id: dpJson.id, woocommerce_id: deletedWcIds } },
+              );
+            }
+          }
+        } catch (cleanupErr) {
+          console.warn('[pushProductToWoocommerce] Could not clean up orphaned WC variations:', cleanupErr);
+        }
+      }
+    } else if (!dpJson.has_variants && product.woocommerce_id && !isNewWcProduct) {
+      // Product may have been converted from variable to simple — check if WC
+      // still has variations and clean them up. Skip entirely for products that
+      // were always simple (no variant rows with woocommerce_ids to clean up).
+      const staleVarCount = await ProductVariant.count({
+        where: { product_id: dpJson.id, woocommerce_id: { [Op.ne]: null } },
+      });
+      if (staleVarCount > 0) try {
+        const wcVarList = await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations?per_page=100`,
+          wcKey, wcSecret, 'GET',
+        );
+        if (wcVarList.status >= 200 && wcVarList.status < 300 && Array.isArray(wcVarList.body) && wcVarList.body.length > 0) {
+          for (const wcv of wcVarList.body) {
+            await wcRequest(
+              `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}/variations/${wcv.id}?force=true`,
+              wcKey, wcSecret, 'DELETE',
+            );
+          }
+          // Clear all variant woocommerce_ids since WC variations no longer exist
+          await ProductVariant.update(
+            { woocommerce_id: null },
+            { where: { product_id: dpJson.id } },
+          );
+          await wcRequest(
+            `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+            wcKey, wcSecret, 'PUT',
+            { type: 'simple', attributes: [] },
+          );
+        }
+      } catch (convErr) {
+        console.warn('[pushProductToWoocommerce] Could not convert WC product to simple:', convErr);
       }
     }
 
