@@ -806,7 +806,7 @@ async function syncVariantsBidirectional(
         await ProductVariant.update({ loyverse_id: loyv.variant_id }, { where: { id: (existingVariant as any).id }, transaction: t });
       }
     }
-    return [];
+    return { variantLoyChanges: [], dashboardOnlyVariants: [] };
   }
 
   const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
