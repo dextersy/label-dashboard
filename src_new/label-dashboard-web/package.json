@@ -56,7 +56,6 @@
     "ajv": "^8.18.0",
     "serialize-javascript": "^7.0.3",
     "websocket-driver": "^0.8.3",
-    "tar": "^8.1.7",
-    "http-proxy-middleware": "^4.2.2"
+    "tar": "^8.1.7"
   }
 }
