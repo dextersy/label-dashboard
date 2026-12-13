@@ -82,42 +82,55 @@ import { CommonModule } from '@angular/common';
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">6. Privacy and Data</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">6. Social Features</h2>
+            <p>The Platform offers optional social discovery features that allow you to connect with other verified attendees at events you attend. By enabling social discovery in your profile settings, you agree that limited profile information (your first name, last name initial, profile photo, city, music genre preferences, and membership tier) may be visible to other verified attendees at the same event. Your full last name, email address, and ticket details are never displayed to other users.</p>
+            <p class="mt-3">You may send connection requests to other users. By accepting a connection request, you agree to share your profile with that person. You may remove a connection or block a user at any time from your profile settings. Blocking a user prevents them from viewing your profile or sending you further requests.</p>
+            <p class="mt-3">You agree not to use social features to harass, stalk, impersonate, or harm other users. The Platform may suspend or terminate your access to social features or your account entirely if you misuse these features. The Platform is not responsible for interactions between users that occur outside the Platform.</p>
+            <p class="mt-3">Social discovery is disabled by default and can be enabled or disabled at any time in your profile settings without affecting your access to the rest of the Platform.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">7. Wristband Orders</h2>
+            <p>Where event organizers offer custom wristbands for purchase, the Platform may facilitate your wristband order. Wristband orders are fulfilled by a third-party manufacturer and are subject to that provider's terms of service. The Platform is not responsible for manufacturing defects, delivery delays, or customs duties. Wristband fees are non-refundable once production has commenced. You are responsible for providing accurate shipping details when placing a wristband order.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">8. Privacy and Data</h2>
             <p>Your use of the Platform is also governed by our <a routerLink="/privacy" class="text-yellow-400 hover:text-yellow-300 underline transition-colors">Privacy Policy</a>, which is incorporated into these Terms by reference. By using the Platform, you consent to the collection and use of your personal data as described in the Privacy Policy.</p>
             <p class="mt-3">We collect only the personal information necessary to operate the Platform and provide you with the services you request. We do not sell your personal data to third parties.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">7. Intellectual Property</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">9. Intellectual Property</h2>
             <p>All content, features, and functionality of the Platform (including but not limited to text, graphics, logos, and software) are owned by or licensed to the Platform and are protected by applicable intellectual property laws.</p>
             <p class="mt-3">You may not copy, modify, distribute, or create derivative works of any Platform content without prior written permission.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">8. Disclaimers and Limitation of Liability</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">10. Disclaimers and Limitation of Liability</h2>
             <p>The Platform is provided "as is" and "as available" without warranties of any kind, either express or implied. We do not warrant that the Platform will be uninterrupted, error-free, or secure.</p>
             <p class="mt-3">To the maximum extent permitted by applicable law, the Platform shall not be liable for any indirect, incidental, special, consequential, or punitive damages arising from your use of the Platform or attendance at any event.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">9. Account Termination</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">11. Account Termination</h2>
             <p>You may request deletion of your account at any time by contacting us. Upon deletion, your personal data will be removed from our active systems in accordance with our <a routerLink="/privacy" class="text-yellow-400 hover:text-yellow-300 underline transition-colors">Privacy Policy</a> and applicable data protection law.</p>
             <p class="mt-3">We reserve the right to suspend or terminate your account if you violate these Terms or if we determine, at our sole discretion, that your account poses a risk to other users or the Platform.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">10. Changes to These Terms</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">12. Changes to These Terms</h2>
             <p>We may update these Terms from time to time. If we make material changes, we will notify you via email or by displaying a prominent notice within the Platform. Your continued use of the Platform after any changes take effect constitutes your acceptance of the updated Terms.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">11. Governing Law</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">13. Governing Law</h2>
             <p>These Terms are governed by and construed in accordance with the laws of the Republic of the Philippines, without regard to its conflict of law provisions. Any disputes arising under these Terms shall be subject to the exclusive jurisdiction of the courts of the Philippines.</p>
             <p class="mt-3">If you are a consumer resident in the EEA or UK, you may also have the right to bring a claim in the courts of your country of residence.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">12. Contact</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">14. Contact</h2>
             <p>If you have questions about these Terms or wish to exercise any rights under applicable data protection law, please contact us through the Platform's support channels.</p>
           </section>
 
