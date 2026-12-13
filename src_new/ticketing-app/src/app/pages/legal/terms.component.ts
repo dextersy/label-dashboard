@@ -21,7 +21,7 @@ import { CommonModule } from '@angular/common';
       <div class="max-w-3xl mx-auto px-6 py-12">
         <p class="text-xs font-mono text-yellow-400 uppercase tracking-[0.25em] mb-3">— legal —</p>
         <h1 class="text-3xl font-black uppercase tracking-tight mb-2">Terms and Conditions</h1>
-        <p class="text-xs font-mono text-white/30 mb-10">Last updated: August 2026</p>
+        <p class="text-xs font-mono text-white/30 mb-10">Last updated: December 2026</p>
 
         <div class="space-y-10 text-sm font-mono text-white/60 leading-relaxed">
 
@@ -115,7 +115,8 @@ import { CommonModule } from '@angular/common';
 
           <section>
             <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">11. Governing Law</h2>
-            <p>These Terms are governed by the laws of the jurisdiction in which the Platform operates. Any disputes arising under these Terms shall be subject to the exclusive jurisdiction of the courts of that jurisdiction.</p>
+            <p>These Terms are governed by and construed in accordance with the laws of the Republic of the Philippines, without regard to its conflict of law provisions. Any disputes arising under these Terms shall be subject to the exclusive jurisdiction of the courts of the Philippines.</p>
+            <p class="mt-3">If you are a consumer resident in the EEA or UK, you may also have the right to bring a claim in the courts of your country of residence.</p>
           </section>
 
           <section>
