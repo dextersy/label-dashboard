@@ -61,10 +61,10 @@
     </div>
 
     <!-- RIGHT: form area -->
-    <div class="content-panel" [class.closed-state]="!canBuyTickets() || event?.status === 'canceled'">
+    <div class="content-panel" [class.closed-state]="!canBuyTickets() || event.status === 'canceled'">
 
       <!-- CANCELED: event canceled notice -->
-      <div *ngIf="event?.status === 'canceled'" class="closed-state-panel">
+      <div *ngIf="event.status === 'canceled'" class="closed-state-panel">
         <div class="closed-state-header">
           <h2 class="closed-title">This event has been canceled.</h2>
           <p class="closed-subtitle">Information on refunds will be communicated to you by the event organizer.</p>
