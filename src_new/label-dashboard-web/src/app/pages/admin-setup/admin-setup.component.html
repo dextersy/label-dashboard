@@ -16,7 +16,7 @@
     <div class="tw-flex tw-flex-col tw-items-center tw-mb-8">
       <div
         class="tw-w-20 tw-h-20 tw-rounded-2xl tw-flex tw-items-center tw-justify-center tw-mb-4 tw-overflow-hidden tw-shadow-md"
-        [style.background-color]="brandColor">
+        style="background-color: var(--brand-color)">
         <img [src]="brandLogo" [alt]="brandName" class="tw-max-w-full tw-max-h-full tw-object-contain tw-p-2">
       </div>
       <h1 class="tw-text-xl tw-font-bold tw-text-gray-900">{{ brandName }}</h1>
@@ -157,7 +157,7 @@
           <button
             type="submit"
             class="tw-w-full tw-py-2.5 tw-px-4 tw-rounded-lg tw-text-white tw-font-semibold tw-text-sm tw-transition-opacity disabled:tw-opacity-60 disabled:tw-cursor-not-allowed tw-flex tw-items-center tw-justify-center tw-gap-2"
-            [style.background-color]="brandColor"
+            style="background-color: var(--brand-color-adjusted)"
             [disabled]="saving || !setupForm.form.valid || (canChangeUsername && (usernameExists || usernameInvalid))">
             <svg *ngIf="saving" class="tw-animate-spin tw-h-4 tw-w-4 tw-text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle class="tw-opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -171,7 +171,7 @@
 
       <p class="tw-text-center tw-text-xs tw-text-gray-400 tw-mt-6">
         Already have an account?
-        <a (click)="goToLogin()" class="tw-font-medium tw-cursor-pointer hover:tw-underline" [style.color]="brandColor">Sign in</a>
+        <a (click)="goToLogin()" class="tw-font-medium tw-cursor-pointer hover:tw-underline" style="color: var(--brand-color-adjusted)">Sign in</a>
       </p>
 
     </div>

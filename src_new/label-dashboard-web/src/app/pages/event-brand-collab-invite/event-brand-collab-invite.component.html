@@ -5,7 +5,7 @@
     <div class="tw-flex tw-flex-col tw-items-center tw-mb-8">
       <div
         class="tw-w-20 tw-h-20 tw-rounded-2xl tw-flex tw-items-center tw-justify-center tw-mb-4 tw-overflow-hidden tw-shadow-md"
-        [style.background-color]="brandColor">
+        style="background-color: var(--brand-color)">
         <img [src]="brandLogo" [alt]="brandName" class="tw-max-w-full tw-max-h-full tw-object-contain tw-p-2">
       </div>
       <h1 class="tw-text-xl tw-font-bold tw-text-gray-900">{{ ownerBrandName || brandName }}</h1>
@@ -47,7 +47,7 @@
         </div>
         <a routerLink="/login"
           class="tw-w-full tw-py-2.5 tw-px-4 tw-rounded-lg tw-text-white tw-font-semibold tw-text-sm tw-flex tw-items-center tw-justify-center"
-          [style.background-color]="brandColor">
+          style="background-color: var(--brand-color-adjusted)">
           Go to Login
         </a>
       </div>
