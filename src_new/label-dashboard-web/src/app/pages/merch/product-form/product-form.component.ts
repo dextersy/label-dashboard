@@ -319,6 +319,12 @@ export class ProductFormComponent implements OnInit, OnDestroy {
 
   save(): void {
     if (this.saving) return;
+
+    if (this.descriptionCharCount > this.descriptionCharLimit) {
+      this.notificationService.showError(`Description exceeds the ${this.descriptionCharLimit} character limit.`);
+      return;
+    }
+
     this.saving = true;
 
     const saveProduct$ = this.isEdit && this.productId
