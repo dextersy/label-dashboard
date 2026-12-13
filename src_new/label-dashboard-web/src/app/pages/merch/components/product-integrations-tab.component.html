@@ -394,5 +394,164 @@
       </div>
     }
 
+    <!-- Shopee -->
+    @if (brandSettings?.shopee_enabled && brandSettings?.shopee_shop_id) {
+      <div class="card tw-mb-4">
+        <div class="card-body tw-p-4">
+          <div class="tw-flex tw-items-center tw-gap-3 tw-mb-3">
+            <img src="assets/img/integrations/shopee.svg" alt="Shopee" style="width:32px;height:32px;object-fit:contain;" />
+            <div>
+              <div class="tw-font-medium tw-text-sm">Shopee</div>
+              @if (product?.shopee_id) {
+                <div class="tw-text-xs tw-text-gray-500">Linked to Shopee item #{{ product!.shopee_id }}</div>
+              } @else {
+                <div class="tw-text-xs tw-text-gray-400">Not yet linked to a Shopee item</div>
+              }
+            </div>
+          </div>
+
+          <div class="tw-flex tw-items-center tw-justify-between tw-py-2 tw-border-t tw-border-gray-100">
+            <div>
+              <div class="tw-text-sm tw-font-medium">Automatically push updates to Shopee</div>
+              <div class="tw-text-xs tw-text-gray-500">Product details and inventory changes will be pushed to Shopee automatically.</div>
+            </div>
+            @if (shopeeSyncToggleStep === 'matching') {
+              <div class="tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-gray-500">
+                <div class="tw-animate-spin tw-inline-block tw-w-4 tw-h-4 tw-border-2 tw-border-current tw-border-t-transparent tw-rounded-full"></div>
+                Checking Shopee…
+              </div>
+            } @else if (shopeeSyncToggleStep === 'saving') {
+              <div class="tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-gray-500">
+                <div class="tw-animate-spin tw-inline-block tw-w-4 tw-h-4 tw-border-2 tw-border-current tw-border-t-transparent tw-rounded-full"></div>
+                Saving…
+              </div>
+            } @else {
+              <label class="tw-relative tw-inline-flex tw-items-center tw-cursor-pointer">
+                <input
+                  type="checkbox"
+                  class="tw-sr-only tw-peer"
+                  [checked]="shopeeSyncEnabled"
+                  (change)="onShopeeSyncToggle($event)"
+                  [disabled]="saving || shopeeSyncToggleStep !== 'idle'"
+                />
+                <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
+                            after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
+              </label>
+            }
+          </div>
+
+          <!-- Confirmation: turning off Shopee sync -->
+          @if (shopeeSyncToggleStep === 'confirm-unsync') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-orange-200 tw-bg-orange-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-orange-800 tw-mb-1">Disable Shopee sync</p>
+              <p class="tw-text-sm tw-text-orange-700 tw-mb-3">
+                This product will no longer be included in Shopee syncs.
+                @if (product?.shopee_id) {
+                  Would you also like to delete it from Shopee?
+                }
+              </p>
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
+                @if (product?.shopee_id) {
+                  <button class="btn btn-sm btn-danger" (click)="confirmShopeeUnsync(true)">Disable &amp; Delete from Shopee</button>
+                }
+                <button class="btn btn-sm btn-secondary" (click)="confirmShopeeUnsync(false)">Disable Sync Only</button>
+                <button class="btn btn-sm btn-light" (click)="shopeeSyncEnabled = true; shopeeSyncToggleStep = 'idle'">Cancel</button>
+              </div>
+            </div>
+          }
+
+          <!-- Confirmation: match found -->
+          @if (shopeeSyncToggleStep === 'confirm-match' && pendingShopeeMatch) {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-purple-200 tw-bg-purple-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-purple-800 tw-mb-1">Match found in Shopee</p>
+              <p class="tw-text-sm tw-text-purple-700 tw-mb-3">
+                Found "{{ pendingShopeeMatch.shopee_name }}"{{ pendingShopeeMatch.shopee_sku ? ' (SKU: ' + pendingShopeeMatch.shopee_sku + ')' : '' }} via {{ pendingShopeeMatch.match_type }}.
+                Link this product and push current details to Shopee, or create a new item instead?
+              </p>
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
+                <button class="btn btn-sm btn-primary" (click)="confirmShopeeLinkAndSync()">Link &amp; Enable Sync</button>
+                <button class="btn btn-sm btn-secondary" (click)="confirmCreateNewInShopee()">Create New Item</button>
+                <button class="btn btn-sm btn-light" (click)="cancelShopeeSyncToggle()">Cancel</button>
+              </div>
+            </div>
+          }
+
+          <!-- Confirmation: no match, offer to push -->
+          @if (shopeeSyncToggleStep === 'confirm-push') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-green-200 tw-bg-green-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-green-800 tw-mb-1">No matching item found</p>
+              <p class="tw-text-sm tw-text-green-700 tw-mb-3">
+                No existing Shopee item matched this product. Push it to Shopee to create it there and enable sync?
+              </p>
+              <div class="tw-flex tw-gap-2">
+                <button class="btn btn-sm btn-primary" (click)="confirmPushToShopee()">Push to Shopee</button>
+                <button class="btn btn-sm btn-secondary" (click)="cancelShopeeSyncToggle()">Cancel</button>
+              </div>
+            </div>
+          }
+
+          <!-- Confirmation: has Shopee id, confirm update -->
+          @if (shopeeSyncToggleStep === 'confirm-update') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-blue-200 tw-bg-blue-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-blue-800 tw-mb-1">Enable sync</p>
+              <p class="tw-text-sm tw-text-blue-700 tw-mb-3">
+                Enabling sync will push the current product details to Shopee item #{{ product?.shopee_id }}. Continue?
+              </p>
+              <div class="tw-flex tw-gap-2">
+                <button class="btn btn-sm btn-primary" (click)="confirmUpdateShopee()">Push &amp; Enable Sync</button>
+                <button class="btn btn-sm btn-secondary" (click)="cancelShopeeSyncToggle()">Cancel</button>
+              </div>
+            </div>
+          }
+
+          @if (shopeeSyncEnabled) {
+            <div class="tw-pt-2 tw-border-t tw-border-gray-100">
+              <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1">
+                <div class="tw-text-sm tw-font-medium">Inventory location</div>
+                @if (!product?.track_inventory) {
+                  <button
+                    type="button"
+                    class="tw-inline-flex tw-items-center tw-gap-1 tw-text-xs tw-text-amber-600 hover:tw-text-amber-800 tw-transition-colors tw-cursor-pointer"
+                    (click)="goToInventoryTab()"
+                    title="Inventory tracking is off — click to configure"
+                  >
+                    <app-icon name="warning" [size]="12"></app-icon>
+                    Not tracking
+                  </button>
+                }
+              </div>
+              <div class="tw-text-xs tw-text-gray-500 tw-mb-2">Select which location's stock to push to Shopee during sync.</div>
+              <select
+                class="form-select form-select-sm"
+                [ngModel]="effectiveShopeeLocationId"
+                (ngModelChange)="onShopeeInventoryLocationChange($event)"
+                [disabled]="saving || loadingLocations"
+              >
+                <option [ngValue]="null">Brand default location</option>
+                @for (loc of locations; track loc.id) {
+                  <option [ngValue]="loc.id">{{ loc.name }}{{ loc.is_default ? ' (default)' : '' }}</option>
+                }
+              </select>
+
+              <!-- Pre-order settings -->
+              <div class="tw-mt-4">
+                <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer">
+                  <input type="checkbox" [(ngModel)]="shopeeIsPreorder" (change)="onShopeePreorderChange()" [disabled]="saving">
+                  <span class="tw-text-sm tw-font-medium">Pre-order item</span>
+                </label>
+                @if (shopeeIsPreorder) {
+                  <div class="tw-mt-2">
+                    <label class="tw-label">Days to ship <span class="tw-text-muted tw-text-xs">(min 8)</span></label>
+                    <input type="number" class="tw-input" [(ngModel)]="shopeeDaysToShip" min="8" (change)="onShopeeDaysToShipChange()" [disabled]="saving">
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+        </div>
+      </div>
+    }
+
   }
 </div>
