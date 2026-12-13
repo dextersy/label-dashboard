@@ -354,6 +354,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
     ).subscribe({
       next: (product) => {
         this.saving = false;
+        this.productService.invalidateProduct(product.id);
         this.router.navigate(['/merch/products', product.id]);
       },
       error: () => {
