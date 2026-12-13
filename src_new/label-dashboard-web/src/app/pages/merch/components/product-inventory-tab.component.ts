@@ -157,11 +157,14 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
       const wcOk = !!wc;
       const loyOk = !!loy;
       if (wcOk && loyOk) {
+        this.productService.invalidateProduct(this.productId!);
         this.notificationService.showSuccess(`Inventory tracking ${label}.`);
       } else if (wcOk && !loyOk) {
+        this.productService.invalidateProduct(this.productId!);
         this.notificationService.showSuccess(`Inventory tracking ${label} (WooCommerce). Loyverse sync failed.`);
       } else if (!wcOk && loyOk) {
         this.trackInventory = newValue;
+        this.productService.invalidateProduct(this.productId!);
         this.notificationService.showSuccess(`Inventory tracking ${label} (Loyverse). WooCommerce sync failed.`);
       } else {
         this.notificationService.showError('Failed to update inventory tracking.');
