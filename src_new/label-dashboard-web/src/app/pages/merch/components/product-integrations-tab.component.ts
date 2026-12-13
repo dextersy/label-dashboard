@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
@@ -65,6 +65,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
     private productService: ProductService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
@@ -392,6 +393,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Loyverse.');
       },
     });
+  }
+
+  goToInventoryTab(): void {
+    if (!this.productId) return;
+    this.router.navigate(['/merch/products', this.productId, 'inventory']);
   }
 
   onInventoryLocationChange(locationId: number | null): void {

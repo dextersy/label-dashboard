@@ -117,7 +117,20 @@
 
           @if (syncEnabled) {
             <div class="tw-pt-2 tw-border-t tw-border-gray-100">
-              <div class="tw-text-sm tw-font-medium tw-mb-1">Inventory location</div>
+              <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1">
+                <div class="tw-text-sm tw-font-medium">Inventory location</div>
+                @if (!product?.track_inventory) {
+                  <button
+                    type="button"
+                    class="tw-inline-flex tw-items-center tw-gap-1 tw-text-xs tw-text-amber-600 hover:tw-text-amber-800 tw-transition-colors tw-cursor-pointer"
+                    (click)="goToInventoryTab()"
+                    title="Inventory tracking is off — click to configure"
+                  >
+                    <app-icon name="warning" [size]="12"></app-icon>
+                    Not tracking
+                  </button>
+                }
+              </div>
               <div class="tw-text-xs tw-text-gray-500 tw-mb-2">Select which location's stock to push to WooCommerce during sync.</div>
               <select
                 class="form-select form-select-sm"
@@ -240,7 +253,20 @@
 
           @if (loySyncEnabled) {
             <div class="tw-pt-2 tw-border-t tw-border-gray-100">
-              <div class="tw-text-sm tw-font-medium tw-mb-1">Inventory location</div>
+              <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1">
+                <div class="tw-text-sm tw-font-medium">Inventory location</div>
+                @if (!product?.track_inventory) {
+                  <button
+                    type="button"
+                    class="tw-inline-flex tw-items-center tw-gap-1 tw-text-xs tw-text-amber-600 hover:tw-text-amber-800 tw-transition-colors tw-cursor-pointer"
+                    (click)="goToInventoryTab()"
+                    title="Inventory tracking is off — click to configure"
+                  >
+                    <app-icon name="warning" [size]="12"></app-icon>
+                    Not tracking
+                  </button>
+                }
+              </div>
               <div class="tw-text-xs tw-text-gray-500 tw-mb-2">Select which location's stock to push to Loyverse during sync.</div>
               <select
                 class="form-select form-select-sm"
