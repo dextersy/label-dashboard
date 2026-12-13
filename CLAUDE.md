@@ -2,6 +2,22 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Session Startup
+
+**At the start of every session on this project**, launch one background subagent per log file to tail it and monitor for errors or notable activity. Report findings to the main chat. The log files are in the project root:
+
+- `dev_api.log` — API server
+- `dev_web.log` — label-dashboard-web Angular dev server
+- `dev_ticketing.log` — ticketing app dev server
+- `dev_scenetix.log` — scenetix dev server
+- `dev_spindly.log` — spindly.app dev server
+- `dev_web_subbrand.log` — sub-brand web dev server
+- `dev_ngrok.log` — ngrok tunnel
+- `dev_smee.log` — smee webhook proxy
+- `dev_ai_chat.log` — AI chat service
+
+Each subagent should continuously tail its log (e.g. `tail -f <logfile>`) and notify the main chat of any errors, warnings, crashes, or significant events it observes.
+
 ## Environment Notes
 
 - **GitHub CLI**: `gh` is installed at `C:\Program Files\Github CLI\gh.exe`. If `gh` is not found in PATH, use the full path: `"/c/Program Files/Github CLI/gh.exe"`
