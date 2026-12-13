@@ -6,6 +6,11 @@ import {
   matchProductAgainstShopee,
   pushProductToShopee,
 } from '../controllers/shopeeSyncController';
+import {
+  registerShopeeWebhook,
+  unregisterShopeeWebhook,
+  getShopeeWebhookStatus,
+} from '../controllers/shopeeWebhookController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 
 const router = Router();
@@ -15,5 +20,10 @@ router.post('/sync', requireAdmin, executeShopeeSync as any);
 router.put('/products/:id/settings', requireAdmin, updateProductShopeeSettings as any);
 router.get('/products/:id/match', requireAdmin, matchProductAgainstShopee as any);
 router.post('/products/:id/push', requireAdmin, pushProductToShopee as any);
+
+// Webhook management
+router.get('/webhooks/status', requireAdmin, getShopeeWebhookStatus as any);
+router.post('/webhooks/register', requireAdmin, registerShopeeWebhook as any);
+router.delete('/webhooks', requireAdmin, unregisterShopeeWebhook as any);
 
 export default router;

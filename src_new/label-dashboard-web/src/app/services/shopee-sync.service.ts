@@ -88,6 +88,24 @@ export class ShopeeSyncService {
     );
   }
 
+  getWebhookStatus(): Observable<{ registered: boolean }> {
+    return this.http.get<{ registered: boolean }>(`${this.baseUrl}/shopee-sync/webhooks/status`, {
+      headers: this.getAuthHeaders(),
+    });
+  }
+
+  registerWebhook(): Observable<any> {
+    return this.http.post(`${this.baseUrl}/shopee-sync/webhooks/register`, {}, {
+      headers: this.getAuthHeaders(),
+    });
+  }
+
+  unregisterWebhook(): Observable<any> {
+    return this.http.delete(`${this.baseUrl}/shopee-sync/webhooks`, {
+      headers: this.getAuthHeaders(),
+    });
+  }
+
   initiateAuth(): Observable<{ auth_url: string }> {
     return this.http.get<{ auth_url: string }>(
       `${this.baseUrl}/shopee-auth/initiate`,

@@ -64,6 +64,7 @@ interface BrandAttributes {
   shopee_refresh_token?: string | null;
   shopee_access_token_expires_at?: number | null;
   shopee_refresh_token_expires_at?: number | null;
+  shopee_push_registered?: boolean;
 }
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
@@ -131,6 +132,7 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public shopee_refresh_token?: string | null;
   public shopee_access_token_expires_at?: number | null;
   public shopee_refresh_token_expires_at?: number | null;
+  public shopee_push_registered?: boolean;
 
   // Association properties
   public parentBrand?: Brand;
@@ -487,6 +489,11 @@ Brand.init(
     shopee_refresh_token_expires_at: {
       type: DataTypes.BIGINT,
       allowNull: true,
+    },
+    shopee_push_registered: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
   },
   {
