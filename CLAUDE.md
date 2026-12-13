@@ -18,6 +18,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Each subagent should continuously tail its log (e.g. `tail -f <logfile>`) and notify the main chat of any errors, warnings, crashes, or significant events it observes.
 
+**When errors are detected in any log**, the monitoring subagent should notify the main chat immediately, and the main agent must launch a new background subagent to investigate and fix the error. The fix subagent should: create a git worktree on a new branch, diagnose the root cause by reading relevant source files, apply the fix, commit, push, and open a PR via `gh pr create`. The main agent then notifies the user that a fix PR has been raised.
+
 ## Environment Notes
 
 - **GitHub CLI**: `gh` is installed at `C:\Program Files\Github CLI\gh.exe`. If `gh` is not found in PATH, use the full path: `"/c/Program Files/Github CLI/gh.exe"`
