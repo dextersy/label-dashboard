@@ -169,7 +169,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   line-height: 1.5;
   touch-action: manipulation;
   color: var(--brand-color-text, #ffffff);
-  background: var(--brand-color, #3b82f6);
+  background: var(--brand-color-adjusted, #3b82f6);
   transition: opacity 0.2s ease;
 
   &:hover:not(:disabled) {
@@ -545,10 +545,10 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 .nav-link {
   @apply tw-block tw-text-[13px] tw-no-underline tw-rounded;
   padding: 8px 16px;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
   transition: color 0.15s ease, background-color 0.15s ease;
 
-  &:hover   { color: color-mix(in srgb, var(--brand-color, #3b82f6) 80%, #000); }
+  &:hover   { color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 80%, #000); }
   &.disabled { @apply tw-text-gray-500 tw-pointer-events-none tw-cursor-default; }
 }
 
@@ -563,7 +563,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     border-bottom-right-radius: 0;
 
     &:hover  { border-color: #e9ecef #e9ecef #dee2e6; @apply tw-text-gray-600; }
-    &.active { color: var(--brand-color, #3b82f6); @apply tw-bg-white; border-color: #dee2e6 #dee2e6 #fff; }
+    &.active { color: var(--brand-color-adjusted, #3b82f6); @apply tw-bg-white; border-color: #dee2e6 #dee2e6 #fff; }
   }
 }
 
@@ -653,8 +653,8 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 
   &:checked {
-    background-color: var(--brand-color, #3b82f6);
-    border-color: var(--brand-color, #3b82f6);
+    background-color: var(--brand-color-adjusted, #3b82f6);
+    border-color: var(--brand-color-adjusted, #3b82f6);
     background-image: url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3e%3cpath fill=%27none%27 stroke=%27%23fff%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 stroke-width=%273%27 d=%27M6 10l3 3l6-6%27/%3e%3c/svg%3e");
   }
 
@@ -690,7 +690,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   letter-spacing: 0.3px;
 }
 
-.bg-primary    { background-color: var(--brand-color, #3b82f6) !important; color: #fff; }
+.bg-primary    { background-color: var(--brand-color-adjusted, #3b82f6) !important; color: #fff; }
 .bg-secondary  { background-color: #6c757d !important; color: #fff; }
 .bg-success    { background-color: #198754 !important; color: #fff; }
 .bg-danger     { background-color: #dc3545 !important; color: #fff; }
@@ -699,7 +699,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 .bg-light      { background-color: #f8f9fa !important; color: #212529; }
 .bg-dark       { background-color: #212529 !important; color: #fff; }
 
-.badge-primary   { background-color: var(--brand-color, #3b82f6); }
+.badge-primary   { background-color: var(--brand-color-adjusted, #3b82f6); }
 .badge-secondary { background-color: #6c757d; }
 .badge-success   { background-color: #198754; }
 .badge-danger    { background-color: #dc3545; }
@@ -708,7 +708,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 .badge-light     { background-color: #f8f9fa; color: #212529; }
 .badge-dark      { background-color: #212529; }
 
-.text-bg-primary   { background-color: var(--brand-color, #3b82f6) !important; color: #fff !important; }
+.text-bg-primary   { background-color: var(--brand-color-adjusted, #3b82f6) !important; color: #fff !important; }
 .text-bg-secondary { background-color: #6c757d !important; color: #fff !important; }
 .text-bg-success   { background-color: #198754 !important; color: #fff !important; }
 .text-bg-danger    { background-color: #dc3545 !important; color: #fff !important; }
@@ -723,11 +723,11 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 .page-link {
   @apply tw-relative tw-block tw-px-3 tw-py-1.5 tw-text-[13px] tw-bg-white
          tw-border tw-border-[#dee2e6] tw-no-underline tw-cursor-pointer;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
   transition: color 0.15s ease, background-color 0.15s ease;
 
-  &:hover { z-index: 2; color: color-mix(in srgb, var(--brand-color, #3b82f6) 80%, #000); @apply tw-bg-gray-200; }
-  &:focus  { z-index: 3; @apply tw-outline-0; box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent); }
+  &:hover { z-index: 2; color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 80%, #000); @apply tw-bg-gray-200; }
+  &:focus  { z-index: 3; @apply tw-outline-0; box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, transparent); }
 }
 
 .page-item {
@@ -737,8 +737,8 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   &.active .page-link {
     z-index: 3;
     @apply tw-text-white;
-    background-color: var(--brand-color, #3b82f6);
-    border-color: var(--brand-color, #3b82f6);
+    background-color: var(--brand-color-adjusted, #3b82f6);
+    border-color: var(--brand-color-adjusted, #3b82f6);
   }
 
   &.disabled .page-link { @apply tw-text-gray-500 tw-pointer-events-none tw-bg-white tw-cursor-not-allowed; }
@@ -763,7 +763,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 /* ----------------------------------------------------------------- */
 /* TEXT COLOR UTILITIES                                               */
 /* ----------------------------------------------------------------- */
-.text-primary   { color: var(--brand-color, #3b82f6) !important; }
+.text-primary   { color: var(--brand-color-adjusted, #3b82f6) !important; }
 .text-secondary { color: #6c757d !important; }
 .text-success   { color: #198754 !important; }
 .text-danger    { color: #dc3545 !important; }
@@ -881,7 +881,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Checked state — brand-colored track, knob slid right */
   &:has(input:checked) {
-    &::before { background: var(--brand-color, #3b82f6); }
+    &::before { background: var(--brand-color-adjusted, #3b82f6); }
     &::after  { left: 19px; }  /* 36 - 14 - 3 = 19 */
   }
 

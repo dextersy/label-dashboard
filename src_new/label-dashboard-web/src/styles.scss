@@ -26,7 +26,7 @@
 /* CSS-var-based — work alongside Tailwind JIT */
 /* =========================================== */
 @layer utilities {
-  .text-brand     { color: var(--brand-color, #3b82f6); }
+  .text-brand     { color: var(--brand-color-adjusted, #3b82f6); }
   .bg-brand       { background-color: var(--brand-color, #3b82f6); }
   .border-brand   { border-color: var(--brand-color, #3b82f6); }
   .ring-brand     { box-shadow: 0 0 0 3px rgba(var(--brand-color-rgb, 59,130,246), 0.1); }
@@ -235,21 +235,21 @@
   .tw-input {
     @apply tw-w-full tw-px-3.5 tw-py-2.5 tw-text-base tw-text-[#1f2937]
            tw-bg-input-bg tw-rounded-input tw-transition-all;
-    border: 1px solid color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #e5e7eb);
+    border: 1px solid color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #e5e7eb);
 
     &:focus {
       @apply tw-bg-input-bg-focus tw-outline-none;
-      border-color: var(--brand-color, #3b82f6);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #3b82f6) 15%, transparent);
+      border-color: var(--brand-color-adjusted, #3b82f6);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, transparent);
     }
 
     &:hover:not(:focus) {
       @apply tw-bg-input-bg-hover;
-      border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 35%, #e5e7eb);
+      border-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 35%, #e5e7eb);
     }
 
     &::placeholder {
-      color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #e5e7eb);
+      color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #e5e7eb);
     }
 
     &.is-invalid {
@@ -604,7 +604,7 @@ input.material:not(:focus)::placeholder {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--brand-color, #3b82f6);
+  background: var(--brand-color-adjusted, #3b82f6);
   animation: loading-dots 1.2s linear infinite;
 }
 
@@ -644,7 +644,7 @@ input.material:not(:focus)::placeholder {
   width: 16px;
   height: 16px;
   border: 2px solid #f3f3f3;
-  border-top: 2px solid var(--brand-color, #3b82f6);
+  border-top: 2px solid var(--brand-color-adjusted, #3b82f6);
   border-radius: 50%;
   animation: loading-spin 1s linear infinite;
   margin-right: 8px;
@@ -975,7 +975,7 @@ div .table tbody {
   }
 
   &.badge-primary {
-    background-color: var(--brand-color, #3b82f6);
+    background-color: var(--brand-color-adjusted, #3b82f6);
   }
 
   &.badge-info {
@@ -1390,7 +1390,7 @@ div .table tbody {
 
 /* Accent left border for prominent link/URL sections */
 .link-accent {
-  border-left: 3px solid var(--brand-color, #3b82f6);
+  border-left: 3px solid var(--brand-color-adjusted, #3b82f6);
   padding-left: 12px;
 }
 
