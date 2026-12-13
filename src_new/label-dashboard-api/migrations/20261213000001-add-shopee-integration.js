@@ -98,10 +98,16 @@ module.exports = {
       allowNull: true,
       defaultValue: null,
     });
+    await queryInterface.addColumn('brand', 'shopee_push_registered', {
+      type: Sequelize.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    });
   },
 
   async down(queryInterface, Sequelize) {
     // Remove brand Shopee fields
+    await queryInterface.removeColumn('brand', 'shopee_push_registered');
     await queryInterface.removeColumn('brand', 'shopee_refresh_token_expires_at');
     await queryInterface.removeColumn('brand', 'shopee_access_token_expires_at');
     await queryInterface.removeColumn('brand', 'shopee_refresh_token');

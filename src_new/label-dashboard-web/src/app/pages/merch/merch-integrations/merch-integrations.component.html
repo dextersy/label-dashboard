@@ -104,12 +104,33 @@
             <p class="tw-text-sm tw-text-gray-400 tw-mb-3">Sync products and inventory with your Shopee shop.</p>
 
             @if (shopeeConnected) {
-              <div class="tw-flex tw-items-center tw-gap-3">
+              <div class="tw-flex tw-items-center tw-gap-3 tw-mb-3">
                 <button class="btn btn-sm btn-primary" (click)="openShopeeSyncModal()">
                   <app-icon name="refresh-cw" class="tw-mr-1" />
                   Sync Now
                 </button>
                 <button class="btn btn-sm btn-outline-secondary" (click)="disconnectShopee()">Disconnect</button>
+              </div>
+              <!-- Webhook sub-section -->
+              <div class="tw-border tw-border-gray-200 tw-rounded tw-p-3 tw-bg-gray-50">
+                <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1">
+                  <span class="tw-text-sm tw-font-medium">Real-time Inventory Webhook</span>
+                  @if (loadingShopeeWebhookStatus) {
+                    <span class="tw-text-xs tw-text-muted">Checking…</span>
+                  } @else if (shopeeWebhookStatus?.registered) {
+                    <span class="status-badge status-success tw-text-xs">Active</span>
+                  } @else {
+                    <span class="status-badge status-secondary tw-text-xs">Not registered</span>
+                  }
+                </div>
+                <p class="tw-text-xs tw-text-muted tw-mb-2">Receive real-time order and item events from Shopee to keep inventory in sync automatically.</p>
+                @if (shopeeWebhookStatus?.registered) {
+                  <button class="btn btn-sm btn-outline-secondary" (click)="unregisterShopeeWebhook()">Unregister</button>
+                } @else {
+                  <button class="btn btn-sm btn-secondary" (click)="registerShopeeWebhook()" [disabled]="registeringShopeeWebhook || loadingShopeeWebhookStatus">
+                    {{ registeringShopeeWebhook ? 'Registering…' : 'Register Webhook' }}
+                  </button>
+                }
               </div>
             } @else {
               <!-- Credential inputs -->
