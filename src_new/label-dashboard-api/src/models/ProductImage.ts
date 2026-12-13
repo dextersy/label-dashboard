@@ -61,6 +61,12 @@ ProductImage.init(
     timestamps: false,
     indexes: [
       { fields: ['product_id'] },
+      {
+        unique: true,
+        fields: ['product_id'],
+        where: { is_primary: true },
+        name: 'product_image_one_primary_per_product',
+      },
     ],
   }
 );
