@@ -32,6 +32,14 @@ export interface Product {
   loyverse_id?: string | null;
   sync_to_loyverse?: boolean;
   barcode?: string | null;
+  weight?: number | null;
+  package_length?: number | null;
+  package_width?: number | null;
+  package_height?: number | null;
+  shopee_id?: number | null;
+  sync_to_shopee?: boolean;
+  shopee_is_preorder?: boolean;
+  shopee_days_to_ship?: number | null;
   release?: {
     id: number;
     title: string;
