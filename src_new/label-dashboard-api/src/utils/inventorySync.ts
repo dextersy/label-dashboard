@@ -399,6 +399,8 @@ export interface PushOptions {
   skipWooCommerce?: boolean;
   /** When true, skip Loyverse push (use when change originated from Loyverse to avoid loops) */
   skipLoyverse?: boolean;
+  /** When true, skip Shopee push */
+  skipShopee?: boolean;
 }
 
 /**
@@ -469,6 +471,23 @@ export async function pushInventoryToChannels(
       }
       } catch (loyErr) {
         console.warn(`[inventorySync] Loyverse push failed (non-fatal):`, loyErr);
+      }
+    }
+
+    // --- Shopee ---
+    if (!opts.skipShopee && (product as any).sync_to_shopee) {
+      try {
+        const syncLocId = await resolveSyncLocation((product as any).shopee_inventory_location_id);
+        if (syncLocId == null) {
+          console.warn(`[inventorySync] product ${productId} Shopee: no sync location, skipping Shopee push`);
+        } else if (syncLocId !== locationId) {
+          console.log(`[inventorySync] product ${productId} Shopee: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping Shopee push`);
+        } else {
+          const { pushInventoryToShopee } = await import('../controllers/shopeeSyncController');
+          await pushInventoryToShopee(product, variantId, newQuantity);
+        }
+      } catch (shopeeErr) {
+        console.warn(`[inventorySync] Shopee push failed (non-fatal):`, shopeeErr);
       }
     }
   } catch (err) {

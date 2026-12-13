@@ -87,8 +87,140 @@
       </div>
     </div>
 
+    <!-- Shopee card -->
+    <div class="card tw-mb-4">
+      <div class="card-body tw-p-5">
+        <div class="tw-flex tw-items-start tw-gap-4">
+          <div class="tw-shrink-0 tw-w-9 tw-h-9 tw-rounded tw-bg-orange-100 tw-flex tw-items-center tw-justify-center tw-text-orange-600 tw-font-bold tw-text-sm">S</div>
+          <div class="tw-flex-1 tw-min-w-0">
+            <div class="tw-flex tw-items-center tw-gap-2 tw-mb-0.5">
+              <span class="tw-font-semibold">Shopee</span>
+              @if (shopeeConnected) {
+                <span class="status-badge status-success tw-text-xs">Connected</span>
+              } @else {
+                <span class="status-badge status-secondary tw-text-xs">Not connected</span>
+              }
+            </div>
+            <p class="tw-text-sm tw-text-gray-400 tw-mb-3">Sync products and inventory with your Shopee shop.</p>
+
+            @if (shopeeConnected) {
+              <div class="tw-flex tw-items-center tw-gap-3">
+                <button class="btn btn-sm btn-primary" (click)="openShopeeSyncModal()">
+                  <app-icon name="refresh-cw" class="tw-mr-1" />
+                  Sync Now
+                </button>
+                <button class="btn btn-sm btn-outline-secondary" (click)="disconnectShopee()">Disconnect</button>
+              </div>
+            } @else {
+              <!-- Credential inputs -->
+              <div class="tw-flex tw-flex-col tw-gap-3 tw-max-w-sm tw-mb-3">
+                <div>
+                  <label class="tw-label">Partner ID</label>
+                  <input type="number" class="tw-input" [(ngModel)]="shopeePartnerIdInput" placeholder="e.g. 123456">
+                </div>
+                <div>
+                  <label class="tw-label">Partner Key</label>
+                  <input type="password" class="tw-input" [(ngModel)]="shopeePartnerKeyInput" placeholder="Partner key from Shopee Open Platform">
+                </div>
+                <button class="btn btn-sm btn-secondary" (click)="saveShopeeCredentials()" [disabled]="shopeeSavingCredentials">
+                  {{ shopeeSavingCredentials ? 'Saving…' : 'Save Credentials' }}
+                </button>
+              </div>
+              @if (brandSettings?.shopee_partner_id) {
+                <button class="btn btn-sm btn-primary" (click)="initiateShopeeAuth()">
+                  Connect to Shopee
+                </button>
+              }
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
   }
 </div>
+
+<!-- ============================================================
+     SHOPEE SYNC MODAL
+     ============================================================ -->
+@if (showShopeeSyncModal) {
+  <div class="modal show d-block" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-xl" role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Shopee Sync</h5>
+          <button type="button" class="btn-close" (click)="closeShopeeSyncModal()"></button>
+        </div>
+        <div class="modal-body">
+          @if (loadingShopeePreview) {
+            <div class="tw-text-center tw-py-8 tw-text-gray-400">Loading preview…</div>
+          } @else if (shopeeSyncStep === 'results' && shopeeSyncResults) {
+            <div class="tw-text-center tw-py-6">
+              <div class="tw-text-lg tw-font-semibold tw-mb-2">Sync Complete</div>
+              <div class="tw-text-sm tw-text-gray-500">
+                {{ shopeeSyncResults.products_synced }} linked, {{ shopeeSyncResults.products_pushed }} pushed.
+              </div>
+              @if (shopeeSyncResults.errors.length > 0) {
+                <div class="tw-mt-4 tw-text-left">
+                  <div class="tw-text-sm tw-font-medium tw-text-red-600 tw-mb-1">Errors ({{ shopeeSyncResults.errors.length }}):</div>
+                  @for (err of shopeeSyncResults.errors; track $index) {
+                    <div class="tw-text-xs tw-text-red-500 tw-mb-1">{{ err }}</div>
+                  }
+                </div>
+              }
+            </div>
+          } @else if (shopeePreview) {
+            @if (shopeePreview.warnings.length > 0) {
+              @for (w of shopeePreview.warnings; track $index) {
+                <div class="tw-mb-2 tw-rounded tw-bg-amber-50 tw-border tw-border-amber-200 tw-px-3 tw-py-2 tw-text-xs tw-text-amber-700">{{ w }}</div>
+              }
+            }
+
+            <!-- Matched products -->
+            @if (shopeePreview.products.matched.length > 0) {
+              <div class="tw-mb-4">
+                <div class="tw-font-medium tw-text-sm tw-mb-2">Matched products ({{ shopeePreview.products.matched.length }})</div>
+                @for (m of shopeePreview.products.matched; track m.dashboard_product.id) {
+                  <label class="tw-flex tw-items-center tw-gap-2 tw-py-1 tw-cursor-pointer tw-text-sm">
+                    <input type="checkbox" [checked]="selectedShopeeMatchedProducts.has(m.dashboard_product.id)" (change)="toggleShopeeMatchedProduct(m.dashboard_product.id)">
+                    <span>{{ m.dashboard_product.name }}</span>
+                    <span class="tw-text-xs tw-text-gray-400">→ "{{ m.shopee_item.item_name }}" ({{ m.match_type }})</span>
+                  </label>
+                }
+              </div>
+            }
+
+            <!-- Dashboard-only products -->
+            @if (shopeePreview.products.only_on_dashboard.length > 0) {
+              <div class="tw-mb-4">
+                <div class="tw-font-medium tw-text-sm tw-mb-2">Only on dashboard — push to Shopee ({{ shopeePreview.products.only_on_dashboard.length }})</div>
+                @for (p of shopeePreview.products.only_on_dashboard; track p.id) {
+                  <label class="tw-flex tw-items-center tw-gap-2 tw-py-1 tw-cursor-pointer tw-text-sm">
+                    <input type="checkbox" [checked]="selectedDashProductsToPushToShopee.has(p.id)" (change)="toggleShopeeDashProduct(p.id)">
+                    <span>{{ p.name }}</span>
+                  </label>
+                }
+              </div>
+            }
+
+            @if (!shopeePreview.products.matched.length && !shopeePreview.products.only_on_dashboard.length && !shopeePreview.products.only_on_shopee.length) {
+              <div class="tw-text-sm tw-text-gray-400 tw-text-center tw-py-6">Everything is in sync.</div>
+            }
+          }
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" (click)="closeShopeeSyncModal()">Close</button>
+          @if (shopeeSyncStep === 'preview' && shopeePreview && !loadingShopeePreview) {
+            <button class="btn btn-primary" (click)="executeShopeeSync()" [disabled]="shopeeSyncing">
+              {{ shopeeSyncing ? 'Syncing…' : 'Run Sync' }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop show"></div>
+}
 
 <!-- ============================================================
      WOOCOMMERCE SYNC MODAL

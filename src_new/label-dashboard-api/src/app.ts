@@ -209,6 +209,8 @@ const startServer = async () => {
       { name: 'woocommerceWebhook', path: './routes/woocommerceWebhook' },
       { name: 'loyverseSync', path: './routes/loyverseSync' },
       { name: 'loyverseWebhook', path: './routes/loyverseWebhook' },
+      { name: 'shopeeSync', path: './routes/shopeeSync' },
+      { name: 'shopeeAuth', path: './routes/shopeeAuth' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -278,6 +280,8 @@ const startServer = async () => {
     const woocommerceWebhookRoutes = routes.woocommerceWebhook;
     const loyverseSyncRoutes = routes.loyverseSync;
     const loyverseWebhookRoutes = routes.loyverseWebhook;
+    const shopeeSyncRoutes = routes.shopeeSync;
+    const shopeeAuthRoutes = routes.shopeeAuth;
 
     console.log(`✅ Successfully loaded ${routeResults.length} route modules`);
 
@@ -309,6 +313,8 @@ const startServer = async () => {
     app.use('/api/locations', locationRoutes);
     app.use('/api/woocommerce-sync', woocommerceSyncRoutes);
     app.use('/api/loyverse-sync', loyverseSyncRoutes);
+    app.use('/api/shopee-sync', shopeeSyncRoutes);
+    app.use('/api/shopee-auth', shopeeAuthRoutes);
 
     // WooCommerce webhook receiver (public — no auth, verified by HMAC signature)
     app.use('/api/public/webhook/woocommerce', woocommerceWebhookRoutes);

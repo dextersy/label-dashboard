@@ -130,6 +130,10 @@ export const getBrandSettings = async (req: Request, res: Response) => {
       wordpress_url: brand.wordpress_url,
       wordpress_username: brand.wordpress_username,
       wordpress_app_password: brand.wordpress_app_password,
+      shopee_enabled: brand.shopee_enabled || false,
+      shopee_partner_id: brand.shopee_partner_id ?? null,
+      shopee_partner_key: brand.shopee_partner_key ?? null,
+      shopee_shop_id: brand.shopee_shop_id ?? null,
     });
 
   } catch (error) {
@@ -164,6 +168,9 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       wordpress_url,
       wordpress_username,
       wordpress_app_password,
+      shopee_enabled,
+      shopee_partner_id,
+      shopee_partner_key,
     } = req.body;
 
     const brand = await Brand.findByPk(brandId as string);
@@ -221,6 +228,9 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       wordpress_url: wordpress_url !== undefined ? (wordpress_url || null) : brand.wordpress_url,
       wordpress_username: wordpress_username !== undefined ? (wordpress_username || null) : brand.wordpress_username,
       wordpress_app_password: wordpress_app_password !== undefined ? (wordpress_app_password || null) : brand.wordpress_app_password,
+      shopee_enabled: shopee_enabled !== undefined ? shopee_enabled : brand.shopee_enabled,
+      shopee_partner_id: shopee_partner_id !== undefined ? (shopee_partner_id || null) : brand.shopee_partner_id,
+      shopee_partner_key: shopee_partner_key !== undefined ? (shopee_partner_key || null) : brand.shopee_partner_key,
     });
 
     // Register (or re-register) the WooCommerce webhook when WooCommerce is
@@ -277,6 +287,10 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
         wordpress_url: brand.wordpress_url,
         wordpress_username: brand.wordpress_username,
         wordpress_app_password: brand.wordpress_app_password,
+        shopee_enabled: brand.shopee_enabled || false,
+        shopee_partner_id: brand.shopee_partner_id ?? null,
+        shopee_partner_key: brand.shopee_partner_key ?? null,
+        shopee_shop_id: brand.shopee_shop_id ?? null,
       }
     });
 
