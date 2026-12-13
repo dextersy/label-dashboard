@@ -24,6 +24,16 @@ interface ProductAttributes {
   barcode?: string | null;
   ignore_woocommerce_sync?: boolean;
   ignore_loyverse_sync?: boolean;
+  weight?: number | null;
+  package_length?: number | null;
+  package_width?: number | null;
+  package_height?: number | null;
+  shopee_id?: number | null;
+  sync_to_shopee?: boolean;
+  shopee_inventory_location_id?: number | null;
+  ignore_shopee_sync?: boolean;
+  shopee_is_preorder?: boolean;
+  shopee_days_to_ship?: number | null;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -49,6 +59,16 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public barcode?: string | null;
   public ignore_woocommerce_sync?: boolean;
   public ignore_loyverse_sync?: boolean;
+  public weight?: number | null;
+  public package_length?: number | null;
+  public package_width?: number | null;
+  public package_height?: number | null;
+  public shopee_id?: number | null;
+  public sync_to_shopee?: boolean;
+  public shopee_inventory_location_id?: number | null;
+  public ignore_shopee_sync?: boolean;
+  public shopee_is_preorder?: boolean;
+  public shopee_days_to_ship?: number | null;
 
   // Association properties
   public brand?: any;
@@ -158,6 +178,49 @@ Product.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
+    },
+    weight: {
+      type: DataTypes.DECIMAL(8, 3),
+      allowNull: true,
+    },
+    package_length: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: true,
+    },
+    package_width: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: true,
+    },
+    package_height: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: true,
+    },
+    shopee_id: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    sync_to_shopee: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    shopee_inventory_location_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    ignore_shopee_sync: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    shopee_is_preorder: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    shopee_days_to_ship: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
   },
   {
