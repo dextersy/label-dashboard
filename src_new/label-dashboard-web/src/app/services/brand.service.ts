@@ -127,7 +127,7 @@ export class BrandService {
     const hex6 = (rv: number, gv: number, bv: number) =>
       `#${rv.toString(16).padStart(2, '0')}${gv.toString(16).padStart(2, '0')}${bv.toString(16).padStart(2, '0')}`;
     if (luminance > 0.85) {
-      const scale = 0.6;
+      const scale = 0.7;
       document.documentElement.style.setProperty('--brand-color-adjusted',
         hex6(Math.round(r * scale), Math.round(g * scale), Math.round(b * scale)));
     } else {
