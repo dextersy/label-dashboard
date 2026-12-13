@@ -4,8 +4,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Session Startup
 
-**At the start of every session on this project**, launch one background subagent per log file to tail it and monitor for errors or notable activity. Report findings to the main chat. The log files are in the project root:
+**At the start of every session on this project**, do all of the following:
 
+### 1. Start the log monitor (if not already running)
+
+Check if `monitor_logs.sh` is already running:
+```bash
+pgrep -f monitor_logs.sh
+```
+If not running, start it with `nohup` so it survives shell exit:
+```bash
+cd /c/Users/Acer/Documents/melt/label-dashboard && nohup bash monitor_logs.sh > /dev/null 2>&1 &
+```
+This tails all 9 dev log files and appends error/warning lines to `alerts.log` in the project root.
+
+The log files monitored are:
 - `dev_api.log` — API server
 - `dev_web.log` — label-dashboard-web Angular dev server
 - `dev_ticketing.log` — ticketing app dev server
@@ -16,9 +29,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `dev_smee.log` — smee webhook proxy
 - `dev_ai_chat.log` — AI chat service
 
-Each subagent should continuously tail its log (e.g. `tail -f <logfile>`) and notify the main chat of any errors, warnings, crashes, or significant events it observes.
+### 2. Start the alerts poller
 
-**When errors are detected in any log**, the monitoring subagent should notify the main chat immediately, and the main agent must launch a new background subagent to investigate and fix the error. The fix subagent should: create a git worktree on a new branch, diagnose the root cause by reading relevant source files, apply the fix, commit, push, and open a PR via `gh pr create`. The main agent then notifies the user that a fix PR has been raised.
+Launch a background Task agent (subagent_type: `general-purpose`, `run_in_background: true`) that polls `alerts.log` every 60 seconds and reports new entries to the main chat. The poller should track the last-seen line count to only report new lines. When the poller agent exhausts its turn limit and exits, relaunch it immediately.
+
+### 3. Report initial state
+
+After starting both, read `alerts.log` and report any existing alerts to the user.
+
+**When errors are detected in `alerts.log`**, investigate and fix the error: create a git worktree on a new branch, diagnose the root cause by reading relevant source files, apply the fix, commit, push, and open a PR via `gh pr create`. Then notify the user that a fix PR has been raised.
 
 ## Environment Notes
 
