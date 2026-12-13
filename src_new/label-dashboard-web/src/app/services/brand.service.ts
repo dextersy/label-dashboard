@@ -121,13 +121,13 @@ export class BrandService {
     const b = parseInt(hex.substring(4, 6), 16);
     const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     document.documentElement.style.setProperty('--brand-color-text', luminance > 0.5 ? '#1a1a1a' : '#ffffff');
-    // Adjusted color for text/icons/buttons on light backgrounds: darken to ~55% luminance if too light,
-    // preserving hue (e.g. light pink → darker pink, white → medium gray). Targets a mid-tone that
-    // is clearly readable but not as dark as body text.
+    // Adjusted color for text/icons/buttons on light backgrounds: darken by 40% if too light,
+    // preserving hue (e.g. light pink → deeper pink, white → #999). Keeps brand identity while
+    // ensuring the color is distinguishable from the white background.
     const hex6 = (rv: number, gv: number, bv: number) =>
       `#${rv.toString(16).padStart(2, '0')}${gv.toString(16).padStart(2, '0')}${bv.toString(16).padStart(2, '0')}`;
     if (luminance > 0.85) {
-      const scale = 0.55 / luminance;
+      const scale = 0.6;
       document.documentElement.style.setProperty('--brand-color-adjusted',
         hex6(Math.round(r * scale), Math.round(g * scale), Math.round(b * scale)));
     } else {
