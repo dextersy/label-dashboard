@@ -1111,8 +1111,8 @@ export const downloadArtistPhotosZip = async (req: Request, res: Response) => {
     if (entries.length === 0) return res.status(404).json({ error: 'No artist photos available' });
 
     // --- All validation passed — start streaming ---
-    const archiver = require('archiver');
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const { ZipArchive } = await import('archiver');
+    const archive = new ZipArchive({ zlib: { level: 6 } });
     const safeTitle = enriched.title.replace(/[^a-zA-Z0-9\s-]/g, '').trim().replace(/\s+/g, '-');
 
     res.setHeader('Content-Type', 'application/zip');
