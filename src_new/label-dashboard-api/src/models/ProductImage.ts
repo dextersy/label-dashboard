@@ -7,9 +7,10 @@ interface ProductImageAttributes {
   path: string;
   sort_order: number;
   woocommerce_image_id: number | null;
+  is_primary: boolean;
 }
 
-interface ProductImageCreationAttributes extends Optional<ProductImageAttributes, 'id' | 'sort_order' | 'woocommerce_image_id'> {}
+interface ProductImageCreationAttributes extends Optional<ProductImageAttributes, 'id' | 'sort_order' | 'woocommerce_image_id' | 'is_primary'> {}
 
 class ProductImage extends Model<ProductImageAttributes, ProductImageCreationAttributes> implements ProductImageAttributes {
   public id!: number;
@@ -17,6 +18,7 @@ class ProductImage extends Model<ProductImageAttributes, ProductImageCreationAtt
   public path!: string;
   public sort_order!: number;
   public woocommerce_image_id!: number | null;
+  public is_primary!: boolean;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -46,6 +48,11 @@ ProductImage.init(
       type: DataTypes.INTEGER,
       allowNull: true,
       defaultValue: null,
+    },
+    is_primary: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
   },
   {

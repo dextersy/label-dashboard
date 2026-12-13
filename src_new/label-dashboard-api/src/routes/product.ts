@@ -11,6 +11,7 @@ import {
   addProductImage,
   deleteProductImage,
   reorderProductImages,
+  setPrimaryImage,
   productImageUpload,
   addProductExpense,
   getProductExpenses,
@@ -71,5 +72,6 @@ router.get('/:id/inventory/history', getInventoryHistory);
 router.post('/:id/images', requireAdmin, productImageUpload.single('image'), addProductImage);
 router.delete('/:id/images/:imgId', requireAdmin, deleteProductImage);
 router.put('/:id/images/reorder', requireAdmin, reorderProductImages);
+router.put('/:id/images/:imgId/set-primary', requireAdmin, setPrimaryImage);
 
 export default router;

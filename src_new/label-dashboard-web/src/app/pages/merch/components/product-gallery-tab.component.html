@@ -7,7 +7,7 @@
         <app-icon name="images" class="tw-mr-2" />
         Image Gallery
       </h3>
-      <p class="tw-mb-0 tw-text-muted">Upload and manage product images. Drag to reorder.</p>
+      <p class="tw-mb-0 tw-text-muted">Upload and manage product images. Drag to reorder. The primary photo is shown first on WooCommerce and used as the single image on Loyverse.</p>
     </div>
   </div>
 
@@ -49,12 +49,17 @@
            cdkDropList
            [cdkDropListDisabled]="!reorderMode"
            (cdkDropListDropped)="onDrop($event)">
-        <div class="photo-item" *ngFor="let image of images" cdkDrag [cdkDragDisabled]="!reorderMode">
+        <div class="photo-item" *ngFor="let image of images" cdkDrag [cdkDragDisabled]="!reorderMode" [class.is-primary]="image.is_primary">
           <div class="photo-container" (click)="closeKebabMenu()">
             <img [src]="image.path"
                  alt="Product image"
                  class="photo-image"
                  (click)="openLightbox(image)">
+
+            <!-- Primary badge -->
+            <div class="primary-badge" *ngIf="image.is_primary">
+              <app-icon name="star" iconOnly /> Primary
+            </div>
 
             <div class="drag-handle" *ngIf="reorderMode" cdkDragHandle>
               <app-icon name="drag" iconOnly />
@@ -63,6 +68,13 @@
             <!-- Desktop overlay (admin only) -->
             <div class="photo-overlay desktop-overlay" *ngIf="!reorderMode && isAdmin">
               <div class="photo-actions">
+                <button class="btn-sm btn-icon"
+                        *ngIf="!image.is_primary"
+                        [disabled]="settingPrimaryId === image.id"
+                        (click)="setPrimaryImage(image)"
+                        title="Set as primary photo">
+                  <app-icon name="star" iconOnly />
+                </button>
                 <button class="btn-sm btn-danger btn-icon"
                         (click)="deleteImage(image)"
                         title="Delete image">
@@ -80,6 +92,11 @@
               <app-icon name="more-vertical" iconOnly />
             </button>
             <div class="kebab-menu" *ngIf="openKebabMenuId === image.id" (click)="$event.stopPropagation()">
+              <button class="kebab-menu-item"
+                      *ngIf="!image.is_primary"
+                      (click)="setPrimaryImage(image); closeKebabMenu()">
+                <app-icon name="star" /> Set as primary
+              </button>
               <button class="kebab-menu-item kebab-menu-item--danger" (click)="deleteImage(image); closeKebabMenu()">
                 <app-icon name="trash" /> Delete image
               </button>

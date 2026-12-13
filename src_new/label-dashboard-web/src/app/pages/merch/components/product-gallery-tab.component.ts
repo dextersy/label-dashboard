@@ -135,6 +135,22 @@ export class ProductGalleryTabComponent implements OnInit, OnDestroy {
     this.selectedFiles = null;
   }
 
+  settingPrimaryId: number | null = null;
+
+  setPrimaryImage(image: ProductImage): void {
+    if (!this.productId || image.is_primary) return;
+    this.settingPrimaryId = image.id;
+    this.productService.setPrimaryImage(this.productId, image.id).subscribe({
+      next: (images) => {
+        this.images = images;
+        this.settingPrimaryId = null;
+      },
+      error: () => {
+        this.settingPrimaryId = null;
+      }
+    });
+  }
+
   async deleteImage(image: ProductImage): Promise<void> {
     if (!this.productId) return;
 

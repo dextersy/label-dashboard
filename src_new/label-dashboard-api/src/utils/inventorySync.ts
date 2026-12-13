@@ -987,11 +987,10 @@ export async function pushProductImagesToLoyverse(productId: number): Promise<vo
     const images = await ProductImage.findAll({
       where: { product_id: productId },
       order: [['sort_order', 'ASC']],
-      attributes: ['path'],
+      attributes: ['path', 'is_primary'],
     });
 
-    // Find the first public image
-    const firstImage = images.find((img: any) => {
+    const isPublic = (img: any): boolean => {
       if (!img.path?.startsWith('http')) return false;
       try {
         const h = new URL(img.path).hostname.toLowerCase();
@@ -1000,7 +999,13 @@ export async function pushProductImagesToLoyverse(productId: number): Promise<vo
             h.endsWith('.local')) return false;
       } catch { return false; }
       return true;
-    });
+    };
+
+    // Use the designated primary image; fall back to the first public image
+    const primaryImage = images.find((img: any) => img.is_primary && isPublic(img))
+      ?? images.find((img: any) => isPublic(img));
+
+    const firstImage = primaryImage;
 
     if (!firstImage) return;
 
@@ -1097,13 +1102,20 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     const images = await ProductImage.findAll({
       where: { product_id: productId },
       order: [['sort_order', 'ASC']],
-      attributes: ['id', 'path', 'woocommerce_image_id'],
+      attributes: ['id', 'path', 'woocommerce_image_id', 'is_primary'],
+    });
+
+    // Sort so primary image is first; keep sort_order ordering within non-primary
+    const sortedImages = [...(images as any[])].sort((a, b) => {
+      if (a.is_primary && !b.is_primary) return -1;
+      if (!a.is_primary && b.is_primary) return 1;
+      return 0;
     });
 
     // Use stored WC image IDs when available to avoid re-sideloading;
     // fall back to { src } for new images that haven't been pushed yet.
     const wcImages: Array<{ id?: number; src?: string }> = [];
-    for (const img of images as any[]) {
+    for (const img of sortedImages) {
       if (img.woocommerce_image_id) {
         wcImages.push({ id: img.woocommerce_image_id });
       } else if (img.path?.startsWith('http')) {
@@ -1122,7 +1134,7 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     const result = await wcPut(url, wcKey, wcSecret, { images: wcImages });
     // Save returned WC image IDs back to ProductImage rows
     if (result.status >= 200 && result.status < 300 && Array.isArray(result.body?.images)) {
-      const dbImages = images as any[];
+      const dbImages = sortedImages;
       const resImages: any[] = result.body.images;
       for (let i = 0; i < dbImages.length && i < resImages.length; i++) {
         if (dbImages[i].id && resImages[i].id && dbImages[i].woocommerce_image_id !== resImages[i].id) {
