@@ -12,11 +12,12 @@ import { ReleaseService, Release } from '../../../services/release.service';
 import { environment } from '../../../../environments/environment';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { NotificationService } from '../../../services/notification.service';
+import { QuillModule } from 'ngx-quill';
 
 @Component({
   selector: 'app-product-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, FloatingActionBarComponent, BreadcrumbComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, FloatingActionBarComponent, BreadcrumbComponent, QuillModule],
   templateUrl: './product-form.component.html',
   styleUrl: './product-form.component.scss',
 })
@@ -60,6 +61,24 @@ export class ProductFormComponent implements OnInit, OnDestroy {
   showSplitDropdown = false;
   filteredSplitArtists: any[] = [];
 
+  // Description WYSIWYG
+  readonly descriptionCharLimit = 500;
+  descriptionCharCount = 0;
+  quillConfig = {
+    toolbar: [
+      ['bold', 'italic', 'underline'],
+      [{ list: 'ordered' }, { list: 'bullet' }],
+      ['link'],
+      ['clean'],
+    ],
+  };
+
+  onDescriptionContentChanged(event: any): void {
+    const text: string = event.text || '';
+    // Quill appends a trailing newline; trim it for the count
+    this.descriptionCharCount = text.endsWith('\n') ? text.length - 1 : text.length;
+  }
+
   // Barcode scanner
   scannerActive = false;
   scannerError: string | null = null;
@@ -101,6 +120,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
             release_id: product.release_id,
             artist_id: product.artist_id,
           };
+          this.descriptionCharCount = product.description ? product.description.replace(/<[^>]*>/g, '').length : 0;
           this.images = product.images || [];
           this.selectedCategories = product.categories || [];
           // Load splits and all artists explicitly
