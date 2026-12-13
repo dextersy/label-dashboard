@@ -121,6 +121,10 @@ export class MerchIntegrationsComponent implements OnInit {
   shopeePartnerKeyInput: string = '';
   shopeeSavingCredentials = false;
 
+  shopeeWebhookStatus: { registered: boolean } | null = null;
+  loadingShopeeWebhookStatus = false;
+  registeringShopeeWebhook = false;
+
   constructor(
     private adminService: AdminService,
     private woocommerceSyncService: WoocommerceSyncService,
@@ -132,7 +136,13 @@ export class MerchIntegrationsComponent implements OnInit {
 
   ngOnInit(): void {
     this.adminService.getBrandSettings().subscribe({
-      next: (settings) => { this.brandSettings = settings; this.loading = false; },
+      next: (settings) => {
+        this.brandSettings = settings;
+        this.loading = false;
+        if (settings?.shopee_shop_id) {
+          this.loadShopeeWebhookStatus();
+        }
+      },
       error: () => { this.loading = false; },
     });
   }
@@ -957,6 +967,54 @@ export class MerchIntegrationsComponent implements OnInit {
       },
       error: () => {
         this.notificationService.showError('Failed to disconnect Shopee.');
+      },
+    });
+  }
+
+  loadShopeeWebhookStatus(): void {
+    this.loadingShopeeWebhookStatus = true;
+    this.shopeeSyncService.getWebhookStatus().subscribe({
+      next: (data) => {
+        this.shopeeWebhookStatus = data;
+        this.loadingShopeeWebhookStatus = false;
+      },
+      error: () => {
+        this.loadingShopeeWebhookStatus = false;
+      },
+    });
+  }
+
+  registerShopeeWebhook(): void {
+    this.registeringShopeeWebhook = true;
+    this.shopeeSyncService.registerWebhook().subscribe({
+      next: () => {
+        this.registeringShopeeWebhook = false;
+        this.shopeeWebhookStatus = { registered: true };
+        this.notificationService.showSuccess('Shopee webhook registered. Real-time inventory updates are now active.');
+      },
+      error: (err) => {
+        this.registeringShopeeWebhook = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to register Shopee webhook.');
+      },
+    });
+  }
+
+  async unregisterShopeeWebhook(): Promise<void> {
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Unregister Shopee Webhook',
+      message: 'This will disable real-time inventory updates from Shopee. You can re-register at any time.',
+      confirmText: 'Unregister',
+      type: 'warning',
+    });
+    if (!confirmed) return;
+
+    this.shopeeSyncService.unregisterWebhook().subscribe({
+      next: () => {
+        this.shopeeWebhookStatus = { registered: false };
+        this.notificationService.showSuccess('Shopee webhook unregistered.');
+      },
+      error: () => {
+        this.notificationService.showError('Failed to unregister Shopee webhook.');
       },
     });
   }
