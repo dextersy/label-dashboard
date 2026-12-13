@@ -121,14 +121,21 @@ export class BrandService {
     const b = parseInt(hex.substring(4, 6), 16);
     const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     document.documentElement.style.setProperty('--brand-color-text', luminance > 0.5 ? '#1a1a1a' : '#ffffff');
-    // For spinners/icons on light backgrounds: use brand color unless it's too light to see
-    document.documentElement.style.setProperty('--brand-spinner-color', luminance > 0.85 ? '#6b7280' : brandColor);
+    // Adjusted color for text/icons/buttons on light backgrounds: darken to ~35% luminance if too light,
+    // preserving hue (e.g. light pink → darker pink, white → dark gray).
+    const hex6 = (rv: number, gv: number, bv: number) =>
+      `#${rv.toString(16).padStart(2, '0')}${gv.toString(16).padStart(2, '0')}${bv.toString(16).padStart(2, '0')}`;
+    if (luminance > 0.85) {
+      const scale = 0.35 / luminance;
+      document.documentElement.style.setProperty('--brand-color-adjusted',
+        hex6(Math.round(r * scale), Math.round(g * scale), Math.round(b * scale)));
+    } else {
+      document.documentElement.style.setProperty('--brand-color-adjusted', brandColor);
+    }
 
     // Precomputed tints (brand color blended with white) for gradient usage
     document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
     const tint = (c: number, a: number) => Math.round(c * a + 255 * (1 - a));
-    const hex6 = (rv: number, gv: number, bv: number) =>
-      `#${rv.toString(16).padStart(2, '0')}${gv.toString(16).padStart(2, '0')}${bv.toString(16).padStart(2, '0')}`;
     document.documentElement.style.setProperty('--brand-color-tint-8',  hex6(tint(r, 0.08), tint(g, 0.08), tint(b, 0.08)));
     document.documentElement.style.setProperty('--brand-color-tint-14', hex6(tint(r, 0.14), tint(g, 0.14), tint(b, 0.14)));
     document.documentElement.style.setProperty('--brand-color-tint-20', hex6(tint(r, 0.20), tint(g, 0.20), tint(b, 0.20)));

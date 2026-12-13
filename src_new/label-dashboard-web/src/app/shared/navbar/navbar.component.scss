@@ -214,7 +214,7 @@
       }
 
       &.active {
-        color: var(--brand-color, #3b82f6);
+        color: var(--brand-color-adjusted, #3b82f6);
         font-weight: 600;
 
         i {
@@ -431,7 +431,7 @@
 
 /* Admin chip styling */
 .admin-chip {
-  background: linear-gradient(135deg, var(--brand-color, #3b82f6), color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000));
+  background: linear-gradient(135deg, var(--brand-color-adjusted, #3b82f6), color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 82%, #000000));
   color: white;
   padding: 4px 8px;
   border-radius: 12px;
@@ -440,18 +440,18 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  box-shadow: 0 2px 4px color-mix(in srgb, var(--brand-color, #3b82f6) 30%, transparent);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 30%, transparent);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  
+
   i {
     font-size: 10px;
   }
-  
+
   &:hover {
-    background: linear-gradient(135deg, color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000), color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #000000));
+    background: linear-gradient(135deg, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 82%, #000000), color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 70%, #000000));
     transform: translateY(-1px);
-    box-shadow: 0 3px 6px color-mix(in srgb, var(--brand-color, #3b82f6) 40%, transparent);
+    box-shadow: 0 3px 6px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 40%, transparent);
   }
   
   transition: all 0.2s ease-in-out;
