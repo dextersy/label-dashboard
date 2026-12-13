@@ -62,9 +62,20 @@
       <div class="tw-flex tw-flex-col tw-gap-1 md:tw-col-span-2">
         <div class="tw-flex tw-justify-between tw-items-baseline">
           <label class="tw-label">Description</label>
-          <span class="tw-text-xs" [class.tw-text-muted]="(form.description?.length || 0) < 500" [class.tw-text-red-500]="(form.description?.length || 0) >= 500">{{ form.description?.length || 0 }}/500</span>
+          <span class="tw-text-xs" [class.tw-text-muted]="descriptionCharCount < descriptionCharLimit" [class.tw-text-red-500]="descriptionCharCount >= descriptionCharLimit">
+            {{ descriptionCharCount }}/{{ descriptionCharLimit }}
+          </span>
         </div>
-        <textarea class="tw-input" [(ngModel)]="form.description" rows="3" placeholder="Product description..." maxlength="500"></textarea>
+        <quill-editor
+          [(ngModel)]="form.description"
+          [modules]="quillConfig"
+          (onContentChanged)="onDescriptionContentChanged($event)"
+          placeholder="Product description..."
+          style="width: 100%; display: block;">
+        </quill-editor>
+        @if (descriptionCharCount >= descriptionCharLimit) {
+          <span class="tw-text-xs tw-text-red-500 tw-mt-0.5">Character limit reached. Please shorten the description.</span>
+        }
       </div>
 
       <!-- Categories -->
