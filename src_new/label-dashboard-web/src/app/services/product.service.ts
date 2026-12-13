@@ -11,7 +11,8 @@ import { environment } from '../../environments/environment';
 })
 export class ProductService {
   private baseUrl = environment.apiUrl;
-  private productCache = new Map<number, Product>();
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  private productCache = new Map<number, { product: Product; cachedAt: number }>();
 
   constructor(private http: HttpClient) {}
 
@@ -37,10 +38,12 @@ export class ProductService {
   }
 
   getProduct(id: number): Observable<Product> {
-    const cached = this.productCache.get(id);
-    if (cached) return of(cached);
+    const entry = this.productCache.get(id);
+    if (entry && (Date.now() - entry.cachedAt) < this.CACHE_TTL_MS) {
+      return of(entry.product);
+    }
     return this.http.get<Product>(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
-      tap(p => this.productCache.set(id, p))
+      tap(p => this.productCache.set(id, { product: p, cachedAt: Date.now() }))
     );
   }
 
@@ -54,7 +57,7 @@ export class ProductService {
 
   updateProduct(id: number, data: Partial<Product>): Observable<Product> {
     return this.http.put<Product>(`${this.baseUrl}/products/${id}`, data, { headers: this.getAuthHeaders() }).pipe(
-      tap(p => this.productCache.set(id, p))
+      tap(p => this.productCache.set(id, { product: p, cachedAt: Date.now() }))
     );
   }
 
