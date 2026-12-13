@@ -146,6 +146,106 @@
             </div>
           }
 
+          <!-- Advanced WooCommerce settings -->
+          <div class="tw-border-t tw-border-gray-100 tw-mt-2">
+            <button
+              type="button"
+              class="tw-flex tw-items-center tw-justify-between tw-w-full tw-py-2 tw-text-sm tw-font-medium tw-text-gray-700 hover:tw-text-gray-900 tw-transition-colors"
+              (click)="toggleWcAdvanced()"
+            >
+              <span>Advanced settings</span>
+              <div class="tw-flex tw-items-center tw-gap-2">
+                @if (!wcAdvancedOpen && wcAdvancedSummary) {
+                  <span class="tw-text-xs tw-text-gray-400 tw-truncate tw-max-w-48">{{ wcAdvancedSummary }}</span>
+                }
+                <app-icon [name]="wcAdvancedOpen ? 'chevron-up' : 'chevron-down'" [size]="14"></app-icon>
+              </div>
+            </button>
+
+            @if (wcAdvancedOpen) {
+              <div class="tw-pb-3 tw-space-y-4">
+
+                <!-- Preorder -->
+                <div>
+                  <label class="tw-text-sm tw-font-medium tw-text-gray-700 tw-block tw-mb-1">Preorder</label>
+                  <div class="tw-text-xs tw-text-gray-500 tw-mb-2">When enabled, customers can purchase this product even when out of stock.</div>
+                  <select class="form-select form-select-sm" [(ngModel)]="wcPreorder">
+                    <option [ngValue]="null">Not set (use WooCommerce default)</option>
+                    <option [ngValue]="true">ON — allow backorders</option>
+                    <option [ngValue]="false">OFF — no backorders</option>
+                  </select>
+                </div>
+
+                <!-- Original price -->
+                <div>
+                  <label class="tw-text-sm tw-font-medium tw-text-gray-700 tw-block tw-mb-1">Original price</label>
+                  <div class="tw-text-xs tw-text-gray-500 tw-mb-2">
+                    If set, this becomes the regular (crossed-out) price in WooCommerce and the product's main price becomes the sale price.
+                  </div>
+                  <div class="tw-flex tw-items-center tw-gap-2">
+                    <input
+                      type="number"
+                      class="form-control form-control-sm tw-w-36"
+                      placeholder="e.g. 29.99"
+                      [(ngModel)]="wcOriginalPrice"
+                      min="0"
+                      step="0.01"
+                    />
+                    @if (wcOriginalPrice != null) {
+                      <button type="button" class="tw-text-xs tw-text-gray-400 hover:tw-text-gray-600" (click)="wcOriginalPrice = null">Clear</button>
+                    }
+                  </div>
+                </div>
+
+                <!-- Shipping class -->
+                <div>
+                  <label class="tw-text-sm tw-font-medium tw-text-gray-700 tw-block tw-mb-1">Shipping class</label>
+                  @if (loadingShippingClasses) {
+                    <div class="tw-text-xs tw-text-gray-400">Loading shipping classes…</div>
+                  } @else {
+                    <select class="form-select form-select-sm" [(ngModel)]="wcShippingClass">
+                      <option [ngValue]="null">No shipping class</option>
+                      @for (cls of shippingClasses; track cls.slug) {
+                        <option [ngValue]="cls.slug">{{ cls.name }}</option>
+                      }
+                    </select>
+                  }
+                </div>
+
+                <!-- Tags -->
+                <div>
+                  <label class="tw-text-sm tw-font-medium tw-text-gray-700 tw-block tw-mb-1">Tags</label>
+                  <div class="tw-text-xs tw-text-gray-500 tw-mb-2">WordPress product tags pushed to WooCommerce. Press Enter or comma to add.</div>
+                  <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mb-2">
+                    @for (tag of wcTags; track tag) {
+                      <span class="tw-inline-flex tw-items-center tw-gap-1 tw-bg-gray-100 tw-text-gray-700 tw-text-xs tw-rounded tw-px-2 tw-py-0.5">
+                        {{ tag }}
+                        <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-leading-none" (click)="removeWcTag(tag)">&times;</button>
+                      </span>
+                    }
+                  </div>
+                  <input
+                    type="text"
+                    class="form-control form-control-sm"
+                    placeholder="Add a tag and press Enter"
+                    [(ngModel)]="wcTagInput"
+                    (keydown)="onWcTagKeydown($event)"
+                    (blur)="addWcTag()"
+                  />
+                </div>
+
+                <button
+                  class="btn btn-sm btn-primary"
+                  (click)="saveAdvancedSettings()"
+                  [disabled]="savingAdvanced"
+                >
+                  {{ savingAdvanced ? 'Saving…' : 'Save advanced settings' }}
+                </button>
+
+              </div>
+            }
+          </div>
+
         </div>
       </div>
     } @else {

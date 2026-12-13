@@ -592,7 +592,36 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
   // parent causes WC to surface a misleading price and can make it look like
   // every variation requires a price override in the dashboard.
   if (!isVariable) {
-    base.regular_price = product.price != null ? String(product.price) : '';
+    if (product.woocommerce_original_price != null) {
+      // original_price acts as the regular (crossed-out) price; product.price becomes the sale price
+      base.regular_price = String(product.woocommerce_original_price);
+      base.sale_price = product.price != null ? String(product.price) : '';
+    } else {
+      base.regular_price = product.price != null ? String(product.price) : '';
+      base.sale_price = '';
+    }
+  }
+
+  // Preorder: allow backorders so out-of-stock items can still be purchased
+  if (product.woocommerce_preorder === true) {
+    base.backorders = 'yes';
+  } else if (product.woocommerce_preorder === false) {
+    base.backorders = 'no';
+  }
+
+  // Shipping class slug
+  if (product.woocommerce_shipping_class != null) {
+    base.shipping_class = product.woocommerce_shipping_class;
+  }
+
+  // Tags: stored as JSON array of strings, map to WC tag objects
+  if (product.woocommerce_tags) {
+    try {
+      const tagNames: string[] = JSON.parse(product.woocommerce_tags);
+      base.tags = tagNames.map((name: string) => ({ name }));
+    } catch {
+      // ignore malformed tags
+    }
   }
 
   // For variable products, stock is managed at the variation level — not the product level.
@@ -1597,7 +1626,16 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_woocommerce, woocommerce_inventory_location_id, track_inventory, delete_from_channel } = req.body;
+    const {
+      sync_to_woocommerce,
+      woocommerce_inventory_location_id,
+      track_inventory,
+      delete_from_channel,
+      woocommerce_preorder,
+      woocommerce_shipping_class,
+      woocommerce_tags,
+      woocommerce_original_price,
+    } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
@@ -1644,6 +1682,18 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
         if (!location) return res.status(400).json({ error: 'Invalid location.' });
       }
       (product as any).woocommerce_inventory_location_id = locationId;
+    }
+    if ('woocommerce_preorder' in req.body) {
+      product.woocommerce_preorder = woocommerce_preorder === true ? true : woocommerce_preorder === false ? false : null;
+    }
+    if ('woocommerce_shipping_class' in req.body) {
+      product.woocommerce_shipping_class = woocommerce_shipping_class ?? null;
+    }
+    if ('woocommerce_tags' in req.body) {
+      product.woocommerce_tags = Array.isArray(woocommerce_tags) ? JSON.stringify(woocommerce_tags) : null;
+    }
+    if ('woocommerce_original_price' in req.body) {
+      product.woocommerce_original_price = woocommerce_original_price != null ? parseFloat(woocommerce_original_price) : null;
     }
     await product.save();
 
@@ -1763,6 +1813,10 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       track_inventory: product.track_inventory,
       woocommerce_id: product.woocommerce_id,
       woocommerce_inventory_location_id: (product as any).woocommerce_inventory_location_id ?? null,
+      woocommerce_preorder: product.woocommerce_preorder ?? null,
+      woocommerce_shipping_class: product.woocommerce_shipping_class ?? null,
+      woocommerce_tags: product.woocommerce_tags ? JSON.parse(product.woocommerce_tags) : null,
+      woocommerce_original_price: product.woocommerce_original_price ?? null,
     });
   } catch (err) {
     console.error('Update product WooCommerce settings error:', err);
@@ -2108,5 +2162,44 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     const isTimeout = err?.message?.includes('timed out');
     if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
     return res.status(500).json({ error: 'Failed to push product to WooCommerce.' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/woocommerce-sync/shipping-classes
+// Returns the list of shipping classes configured in WooCommerce.
+// ---------------------------------------------------------------------------
+
+export const getWoocommerceShippingClasses = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.woocommerce_enabled) return res.status(400).json({ error: 'WooCommerce is not enabled for this brand.' });
+    const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
+    if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+      return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
+    }
+
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
+
+    const { items } = await fetchAllWcPages(
+      `${storeUrl}/wp-json/wc/v3/products/shipping_classes`,
+      woocommerce_consumer_key,
+      woocommerce_consumer_secret,
+    );
+
+    return res.json(
+      items.map((sc: any) => ({ id: sc.id, name: sc.name, slug: sc.slug, description: sc.description })),
+    );
+  } catch (err) {
+    console.error('Get WooCommerce shipping classes error:', err);
+    return res.status(500).json({ error: 'Failed to fetch shipping classes from WooCommerce.' });
   }
 };

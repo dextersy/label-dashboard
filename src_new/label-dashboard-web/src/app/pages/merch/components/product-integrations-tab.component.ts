@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
-import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
+import { WoocommerceSyncService, WcShippingClass } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
 import { LocationService } from '../../../services/location.service';
@@ -44,6 +44,17 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   // WooCommerce sync confirmation flow
   syncToggleStep: SyncToggleStep = 'idle';
   pendingWcMatch: { wc_id: number; wc_name: string; wc_sku: string; match_type: string } | null = null;
+
+  // WooCommerce advanced settings
+  wcAdvancedOpen = false;
+  wcPreorder: boolean | null = null;
+  wcShippingClass: string | null = null;
+  wcTags: string[] = [];
+  wcOriginalPrice: number | null = null;
+  wcTagInput = '';
+  shippingClasses: WcShippingClass[] = [];
+  loadingShippingClasses = false;
+  savingAdvanced = false;
 
   // Loyverse sync state
   loySyncEnabled = false;
@@ -96,6 +107,10 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
           this.inventoryLocationId = (this.initialProduct as any).woocommerce_inventory_location_id ?? null;
           this.loySyncEnabled = this.initialProduct.sync_to_loyverse === true;
           this.loyInventoryLocationId = (this.initialProduct as any).loyverse_inventory_location_id ?? null;
+          this.wcPreorder = this.initialProduct.woocommerce_preorder ?? null;
+          this.wcShippingClass = this.initialProduct.woocommerce_shipping_class ?? null;
+          this.wcTags = this.initialProduct.woocommerce_tags ?? [];
+          this.wcOriginalPrice = this.initialProduct.woocommerce_original_price ?? null;
           this.loading = false;
         } else {
           this.loadProduct();
@@ -118,6 +133,10 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.inventoryLocationId = (p as any).woocommerce_inventory_location_id ?? null;
         this.loySyncEnabled = p.sync_to_loyverse === true;
         this.loyInventoryLocationId = (p as any).loyverse_inventory_location_id ?? null;
+        this.wcPreorder = p.woocommerce_preorder ?? null;
+        this.wcShippingClass = p.woocommerce_shipping_class ?? null;
+        this.wcTags = p.woocommerce_tags ?? [];
+        this.wcOriginalPrice = p.woocommerce_original_price ?? null;
         this.loading = false;
       },
       error: () => { this.loading = false; },
@@ -412,6 +431,81 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Loyverse.');
       },
     });
+  }
+
+  toggleWcAdvanced(): void {
+    this.wcAdvancedOpen = !this.wcAdvancedOpen;
+    if (this.wcAdvancedOpen && this.shippingClasses.length === 0 && !this.loadingShippingClasses) {
+      this.loadShippingClasses();
+    }
+  }
+
+  loadShippingClasses(): void {
+    this.loadingShippingClasses = true;
+    this.woocommerceSyncService.getShippingClasses().subscribe({
+      next: (classes) => {
+        this.shippingClasses = classes;
+        this.loadingShippingClasses = false;
+      },
+      error: () => { this.loadingShippingClasses = false; },
+    });
+  }
+
+  addWcTag(): void {
+    const tag = this.wcTagInput.trim();
+    if (tag && !this.wcTags.includes(tag)) {
+      this.wcTags = [...this.wcTags, tag];
+    }
+    this.wcTagInput = '';
+  }
+
+  removeWcTag(tag: string): void {
+    this.wcTags = this.wcTags.filter((t) => t !== tag);
+  }
+
+  onWcTagKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' || event.key === ',') {
+      event.preventDefault();
+      this.addWcTag();
+    }
+  }
+
+  saveAdvancedSettings(): void {
+    if (!this.productId) return;
+    this.savingAdvanced = true;
+    this.productService.invalidateProduct(this.productId);
+    this.woocommerceSyncService.updateProductSyncSettings(this.productId, {
+      woocommerce_preorder: this.wcPreorder,
+      woocommerce_shipping_class: this.wcShippingClass || null,
+      woocommerce_tags: this.wcTags,
+      woocommerce_original_price: this.wcOriginalPrice,
+    }).subscribe({
+      next: (data) => {
+        this.wcPreorder = data.woocommerce_preorder ?? null;
+        this.wcShippingClass = data.woocommerce_shipping_class ?? null;
+        this.wcTags = data.woocommerce_tags ?? [];
+        this.wcOriginalPrice = data.woocommerce_original_price ?? null;
+        this.savingAdvanced = false;
+        this.notificationService.showSuccess('Advanced WooCommerce settings saved.');
+      },
+      error: () => {
+        this.savingAdvanced = false;
+        this.notificationService.showError('Failed to save advanced settings.');
+      },
+    });
+  }
+
+  get wcAdvancedSummary(): string {
+    const parts: string[] = [];
+    if (this.wcPreorder === true) parts.push('Preorder: ON');
+    if (this.wcPreorder === false) parts.push('Preorder: OFF');
+    if (this.wcShippingClass) {
+      const cls = this.shippingClasses.find((c) => c.slug === this.wcShippingClass);
+      parts.push(`Shipping: ${cls?.name ?? this.wcShippingClass}`);
+    }
+    if (this.wcTags.length > 0) parts.push(`Tags: ${this.wcTags.join(', ')}`);
+    if (this.wcOriginalPrice != null) parts.push(`Original price: ${this.wcOriginalPrice}`);
+    return parts.join(' · ');
   }
 
   goToInventoryTab(): void {
