@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
+import { tap } from 'rxjs/operators';
 import { Product, ProductArtistSplit, ProductCategory, ProductImage } from '../models/product.model';
 import { ProductInventorySummary } from '../models/location.model';
 import { environment } from '../../environments/environment';
@@ -10,6 +11,7 @@ import { environment } from '../../environments/environment';
 })
 export class ProductService {
   private baseUrl = environment.apiUrl;
+  private productCache = new Map<number, Product>();
 
   constructor(private http: HttpClient) {}
 
@@ -35,7 +37,15 @@ export class ProductService {
   }
 
   getProduct(id: number): Observable<Product> {
-    return this.http.get<Product>(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() });
+    const cached = this.productCache.get(id);
+    if (cached) return of(cached);
+    return this.http.get<Product>(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
+      tap(p => this.productCache.set(id, p))
+    );
+  }
+
+  invalidateProduct(id: number): void {
+    this.productCache.delete(id);
   }
 
   createProduct(data: Partial<Product>): Observable<Product> {
@@ -43,11 +53,15 @@ export class ProductService {
   }
 
   updateProduct(id: number, data: Partial<Product>): Observable<Product> {
-    return this.http.put<Product>(`${this.baseUrl}/products/${id}`, data, { headers: this.getAuthHeaders() });
+    return this.http.put<Product>(`${this.baseUrl}/products/${id}`, data, { headers: this.getAuthHeaders() }).pipe(
+      tap(p => this.productCache.set(id, p))
+    );
   }
 
   deleteProduct(id: number): Observable<any> {
-    return this.http.delete(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() });
+    return this.http.delete(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
+      tap(() => this.productCache.delete(id))
+    );
   }
 
   getProductArtists(productId: number): Observable<ProductArtistSplit[]> {
