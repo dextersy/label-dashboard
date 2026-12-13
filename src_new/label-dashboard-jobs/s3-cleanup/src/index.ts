@@ -38,7 +38,7 @@ interface CleanupSummary {
 }
 
 class S3CleanupService {
-  private transporter: nodemailer.Transporter;
+  private transporter: ReturnType<typeof nodemailer.createTransport>;
   private apiBaseUrl: string;
   private superadminEmail: string;
   private fromEmail: string;
