@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -30,6 +30,8 @@ type SyncToggleStep =
   styleUrl: './product-integrations-tab.component.scss',
 })
 export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
+  @Input() initialProduct: Product | null = null;
+
   product: Product | null = null;
   brandSettings: BrandSettings | null = null;
   loading = true;
@@ -88,7 +90,16 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     this.routeSub = this.route.params.subscribe((params) => {
       if (params['id']) {
         this.productId = parseInt(params['id'] as string, 10);
-        this.loadProduct();
+        if (this.initialProduct) {
+          this.product = this.initialProduct;
+          this.syncEnabled = this.initialProduct.sync_to_woocommerce === true;
+          this.inventoryLocationId = (this.initialProduct as any).woocommerce_inventory_location_id ?? null;
+          this.loySyncEnabled = this.initialProduct.sync_to_loyverse === true;
+          this.loyInventoryLocationId = (this.initialProduct as any).loyverse_inventory_location_id ?? null;
+          this.loading = false;
+        } else {
+          this.loadProduct();
+        }
       }
     });
   }
@@ -158,6 +169,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.syncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.woocommerceSyncService.disableSync(this.productId, deleteFromChannel).subscribe({
       next: (data) => {
         this.syncEnabled = false;
@@ -181,6 +193,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId || !this.pendingWcMatch) return;
     this.syncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     const wcId = this.pendingWcMatch.wc_id;
     this.woocommerceSyncService.pushProduct(this.productId, wcId).subscribe({
       next: (data) => {
@@ -212,6 +225,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.syncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.woocommerceSyncService.pushProduct(this.productId).subscribe({
       next: (data) => {
         this.syncEnabled = data.sync_to_woocommerce;
@@ -235,6 +249,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.syncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.woocommerceSyncService.pushProduct(this.productId).subscribe({
       next: (data) => {
         this.syncEnabled = data.sync_to_woocommerce;
@@ -300,6 +315,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.loySyncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.loyverseSyncService.disableSync(this.productId, deleteFromChannel).subscribe({
       next: (data) => {
         this.loySyncEnabled = false;
@@ -323,6 +339,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId || !this.pendingLoyMatch) return;
     this.loySyncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.loyverseSyncService.pushProduct(this.productId, this.pendingLoyMatch.loyverse_id).subscribe({
       next: (data) => {
         this.loySyncEnabled = data.sync_to_loyverse;
@@ -353,6 +370,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.loySyncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.loyverseSyncService.pushProduct(this.productId).subscribe({
       next: (data) => {
         this.loySyncEnabled = data.sync_to_loyverse;
@@ -376,6 +394,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (!this.productId) return;
     this.loySyncToggleStep = 'saving';
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.loyverseSyncService.pushProduct(this.productId).subscribe({
       next: (data) => {
         this.loySyncEnabled = data.sync_to_loyverse;
@@ -406,6 +425,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     const defaultLocationId = this.locations.find((l) => l.is_default)?.id ?? null;
     const valueToSave = locationId === defaultLocationId ? null : locationId;
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.woocommerceSyncService.updateProductSyncSettings(this.productId, { woocommerce_inventory_location_id: valueToSave }).subscribe({
       next: (data) => {
         this.inventoryLocationId = data.woocommerce_inventory_location_id ?? null;
@@ -424,6 +444,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     const defaultLocationId = this.locations.find((l) => l.is_default)?.id ?? null;
     const valueToSave = locationId === defaultLocationId ? null : locationId;
     this.saving = true;
+    this.productService.invalidateProduct(this.productId);
     this.loyverseSyncService.updateProductSyncSettings(this.productId, { loyverse_inventory_location_id: valueToSave }).subscribe({
       next: (data) => {
         this.loyInventoryLocationId = data.loyverse_inventory_location_id ?? null;

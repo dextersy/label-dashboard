@@ -122,22 +122,22 @@
       (tabChange)="onProductTabChange($event)">
 
       @if (activeTab === 'product-detail') {
-        <app-product-detail-tab />
+        <app-product-detail-tab [initialProduct]="currentProduct" />
       }
       @if (activeTab === 'product-gallery') {
-        <app-product-gallery-tab />
+        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" />
       }
       @if (activeTab === 'product-sales') {
         <app-product-sales-tab />
       }
       @if (activeTab === 'product-variants') {
-        <app-product-variants-tab />
+        <app-product-variants-tab [initialProduct]="currentProduct" />
       }
       @if (activeTab === 'product-inventory') {
-        <app-product-inventory-tab />
+        <app-product-inventory-tab [initialProduct]="currentProduct" />
       }
       @if (activeTab === 'product-integrations') {
-        <app-product-integrations-tab />
+        <app-product-integrations-tab [initialProduct]="currentProduct" />
       }
 
     </app-in-page-nav>

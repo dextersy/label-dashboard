@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
+import { tap } from 'rxjs/operators';
 import { Product, ProductArtistSplit, ProductCategory, ProductImage } from '../models/product.model';
 import { ProductInventorySummary } from '../models/location.model';
 import { environment } from '../../environments/environment';
@@ -10,6 +11,8 @@ import { environment } from '../../environments/environment';
 })
 export class ProductService {
   private baseUrl = environment.apiUrl;
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+  private productCache = new Map<number, { product: Product; cachedAt: number }>();
 
   constructor(private http: HttpClient) {}
 
@@ -35,7 +38,17 @@ export class ProductService {
   }
 
   getProduct(id: number): Observable<Product> {
-    return this.http.get<Product>(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() });
+    const entry = this.productCache.get(id);
+    if (entry && (Date.now() - entry.cachedAt) < this.CACHE_TTL_MS) {
+      return of(entry.product);
+    }
+    return this.http.get<Product>(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
+      tap(p => this.productCache.set(id, { product: p, cachedAt: Date.now() }))
+    );
+  }
+
+  invalidateProduct(id: number): void {
+    this.productCache.delete(id);
   }
 
   createProduct(data: Partial<Product>): Observable<Product> {
@@ -43,11 +56,15 @@ export class ProductService {
   }
 
   updateProduct(id: number, data: Partial<Product>): Observable<Product> {
-    return this.http.put<Product>(`${this.baseUrl}/products/${id}`, data, { headers: this.getAuthHeaders() });
+    return this.http.put<Product>(`${this.baseUrl}/products/${id}`, data, { headers: this.getAuthHeaders() }).pipe(
+      tap(p => this.productCache.set(id, { product: p, cachedAt: Date.now() }))
+    );
   }
 
   deleteProduct(id: number): Observable<any> {
-    return this.http.delete(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() });
+    return this.http.delete(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
+      tap(() => this.productCache.delete(id))
+    );
   }
 
   getProductArtists(productId: number): Observable<ProductArtistSplit[]> {
@@ -67,15 +84,21 @@ export class ProductService {
     formData.append('image', file);
     const token = localStorage.getItem('auth_token');
     const headers = new HttpHeaders({ 'Authorization': `Bearer ${token}` });
-    return this.http.post<ProductImage>(`${this.baseUrl}/products/${productId}/images`, formData, { headers });
+    return this.http.post<ProductImage>(`${this.baseUrl}/products/${productId}/images`, formData, { headers }).pipe(
+      tap(() => this.productCache.delete(productId))
+    );
   }
 
   deleteImage(productId: number, imageId: number): Observable<any> {
-    return this.http.delete(`${this.baseUrl}/products/${productId}/images/${imageId}`, { headers: this.getAuthHeaders() });
+    return this.http.delete(`${this.baseUrl}/products/${productId}/images/${imageId}`, { headers: this.getAuthHeaders() }).pipe(
+      tap(() => this.productCache.delete(productId))
+    );
   }
 
   reorderImages(productId: number, imageIds: number[]): Observable<ProductImage[]> {
-    return this.http.put<ProductImage[]>(`${this.baseUrl}/products/${productId}/images/reorder`, { image_ids: imageIds }, { headers: this.getAuthHeaders() });
+    return this.http.put<ProductImage[]>(`${this.baseUrl}/products/${productId}/images/reorder`, { image_ids: imageIds }, { headers: this.getAuthHeaders() }).pipe(
+      tap(() => this.productCache.delete(productId))
+    );
   }
 
   getProductExpenses(productId: number): Observable<{ product_id: number; total_expenses: number; expenses: any[] }> {
