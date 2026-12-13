@@ -1,8 +1,9 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { Product } from '../../../models/product.model';
 import { LocationService } from '../../../services/location.service';
 import { ProductService } from '../../../services/product.service';
 import { AuthService } from '../../../services/auth.service';
@@ -18,6 +19,8 @@ import { ProductAttribute, ProductAttributeValue, ProductVariant } from '../../.
   templateUrl: './product-variants-tab.component.html',
 })
 export class ProductVariantsTabComponent implements OnInit, OnDestroy {
+  @Input() initialProduct: Product | null = null;
+
   productId: number | null = null;
   hasVariants = false;
   loadingProduct = true;
@@ -72,7 +75,14 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
     this.routeSub = this.route.params.subscribe(params => {
       if (params['id']) {
         this.productId = parseInt(params['id'] as string, 10);
-        this.loadProduct();
+        if (this.initialProduct) {
+          this.hasVariants = this.initialProduct.has_variants ?? false;
+          this.loadingProduct = false;
+          if (this.hasVariants) this.loadVariants();
+          else this.loadingVariants = false;
+        } else {
+          this.loadProduct();
+        }
         this.loadAttributes();
       }
     });

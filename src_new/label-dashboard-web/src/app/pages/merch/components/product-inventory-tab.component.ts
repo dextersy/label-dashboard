@@ -1,8 +1,9 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription, forkJoin, of } from 'rxjs';
+import { Product } from '../../../models/product.model';
 import { catchError } from 'rxjs/operators';
 import { LocationService } from '../../../services/location.service';
 import { AuthService } from '../../../services/auth.service';
@@ -21,6 +22,8 @@ import { ProductInventorySummary, InventoryTransaction, ProductVariantInventory 
   templateUrl: './product-inventory-tab.component.html',
 })
 export class ProductInventoryTabComponent implements OnInit, OnDestroy {
+  @Input() initialProduct: Product | null = null;
+
   productId: number | null = null;
   inventory: ProductInventorySummary | null = null;
   history: InventoryTransaction[] = [];
@@ -112,7 +115,12 @@ export class ProductInventoryTabComponent implements OnInit, OnDestroy {
     this.routeSub = this.route.params.subscribe(params => {
       if (params['id']) {
         this.productId = parseInt(params['id'] as string, 10);
-        this.loadProduct();
+        if (this.initialProduct) {
+          this.trackInventory = this.initialProduct.track_inventory === true;
+          this.loadingProduct = false;
+        } else {
+          this.loadProduct();
+        }
         this.loadInventory();
         this.loadHistory();
       }

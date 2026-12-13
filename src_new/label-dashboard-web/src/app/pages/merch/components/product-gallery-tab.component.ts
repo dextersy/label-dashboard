@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -21,6 +21,8 @@ import { Subscription } from 'rxjs';
   styleUrl: './product-gallery-tab.component.scss',
 })
 export class ProductGalleryTabComponent implements OnInit, OnDestroy {
+  @Input() initialImages: ProductImage[] | null = null;
+
   productId: number | null = null;
   images: ProductImage[] = [];
   loading = false;
@@ -58,7 +60,11 @@ export class ProductGalleryTabComponent implements OnInit, OnDestroy {
       const id = params['id'];
       if (id) {
         this.productId = parseInt(id as string, 10);
-        this.loadImages();
+        if (this.initialImages !== null) {
+          this.images = [...this.initialImages].sort((a, b) => a.sort_order - b.sort_order);
+        } else {
+          this.loadImages();
+        }
       }
     });
   }
