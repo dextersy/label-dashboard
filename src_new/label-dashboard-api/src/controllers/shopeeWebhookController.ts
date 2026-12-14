@@ -353,9 +353,29 @@ export const getShopeeWebhookStatus = async (req: AuthRequest, res: Response) =>
     const brand = await Brand.findByPk(req.user.brand_id);
     if (!brand) return res.status(404).json({ error: 'Brand not found' });
 
-    return res.json({
-      registered: !!(brand as any).shopee_push_registered,
-    });
+    const b = brand as any;
+    if (!b.shopee_enabled || !b.shopee_access_token || !b.shopee_shop_id) {
+      return res.json({ registered: false });
+    }
+
+    // Live check against Shopee's push config endpoint so our flag stays in sync
+    // even if the shop was disconnected/reconnected externally.
+    let registered = false;
+    try {
+      const result = await shopeeRequest(brand, 'GET', '/api/v2/push/get_shop_push_config', {});
+      const pushOpt: number = result?.body?.response?.push_opt ?? 0;
+      registered = (pushOpt & SHOPEE_PUSH_OPT) === SHOPEE_PUSH_OPT;
+    } catch {
+      // Fall back to stored flag if Shopee API is unreachable
+      registered = !!b.shopee_push_registered;
+    }
+
+    // Keep stored flag in sync
+    if (registered !== !!b.shopee_push_registered) {
+      await (brand as any).update({ shopee_push_registered: registered });
+    }
+
+    return res.json({ registered });
   } catch (err: any) {
     console.error('[shopeeWebhook] getShopeeWebhookStatus error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
