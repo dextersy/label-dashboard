@@ -106,8 +106,8 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
                     ${i === 0 ? escapeHtml(c.product_name) : ''}
                   </td>
                   <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;color:#6b7280;">${escapeHtml(f.field)}</td>
-                  <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;">${escapeHtml(f.dashboard_value ?? '—')}</td>
-                  <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;color:#dc2626;">${escapeHtml(f.external_value ?? '—')}</td>
+                  <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;">${escapeHtml(truncate(f.dashboard_value))}</td>
+                  <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;color:#dc2626;">${escapeHtml(truncate(f.external_value))}</td>
                 </tr>
               `)
             ).join('')}
@@ -206,6 +206,11 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
 </div>
 </body>
 </html>`;
+}
+
+function truncate(str: string | null, max = 120): string {
+  if (!str) return '—';
+  return str.length > max ? str.slice(0, max) + '…' : str;
 }
 
 function escapeHtml(str: string): string {
