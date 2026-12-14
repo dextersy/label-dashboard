@@ -558,7 +558,12 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
     .filter((c: any) => c.woocommerce_id)
     .map((c: any) => ({ id: c.woocommerce_id }));
 
-  const images = (product.images ?? [])
+  const images = [...(product.images ?? [])]
+    .sort((a: any, b: any) => {
+      if (a.is_primary && !b.is_primary) return -1;
+      if (!a.is_primary && b.is_primary) return 1;
+      return (a.sort_order ?? 0) - (b.sort_order ?? 0);
+    })
     .filter((img: any) => {
       if (!img.path?.startsWith('http')) return false;
       try {
@@ -569,7 +574,7 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
       } catch { return false; }
       return true;
     })
-    .map((img: any) => ({ src: img.path }));
+    .map((img: any) => img.woocommerce_image_id ? { id: img.woocommerce_image_id } : { src: img.path });
 
   const base: any = {
     name: product.name,
@@ -946,7 +951,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       Product.findAll({
         where: { brand_id: brandId },
         include: [
-          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
+          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
           {
             model: ProductVariant, as: 'variants',
@@ -1188,7 +1193,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       return Product.findOne({
         where: { id: productId, brand_id: brandId },
         include: [
-          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
+          { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
           {
             model: ProductVariant, as: 'variants',
@@ -1658,7 +1663,7 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
                   const productWithDetails = await Product.findOne({
                     where: { id: product.id, brand_id: brandId },
                     include: [
-                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
+                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
                       { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
                       {
                         model: ProductVariant, as: 'variants',
@@ -1859,7 +1864,7 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     const product = await Product.findOne({
       where: { id: productId, brand_id: brandId },
       include: [
-        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id'], separate: true, order: [['sort_order', 'ASC']] },
+        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
         { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
         {
           model: ProductVariant, as: 'variants',

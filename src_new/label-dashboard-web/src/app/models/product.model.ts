@@ -54,6 +54,7 @@ export interface ProductImage {
   product_id: number;
   path: string;
   sort_order: number;
+  is_primary: boolean;
 }
 
 export interface ProductArtistSplit {

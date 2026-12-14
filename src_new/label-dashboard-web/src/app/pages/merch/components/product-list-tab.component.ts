@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ProductService } from '../../../services/product.service';
-import { Product, ProductCategory } from '../../../models/product.model';
+import { Product, ProductCategory, ProductImage } from '../../../models/product.model';
 import { PaginatedTableComponent, TableColumn, TableAction, HeaderAction, PaginationInfo } from '../../../components/shared/paginated-table/paginated-table.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -59,7 +59,8 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       cardHeader: true,
       minWidth: '200px',
       formatter: (item: Product) => {
-        const img = item.images?.[0]?.path;
+        const imgs = item.images;
+        const img = imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : undefined;
         const imgHtml = img
           ? `<img src="${img}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">`
           : `<div style="width:40px;height:40px;border-radius:6px;background:#f3f4f6;flex-shrink:0;"></div>`;
@@ -440,6 +441,10 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       },
       error: () => { this.syncDeleteLoading = false; }
     });
+  }
+
+  getPrimaryImagePath(images: ProductImage[]): string {
+    return (images.find(i => i.is_primary) ?? images[0]).path;
   }
 
   get syncDeletePlatformNames(): string {

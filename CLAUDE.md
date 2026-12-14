@@ -176,6 +176,7 @@ Set `TICKETING_PARENT_BRAND_ID` in the API `.env` to the brand ID that acts as t
 9. **Database Migrations**: Whenever a database schema change is made (adding/removing/modifying columns or tables in Sequelize models), always create a corresponding Sequelize CLI migration file in `src_new/label-dashboard-api/migrations/`. Follow the existing naming convention: `YYYYMMDD000001-description.js`. Include both `up` and `down` methods. Use the current date for the timestamp prefix. **Table name reference** — the actual PostgreSQL table names are singular: `user` (not `users`), `brand`, `ticket`, `event`, etc. Always verify against existing migrations before writing a new one.
 11. **Express Route Param Casting**: `req.params` values are typed as `string | string[]` in this project. Always cast numeric route params with `parseInt(req.params.id as string, 10)` (or the appropriate param name) before using them as numbers — e.g. in Sequelize `where` clauses, comparisons, or passing to other functions. Never use `req.params.id` directly as a number. This applies to all controllers across the API.
 12. **Worktree & PR Workflow**: For any complex change (more than 2 files OR more than ~10 lines to change), always create a git worktree on a new feature branch (`git worktree add -b feature/<name> ../<repo-name>-<name>`), do all work there, commit, then create a PR via `gh pr create`. This keeps master clean and changes reviewable. Add this rule to CLAUDE.md if not already present.
+14. **Post-Merge Documentation**: After every PR is merged, update CLAUDE.md with any relevant information about the feature: key architectural decisions, important gotchas, non-obvious implementation details, or lessons learned. Add new entries under a `## Feature Notes` section at the bottom of this file, or update existing entries if the feature extends something already documented. This keeps future Claude runs informed without needing to re-discover context from git history.
 13. **Breadcrumbs on every page**: Every new routable page component in `label-dashboard-web` must include `<app-breadcrumb></app-breadcrumb>` as the first element in its template, and must import `BreadcrumbComponent` in its `imports` array. Also add a corresponding entry to `menuStructure` in `breadcrumb.service.ts` (see rule #1 above).
 10. **No Hardcoded Brand Names**: Never use specific brand names (e.g. "scenetix", "spindly", or any other label name) as string literals, identifiers, variable names, comments, or any other code content. Brands are dynamic data loaded from the database. Hardcoding brand names creates brittle code that breaks when brands are added, renamed, or removed. Always reference brands generically (e.g. `brand.name`, `brand.slug`) or through the Brand model/service. **Exception**: "Your Scene" is the fixed brand name of the ticketing platform's audience-facing product and may be hardcoded in the ticketing app (`src_new/ticketing-app/`) and audience-related UI in label-dashboard-web. It is not a dynamic organizer brand.
 
@@ -217,3 +218,13 @@ Run: `bash start_dev.sh [optional-ngrok-domain]`
 - API: No test framework currently configured
 - Frontend: Uses Jasmine/Karma (standard Angular testing setup)
 - Run `ng test` in the frontend directory for component tests
+
+## Feature Notes
+
+Document key decisions, gotchas, and lessons learned here after each PR merge.
+
+### Merch — Product Primary Photo (feature/product-primary-photo)
+- Products have multiple images; one is marked `is_primary`. The primary image is used as the thumbnail in the product table, mobile cards, and the product detail tab header.
+- `getProduct` (API) returns images ordered by `is_primary DESC` so the first image is always the primary.
+- The `is_primary` flag is included in the images response and must be preserved when updating images; toggling it on one image should set all others in the same product to false (enforce at the DB/controller level).
+- The primary indicator in the UI persists across in-page tab switches — store it in component state, not just in the initial API response.

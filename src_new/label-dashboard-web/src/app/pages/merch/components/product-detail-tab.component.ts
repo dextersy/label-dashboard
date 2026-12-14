@@ -55,6 +55,12 @@ export class ProductDetailTabComponent implements OnInit, OnDestroy {
     return parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : name.slice(0, 2).toUpperCase();
   }
 
+  get primaryImagePath(): string | null {
+    const images = this.product?.images;
+    if (!images?.length) return null;
+    return (images.find(i => i.is_primary) ?? images[0]).path;
+  }
+
   get totalSplitPercentage(): number {
     return this.splits.reduce((sum, s) => sum + s.merch_royalty_percentage * 100, 0);
   }

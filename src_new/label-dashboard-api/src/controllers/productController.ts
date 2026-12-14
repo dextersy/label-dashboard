@@ -142,7 +142,7 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
     const includes: any[] = [
       { model: Release, as: 'release', attributes: ['id', 'title', 'catalog_no', 'cover_art'] },
       { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo'] },
-      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], order: [['sort_order', 'ASC']], limit: 1, separate: true },
+      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'is_primary'], order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1, separate: true },
       categoriesInclude,
     ];
 
@@ -205,7 +205,7 @@ export const getProduct = async (req: AuthRequest, res: Response) => {
       include: [
         { model: Release, as: 'release', attributes: ['id', 'title', 'catalog_no', 'cover_art'] },
         { model: Artist, as: 'artist', attributes: ['id', 'name'] },
-        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
         {
           model: ProductArtist, as: 'productArtists',
           include: [{ model: Artist, as: 'artist', attributes: ['id', 'name'] }],
@@ -643,10 +643,15 @@ export const addProductImage = async (req: AuthRequest, res: Response) => {
       ContentType: file.mimetype,
     });
 
+    // If this is the first image, mark it as primary
+    const existingCount = await ProductImage.count({ where: { product_id: productId } });
+    const isPrimary = existingCount === 0;
+
     const image = await ProductImage.create({
       product_id: productId,
       path: result.Location,
       sort_order: sortOrder,
+      is_primary: isPrimary,
     });
 
     // Push updated image list to WooCommerce and Loyverse (best-effort, non-blocking)
@@ -688,7 +693,19 @@ export const deleteProductImage = async (req: AuthRequest, res: Response) => {
       console.warn('Could not delete product image from S3:', e);
     }
 
+    const wasPrimary = image.is_primary;
     await image.destroy();
+
+    // If the deleted image was primary, promote the next image (lowest sort_order) to primary
+    if (wasPrimary) {
+      const next = await ProductImage.findOne({
+        where: { product_id: productId },
+        order: [['sort_order', 'ASC']],
+      });
+      if (next) {
+        await ProductImage.update({ is_primary: true }, { where: { id: next.id } });
+      }
+    }
 
     // Push updated image list to WooCommerce and Loyverse (best-effort, non-blocking)
     pushProductImagesToWooCommerce(productId);
@@ -741,6 +758,47 @@ export const reorderProductImages = async (req: AuthRequest, res: Response) => {
     res.json(images);
   } catch (error) {
     console.error('Reorder product images error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// PUT /products/:id/images/:imgId/set-primary — mark image as primary
+export const setPrimaryImage = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const brandId = req.user.brand_id;
+    const productId = parseInt(req.params.id as string, 10);
+    const imgId = parseInt(req.params.imgId as string, 10);
+
+    const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    const image = await ProductImage.findOne({ where: { id: imgId, product_id: productId } });
+    if (!image) {
+      return res.status(404).json({ error: 'Image not found' });
+    }
+
+    // Clear primary from all images for this product, then set the target
+    await ProductImage.update({ is_primary: false }, { where: { product_id: productId } });
+    await ProductImage.update({ is_primary: true }, { where: { id: imgId } });
+
+    // Push updated primary to WooCommerce and Loyverse (best-effort, non-blocking)
+    pushProductImagesToWooCommerce(productId);
+    pushProductImagesToLoyverse(productId);
+
+    const images = await ProductImage.findAll({
+      where: { product_id: productId },
+      order: [['sort_order', 'ASC']],
+    });
+
+    res.json(images);
+  } catch (error) {
+    console.error('Set primary image error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };
@@ -1082,7 +1140,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     const recentProducts = await Product.findAll({
       where: productWhere,
       include: [
-        { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+        { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
         { model: Release, as: 'release', attributes: ['id', 'title'] },
         { model: Artist, as: 'artist', attributes: ['id', 'name'] },
         { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
@@ -1115,7 +1173,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       const outOfStockProducts = await Product.findAll({
         where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active', track_inventory: true },
         include: [
-          { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+          { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
         ],
         order: [['name', 'ASC']],
         limit: 10,
@@ -1211,7 +1269,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       ? await Product.findAll({
           where: { id: { [Op.in]: topProductIds } },
           include: [
-            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
             { model: Release, as: 'release', attributes: ['id', 'title'] },
             { model: Artist, as: 'artist', attributes: ['id', 'name'] },
           ],

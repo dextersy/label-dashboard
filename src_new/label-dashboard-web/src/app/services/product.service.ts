@@ -101,6 +101,12 @@ export class ProductService {
     );
   }
 
+  setPrimaryImage(productId: number, imageId: number): Observable<ProductImage[]> {
+    return this.http.put<ProductImage[]>(`${this.baseUrl}/products/${productId}/images/${imageId}/set-primary`, {}, { headers: this.getAuthHeaders() }).pipe(
+      tap(() => this.productCache.delete(productId))
+    );
+  }
+
   getProductExpenses(productId: number): Observable<{ product_id: number; total_expenses: number; expenses: any[] }> {
     return this.http.get<any>(`${this.baseUrl}/products/${productId}/expenses`, { headers: this.getAuthHeaders() });
   }

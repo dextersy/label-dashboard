@@ -125,7 +125,7 @@
         <app-product-detail-tab [initialProduct]="currentProduct" />
       }
       @if (activeTab === 'product-gallery') {
-        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" />
+        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" (imagesChanged)="onGalleryImagesChanged($event)" />
       }
       @if (activeTab === 'product-sales') {
         <app-product-sales-tab />

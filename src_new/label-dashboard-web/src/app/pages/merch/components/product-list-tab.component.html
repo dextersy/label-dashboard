@@ -98,8 +98,8 @@
     <ng-template #mobileRowTemplate let-item let-toggleKebab="toggleKebab" let-visibleActions="visibleActions">
       <div class="product-mobile-row" (click)="router.navigate(['/merch/products', item.id])">
         <div class="product-mobile-img-wrap">
-          <img *ngIf="item.images?.[0]?.path" [src]="item.images[0].path" [alt]="item.name" class="product-mobile-img" />
-          <div *ngIf="!item.images?.[0]?.path" class="product-mobile-img-placeholder"></div>
+          <img *ngIf="item.images?.length" [src]="getPrimaryImagePath(item.images)" [alt]="item.name" class="product-mobile-img" />
+          <div *ngIf="!item.images?.length" class="product-mobile-img-placeholder"></div>
         </div>
         <div class="product-mobile-info">
           <div class="product-mobile-name">{{ item.name }}</div>

@@ -14,7 +14,7 @@ import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.componen
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { AuthService } from '../../services/auth.service';
 import { ProductService } from '../../services/product.service';
-import { Product } from '../../models/product.model';
+import { Product, ProductImage } from '../../models/product.model';
 
 @Component({
   selector: 'app-merch',
@@ -107,7 +107,15 @@ export class MerchComponent implements OnInit, OnDestroy {
   }
 
   get productFirstImage(): string | null {
-    return this.currentProduct?.images?.[0]?.path ?? null;
+    const images = this.currentProduct?.images;
+    if (!images?.length) return null;
+    return (images.find(i => i.is_primary) ?? images[0]).path;
+  }
+
+  onGalleryImagesChanged(images: ProductImage[]): void {
+    if (this.currentProduct) {
+      this.currentProduct = { ...this.currentProduct, images };
+    }
   }
 
   onProductTabChange(tabId: string): void {

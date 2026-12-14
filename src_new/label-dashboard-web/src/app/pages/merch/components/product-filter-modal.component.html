@@ -51,8 +51,8 @@
                   <tr class="tw-cursor-pointer hover:tw-bg-gray-50 tw-transition-colors" (click)="navigateToProduct(product)">
                     <td>
                       <div class="tw-flex tw-items-center tw-gap-4">
-                        @if (product.images?.[0]?.path) {
-                          <img [src]="product.images![0].path" alt="" class="tw-w-16 tw-h-16 tw-object-cover tw-rounded-md tw-flex-shrink-0 tw-self-start">
+                        @if (getPrimaryImagePath(product)) {
+                          <img [src]="getPrimaryImagePath(product)" alt="" class="tw-w-16 tw-h-16 tw-object-cover tw-rounded-md tw-flex-shrink-0 tw-self-start">
                         } @else {
                           <div class="tw-w-16 tw-h-16 tw-rounded-md tw-bg-gray-100 tw-flex-shrink-0 tw-self-start"></div>
                         }

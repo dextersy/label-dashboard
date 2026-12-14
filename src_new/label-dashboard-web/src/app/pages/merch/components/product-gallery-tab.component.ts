@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, Input } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -22,6 +22,7 @@ import { Subscription } from 'rxjs';
 })
 export class ProductGalleryTabComponent implements OnInit, OnDestroy {
   @Input() initialImages: ProductImage[] | null = null;
+  @Output() imagesChanged = new EventEmitter<ProductImage[]>();
 
   productId: number | null = null;
   images: ProductImage[] = [];
@@ -133,6 +134,24 @@ export class ProductGalleryTabComponent implements OnInit, OnDestroy {
     this.uploading = false;
     this.uploadProgress = 0;
     this.selectedFiles = null;
+    this.imagesChanged.emit(this.images);
+  }
+
+  settingPrimaryId: number | null = null;
+
+  setPrimaryImage(image: ProductImage): void {
+    if (!this.productId || image.is_primary) return;
+    this.settingPrimaryId = image.id;
+    this.productService.setPrimaryImage(this.productId, image.id).subscribe({
+      next: (images) => {
+        this.images = images;
+        this.settingPrimaryId = null;
+        this.imagesChanged.emit(this.images);
+      },
+      error: () => {
+        this.settingPrimaryId = null;
+      }
+    });
   }
 
   async deleteImage(image: ProductImage): Promise<void> {
@@ -151,6 +170,7 @@ export class ProductGalleryTabComponent implements OnInit, OnDestroy {
     this.productService.deleteImage(this.productId, image.id).subscribe({
       next: () => {
         this.images = this.images.filter(i => i.id !== image.id);
+        this.imagesChanged.emit(this.images);
       }
     });
   }
@@ -173,6 +193,7 @@ export class ProductGalleryTabComponent implements OnInit, OnDestroy {
       next: (reordered) => {
         this.images = reordered;
         this.savingReorder = false;
+        this.imagesChanged.emit(this.images);
       },
       error: () => {
         this.savingReorder = false;
