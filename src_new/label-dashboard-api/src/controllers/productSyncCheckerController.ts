@@ -16,6 +16,7 @@ import { Request, Response } from 'express';
 import http from 'http';
 import https from 'https';
 import { URL } from 'url';
+import crypto from 'crypto';
 import { Op } from 'sequelize';
 import {
   Brand,
@@ -153,6 +154,100 @@ async function fetchAllLoyverseItems(apiKey: string): Promise<any[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Shopee HTTP signing helpers
+// ---------------------------------------------------------------------------
+
+function shopeeSign(partnerId: number, partnerKey: string, path: string, timestamp: number, accessToken: string, shopId: number): string {
+  const base = `${partnerId}${path}${timestamp}${accessToken}${shopId}`;
+  return crypto.createHmac('sha256', partnerKey).update(base).digest('hex');
+}
+
+function shopeeRequest(
+  partnerId: number,
+  partnerKey: string,
+  accessToken: string,
+  shopId: number,
+  path: string,
+  queryParams: Record<string, string | number> = {},
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const sign = shopeeSign(partnerId, partnerKey, path, timestamp, accessToken, shopId);
+    const params = new URLSearchParams({
+      partner_id: String(partnerId),
+      timestamp: String(timestamp),
+      access_token: accessToken,
+      shop_id: String(shopId),
+      sign,
+      ...Object.fromEntries(Object.entries(queryParams).map(([k, v]) => [k, String(v)])),
+    });
+    const fullPath = `${path}?${params.toString()}`;
+    const options: any = {
+      hostname: 'partner.shopeemobile.com',
+      port: 443,
+      path: fullPath,
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      timeout: 15000,
+    };
+    const req = https.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk: any) => { data += chunk; });
+      res.on('end', () => {
+        let body: any = {};
+        try { body = JSON.parse(data); } catch { body = {}; }
+        resolve({ status: res.statusCode ?? 0, body });
+      });
+    });
+    req.on('timeout', () => { req.destroy(); reject(new Error('Shopee request timed out')); });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function fetchAllShopeeItemIds(partnerId: number, partnerKey: string, accessToken: string, shopId: number): Promise<number[]> {
+  const ids: number[] = [];
+  let offset = 0;
+  const pageSize = 100;
+  while (true) {
+    const result = await shopeeRequest(partnerId, partnerKey, accessToken, shopId, '/api/v2/product/get_item_list', {
+      offset,
+      page_size: pageSize,
+      item_status: 'NORMAL',
+    });
+    if (result.status !== 200 || !result.body?.response?.item) break;
+    const items: any[] = result.body.response.item;
+    ids.push(...items.map((i: any) => i.item_id));
+    if (!result.body.response.has_next_page || ids.length >= 5000) break;
+    offset += pageSize;
+  }
+  return ids;
+}
+
+async function fetchShopeeItemDetails(partnerId: number, partnerKey: string, accessToken: string, shopId: number, itemIds: number[]): Promise<any[]> {
+  const items: any[] = [];
+  // Shopee allows up to 50 item_id per batch
+  for (let i = 0; i < itemIds.length; i += 50) {
+    const batch = itemIds.slice(i, i + 50);
+    const result = await shopeeRequest(partnerId, partnerKey, accessToken, shopId, '/api/v2/product/get_item_base_info', {
+      item_id_list: batch.join(','),
+    });
+    if (result.status === 200 && Array.isArray(result.body?.response?.item_list)) {
+      items.push(...result.body.response.item_list);
+    }
+  }
+  return items;
+}
+
+async function fetchShopeeModelList(partnerId: number, partnerKey: string, accessToken: string, shopId: number, itemId: number): Promise<any[]> {
+  const result = await shopeeRequest(partnerId, partnerKey, accessToken, shopId, '/api/v2/product/get_model_list', { item_id: itemId });
+  if (result.status === 200 && Array.isArray(result.body?.response?.model)) {
+    return result.body.response.model;
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
 // Field comparison helpers
 // ---------------------------------------------------------------------------
 
@@ -214,7 +309,7 @@ export interface InventoryConflict {
 }
 
 export interface PlatformCheckResult {
-  platform: 'woocommerce' | 'loyverse';
+  platform: 'woocommerce' | 'loyverse' | 'shopee';
   total_checked: number;
   error: string | null;
   product_conflicts: ProductConflict[];
@@ -650,6 +745,169 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
 }
 
 // ---------------------------------------------------------------------------
+// Shopee brand check
+// ---------------------------------------------------------------------------
+
+async function checkBrandShopee(brand: any): Promise<PlatformCheckResult> {
+  const result: PlatformCheckResult = {
+    platform: 'shopee',
+    total_checked: 0,
+    error: null,
+    product_conflicts: [],
+    inventory_conflicts: [],
+  };
+
+  const products = await Product.findAll({
+    where: {
+      brand_id: brand.id,
+      sync_to_shopee: true,
+      shopee_id: { [Op.not]: null },
+      status: 'active',
+    },
+    include: [
+      {
+        model: ProductVariant,
+        as: 'variants',
+        required: false,
+        where: { status: 'active' },
+        attributes: ['id', 'sku', 'shopee_model_id'],
+      },
+    ],
+    attributes: [
+      'id', 'name', 'sku', 'price', 'status',
+      'shopee_id', 'track_inventory', 'shopee_inventory_location_id',
+      'has_variants', 'weight',
+    ],
+  });
+
+  if (products.length === 0) return result;
+
+  // Fetch all Shopee items for this shop
+  const { shopee_partner_id, shopee_partner_key, shopee_access_token, shopee_shop_id } = brand;
+  let shopeeItems: any[];
+  try {
+    const itemIds = await fetchAllShopeeItemIds(shopee_partner_id, shopee_partner_key, shopee_access_token, shopee_shop_id);
+    shopeeItems = await fetchShopeeItemDetails(shopee_partner_id, shopee_partner_key, shopee_access_token, shopee_shop_id, itemIds);
+  } catch (err: any) {
+    result.error = `Could not reach Shopee: ${err.message}`;
+    console.error(`[product-sync-checker] Shopee fetch failed for brand ${brand.id}:`, err.message);
+    return result;
+  }
+
+  const shopeeById = new Map<number, any>(shopeeItems.map((i) => [i.item_id, i]));
+
+  for (const dp of products) {
+    const sp = shopeeById.get(dp.shopee_id!);
+    if (!sp) continue;
+
+    result.total_checked++;
+
+    const conflicting: ConflictingField[] = [];
+
+    // Name
+    if (fieldConflict(dp.name, sp.item_name)) {
+      conflicting.push({ field: 'name', dashboard_value: dp.name, external_value: sp.item_name });
+    }
+
+    // Price — simple products: price_info[0].original_price; variable: skip (per-model)
+    if (!dp.has_variants && Array.isArray(sp.price_info) && sp.price_info[0]?.original_price != null) {
+      const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+      const spPrice = parseFloat(String(sp.price_info[0].original_price)).toFixed(2);
+      if (fieldConflict(dpPrice, spPrice)) {
+        conflicting.push({ field: 'price', dashboard_value: dpPrice, external_value: spPrice });
+      }
+    }
+
+    // Status: Shopee item_status = NORMAL | UNLIST | BANNED | DELETED
+    const spNormal = sp.item_status === 'NORMAL';
+    const dpActive = dp.status === 'active';
+    if (spNormal !== dpActive) {
+      conflicting.push({
+        field: 'status',
+        dashboard_value: dp.status,
+        external_value: sp.item_status,
+      });
+    }
+
+    // Weight (kg) — Shopee stores in kg
+    if (sp.weight != null && dp.weight != null) {
+      const dpW = parseFloat(String(dp.weight)).toFixed(3);
+      const spW = parseFloat(String(sp.weight)).toFixed(3);
+      if (fieldConflict(dpW, spW)) {
+        conflicting.push({ field: 'weight_kg', dashboard_value: dpW, external_value: spW });
+      }
+    }
+
+    if (conflicting.length > 0) {
+      result.product_conflicts.push({
+        product_id: dp.id,
+        product_name: dp.name,
+        external_id: dp.shopee_id!,
+        conflicting_fields: conflicting,
+      });
+    }
+
+    if (!dp.track_inventory || dp.shopee_inventory_location_id == null) continue;
+
+    if (!dp.has_variants) {
+      // Simple product — stock_info_v2.seller_stock[0].stock
+      const stock = sp.stock_info_v2?.seller_stock?.[0]?.stock;
+      if (stock != null) {
+        const invRow = await ProductInventory.findOne({
+          where: { product_id: dp.id, location_id: dp.shopee_inventory_location_id, variant_id: null },
+          attributes: ['quantity'],
+        });
+        const dashQty = invRow?.quantity ?? 0;
+        if (dashQty !== stock) {
+          result.inventory_conflicts.push({
+            product_id: dp.id, product_name: dp.name,
+            variant_id: null, variant_label: null,
+            dashboard_qty: dashQty, external_qty: stock,
+          });
+        }
+      }
+    } else {
+      // Variable product — fetch models
+      const variants: any[] = (dp as any).variants ?? [];
+      if (variants.length === 0) continue;
+
+      let models: any[];
+      try {
+        models = await fetchShopeeModelList(shopee_partner_id, shopee_partner_key, shopee_access_token, shopee_shop_id, dp.shopee_id!);
+      } catch {
+        continue;
+      }
+
+      const modelById = new Map<number, any>(models.map((m) => [m.model_id, m]));
+
+      for (const variant of variants) {
+        if (!variant.shopee_model_id) continue;
+        const model = modelById.get(variant.shopee_model_id);
+        if (!model) continue;
+        const stock = model.stock_info_v2?.seller_stock?.[0]?.stock;
+        if (stock == null) continue;
+
+        const invRow = await ProductInventory.findOne({
+          where: { product_id: dp.id, location_id: dp.shopee_inventory_location_id, variant_id: variant.id },
+          attributes: ['quantity'],
+        });
+        const dashQty = invRow?.quantity ?? 0;
+        if (dashQty !== stock) {
+          result.inventory_conflicts.push({
+            product_id: dp.id, product_name: dp.name,
+            variant_id: variant.id,
+            variant_label: variant.sku ?? `Variant #${variant.id}`,
+            dashboard_qty: dashQty, external_qty: stock,
+          });
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // System endpoint handler — returns structured conflict data, no email sending
 // ---------------------------------------------------------------------------
 
@@ -662,6 +920,7 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
         [Op.or]: [
           { woocommerce_enabled: true },
           { loyverse_enabled: true },
+          { shopee_enabled: true },
         ],
       },
       attributes: [
@@ -669,6 +928,7 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
         'woocommerce_enabled', 'woocommerce_url',
         'woocommerce_consumer_key', 'woocommerce_consumer_secret',
         'loyverse_enabled', 'loyverse_api_key', 'loyverse_store_id',
+        'shopee_enabled', 'shopee_partner_id', 'shopee_partner_key', 'shopee_access_token', 'shopee_shop_id',
       ],
     });
 
@@ -691,6 +951,17 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
 
       if (brand.loyverse_enabled && brand.loyverse_api_key) {
         const r = await checkBrandLoyverse(brand);
+        platforms.push(r);
+      }
+
+      if (
+        brand.shopee_enabled &&
+        brand.shopee_partner_id &&
+        brand.shopee_partner_key &&
+        brand.shopee_access_token &&
+        brand.shopee_shop_id
+      ) {
+        const r = await checkBrandShopee(brand);
         platforms.push(r);
       }
 
