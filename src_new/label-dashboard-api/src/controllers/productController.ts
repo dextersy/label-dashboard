@@ -205,7 +205,7 @@ export const getProduct = async (req: AuthRequest, res: Response) => {
       include: [
         { model: Release, as: 'release', attributes: ['id', 'title', 'catalog_no', 'cover_art'] },
         { model: Artist, as: 'artist', attributes: ['id', 'name'] },
-        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
+        { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
         {
           model: ProductArtist, as: 'productArtists',
           include: [{ model: Artist, as: 'artist', attributes: ['id', 'name'] }],
