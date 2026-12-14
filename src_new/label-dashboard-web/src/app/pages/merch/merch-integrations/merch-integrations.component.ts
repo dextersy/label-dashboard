@@ -530,8 +530,8 @@ export class MerchIntegrationsComponent implements OnInit {
     );
   }
 
-  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): boolean {
-    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? []).length;
+  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] }): boolean {
+    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_shopee ?? []).length;
     return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
   }
 
@@ -547,9 +547,12 @@ export class MerchIntegrationsComponent implements OnInit {
   get syncableMatchedLsProductsCount(): number {
     return this.loyversePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
   }
+  get syncableMatchedShopeeProductsCount(): number {
+    return this.shopeePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
 
-  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
-    const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? 0;
+  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] }): string {
+    const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? fs.fills_to_shopee?.length ?? 0;
     const total = fs.fills_to_dashboard.length + fillsOut;
     const parts: string[] = [];
     if (total > 0) parts.push(`${total} field${total > 1 ? 's' : ''} to fill`);
@@ -557,9 +560,9 @@ export class MerchIntegrationsComponent implements OnInit {
     return parts.length > 0 ? parts.join(' · ') : 'In sync';
   }
 
-  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
-    const outLabel = fs.fills_to_wc ? 'WooCommerce' : 'Loyverse';
-    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? [];
+  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] }): string {
+    const outLabel = fs.fills_to_wc ? 'WooCommerce' : fs.fills_to_loyverse ? 'Loyverse' : 'Shopee';
+    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_shopee ?? [];
     const parts: string[] = [
       ...fs.fills_to_dashboard.map((f) => `${f} → Dashboard`),
       ...fillsOut.map((f) => `${f} → ${outLabel}`),
