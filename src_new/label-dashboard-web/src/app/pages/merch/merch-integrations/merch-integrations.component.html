@@ -109,7 +109,6 @@
                   <app-icon name="refresh-cw" class="tw-mr-1" />
                   Sync Now
                 </button>
-                <button class="btn btn-sm btn-outline-secondary" (click)="disconnectShopee()">Disconnect</button>
               </div>
               <!-- Webhook sub-section -->
               <div class="tw-border tw-border-gray-200 tw-rounded tw-p-3 tw-bg-gray-50">
@@ -133,25 +132,7 @@
                 }
               </div>
             } @else {
-              <!-- Credential inputs -->
-              <div class="tw-flex tw-flex-col tw-gap-3 tw-max-w-sm tw-mb-3">
-                <div>
-                  <label class="tw-label">Partner ID</label>
-                  <input type="number" class="tw-input" [(ngModel)]="shopeePartnerIdInput" placeholder="e.g. 123456">
-                </div>
-                <div>
-                  <label class="tw-label">Partner Key</label>
-                  <input type="password" class="tw-input" [(ngModel)]="shopeePartnerKeyInput" placeholder="Partner key from Shopee Open Platform">
-                </div>
-                <button class="btn btn-sm btn-secondary" (click)="saveShopeeCredentials()" [disabled]="shopeeSavingCredentials">
-                  {{ shopeeSavingCredentials ? 'Saving…' : 'Save Credentials' }}
-                </button>
-              </div>
-              @if (brandSettings?.shopee_partner_id) {
-                <button class="btn btn-sm btn-primary" (click)="initiateShopeeAuth()">
-                  Connect to Shopee
-                </button>
-              }
+              <p class="tw-text-sm tw-text-muted tw-mb-0">Configure Shopee in Admin &gt; Integrations to connect your shop.</p>
             }
           </div>
         </div>

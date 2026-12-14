@@ -10,6 +10,7 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
+import { ShopeeSyncService } from '../../../services/shopee-sync.service';
 
 @Component({
   selector: 'app-label-integrations',
@@ -53,11 +54,17 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   loyverseWebhookStatus: { registered: boolean; webhook_id: string | null } | null = null;
   loyverseWebhookRegistering = false;
 
+  showShopeePartnerKey = false;
+  shopeeWebhookStatus: { registered: boolean } | null = null;
+  shopeeWebhookRegistering = false;
+  shopeeAuthenticating = false;
+
   constructor(
     private adminService: AdminService,
     private notificationService: NotificationService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private shopeeSyncService: ShopeeSyncService,
   ) {}
 
   ngOnInit(): void {
@@ -81,6 +88,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         if ((settings as any).loyverse_enabled) {
           this.loadLoyverseWebhookStatus();
         }
+        if ((settings as any).shopee_enabled && (settings as any).shopee_access_token) {
+          this.loadShopeeWebhookStatus();
+        }
       },
       error: () => {
         this.notificationService.showError('Error loading settings');
@@ -100,6 +110,13 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     this.loyverseSyncService.getWebhookStatus().subscribe({
       next: (status) => { this.loyverseWebhookStatus = status; },
       error: () => { this.loyverseWebhookStatus = null; },
+    });
+  }
+
+  private loadShopeeWebhookStatus(): void {
+    this.shopeeSyncService.getWebhookStatus().subscribe({
+      next: (status) => { this.shopeeWebhookStatus = status; },
+      error: () => { this.shopeeWebhookStatus = null; },
     });
   }
 
@@ -153,6 +170,8 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
       .some(f => this.dirtyFields.has(f));
     const loyverseFieldsDirty = ['loyverse_enabled', 'loyverse_api_key']
       .some(f => this.dirtyFields.has(f));
+    const shopeeFieldsDirty = ['shopee_enabled', 'shopee_partner_id', 'shopee_partner_key']
+      .some(f => this.dirtyFields.has(f));
 
     const formData = { ...this.brandSettings, ...this.editingSettings };
     this.adminService.updateBrandSettings(formData).subscribe({
@@ -173,6 +192,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         }
         if (loyverseFieldsDirty) {
           this.syncLoyverseWebhookAfterSave();
+        }
+        if (shopeeFieldsDirty) {
+          this.syncShopeeWebhookAfterSave();
         }
       },
       error: (err) => {
@@ -227,6 +249,51 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     }
   }
 
+  private syncShopeeWebhookAfterSave(): void {
+    const shopeeEnabled = this.editingSettings.shopee_enabled;
+    const hasTokens = !!(this.editingSettings as any).shopee_access_token;
+    if (shopeeEnabled && hasTokens) {
+      this.shopeeWebhookRegistering = true;
+      this.shopeeSyncService.registerWebhook().subscribe({
+        next: () => {
+          this.loadShopeeWebhookStatus();
+          this.shopeeWebhookRegistering = false;
+        },
+        error: () => {
+          this.shopeeWebhookRegistering = false;
+          this.notificationService.showError('Shopee settings saved, but push webhook registration failed.');
+        },
+      });
+    } else if (!shopeeEnabled) {
+      this.shopeeWebhookStatus = null;
+    }
+  }
+
+  initiateShopeeAuth(): void {
+    this.shopeeAuthenticating = true;
+    this.shopeeSyncService.initiateAuth().subscribe({
+      next: (data) => {
+        this.shopeeAuthenticating = false;
+        window.location.href = data.auth_url;
+      },
+      error: () => {
+        this.shopeeAuthenticating = false;
+        this.notificationService.showError('Failed to initiate Shopee authorization.');
+      },
+    });
+  }
+
+  disconnectShopee(): void {
+    this.shopeeSyncService.disconnect().subscribe({
+      next: () => {
+        this.shopeeWebhookStatus = null;
+        this.loadSettings();
+        this.notificationService.showSuccess('Shopee disconnected.');
+      },
+      error: () => { this.notificationService.showError('Failed to disconnect Shopee.'); },
+    });
+  }
+
   testConnection(integration: 'loyverse' | 'woocommerce'): void {
     // Commit any open inline edits so their values are included in the test
     const fieldsPerIntegration: Record<string, string[]> = {
@@ -274,23 +341,25 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     });
   }
 
-  toggleVisibility(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password'): void {
+  toggleVisibility(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password' | 'shopee_partner_key'): void {
     switch (field) {
       case 'paymongo_wallet_id': this.showPaymongoWalletId = !this.showPaymongoWalletId; break;
       case 'loyverse_api_key': this.showLoyverseApiKey = !this.showLoyverseApiKey; break;
       case 'woocommerce_consumer_key': this.showWoocommerceConsumerKey = !this.showWoocommerceConsumerKey; break;
       case 'woocommerce_consumer_secret': this.showWoocommerceConsumerSecret = !this.showWoocommerceConsumerSecret; break;
       case 'wordpress_app_password': this.showWordpressAppPassword = !this.showWordpressAppPassword; break;
+      case 'shopee_partner_key': this.showShopeePartnerKey = !this.showShopeePartnerKey; break;
     }
   }
 
-  isVisible(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password'): boolean {
+  isVisible(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password' | 'shopee_partner_key'): boolean {
     switch (field) {
       case 'paymongo_wallet_id': return this.showPaymongoWalletId;
       case 'loyverse_api_key': return this.showLoyverseApiKey;
       case 'woocommerce_consumer_key': return this.showWoocommerceConsumerKey;
       case 'woocommerce_consumer_secret': return this.showWoocommerceConsumerSecret;
       case 'wordpress_app_password': return this.showWordpressAppPassword;
+      case 'shopee_partner_key': return this.showShopeePartnerKey;
     }
   }
 }

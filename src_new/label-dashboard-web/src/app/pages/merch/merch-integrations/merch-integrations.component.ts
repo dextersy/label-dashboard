@@ -118,10 +118,6 @@ export class MerchIntegrationsComponent implements OnInit {
   selectedShopeeMatchedProducts = new Set<number>();
   selectedDashProductsToPushToShopee = new Set<number>();
 
-  shopeePartnerIdInput: number | null = null;
-  shopeePartnerKeyInput: string = '';
-  shopeeSavingCredentials = false;
-
   shopeeWebhookStatus: { registered: boolean } | null = null;
   loadingShopeeWebhookStatus = false;
   registeringShopeeWebhook = false;
@@ -969,65 +965,6 @@ export class MerchIntegrationsComponent implements OnInit {
 
   get shopeeEnabled(): boolean {
     return this.brandSettings?.shopee_enabled === true;
-  }
-
-  saveShopeeCredentials(): void {
-    if (!this.shopeePartnerIdInput || !this.shopeePartnerKeyInput) {
-      this.notificationService.showError('Partner ID and Partner Key are required.');
-      return;
-    }
-    if (!this.brandSettings) return;
-    this.shopeeSavingCredentials = true;
-    this.adminService.updateBrandSettings({
-      ...this.brandSettings,
-      shopee_enabled: true,
-      shopee_partner_id: this.shopeePartnerIdInput,
-      shopee_partner_key: this.shopeePartnerKeyInput,
-    }).subscribe({
-      next: (response) => {
-        const updated = response?.brand ?? response;
-        if (updated) this.brandSettings = { ...this.brandSettings!, ...updated };
-        this.shopeeSavingCredentials = false;
-        this.notificationService.showSuccess('Shopee credentials saved. You can now connect to Shopee.');
-      },
-      error: () => {
-        this.shopeeSavingCredentials = false;
-        this.notificationService.showError('Failed to save Shopee credentials.');
-      },
-    });
-  }
-
-  initiateShopeeAuth(): void {
-    this.shopeeSyncService.initiateAuth().subscribe({
-      next: (data) => {
-        window.location.href = data.auth_url;
-      },
-      error: (err) => {
-        this.notificationService.showError(err?.error?.error ?? 'Failed to initiate Shopee OAuth. Ensure credentials are saved first.');
-      },
-    });
-  }
-
-  async disconnectShopee(): Promise<void> {
-    const confirmed = await this.confirmationService.confirm({
-      title: 'Disconnect Shopee',
-      message: 'This will remove the Shopee connection for this brand. Synced product links will remain but syncing will stop.',
-      confirmText: 'Disconnect',
-      type: 'danger',
-    });
-    if (!confirmed) return;
-
-    this.shopeeSyncService.disconnect().subscribe({
-      next: () => {
-        if (this.brandSettings) {
-          this.brandSettings = { ...this.brandSettings, shopee_shop_id: null, shopee_enabled: false };
-        }
-        this.notificationService.showSuccess('Shopee disconnected.');
-      },
-      error: () => {
-        this.notificationService.showError('Failed to disconnect Shopee.');
-      },
-    });
   }
 
   loadShopeeWebhookStatus(): void {
