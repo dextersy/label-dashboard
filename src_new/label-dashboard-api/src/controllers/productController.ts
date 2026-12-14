@@ -1140,7 +1140,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     const recentProducts = await Product.findAll({
       where: productWhere,
       include: [
-        { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+        { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
         { model: Release, as: 'release', attributes: ['id', 'title'] },
         { model: Artist, as: 'artist', attributes: ['id', 'name'] },
         { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color'], through: { attributes: [] } },
@@ -1173,7 +1173,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       const outOfStockProducts = await Product.findAll({
         where: { ...productWhere, id: { [Op.in]: [...outOfStockProductIds] }, status: 'active', track_inventory: true },
         include: [
-          { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+          { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
         ],
         order: [['name', 'ASC']],
         limit: 10,
@@ -1269,7 +1269,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       ? await Product.findAll({
           where: { id: { [Op.in]: topProductIds } },
           include: [
-            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']], limit: 1 },
+            { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
             { model: Release, as: 'release', attributes: ['id', 'title'] },
             { model: Artist, as: 'artist', attributes: ['id', 'name'] },
           ],

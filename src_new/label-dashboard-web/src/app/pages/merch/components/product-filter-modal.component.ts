@@ -135,4 +135,10 @@ export class ProductFilterModalComponent implements OnChanges {
   onBackdropClick(event: MouseEvent): void {
     if (event.target === event.currentTarget) this.close.emit();
   }
+
+  getPrimaryImagePath(product: Product): string | null {
+    const imgs = product.images;
+    if (!imgs?.length) return null;
+    return (imgs.find(i => i.is_primary) ?? imgs[0]).path;
+  }
 }

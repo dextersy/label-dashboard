@@ -165,7 +165,8 @@ export class MerchSalesComponent implements OnInit {
   private renderProductCell(product: any): SafeHtml {
     if (!product) return this.sanitizer.bypassSecurityTrustHtml('<span style="color:#9ca3af">—</span>');
     const name = product.sku ? `${product.sku}: ${product.name}` : product.name;
-    const src = product.images?.[0]?.path || this.productPlaceholder;
+    const imgs = product.images;
+    const src = (imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : null) || this.productPlaceholder;
     return this.sanitizer.bypassSecurityTrustHtml(
       `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${src}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0">${name}</span>`
     );
