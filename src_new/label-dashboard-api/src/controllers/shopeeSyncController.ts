@@ -539,6 +539,60 @@ function matchProducts(
 }
 
 // ---------------------------------------------------------------------------
+// Field summary for matched product pairs (shown in preview modal)
+// ---------------------------------------------------------------------------
+
+interface FieldSummary {
+  conflicts: string[];
+  fills_to_dashboard: string[];
+  fills_to_shopee: string[];
+}
+
+function isEmpty(v: any): boolean {
+  return v == null || v === '' || (Array.isArray(v) && v.length === 0);
+}
+
+type FieldStatus = 'conflict' | 'fill_dashboard' | 'fill_shopee' | 'in_sync';
+
+function compareField(dashVal: any, shopeeVal: any): FieldStatus {
+  const dashEmpty = isEmpty(dashVal);
+  const shopeeEmpty = isEmpty(shopeeVal);
+  if (dashEmpty && shopeeEmpty) return 'in_sync';
+  if (dashEmpty && !shopeeEmpty) return 'fill_dashboard';
+  if (!dashEmpty && shopeeEmpty) return 'fill_shopee';
+  return String(dashVal).trim() !== String(shopeeVal).trim() ? 'conflict' : 'in_sync';
+}
+
+function computeProductFieldSummary(dp: any, sp: any): FieldSummary {
+  const conflicts: string[] = [];
+  const fills_to_dashboard: string[] = [];
+  const fills_to_shopee: string[] = [];
+
+  const fields: Array<[string, any, any]> = [
+    ['name', dp.name, sp.item_name],
+    ['description', dp.description, sp.description],
+    ['price', dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null,
+      sp.price_info?.[0]?.original_price != null ? parseFloat(String(sp.price_info[0].original_price)).toFixed(2) : null],
+    ['sku', dp.sku, sp.item_sku],
+  ];
+
+  for (const [key, dv, sv] of fields) {
+    const status = compareField(dv, sv);
+    if (status === 'conflict') conflicts.push(key);
+    else if (status === 'fill_dashboard') fills_to_dashboard.push(key);
+    else if (status === 'fill_shopee') fills_to_shopee.push(key);
+  }
+
+  // Images
+  const dashHasImages = Array.isArray(dp.images) && dp.images.length > 0;
+  const shopeeHasImages = Array.isArray(sp.image?.image_url_list) && sp.image.image_url_list.length > 0;
+  if (!dashHasImages && shopeeHasImages) fills_to_dashboard.push('images');
+  else if (dashHasImages && !shopeeHasImages) fills_to_shopee.push('images');
+
+  return { conflicts, fills_to_dashboard, fills_to_shopee };
+}
+
+// ---------------------------------------------------------------------------
 // Express handlers
 // ---------------------------------------------------------------------------
 
@@ -573,7 +627,10 @@ export const getShopeePreview = async (req: AuthRequest, res: Response) => {
     return res.json({
       warnings,
       products: {
-        matched: result.matched,
+        matched: result.matched.map((m) => ({
+          ...m,
+          field_summary: computeProductFieldSummary(m.dashboard_product, m.shopee_item),
+        })),
         only_on_dashboard: result.only_on_dashboard,
         only_on_shopee: result.only_on_shopee,
       },
