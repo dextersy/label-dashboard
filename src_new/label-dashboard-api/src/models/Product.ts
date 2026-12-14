@@ -24,6 +24,9 @@ interface ProductAttributes {
   barcode?: string | null;
   ignore_woocommerce_sync?: boolean;
   ignore_loyverse_sync?: boolean;
+  woocommerce_shipping_class?: string | null;
+  woocommerce_tags?: string | null;
+  woocommerce_original_price?: number | null;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -49,6 +52,9 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public barcode?: string | null;
   public ignore_woocommerce_sync?: boolean;
   public ignore_loyverse_sync?: boolean;
+  public woocommerce_shipping_class?: string | null;
+  public woocommerce_tags?: string | null;
+  public woocommerce_original_price?: number | null;
 
   // Association properties
   public brand?: any;
@@ -158,6 +164,25 @@ Product.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
+    },
+    woocommerce_shipping_class: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    woocommerce_tags: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    woocommerce_original_price: {
+      type: DataTypes.DECIMAL(10, 2),
+      allowNull: true,
+      get() {
+        const value = this.getDataValue('woocommerce_original_price');
+        return value !== null && value !== undefined ? parseFloat(String(value)) : null;
+      },
+      set(value: any) {
+        this.setDataValue('woocommerce_original_price', value !== null && value !== undefined ? parseFloat(value) : null);
+      },
     },
   },
   {

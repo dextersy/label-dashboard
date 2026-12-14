@@ -5,6 +5,7 @@ import {
   updateProductWoocommerceSettings,
   matchProductAgainstWoocommerce,
   pushProductToWoocommerce,
+  getWoocommerceShippingClasses,
 } from '../controllers/woocommerceSyncController';
 import {
   registerWooCommerceWebhook,
@@ -25,6 +26,9 @@ router.post('/sync', requireAdmin, executeWoocommerceSync as any);
 router.put('/products/:id/settings', requireAdmin, updateProductWoocommerceSettings as any);
 router.get('/products/:id/match', requireAdmin, matchProductAgainstWoocommerce as any);
 router.post('/products/:id/push', requireAdmin, pushProductToWoocommerce as any);
+
+// Shipping classes
+router.get('/shipping-classes', requireAdmin, getWoocommerceShippingClasses as any);
 
 // Webhook registration (admin only)
 router.get('/webhooks/status', requireAdmin, getWooCommerceWebhookStatus as any);

@@ -266,6 +266,7 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       'id', 'name', 'sku', 'price', 'status',
       'woocommerce_id', 'track_inventory', 'woocommerce_inventory_location_id',
       'has_variants',
+      'woocommerce_shipping_class', 'woocommerce_tags', 'woocommerce_original_price',
     ],
   });
 
@@ -320,6 +321,36 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     const dpStatusWc = normalizeWcStatus(dp.status);
     if (fieldConflict(dpStatusWc, wcp.status)) {
       conflicting.push({ field: 'status', dashboard_value: dpStatusWc, external_value: wcp.status });
+    }
+
+    // Shipping class
+    const dpShipping = (dp as any).woocommerce_shipping_class ?? null;
+    const wcShipping = wcp.shipping_class || null;
+    if (fieldConflict(dpShipping, wcShipping)) {
+      conflicting.push({ field: 'shipping_class', dashboard_value: dpShipping, external_value: wcShipping });
+    }
+
+    // Tags (compare sorted name sets)
+    const dpTagNames: string[] = (() => {
+      const raw = (dp as any).woocommerce_tags;
+      if (!raw) return [];
+      try { return JSON.parse(raw); } catch { return []; }
+    })();
+    const wcTagNames: string[] = Array.isArray(wcp.tags) ? wcp.tags.map((t: any) => t.name) : [];
+    const dpTagStr = dpTagNames.slice().sort().join(',') || null;
+    const wcTagStr = wcTagNames.slice().sort().join(',') || null;
+    if (fieldConflict(dpTagStr, wcTagStr)) {
+      conflicting.push({ field: 'tags', dashboard_value: dpTagStr, external_value: wcTagStr });
+    }
+
+    // Original price (sale pricing setup)
+    const dpOriginal = (dp as any).woocommerce_original_price != null
+      ? parseFloat(String((dp as any).woocommerce_original_price)).toFixed(2)
+      : null;
+    const wcSalePrice = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
+    const wcOriginalInSale = wcSalePrice ? (wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null) : null;
+    if (fieldConflict(dpOriginal, wcOriginalInSale)) {
+      conflicting.push({ field: 'original_price', dashboard_value: dpOriginal, external_value: wcOriginalInSale });
     }
 
     if (conflicting.length > 0) {

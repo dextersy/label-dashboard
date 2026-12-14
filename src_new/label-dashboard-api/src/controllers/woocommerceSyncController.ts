@@ -369,6 +369,40 @@ function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
   if (!dashHasImages && wcHasImages) fills_to_dashboard.push('images');
   else if (dashHasImages && !wcHasImages) fills_to_wc.push('images');
 
+  // Shipping class (compare slugs)
+  const shippingStatus = fieldStatus(dp.woocommerce_shipping_class ?? null, wcp.shipping_class || null);
+  if (shippingStatus === 'fill_dashboard') fills_to_dashboard.push('shipping_class');
+  else if (shippingStatus === 'fill_wc') fills_to_wc.push('shipping_class');
+  else if (shippingStatus === 'conflict') conflicts.push('shipping_class');
+
+  // Tags (compare sorted name sets)
+  const dashTagNames: string[] = dp.woocommerce_tags
+    ? (() => { try { return JSON.parse(dp.woocommerce_tags); } catch { return []; } })()
+    : [];
+  const wcTagNames: string[] = Array.isArray(wcp.tags) ? wcp.tags.map((t: any) => t.name) : [];
+  const dashTagStr = dashTagNames.slice().sort().join(',');
+  const wcTagStr = wcTagNames.slice().sort().join(',');
+  const tagsStatus = fieldStatus(dashTagStr || null, wcTagStr || null);
+  if (tagsStatus === 'fill_dashboard') fills_to_dashboard.push('tags');
+  else if (tagsStatus === 'fill_wc') fills_to_wc.push('tags');
+  else if (tagsStatus === 'conflict') conflicts.push('tags');
+
+  // Original price / sale price
+  // Dashboard: original_price set → regular=original_price, sale=price; else regular=price, no sale
+  // WC: sale_price set → has a sale setup
+  const dashOriginal = dp.woocommerce_original_price != null
+    ? parseFloat(String(dp.woocommerce_original_price)).toFixed(2)
+    : null;
+  const wcSale = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
+  const wcRegular = wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null;
+  // Treat "has original/sale pricing" as the comparable value
+  const dashOriginalVal = dashOriginal; // null means no sale setup on dashboard
+  const wcOriginalVal = wcSale ? wcRegular : null; // null means no sale setup on WC
+  const originalStatus = fieldStatus(dashOriginalVal, wcOriginalVal);
+  if (originalStatus === 'fill_dashboard') fills_to_dashboard.push('original_price');
+  else if (originalStatus === 'fill_wc') fills_to_wc.push('original_price');
+  else if (originalStatus === 'conflict') conflicts.push('original_price');
+
   return { conflicts, fills_to_dashboard, fills_to_wc };
 }
 
@@ -550,6 +584,30 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
   return row ? (row as any).quantity : 0;
 }
 
+/**
+ * Build the price fields for a WC variation payload.
+ *
+ * - Variant has a price_override → use it as regular_price, clear sale_price.
+ * - No price_override → inherit product-level original_price logic:
+ *     if product.woocommerce_original_price is set → regular = original_price, sale = product.price
+ *     otherwise                                    → regular = product.price,    sale = ''
+ */
+function buildVariantPricePayload(variant: any, product: any): { regular_price: string; sale_price: string } {
+  if (variant.price_override != null) {
+    return { regular_price: String(variant.price_override), sale_price: '' };
+  }
+  if (product.woocommerce_original_price != null) {
+    return {
+      regular_price: String(product.woocommerce_original_price),
+      sale_price: product.price != null ? String(product.price) : '',
+    };
+  }
+  return {
+    regular_price: product.price != null ? String(product.price) : '',
+    sale_price: '',
+  };
+}
+
 function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
   const isVariable = product.has_variants && product.variants?.length > 0;
   const type = isVariable ? 'variable' : 'simple';
@@ -592,7 +650,29 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
   // parent causes WC to surface a misleading price and can make it look like
   // every variation requires a price override in the dashboard.
   if (!isVariable) {
-    base.regular_price = product.price != null ? String(product.price) : '';
+    if (product.woocommerce_original_price != null) {
+      // original_price acts as the regular (crossed-out) price; product.price becomes the sale price
+      base.regular_price = String(product.woocommerce_original_price);
+      base.sale_price = product.price != null ? String(product.price) : '';
+    } else {
+      base.regular_price = product.price != null ? String(product.price) : '';
+      base.sale_price = '';
+    }
+  }
+
+  // Shipping class slug
+  if (product.woocommerce_shipping_class != null) {
+    base.shipping_class = product.woocommerce_shipping_class;
+  }
+
+  // Tags: stored as JSON array of strings, map to WC tag objects
+  if (product.woocommerce_tags) {
+    try {
+      const tagNames: string[] = JSON.parse(product.woocommerce_tags);
+      base.tags = tagNames.map((name: string) => ({ name }));
+    } catch {
+      // ignore malformed tags
+    }
   }
 
   // For variable products, stock is managed at the variation level — not the product level.
@@ -891,9 +971,9 @@ async function syncVariantsBidirectional(
 
       const dvPayload: any = {
         sku: dv.sku ?? '',
-        regular_price: dv.price_override != null ? String(dv.price_override) : '',
         status: normalizeStatus(dv.status ?? 'active'),
         attributes: attrs,
+        ...buildVariantPricePayload(dv, product),
       };
       if (trackInventory && syncLocationId != null) {
         const dvQty = await getInventoryQty(product.id, syncLocationId, dv.id);
@@ -1281,6 +1361,44 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
           else if (statusStatus === 'fill_wc' || statusStatus === 'conflict') { wcChanges.status = normalizeStatus(dp.status); }
 
+          // Shipping class
+          const shippingStatus = fieldStatus((dp as any).woocommerce_shipping_class ?? null, wcp.shipping_class || null);
+          if (shippingStatus === 'fill_dashboard') { (dp as any).woocommerce_shipping_class = wcp.shipping_class; dashChanged = true; }
+          else if (shippingStatus === 'fill_wc' || shippingStatus === 'conflict') { wcChanges.shipping_class = (dp as any).woocommerce_shipping_class; }
+
+          // Tags
+          const dashTagNames: string[] = (dp as any).woocommerce_tags
+            ? (() => { try { return JSON.parse((dp as any).woocommerce_tags); } catch { return []; } })()
+            : [];
+          const wcTagNames: string[] = Array.isArray(wcp.tags) ? wcp.tags.map((t: any) => t.name) : [];
+          const dashTagStr = dashTagNames.slice().sort().join(',');
+          const wcTagStr = wcTagNames.slice().sort().join(',');
+          const tagsStatus = fieldStatus(dashTagStr || null, wcTagStr || null);
+          if (tagsStatus === 'fill_dashboard') {
+            (dp as any).woocommerce_tags = JSON.stringify(wcTagNames);
+            dashChanged = true;
+          } else if (tagsStatus === 'fill_wc' || tagsStatus === 'conflict') {
+            wcChanges.tags = dashTagNames.map((name: string) => ({ name }));
+          }
+
+          // Original price / sale price
+          const dashOriginal = (dp as any).woocommerce_original_price != null
+            ? parseFloat(String((dp as any).woocommerce_original_price)).toFixed(2)
+            : null;
+          const wcSalePriceFill = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
+          const wcRegularFill = wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null;
+          const wcOriginalVal = wcSalePriceFill ? wcRegularFill : null;
+          const originalStatus = fieldStatus(dashOriginal, wcOriginalVal);
+          if (originalStatus === 'fill_dashboard') {
+            // WC has a sale setup: pull regular → woocommerce_original_price, sale → dp.price
+            (dp as any).woocommerce_original_price = parseFloat(wcp.regular_price);
+            if (wcp.sale_price) { dp.price = parseFloat(wcp.sale_price); }
+            dashChanged = true;
+          } else if (originalStatus === 'fill_wc' || originalStatus === 'conflict') {
+            wcChanges.regular_price = String((dp as any).woocommerce_original_price);
+            wcChanges.sale_price = dp.price != null ? String(dp.price) : '';
+          }
+
           // Always ensure matched products are visible in the shop
           if (wcp.catalog_visibility !== 'visible') { wcChanges.catalog_visibility = 'visible'; }
 
@@ -1490,9 +1608,9 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             }));
             const varPayload: any = {
               sku: v.sku ?? '',
-              regular_price: v.price_override != null ? String(v.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
               status: v.status === 'active' ? 'publish' : 'draft',
               attributes: attrs,
+              ...buildVariantPricePayload(v, dpJson),
             };
             if (dpJson.track_inventory && syncLocationId != null) {
               const varQty = await getInventoryQty(dpJson.id, syncLocationId, v.id);
@@ -1597,7 +1715,15 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
   try {
     const brandId = req.user.brand_id;
     const productId = parseInt(req.params.id as string, 10);
-    const { sync_to_woocommerce, woocommerce_inventory_location_id, track_inventory, delete_from_channel } = req.body;
+    const {
+      sync_to_woocommerce,
+      woocommerce_inventory_location_id,
+      track_inventory,
+      delete_from_channel,
+      woocommerce_shipping_class,
+      woocommerce_tags,
+      woocommerce_original_price,
+    } = req.body;
 
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
@@ -1644,6 +1770,15 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
         if (!location) return res.status(400).json({ error: 'Invalid location.' });
       }
       (product as any).woocommerce_inventory_location_id = locationId;
+    }
+    if ('woocommerce_shipping_class' in req.body) {
+      product.woocommerce_shipping_class = woocommerce_shipping_class ?? null;
+    }
+    if ('woocommerce_tags' in req.body) {
+      product.woocommerce_tags = Array.isArray(woocommerce_tags) ? JSON.stringify(woocommerce_tags) : null;
+    }
+    if ('woocommerce_original_price' in req.body) {
+      product.woocommerce_original_price = woocommerce_original_price != null ? parseFloat(woocommerce_original_price) : null;
     }
     await product.save();
 
@@ -1722,6 +1857,40 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
                       }
                     }
                   }
+                } else if (
+                  'woocommerce_shipping_class' in req.body ||
+                  'woocommerce_tags' in req.body ||
+                  'woocommerce_original_price' in req.body
+                ) {
+                  // Advanced settings changed — push full product payload
+                  const productWithDetails = await Product.findOne({
+                    where: { id: product.id, brand_id: brandId },
+                    include: [
+                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
+                      { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+                      {
+                        model: ProductVariant, as: 'variants',
+                        include: [
+                          {
+                            model: ProductVariantAttribute, as: 'variantAttributes',
+                            include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+                          },
+                        ],
+                      },
+                    ],
+                  });
+                  if (productWithDetails) {
+                    const syncLocId = product.track_inventory
+                      ? await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId)
+                      : null;
+                    const inventoryQty = syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : null;
+                    const payload = buildWcProductPayload((productWithDetails as any).toJSON(), storeUrl, inventoryQty);
+                    await wcRequest(
+                      `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+                      woocommerce_consumer_key, woocommerce_consumer_secret,
+                      'PUT', payload,
+                    );
+                  }
                 } else if (trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff || (wcLocationChanged && product.track_inventory)) {
                   // Inventory-only change — push manage_stock + quantity
                   const manageStock = !trackInventoryBeingSwitchedOff;
@@ -1763,6 +1932,9 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       track_inventory: product.track_inventory,
       woocommerce_id: product.woocommerce_id,
       woocommerce_inventory_location_id: (product as any).woocommerce_inventory_location_id ?? null,
+      woocommerce_shipping_class: product.woocommerce_shipping_class ?? null,
+      woocommerce_tags: product.woocommerce_tags ? JSON.parse(product.woocommerce_tags) : null,
+      woocommerce_original_price: product.woocommerce_original_price ?? null,
     });
   } catch (err) {
     console.error('Update product WooCommerce settings error:', err);
@@ -1973,8 +2145,8 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       for (const dv of dpJson.variants) {
         const varPayload: any = {
           sku: dv.sku ?? '',
-          regular_price: dv.price_override != null ? String(dv.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
           status: (dv.status ?? 'active') === 'active' ? 'publish' : 'draft',
+          ...buildVariantPricePayload(dv, dpJson),
         };
         if (syncLocationId != null) {
           const varQty = await getInventoryQty(dpJson.id, syncLocationId, dv.id);
@@ -2108,5 +2280,44 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
     const isTimeout = err?.message?.includes('timed out');
     if (isTimeout) return res.status(502).json({ error: 'Connection to WooCommerce timed out.' });
     return res.status(500).json({ error: 'Failed to push product to WooCommerce.' });
+  }
+};
+
+// ---------------------------------------------------------------------------
+// GET /api/woocommerce-sync/shipping-classes
+// Returns the list of shipping classes configured in WooCommerce.
+// ---------------------------------------------------------------------------
+
+export const getWoocommerceShippingClasses = async (req: AuthRequest, res: Response) => {
+  try {
+    const brandId = req.user.brand_id;
+
+    const brand = await Brand.findByPk(brandId);
+    if (!brand) return res.status(404).json({ error: 'Brand not found' });
+    if (!brand.woocommerce_enabled) return res.status(400).json({ error: 'WooCommerce is not enabled for this brand.' });
+    const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand;
+    if (!woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+      return res.status(400).json({ error: 'WooCommerce credentials are not configured.' });
+    }
+
+    let storeUrl: string;
+    try {
+      storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+    } catch (urlErr: any) {
+      return res.status(400).json({ error: urlErr.message });
+    }
+
+    const { items } = await fetchAllWcPages(
+      `${storeUrl}/wp-json/wc/v3/products/shipping_classes`,
+      woocommerce_consumer_key,
+      woocommerce_consumer_secret,
+    );
+
+    return res.json(
+      items.map((sc: any) => ({ id: sc.id, name: sc.name, slug: sc.slug, description: sc.description })),
+    );
+  } catch (err) {
+    console.error('Get WooCommerce shipping classes error:', err);
+    return res.status(500).json({ error: 'Failed to fetch shipping classes from WooCommerce.' });
   }
 };

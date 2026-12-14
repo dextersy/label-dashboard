@@ -13,6 +13,13 @@ export interface WcProduct {
   is_ignored?: boolean;
 }
 
+export interface WcShippingClass {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+}
+
 export interface WcCategory {
   id: number;
   name: string;
@@ -153,6 +160,12 @@ export class WoocommerceSyncService {
       `${this.baseUrl}/woocommerce-sync/products/${productId}/match`,
       { headers: this.getAuthHeaders() },
     );
+  }
+
+  getShippingClasses(): Observable<WcShippingClass[]> {
+    return this.http.get<WcShippingClass[]>(`${this.baseUrl}/woocommerce-sync/shipping-classes`, {
+      headers: this.getAuthHeaders(),
+    });
   }
 
   pushProduct(productId: number, wcProductId?: number): Observable<{ woocommerce_id: number; sync_to_woocommerce: boolean }> {
