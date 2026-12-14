@@ -435,8 +435,14 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
 
   toggleWcAdvanced(): void {
     this.wcAdvancedOpen = !this.wcAdvancedOpen;
-    if (this.wcAdvancedOpen && this.shippingClasses.length === 0 && !this.loadingShippingClasses) {
-      this.loadShippingClasses();
+    if (this.wcAdvancedOpen) {
+      // Pre-fill original price with the product price if not already set
+      if (this.wcOriginalPrice == null && this.product?.price != null) {
+        this.wcOriginalPrice = this.product.price;
+      }
+      if (this.shippingClasses.length === 0 && !this.loadingShippingClasses) {
+        this.loadShippingClasses();
+      }
     }
   }
 
