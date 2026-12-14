@@ -32,6 +32,7 @@ import {
   SyncIgnoreExternal,
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
+import { pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { sendWebhookErrorNotification } from '../utils/emailService';
 
 interface AuthRequest extends Request {
@@ -1551,6 +1552,7 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
       }
     }
 
+    const syncBeingSwitchedOn = sync_to_loyverse === true && !(product as any).sync_to_loyverse;
     if (typeof sync_to_loyverse === 'boolean') {
       (product as any).sync_to_loyverse = sync_to_loyverse;
     }
@@ -1649,6 +1651,11 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
       } catch (pushErr) {
         console.warn('[updateProductLoyverseSettings] push to Loyverse failed (non-fatal):', pushErr);
       }
+    }
+
+    // When sync is re-enabled, push the primary image immediately (best-effort)
+    if (syncBeingSwitchedOn && (product as any).loyverse_id) {
+      pushProductImagesToLoyverse(productId);
     }
 
     return res.json({
@@ -1809,10 +1816,11 @@ export const pushProductToLoyverse = async (req: AuthRequest, res: Response) => 
       }
     }
 
-    // Push first image if the product has one
-    const firstImage = (dpJson.images ?? []).slice().sort((a: any, b: any) => a.sort_order - b.sort_order)[0];
-    if (firstImage?.path) {
-      await uploadImageToLoyverse(apiKey, loyItem.id, firstImage.path).catch(() => {
+    // Push primary image (or first by sort_order if none marked primary)
+    const sortedImages = (dpJson.images ?? []).slice().sort((a: any, b: any) => a.sort_order - b.sort_order);
+    const primaryImage = sortedImages.find((img: any) => img.is_primary) ?? sortedImages[0];
+    if (primaryImage?.path) {
+      await uploadImageToLoyverse(apiKey, loyItem.id, primaryImage.path).catch(() => {
         console.warn(`[pushProductToLoyverse] image upload failed for product #${productId}`);
       });
     }
