@@ -82,7 +82,7 @@ import { CommonModule } from '@angular/common';
 
           <section>
             <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">7. Wristband Orders</h2>
-            <p>The Platform offers the ability to order custom printed wristbands for your events. Wristband orders are subject to a fulfillment fee disclosed at the time of ordering, which is non-refundable once production has commenced. You are responsible for providing accurate design specifications and shipping details. The Platform accepts no liability for errors in wristband designs or delivery addresses submitted by you.</p>
+            <p>The Platform offers the ability to order custom printed wristbands for your events. Wristband orders are subject to a fulfillment fee disclosed at the time of ordering, which is non-refundable once production has commenced. You are responsible for reviewing and confirming all order details — including design, quantity, and delivery information — before placing an order. The Platform accepts no liability for errors in any details submitted by you.</p>
           </section>
 
           <section>
