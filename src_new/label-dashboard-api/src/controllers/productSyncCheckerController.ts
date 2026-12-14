@@ -259,7 +259,7 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
         as: 'variants',
         required: false,
         where: { woocommerce_id: { [Op.not]: null }, status: 'active' },
-        attributes: ['id', 'sku', 'woocommerce_id'],
+        attributes: ['id', 'sku', 'price_override', 'woocommerce_id'],
       },
     ],
     attributes: [
@@ -400,7 +400,26 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       for (const variant of variants) {
         if (!variant.woocommerce_id) continue;
         const wcVar = wcVarById.get(variant.woocommerce_id);
-        if (!wcVar || wcVar.manage_stock !== true || wcVar.stock_quantity == null) continue;
+        if (!wcVar) continue;
+
+        // Price conflict check (independent of inventory tracking)
+        const variantEffectivePrice = variant.price_override != null ? variant.price_override : dp.price;
+        const variantDashPrice = variantEffectivePrice != null
+          ? parseFloat(String(variantEffectivePrice)).toFixed(2)
+          : null;
+        const rawWcVarPrice = wcVar.sale_price || wcVar.regular_price || wcVar.price;
+        const variantWcPrice = rawWcVarPrice ? parseFloat(rawWcVarPrice).toFixed(2) : null;
+        if (fieldConflict(variantDashPrice, variantWcPrice)) {
+          result.product_conflicts.push({
+            product_id: dp.id,
+            product_name: `${dp.name} — ${variant.sku ?? `Variant #${variant.id}`}`,
+            external_id: variant.woocommerce_id,
+            conflicting_fields: [{ field: 'price', dashboard_value: variantDashPrice, external_value: variantWcPrice }],
+          });
+        }
+
+        // Inventory conflict check
+        if (wcVar.manage_stock !== true || wcVar.stock_quantity == null) continue;
 
         const invRow = await ProductInventory.findOne({
           where: { product_id: dp.id, location_id: dp.woocommerce_inventory_location_id, variant_id: variant.id },
@@ -449,7 +468,7 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
         as: 'variants',
         required: false,
         where: { loyverse_id: { [Op.not]: null }, status: 'active' },
-        attributes: ['id', 'sku', 'loyverse_id'],
+        attributes: ['id', 'sku', 'price_override', 'loyverse_id'],
       },
     ],
     attributes: [
@@ -516,6 +535,34 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
         external_id: dp.loyverse_id!,
         conflicting_fields: conflicting,
       });
+    }
+
+    // Variant-level price conflict check for variable products (independent of inventory tracking)
+    if (dp.has_variants) {
+      const variants: any[] = (dp as any).variants ?? [];
+      const loyVariantsById = new Map<string, any>(
+        Array.isArray(loy.variants) ? loy.variants.map((v: any) => [v.id, v]) : [],
+      );
+      for (const variant of variants) {
+        if (!variant.loyverse_id) continue;
+        const loyVariantObj = loyVariantsById.get(variant.loyverse_id);
+        if (!loyVariantObj) continue;
+        const variantEffectivePrice = variant.price_override != null ? variant.price_override : dp.price;
+        const variantDashPrice = variantEffectivePrice != null
+          ? parseFloat(String(variantEffectivePrice)).toFixed(2)
+          : null;
+        const loyVariantPrice = loyVariantObj.default_price != null
+          ? parseFloat(String(loyVariantObj.default_price)).toFixed(2)
+          : null;
+        if (fieldConflict(variantDashPrice, loyVariantPrice)) {
+          result.product_conflicts.push({
+            product_id: dp.id,
+            product_name: `${dp.name} — ${variant.sku ?? `Variant #${variant.id}`}`,
+            external_id: variant.loyverse_id,
+            conflicting_fields: [{ field: 'price', dashboard_value: variantDashPrice, external_value: loyVariantPrice }],
+          });
+        }
+      }
     }
 
     if (!dp.track_inventory || dp.loyverse_inventory_location_id == null || !brand.loyverse_store_id) continue;
