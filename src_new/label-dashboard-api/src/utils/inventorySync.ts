@@ -972,17 +972,17 @@ export async function pushProductCategoriesToLoyverse(productId: number): Promis
 export async function pushProductImagesToLoyverse(productId: number): Promise<void> {
   try {
     const product = await Product.findByPk(productId);
-    if (!product) { console.log(`[inventorySync] pushProductImagesToLoyverse: product ${productId} not found`); return; }
-    if (!(product as any).sync_to_loyverse) { console.log(`[inventorySync] pushProductImagesToLoyverse: product ${productId} sync_to_loyverse=false, skipping`); return; }
+    if (!product) return;
+    if (!(product as any).sync_to_loyverse) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
-    if (!loyProductId) { console.log(`[inventorySync] pushProductImagesToLoyverse: product ${productId} no loyverse_id, skipping`); return; }
+    if (!loyProductId) return;
 
     const brand = await Brand.findByPk((product as any).brand_id);
-    if (!brand || !(brand as any).loyverse_enabled) { console.log(`[inventorySync] pushProductImagesToLoyverse: product ${productId} brand loyverse not enabled, skipping`); return; }
+    if (!brand || !(brand as any).loyverse_enabled) return;
 
     const apiKey: string | undefined = (brand as any).loyverse_api_key;
-    if (!apiKey) { console.log(`[inventorySync] pushProductImagesToLoyverse: product ${productId} no apiKey, skipping`); return; }
+    if (!apiKey) return;
 
     const images = await ProductImage.findAll({
       where: { product_id: productId },
@@ -1004,8 +1004,6 @@ export async function pushProductImagesToLoyverse(productId: number): Promise<vo
     // Use the designated primary image; fall back to the first public image
     const primaryImage = images.find((img: any) => img.is_primary && isPublic(img))
       ?? images.find((img: any) => isPublic(img));
-
-    console.log(`[inventorySync] pushProductImagesToLoyverse: product ${productId} images=${images.length} primaryImage=${primaryImage ? primaryImage.path : 'none'}`);
 
     const firstImage = primaryImage;
 
