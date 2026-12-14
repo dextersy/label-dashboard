@@ -1,4 +1,6 @@
 import { Routes } from '@angular/router';
+import { TermsComponent } from './pages/terms/terms.component';
+import { PrivacyComponent } from './pages/privacy/privacy.component';
 
 export const routes: Routes = [
   {
@@ -15,11 +17,11 @@ export const routes: Routes = [
   },
   {
     path: 'privacy',
-    loadComponent: () => import('./pages/privacy/privacy.component').then(m => m.PrivacyComponent),
+    component: PrivacyComponent,
   },
   {
     path: 'terms',
-    loadComponent: () => import('./pages/terms/terms.component').then(m => m.TermsComponent),
+    component: TermsComponent,
   },
   {
     path: '**',
