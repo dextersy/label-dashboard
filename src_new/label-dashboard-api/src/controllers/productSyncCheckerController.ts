@@ -774,7 +774,7 @@ async function checkBrandShopee(brand: any): Promise<PlatformCheckResult> {
       },
     ],
     attributes: [
-      'id', 'name', 'sku', 'price', 'status',
+      'id', 'name', 'sku', 'price', 'status', 'description',
       'shopee_id', 'track_inventory', 'shopee_inventory_location_id',
       'has_variants', 'weight',
     ],
@@ -807,6 +807,11 @@ async function checkBrandShopee(brand: any): Promise<PlatformCheckResult> {
     // Name
     if (fieldConflict(dp.name, sp.item_name)) {
       conflicting.push({ field: 'name', dashboard_value: dp.name, external_value: sp.item_name });
+    }
+
+    // Description
+    if (fieldConflict(dp.description, sp.description)) {
+      conflicting.push({ field: 'description', dashboard_value: (dp.description ?? '').slice(0, 120), external_value: (sp.description ?? '').slice(0, 120) });
     }
 
     // Price — simple products: price_info[0].original_price; variable: skip (per-model)

@@ -14,6 +14,11 @@ export interface ShopeeSyncMatchedProductPair {
   dashboard_product: any;
   shopee_item: ShopeeItem;
   match_type: 'shopee_id' | 'sku' | 'name';
+  field_summary?: {
+    conflicts: string[];
+    fills_to_dashboard: string[];
+    fills_to_shopee: string[];
+  };
 }
 
 export interface ShopeeSyncPreview {
