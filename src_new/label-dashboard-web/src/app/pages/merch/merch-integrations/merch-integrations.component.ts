@@ -24,13 +24,14 @@ import { NotificationService } from '../../../services/notification.service';
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 type SyncStep = 'preview' | 'syncing' | 'results';
 
 @Component({
   selector: 'app-merch-integrations',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, RouterLink, FormsModule, IconComponent, BreadcrumbComponent, VinylSpinnerComponent],
   templateUrl: './merch-integrations.component.html',
 })
 export class MerchIntegrationsComponent implements OnInit {
