@@ -584,6 +584,30 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
   return row ? (row as any).quantity : 0;
 }
 
+/**
+ * Build the price fields for a WC variation payload.
+ *
+ * - Variant has a price_override → use it as regular_price, clear sale_price.
+ * - No price_override → inherit product-level original_price logic:
+ *     if product.woocommerce_original_price is set → regular = original_price, sale = product.price
+ *     otherwise                                    → regular = product.price,    sale = ''
+ */
+function buildVariantPricePayload(variant: any, product: any): { regular_price: string; sale_price: string } {
+  if (variant.price_override != null) {
+    return { regular_price: String(variant.price_override), sale_price: '' };
+  }
+  if (product.woocommerce_original_price != null) {
+    return {
+      regular_price: String(product.woocommerce_original_price),
+      sale_price: product.price != null ? String(product.price) : '',
+    };
+  }
+  return {
+    regular_price: product.price != null ? String(product.price) : '',
+    sale_price: '',
+  };
+}
+
 function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: number | null): object {
   const isVariable = product.has_variants && product.variants?.length > 0;
   const type = isVariable ? 'variable' : 'simple';
@@ -631,9 +655,8 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
       base.regular_price = String(product.woocommerce_original_price);
       base.sale_price = product.price != null ? String(product.price) : '';
     } else {
-      // No original price set — only push regular_price, never touch sale_price.
-      // This avoids silently clearing any sale price that was set directly in WooCommerce.
       base.regular_price = product.price != null ? String(product.price) : '';
+      base.sale_price = '';
     }
   }
 
@@ -948,9 +971,9 @@ async function syncVariantsBidirectional(
 
       const dvPayload: any = {
         sku: dv.sku ?? '',
-        regular_price: dv.price_override != null ? String(dv.price_override) : '',
         status: normalizeStatus(dv.status ?? 'active'),
         attributes: attrs,
+        ...buildVariantPricePayload(dv, product),
       };
       if (trackInventory && syncLocationId != null) {
         const dvQty = await getInventoryQty(product.id, syncLocationId, dv.id);
@@ -1585,9 +1608,9 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             }));
             const varPayload: any = {
               sku: v.sku ?? '',
-              regular_price: v.price_override != null ? String(v.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
               status: v.status === 'active' ? 'publish' : 'draft',
               attributes: attrs,
+              ...buildVariantPricePayload(v, dpJson),
             };
             if (dpJson.track_inventory && syncLocationId != null) {
               const varQty = await getInventoryQty(dpJson.id, syncLocationId, v.id);
@@ -2122,8 +2145,8 @@ export const pushProductToWoocommerce = async (req: AuthRequest, res: Response) 
       for (const dv of dpJson.variants) {
         const varPayload: any = {
           sku: dv.sku ?? '',
-          regular_price: dv.price_override != null ? String(dv.price_override) : (dpJson.price != null ? String(dpJson.price) : ''),
           status: (dv.status ?? 'active') === 'active' ? 'publish' : 'draft',
+          ...buildVariantPricePayload(dv, dpJson),
         };
         if (syncLocationId != null) {
           const varQty = await getInventoryQty(dpJson.id, syncLocationId, dv.id);
