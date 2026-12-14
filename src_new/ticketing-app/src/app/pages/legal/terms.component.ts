@@ -21,7 +21,7 @@ import { CommonModule } from '@angular/common';
       <div class="max-w-3xl mx-auto px-6 py-12">
         <p class="text-xs font-mono text-yellow-400 uppercase tracking-[0.25em] mb-3">— legal —</p>
         <h1 class="text-3xl font-black uppercase tracking-tight mb-2">Terms and Conditions</h1>
-        <p class="text-xs font-mono text-white/30 mb-10">Last updated: August 2026</p>
+        <p class="text-xs font-mono text-white/30 mb-10">Last updated: December 2026</p>
 
         <div class="space-y-10 text-sm font-mono text-white/60 leading-relaxed">
 
@@ -71,7 +71,33 @@ import { CommonModule } from '@angular/common';
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">5. Prohibited Conduct</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">5. Walk-in Sales</h2>
+            <p>The Platform provides tools for recording walk-in sales at your venue (cash or card payments you collect directly from attendees at the door). These tools are record-keeping and reporting aids only. The Platform does not process walk-in payments — you are solely responsible for collecting payment, issuing receipts, and complying with all applicable point-of-sale, tax, and consumer protection obligations for walk-in transactions.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">6. Event Add-ons and Merchandise</h2>
+            <p>You may configure merchandise or add-on items to be sold alongside tickets for your events. You are responsible for the accuracy of all product descriptions, pricing, and availability. The same refund and chargeback obligations that apply to ticket sales (Section 4) apply equally to add-on and merchandise sales.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">7. Wristband Orders</h2>
+            <p>The Platform offers the ability to order custom printed wristbands for your events. Wristband orders are subject to a fulfillment fee disclosed at the time of ordering, which is non-refundable once production has commenced. You are responsible for reviewing and confirming all order details — including design, quantity, and delivery information — before placing an order. The Platform accepts no liability for errors in any details submitted by you. We will make reasonable efforts to ensure orders are fulfilled to a satisfactory standard; however, minor variations in colour and print between screen previews and the finished product are inherent to the printing process and do not constitute a defect.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">8. Email Communications to Attendees</h2>
+            <p>The Platform provides tools to send email notifications and communications to your event attendees. You are solely responsible for ensuring that all email communications sent through the Platform comply with applicable email marketing and data protection laws, including the CAN-SPAM Act, GDPR, and the Data Privacy Act of 2012 where applicable.</p>
+            <p class="mt-3">You must not use the Platform's email tools to send unsolicited commercial communications, spam, or messages unrelated to the event for which attendee data was collected. You represent and warrant that you have a lawful basis to contact each recipient. The Platform reserves the right to suspend access to email tools if misuse is detected.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">9. Referral and Affiliate Programmes</h2>
+            <p>You may create referral codes and affiliate tracking links for your events using the Platform. You are solely responsible for the accuracy of any commission representations made to affiliates and for honouring any arrangement you make with them. The Platform provides tracking tools only and is not a party to any agreement between you and your affiliates. Any commissions or payments owed to affiliates are your responsibility and are not processed by the Platform.</p>
+          </section>
+
+          <section>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">10. Prohibited Conduct</h2>
             <p>You agree not to use the Platform to:</p>
             <ul class="mt-2 space-y-1.5 list-disc list-inside">
               <li>List events that are fraudulent, illegal, or deceptive.</li>
@@ -85,41 +111,42 @@ import { CommonModule } from '@angular/common';
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">6. Data and Privacy</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">11. Data and Privacy</h2>
             <p>Attendee data collected through ticket purchases (including names, email addresses, and payment details) is collected on your behalf. You agree to handle all such data in accordance with applicable privacy laws and not to use it for purposes beyond fulfilling the event transaction and your stated communications.</p>
             <p class="mt-3">The Platform collects and processes your personal data as described in our Privacy Policy. By using the Platform, you consent to this processing.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">7. Intellectual Property</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">12. Intellectual Property</h2>
             <p>You retain ownership of all content you upload to the Platform (event descriptions, images, etc.). By uploading content, you grant the Platform a non-exclusive, royalty-free licence to display and use that content for the purpose of operating and promoting the Platform and your events.</p>
             <p class="mt-3">You must not upload content that infringes the intellectual property rights of any third party.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">8. Termination</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">13. Termination</h2>
             <p>You may close your account at any time by contacting us. The Platform may suspend or terminate your account at any time if you breach these Terms, or for any other reason at our sole discretion, with or without notice.</p>
             <p class="mt-3">Upon termination, your access to the Platform will cease. Any outstanding obligations relating to events already listed (including refunds) remain your responsibility.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">9. Limitation of Liability</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">14. Limitation of Liability</h2>
             <p>To the maximum extent permitted by law, the Platform is provided "as is" without warranties of any kind. We are not liable for any indirect, incidental, special, or consequential damages arising from your use of the Platform, including but not limited to lost revenue, event cancellations, or data loss.</p>
             <p class="mt-3">Our total liability to you for any claim arising out of these Terms shall not exceed the fees paid by you to the Platform in the 3 months preceding the claim.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">10. Changes to These Terms</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">15. Changes to These Terms</h2>
             <p>We may update these Terms from time to time. If we make material changes, we will notify you via email or by displaying a notice within the Platform. Your continued use of the Platform after the effective date of any changes constitutes your acceptance of the updated Terms.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">11. Governing Law</h2>
-            <p>These Terms are governed by the laws of the jurisdiction in which the Platform operates. Any disputes arising under these Terms shall be subject to the exclusive jurisdiction of the courts of that jurisdiction.</p>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">16. Governing Law</h2>
+            <p>These Terms are governed by and construed in accordance with the laws of the Republic of the Philippines, without regard to its conflict of law provisions. Any disputes arising under these Terms shall be subject to the exclusive jurisdiction of the courts of the Philippines.</p>
+            <p class="mt-3">If you are a consumer resident in the EEA or UK, you may also have the right to bring a claim in the courts of your country of residence.</p>
           </section>
 
           <section>
-            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">12. Contact</h2>
+            <h2 class="text-white font-black uppercase tracking-wide text-base mb-3">17. Contact</h2>
             <p>If you have questions about these Terms, please contact us through the Platform's support channels.</p>
           </section>
 

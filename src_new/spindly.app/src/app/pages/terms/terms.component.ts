@@ -8,7 +8,7 @@ import { Meta, Title } from '@angular/platform-browser';
   templateUrl: './terms.component.html',
 })
 export class TermsComponent implements OnInit {
-  lastUpdated = 'August 2026';
+  lastUpdated = 'December 2026';
 
   constructor(private titleService: Title, private meta: Meta) {}
 

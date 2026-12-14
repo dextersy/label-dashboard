@@ -23,7 +23,7 @@ import { CommonModule } from '@angular/common';
         <p class="text-xs font-mono text-yellow-400 uppercase tracking-[0.25em] mb-3">— legal —</p>
         <h1 class="text-3xl font-black uppercase tracking-tight mb-2">Privacy Policy</h1>
         <p class="text-xs font-mono text-white/30 mb-2">For ticket buyers and audience members</p>
-        <p class="text-xs font-mono text-white/30 mb-10">Last updated: October 2026</p>
+        <p class="text-xs font-mono text-white/30 mb-10">Last updated: December 2026</p>
 
         <div class="space-y-10 text-sm font-mono text-white/60 leading-relaxed">
 
