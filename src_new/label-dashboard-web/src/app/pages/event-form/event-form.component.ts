@@ -9,7 +9,6 @@ import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
 import { ConfirmationService } from '../../services/confirmation.service';
 import { EventPublishedService } from '../../services/event-published.service';
-import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { VenueAutocompleteComponent, VenueSelection } from '../events/components/venue-autocomplete/venue-autocomplete.component';
 import { TicketTypesComponent } from '../events/components/ticket-types/ticket-types.component';
 import { QuillModule } from 'ngx-quill';
@@ -67,7 +66,6 @@ export type EventFormSection = 'details' | 'ticketing' | 'scanner' | 'walk-in' |
   imports: [
     CommonModule,
     FormsModule,
-    BreadcrumbComponent,
     VenueAutocompleteComponent,
     TicketTypesComponent,
     QuillModule,

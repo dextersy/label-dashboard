@@ -16,8 +16,6 @@ import { EventWalkInsTabComponent } from './components/event-walk-ins-tab/event-
 import { EventAbandonedOrdersTabComponent } from './components/event-abandoned-orders-tab/event-abandoned-orders-tab.component';
 import { EventReferralsTabComponent } from './components/event-referrals-tab/event-referrals-tab.component';
 import { EventEmailTabComponent } from './components/event-email-tab/event-email-tab.component';
-import { EventListingTabComponent } from './components/event-listing-tab/event-listing-tab.component';
-import { EventAccessTabComponent } from './components/event-access-tab/event-access-tab.component';
 import { EventSelectionComponent } from './components/event-selection/event-selection.component';
 import { EventFormComponent } from '../event-form/event-form.component';
 import { EventAddOnsComponent } from './event-add-ons/event-add-ons.component';
@@ -51,8 +49,6 @@ export type EventSelection = Event;
         EventAbandonedOrdersTabComponent,
         EventReferralsTabComponent,
         EventEmailTabComponent,
-        EventListingTabComponent,
-        EventAccessTabComponent,
         EventSelectionComponent,
         EventFormComponent,
         EventAddOnsComponent,

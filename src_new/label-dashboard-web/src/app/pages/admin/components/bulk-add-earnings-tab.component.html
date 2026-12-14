@@ -170,8 +170,8 @@
               <input type="text" class="tw-input tw-flex-1 tw-min-w-0" [(ngModel)]="earning.description"
                      placeholder="Description" maxlength="45">
               <span class="tw-text-xs tw-flex-shrink-0"
-                    [class.tw-text-muted]="(earning.description?.length || 0) < 45"
-                    [class.tw-text-red-500]="(earning.description?.length || 0) >= 45">{{ earning.description?.length || 0 }}/45</span>
+                    [class.tw-text-muted]="(earning.description.length || 0) < 45"
+                    [class.tw-text-red-500]="(earning.description.length || 0) >= 45">{{ earning.description.length || 0 }}/45</span>
             </div>
           </td>
           <td>
@@ -348,8 +348,8 @@
             <input type="text" class="tw-input tw-flex-1 tw-min-w-0" [(ngModel)]="earning.description"
                    placeholder="Description" maxlength="45">
             <span class="tw-text-xs tw-flex-shrink-0"
-                  [class.tw-text-muted]="(earning.description?.length || 0) < 45"
-                  [class.tw-text-red-500]="(earning.description?.length || 0) >= 45">{{ earning.description?.length || 0 }}/45</span>
+                  [class.tw-text-muted]="(earning.description.length || 0) < 45"
+                  [class.tw-text-red-500]="(earning.description.length || 0) >= 45">{{ earning.description.length || 0 }}/45</span>
           </div>
         </div>
 
@@ -1046,7 +1046,7 @@
                 {{ row.matched_product ? row.matched_product.name : row.matched_release?.title }}
                 <span class="tw-block sm:tw-hidden tw-text-muted tw-truncate" style="font-size:11px;">{{ getRowDescription(row) || '—' }}</span>
               </td>
-              <td *ngIf="csvDetectedDateColumn" class="mobile-hide" style="font-size:13px;white-space:nowrap;">{{ row.original_data?.[csvDetectedDateColumn] }}</td>
+              <td *ngIf="csvDetectedDateColumn" class="mobile-hide" style="font-size:13px;white-space:nowrap;">{{ row.original_data[csvDetectedDateColumn] }}</td>
               <td class="mobile-hide" style="font-size:13px;" [class.tw-text-muted]="row.row_description === undefined">
                 {{ getRowDescription(row) || '—' }}
               </td>

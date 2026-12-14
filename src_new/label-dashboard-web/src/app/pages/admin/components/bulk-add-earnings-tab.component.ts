@@ -9,7 +9,7 @@ import { AdminService, BrandSettings, BulkEarning, ProcessedEarningRow, CsvProce
 import { FinancialService } from '../../../services/financial.service';
 import { NotificationService } from '../../../services/notification.service';
 import { ConfirmationService } from '../../../services/confirmation.service';
-import { PaginatedTableComponent, TableColumn, PaginationInfo } from '../../../components/shared/paginated-table/paginated-table.component';
+import { TableColumn, PaginationInfo } from '../../../components/shared/paginated-table/paginated-table.component';
 import { FloatingActionBarComponent } from '../../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
@@ -24,7 +24,7 @@ interface CsvEarningRow {
 @Component({
     selector: 'app-bulk-add-earnings-tab',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterLink, PaginatedTableComponent, FloatingActionBarComponent, IconComponent, VinylSpinnerComponent],
+    imports: [CommonModule, FormsModule, RouterLink, FloatingActionBarComponent, IconComponent, VinylSpinnerComponent],
     templateUrl: './bulk-add-earnings-tab.component.html',
     styleUrl: './bulk-add-earnings-tab.component.scss'
 })
