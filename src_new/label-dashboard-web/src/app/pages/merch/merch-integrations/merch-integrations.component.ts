@@ -476,6 +476,16 @@ export class MerchIntegrationsComponent implements OnInit {
     return parts.length > 0 ? parts.join(' · ') : 'In sync';
   }
 
+  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
+    const outLabel = fs.fills_to_wc ? 'WooCommerce' : 'Loyverse';
+    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? [];
+    const parts: string[] = [
+      ...fs.fills_to_dashboard.map((f) => `${f} → Dashboard`),
+      ...fillsOut.map((f) => `${f} → ${outLabel}`),
+    ];
+    return 'Fields to fill: ' + parts.join(', ');
+  }
+
   get syncResultsTotal(): number {
     if (!this.syncResults) return 0;
     return (

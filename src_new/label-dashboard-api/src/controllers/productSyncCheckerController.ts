@@ -182,6 +182,11 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&nbsp;/g, ' ');
 }
 
+/** Strip HTML tags from a string (for comparing WC description to dashboard plain-text description). */
+function stripHtml(str: string): string {
+  return str.replace(/<[^>]*>/g, '').trim();
+}
+
 // ---------------------------------------------------------------------------
 // Types — exported so the Lambda can type the API response
 // ---------------------------------------------------------------------------
@@ -263,7 +268,7 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       },
     ],
     attributes: [
-      'id', 'name', 'sku', 'price', 'status',
+      'id', 'name', 'description', 'sku', 'price', 'status',
       'woocommerce_id', 'track_inventory', 'woocommerce_inventory_location_id',
       'has_variants',
       'woocommerce_shipping_class', 'woocommerce_tags', 'woocommerce_original_price',
@@ -307,6 +312,12 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
 
     if (fieldConflict(dp.sku, wcSku)) {
       conflicting.push({ field: 'sku', dashboard_value: dp.sku ?? null, external_value: wcSku || null });
+    }
+
+    // Description: strip HTML from WC description before comparing
+    const wcDescription = wcp.description ? stripHtml(decodeHtmlEntities(wcp.description)) : null;
+    if (fieldConflict(dp.description, wcDescription)) {
+      conflicting.push({ field: 'description', dashboard_value: dp.description ?? null, external_value: wcDescription });
     }
 
     // Price: WC populates wcp.price for variable products too (shows the min variation price),
