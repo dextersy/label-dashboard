@@ -174,7 +174,9 @@
         </div>
         <div class="modal-body">
           @if (loadingShopeePreview) {
-            <div class="tw-text-center tw-py-8 tw-text-gray-400">Loading preview…</div>
+            <div class="tw-flex tw-justify-center tw-py-10">
+              <app-vinyl-spinner class="vinyl-spinner--sm"></app-vinyl-spinner>
+            </div>
           } @else if (shopeeSyncStep === 'results' && shopeeSyncResults) {
             <div class="tw-text-center tw-py-6">
               <div class="tw-text-lg tw-font-semibold tw-mb-2">Sync Complete</div>
