@@ -19,12 +19,12 @@
   <!-- ZONE 1: HERO STRIP                                      -->
   <!-- ─────────────────────────────────────────────────────── -->
   <div class="hero-strip tw-relative tw-bg-cover tw-bg-center"
-       [style.background-image]="dashboardData.upcomingEvents?.[0].poster_url ? 'url(' + dashboardData.upcomingEvents[0].poster_url + ')' : null"
-       [style.background-color]="!dashboardData.upcomingEvents?.[0].poster_url ? '#f9fafb' : null"
+       [style.background-image]="dashboardData.upcomingEvents?.[0]?.poster_url ? 'url(' + dashboardData.upcomingEvents[0].poster_url + ')' : null"
+       [style.background-color]="!dashboardData.upcomingEvents?.[0]?.poster_url ? '#f9fafb' : null"
        style="border-bottom: 0.5px solid #e5e7eb;">
 
     <!-- Dark overlay — always present when poster exists, guarantees text contrast -->
-    <div *ngIf="dashboardData.upcomingEvents?.[0].poster_url"
+    <div *ngIf="dashboardData.upcomingEvents?.[0]?.poster_url"
          class="tw-absolute tw-inset-0"
          style="background: rgba(10,10,30,0.72);"></div>
 
