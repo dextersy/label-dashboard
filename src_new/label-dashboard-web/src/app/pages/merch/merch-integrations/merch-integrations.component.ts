@@ -476,6 +476,19 @@ export class MerchIntegrationsComponent implements OnInit {
     return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
   }
 
+  get syncableMatchedWcCategoriesCount(): number {
+    return this.preview?.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+  get syncableMatchedWcProductsCount(): number {
+    return this.preview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+  get syncableMatchedLsCategoriesCount(): number {
+    return this.loyversePreview?.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+  get syncableMatchedLsProductsCount(): number {
+    return this.loyversePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+
   fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
     const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? 0;
     const total = fs.fills_to_dashboard.length + fillsOut;

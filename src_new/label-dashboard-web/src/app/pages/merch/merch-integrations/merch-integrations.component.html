@@ -169,7 +169,7 @@
                         @if (wcMatchedCatCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedMatchedCategories.size }} / {{ preview.categories.matched.length }}
+                            {{ selectedMatchedCategories.size }} / {{ syncableMatchedWcCategoriesCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllMatchedCategories()">
@@ -220,7 +220,7 @@
                         @if (wcMatchedProdCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedMatchedProducts.size }} / {{ preview.products.matched.length }}
+                            {{ selectedMatchedProducts.size }} / {{ syncableMatchedWcProductsCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllMatchedProducts()">
@@ -694,7 +694,7 @@
                         @if (lsMatchedCatCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedLoyverseMatchedCategories.size }} / {{ loyversePreview.categories.matched.length }}
+                            {{ selectedLoyverseMatchedCategories.size }} / {{ syncableMatchedLsCategoriesCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseMatchedCategories()">
@@ -745,7 +745,7 @@
                         @if (lsMatchedProdCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedLoyverseMatchedProducts.size }} / {{ loyversePreview.products.matched.length }}
+                            {{ selectedLoyverseMatchedProducts.size }} / {{ syncableMatchedLsProductsCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseMatchedProducts()">
