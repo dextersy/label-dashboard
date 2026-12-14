@@ -169,7 +169,7 @@
                         @if (wcMatchedCatCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedMatchedCategories.size }} / {{ preview.categories.matched.length }}
+                            {{ selectedMatchedCategories.size }} / {{ syncableMatchedWcCategoriesCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllMatchedCategories()">
@@ -181,12 +181,17 @@
                       @if (!wcMatchedCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (match of preview.categories.matched; track match.dashboard_category.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-text-sm"
+                                 [class.tw-cursor-pointer]="!isMatchInSync(match.field_summary)"
+                                 [class.tw-cursor-default]="isMatchInSync(match.field_summary)"
+                                 [class.tw-opacity-50]="isMatchInSync(match.field_summary)"
                                  [class.tw-border-purple-300]="selectedMatchedCategories.has(match.dashboard_category.id)"
                                  [class.tw-bg-purple-50]="selectedMatchedCategories.has(match.dashboard_category.id)"
                                  [class.tw-border-gray-100]="!selectedMatchedCategories.has(match.dashboard_category.id)">
                             <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
                                    [checked]="selectedMatchedCategories.has(match.dashboard_category.id)"
+                                   [disabled]="isMatchInSync(match.field_summary)"
+                                   [title]="isMatchInSync(match.field_summary) ? 'Already in sync — no action needed' : ''"
                                    (change)="toggleMatchedCategory(match.dashboard_category.id)" />
                             <div class="tw-min-w-0">
                               <div class="tw-font-medium tw-truncate">{{ match.dashboard_category.name }}</div>
@@ -215,7 +220,7 @@
                         @if (wcMatchedProdCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedMatchedProducts.size }} / {{ preview.products.matched.length }}
+                            {{ selectedMatchedProducts.size }} / {{ syncableMatchedWcProductsCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllMatchedProducts()">
@@ -227,12 +232,17 @@
                       @if (!wcMatchedProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (match of preview.products.matched; track match.dashboard_product.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-text-sm"
+                                 [class.tw-cursor-pointer]="!isMatchInSync(match.field_summary)"
+                                 [class.tw-cursor-default]="isMatchInSync(match.field_summary)"
+                                 [class.tw-opacity-50]="isMatchInSync(match.field_summary)"
                                  [class.tw-border-purple-300]="selectedMatchedProducts.has(match.dashboard_product.id)"
                                  [class.tw-bg-purple-50]="selectedMatchedProducts.has(match.dashboard_product.id)"
                                  [class.tw-border-gray-100]="!selectedMatchedProducts.has(match.dashboard_product.id)">
                             <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
                                    [checked]="selectedMatchedProducts.has(match.dashboard_product.id)"
+                                   [disabled]="isMatchInSync(match.field_summary)"
+                                   [title]="isMatchInSync(match.field_summary) ? 'Already in sync — no action needed' : ''"
                                    (change)="toggleMatchedProduct(match.dashboard_product.id)" />
                             <div class="tw-min-w-0">
                               <div class="tw-font-medium tw-truncate">{{ match.dashboard_product.name }}</div>
@@ -684,7 +694,7 @@
                         @if (lsMatchedCatCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedLoyverseMatchedCategories.size }} / {{ loyversePreview.categories.matched.length }}
+                            {{ selectedLoyverseMatchedCategories.size }} / {{ syncableMatchedLsCategoriesCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseMatchedCategories()">
@@ -696,12 +706,17 @@
                       @if (!lsMatchedCatCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1 tw-mb-4">
                         @for (match of loyversePreview.categories.matched; track match.dashboard_category.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-text-sm"
+                                 [class.tw-cursor-pointer]="!isMatchInSync(match.field_summary)"
+                                 [class.tw-cursor-default]="isMatchInSync(match.field_summary)"
+                                 [class.tw-opacity-50]="isMatchInSync(match.field_summary)"
                                  [class.tw-border-purple-300]="selectedLoyverseMatchedCategories.has(match.dashboard_category.id)"
                                  [class.tw-bg-purple-50]="selectedLoyverseMatchedCategories.has(match.dashboard_category.id)"
                                  [class.tw-border-gray-100]="!selectedLoyverseMatchedCategories.has(match.dashboard_category.id)">
                             <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
                                    [checked]="selectedLoyverseMatchedCategories.has(match.dashboard_category.id)"
+                                   [disabled]="isMatchInSync(match.field_summary)"
+                                   [title]="isMatchInSync(match.field_summary) ? 'Already in sync — no action needed' : ''"
                                    (change)="toggleLoyverseMatchedCategory(match.dashboard_category.id)" />
                             <div class="tw-min-w-0">
                               <div class="tw-font-medium tw-truncate">{{ match.dashboard_category.name }}</div>
@@ -730,7 +745,7 @@
                         @if (lsMatchedProdCollapsed) {
                           <span class="tw-text-xs tw-text-gray-500 tw-flex tw-items-center tw-gap-1">
                             <app-icon name="check-circle" class="tw-text-green-500" style="width:13px;height:13px;" />
-                            {{ selectedLoyverseMatchedProducts.size }} / {{ loyversePreview.products.matched.length }}
+                            {{ selectedLoyverseMatchedProducts.size }} / {{ syncableMatchedLsProductsCount }}
                           </span>
                         } @else {
                           <button type="button" class="tw-text-xs tw-text-purple-600 tw-underline tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer" (click)="$event.stopPropagation(); toggleAllLoyverseMatchedProducts()">
@@ -742,12 +757,17 @@
                       @if (!lsMatchedProdCollapsed) {
                       <div class="tw-flex tw-flex-col tw-gap-1">
                         @for (match of loyversePreview.products.matched; track match.dashboard_product.id) {
-                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                          <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-text-sm"
+                                 [class.tw-cursor-pointer]="!isMatchInSync(match.field_summary)"
+                                 [class.tw-cursor-default]="isMatchInSync(match.field_summary)"
+                                 [class.tw-opacity-50]="isMatchInSync(match.field_summary)"
                                  [class.tw-border-purple-300]="selectedLoyverseMatchedProducts.has(match.dashboard_product.id)"
                                  [class.tw-bg-purple-50]="selectedLoyverseMatchedProducts.has(match.dashboard_product.id)"
                                  [class.tw-border-gray-100]="!selectedLoyverseMatchedProducts.has(match.dashboard_product.id)">
                             <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
                                    [checked]="selectedLoyverseMatchedProducts.has(match.dashboard_product.id)"
+                                   [disabled]="isMatchInSync(match.field_summary)"
+                                   [title]="isMatchInSync(match.field_summary) ? 'Already in sync — no action needed' : ''"
                                    (change)="toggleLoyverseMatchedProduct(match.dashboard_product.id)" />
                             <div class="tw-min-w-0">
                               <div class="tw-font-medium tw-truncate">{{ match.dashboard_product.name }}</div>

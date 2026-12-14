@@ -168,9 +168,9 @@ export class MerchIntegrationsComponent implements OnInit {
       next: (data) => {
         this.preview = data;
         this.loadingPreview = false;
-        // Auto-select only non-ignored items
+        // Auto-select only non-ignored, non-in-sync items
         data.products.matched.forEach((m) => {
-          if (!(m.dashboard_product as any).is_ignored) this.selectedMatchedProducts.add(m.dashboard_product.id);
+          if (!(m.dashboard_product as any).is_ignored && !this.isMatchInSync(m.field_summary)) this.selectedMatchedProducts.add(m.dashboard_product.id);
         });
         data.products.only_on_woocommerce.forEach((p) => {
           if (!(p as any).is_ignored) this.selectedWcProductsToImport.add(p.id);
@@ -179,7 +179,7 @@ export class MerchIntegrationsComponent implements OnInit {
           if (!(p as any).is_ignored) this.selectedDashProductsToPush.add(p.id);
         });
         data.categories.matched.forEach((m) => {
-          if (!(m.dashboard_category as any).is_ignored) this.selectedMatchedCategories.add(m.dashboard_category.id);
+          if (!(m.dashboard_category as any).is_ignored && !this.isMatchInSync(m.field_summary)) this.selectedMatchedCategories.add(m.dashboard_category.id);
         });
         data.categories.only_on_woocommerce.forEach((c) => {
           if (!(c as any).is_ignored) this.selectedWcCategoriesToImport.add(c.id);
@@ -304,28 +304,32 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   allMatchedProductsSelected(): boolean {
-    return !!this.preview && this.preview.products.matched.length > 0 &&
-      this.preview.products.matched.every((m) => this.selectedMatchedProducts.has(m.dashboard_product.id));
+    if (!this.preview) return false;
+    const syncable = this.preview.products.matched.filter((m) => !this.isMatchInSync(m.field_summary));
+    return syncable.length > 0 && syncable.every((m) => this.selectedMatchedProducts.has(m.dashboard_product.id));
   }
   toggleAllMatchedProducts(): void {
     if (!this.preview) return;
+    const syncable = this.preview.products.matched.filter((m) => !this.isMatchInSync(m.field_summary));
     if (this.allMatchedProductsSelected()) {
-      this.preview.products.matched.forEach((m) => this.selectedMatchedProducts.delete(m.dashboard_product.id));
+      syncable.forEach((m) => this.selectedMatchedProducts.delete(m.dashboard_product.id));
     } else {
-      this.preview.products.matched.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
+      syncable.forEach((m) => this.selectedMatchedProducts.add(m.dashboard_product.id));
     }
   }
 
   allMatchedCategoriesSelected(): boolean {
-    return !!this.preview && this.preview.categories.matched.length > 0 &&
-      this.preview.categories.matched.every((m) => this.selectedMatchedCategories.has(m.dashboard_category.id));
+    if (!this.preview) return false;
+    const syncable = this.preview.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary));
+    return syncable.length > 0 && syncable.every((m) => this.selectedMatchedCategories.has(m.dashboard_category.id));
   }
   toggleAllMatchedCategories(): void {
     if (!this.preview) return;
+    const syncable = this.preview.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary));
     if (this.allMatchedCategoriesSelected()) {
-      this.preview.categories.matched.forEach((m) => this.selectedMatchedCategories.delete(m.dashboard_category.id));
+      syncable.forEach((m) => this.selectedMatchedCategories.delete(m.dashboard_category.id));
     } else {
-      this.preview.categories.matched.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
+      syncable.forEach((m) => this.selectedMatchedCategories.add(m.dashboard_category.id));
     }
   }
 
@@ -467,6 +471,24 @@ export class MerchIntegrationsComponent implements OnInit {
     );
   }
 
+  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): boolean {
+    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? []).length;
+    return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
+  }
+
+  get syncableMatchedWcCategoriesCount(): number {
+    return this.preview?.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+  get syncableMatchedWcProductsCount(): number {
+    return this.preview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+  get syncableMatchedLsCategoriesCount(): number {
+    return this.loyversePreview?.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+  get syncableMatchedLsProductsCount(): number {
+    return this.loyversePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
+
   fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
     const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? 0;
     const total = fs.fills_to_dashboard.length + fillsOut;
@@ -542,9 +564,9 @@ export class MerchIntegrationsComponent implements OnInit {
       next: (data) => {
         this.loyversePreview = data;
         this.loadingLoyversePreview = false;
-        // Auto-select only non-ignored items
+        // Auto-select only non-ignored, non-in-sync items
         data.products.matched.forEach((m) => {
-          if (!(m.dashboard_product as any).is_ignored) this.selectedLoyverseMatchedProducts.add(m.dashboard_product.id);
+          if (!(m.dashboard_product as any).is_ignored && !this.isMatchInSync(m.field_summary)) this.selectedLoyverseMatchedProducts.add(m.dashboard_product.id);
         });
         data.products.only_on_loyverse.forEach((p) => {
           if (!(p as any).is_ignored) this.selectedLoyverseProductsToImport.add(p.id);
@@ -553,7 +575,7 @@ export class MerchIntegrationsComponent implements OnInit {
           if (!(p as any).is_ignored) this.selectedDashProductsToPushToLoyverse.add(p.id);
         });
         data.categories.matched.forEach((m) => {
-          if (!(m.dashboard_category as any).is_ignored) this.selectedLoyverseMatchedCategories.add(m.dashboard_category.id);
+          if (!(m.dashboard_category as any).is_ignored && !this.isMatchInSync(m.field_summary)) this.selectedLoyverseMatchedCategories.add(m.dashboard_category.id);
         });
         data.categories.only_on_loyverse.forEach((c) => {
           if (!(c as any).is_ignored) this.selectedLoyverseCategoriesToImport.add(c.id);
@@ -677,28 +699,32 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   allLoyverseMatchedProductsSelected(): boolean {
-    return !!this.loyversePreview && this.loyversePreview.products.matched.length > 0 &&
-      this.loyversePreview.products.matched.every((m) => this.selectedLoyverseMatchedProducts.has(m.dashboard_product.id));
+    if (!this.loyversePreview) return false;
+    const syncable = this.loyversePreview.products.matched.filter((m) => !this.isMatchInSync(m.field_summary));
+    return syncable.length > 0 && syncable.every((m) => this.selectedLoyverseMatchedProducts.has(m.dashboard_product.id));
   }
   toggleAllLoyverseMatchedProducts(): void {
     if (!this.loyversePreview) return;
+    const syncable = this.loyversePreview.products.matched.filter((m) => !this.isMatchInSync(m.field_summary));
     if (this.allLoyverseMatchedProductsSelected()) {
-      this.loyversePreview.products.matched.forEach((m) => this.selectedLoyverseMatchedProducts.delete(m.dashboard_product.id));
+      syncable.forEach((m) => this.selectedLoyverseMatchedProducts.delete(m.dashboard_product.id));
     } else {
-      this.loyversePreview.products.matched.forEach((m) => this.selectedLoyverseMatchedProducts.add(m.dashboard_product.id));
+      syncable.forEach((m) => this.selectedLoyverseMatchedProducts.add(m.dashboard_product.id));
     }
   }
 
   allLoyverseMatchedCategoriesSelected(): boolean {
-    return !!this.loyversePreview && this.loyversePreview.categories.matched.length > 0 &&
-      this.loyversePreview.categories.matched.every((m) => this.selectedLoyverseMatchedCategories.has(m.dashboard_category.id));
+    if (!this.loyversePreview) return false;
+    const syncable = this.loyversePreview.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary));
+    return syncable.length > 0 && syncable.every((m) => this.selectedLoyverseMatchedCategories.has(m.dashboard_category.id));
   }
   toggleAllLoyverseMatchedCategories(): void {
     if (!this.loyversePreview) return;
+    const syncable = this.loyversePreview.categories.matched.filter((m) => !this.isMatchInSync(m.field_summary));
     if (this.allLoyverseMatchedCategoriesSelected()) {
-      this.loyversePreview.categories.matched.forEach((m) => this.selectedLoyverseMatchedCategories.delete(m.dashboard_category.id));
+      syncable.forEach((m) => this.selectedLoyverseMatchedCategories.delete(m.dashboard_category.id));
     } else {
-      this.loyversePreview.categories.matched.forEach((m) => this.selectedLoyverseMatchedCategories.add(m.dashboard_category.id));
+      syncable.forEach((m) => this.selectedLoyverseMatchedCategories.add(m.dashboard_category.id));
     }
   }
 
