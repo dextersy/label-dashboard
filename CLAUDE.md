@@ -224,7 +224,11 @@ Run: `bash start_dev.sh [optional-ngrok-domain]`
 Document key decisions, gotchas, and lessons learned here after each PR merge.
 
 ### Merch — Product Primary Photo (feature/product-primary-photo)
-- Products have multiple images; one is marked `is_primary`. The primary image is used as the thumbnail in the product table, mobile cards, and the product detail tab header.
-- `getProduct` (API) returns images ordered by `is_primary DESC` so the first image is always the primary.
-- The `is_primary` flag is included in the images response and must be preserved when updating images; toggling it on one image should set all others in the same product to false (enforce at the DB/controller level).
-- The primary indicator in the UI persists across in-page tab switches — store it in component state, not just in the initial API response.
+- `is_primary` boolean on `product_image`. Enforced at DB level via a partial unique index (`UNIQUE (product_id) WHERE is_primary = true`) — no application-layer tricks needed. Migration: `20261213000001-add-is-primary-to-product-image.js`.
+- **`is_primary` must be included in every image attributes list** in the API — it was missing from several endpoints and caused the flag to silently disappear on page load. Any new query that returns `ProductImage` should include `['id', 'path', 'sort_order', 'is_primary']`.
+- **Limit-1 image queries** (product list, dashboard recent products) must order by `[['is_primary', 'DESC'], ['sort_order', 'ASC']]` so the primary image is the one fetched. Without this, the first image by sort_order is always returned regardless of primary flag.
+- **WooCommerce**: `buildWcProductPayload` now sorts primary image first (WC treats first image as featured). Also uses `woocommerce_image_id` when available to avoid re-sideloading.
+- **Loyverse**: `pushProductImagesToLoyverse` picks `is_primary` image first, falls back to first public image. Requires a publicly accessible URL — localhost images are skipped by design. Cannot be tested locally; only verifiable on production where images are on S3.
+- **Re-enable sync**: `updateProductLoyverseSettings` now calls `pushProductImagesToLoyverse` when sync is switched back on. The WooCommerce equivalent already did a full product push on re-enable (via `buildWcProductPayload` which now includes primary-first image order).
+- **Frontend state**: `ProductGalleryTabComponent` emits `imagesChanged` after every mutation (setPrimary, upload, delete, reorder). Parent `MerchComponent` handles this to keep `currentProduct.images` fresh — prevents stale `initialImages` resetting the gallery on tab switch.
+- **Primary image display**: Use `images.find(i => i.is_primary) ?? images[0]` pattern everywhere a product thumbnail is shown. Affected: merch header, detail tab, list tab table formatter, list tab mobile card, merch-sales formatter, product-filter-modal.
