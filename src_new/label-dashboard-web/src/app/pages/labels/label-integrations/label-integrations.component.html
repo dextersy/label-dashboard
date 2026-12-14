@@ -473,7 +473,7 @@
               <!-- OAuth status + connect/disconnect -->
               <div class="tw-flex tw-flex-col tw-gap-2 tw-pt-1">
                 <div class="tw-flex tw-items-center tw-gap-3">
-                  <ng-container *ngIf="!(editingSettings as any).shopee_access_token">
+                  <ng-container *ngIf="!editingSettings.shopee_access_token">
                     <button type="button"
                             class="btn btn-sm btn-secondary"
                             [disabled]="shopeeAuthenticating || !editingSettings.shopee_partner_id || !editingSettings.shopee_partner_key"
@@ -484,15 +484,15 @@
                     </button>
                     <span class="tw-text-xs tw-text-muted">Not connected to any shop</span>
                   </ng-container>
-                  <ng-container *ngIf="(editingSettings as any).shopee_access_token">
+                  <ng-container *ngIf="editingSettings.shopee_access_token">
                     <app-icon name="check-circle" iconOnly class="tw-text-green-600" />
-                    <span class="tw-text-xs tw-text-green-600">Connected — Shop ID {{ (editingSettings as any).shopee_shop_id }}</span>
+                    <span class="tw-text-xs tw-text-green-600">Connected — Shop ID {{ editingSettings.shopee_shop_id }}</span>
                     <button type="button" class="btn btn-sm btn-outline-danger tw-ml-2" (click)="disconnectShopee()">Disconnect</button>
                   </ng-container>
                 </div>
 
                 <!-- Push webhook status (shown when connected) -->
-                <div *ngIf="(editingSettings as any).shopee_access_token" class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
+                <div *ngIf="editingSettings.shopee_access_token" class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
                   <ng-container *ngIf="shopeeWebhookRegistering">
                     <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
                     <span class="tw-text-muted">Registering push webhook…</span>
