@@ -376,6 +376,145 @@
         </div>
       </div>
 
+      <!-- Shopee -->
+      <div class="tw-bg-white md:tw-rounded-card md:tw-shadow-card md:tw-p-6">
+        <div class="tw-flex tw-flex-col sm:tw-flex-row tw-gap-4 sm:tw-gap-6">
+
+          <!-- Logo + description -->
+          <div class="tw-flex tw-items-start tw-gap-3 sm:tw-w-56 tw-shrink-0">
+            <div class="tw-rounded-lg tw-border tw-border-subtle tw-p-2 tw-bg-[#EE4D2D] tw-shrink-0" style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;">
+              <img src="assets/img/integrations/shopee.svg" alt="Shopee" style="width:32px;height:auto;object-fit:contain;filter:brightness(0) invert(1);">
+            </div>
+            <div>
+              <p class="tw-text-sm tw-font-semibold tw-text-heading tw-mb-0.5">Shopee</p>
+              <p class="tw-text-xs tw-text-muted tw-mb-0">Sync products and inventory with your Shopee shop.</p>
+            </div>
+          </div>
+
+          <!-- Settings -->
+          <div class="tw-flex-1 tw-space-y-4">
+
+            <!-- Enable toggle -->
+            <div class="tw-flex tw-items-center tw-justify-between">
+              <div>
+                <p class="tw-text-sm tw-font-medium tw-text-body tw-mb-0">Enable Shopee integration</p>
+                <p class="tw-text-xs tw-text-muted tw-mb-0">Allow products to be synced with your Shopee seller account.</p>
+              </div>
+              <label class="tw-relative tw-inline-flex tw-items-center tw-cursor-pointer">
+                <input type="checkbox"
+                       class="tw-sr-only tw-peer"
+                       [(ngModel)]="editingSettings.shopee_enabled"
+                       (ngModelChange)="dirtyFields.add('shopee_enabled')">
+                <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-blue-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-blue-300 tw-transition-colors
+                            after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
+              </label>
+            </div>
+
+            <!-- App credentials (shown when enabled) -->
+            <ng-container *ngIf="editingSettings.shopee_enabled">
+
+              <!-- Partner ID -->
+              <div>
+                <label class="tw-label">Partner ID</label>
+                <div *ngIf="!isEditing('shopee_partner_id')" class="tw-flex tw-items-center tw-gap-1 tw-min-h-[32px]">
+                  <span class="tw-text-sm tw-text-body">{{ editingSettings.shopee_partner_id || '—' }}</span>
+                  <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('shopee_partner_id')" title="Edit">
+                    <app-icon name="edit" iconOnly />
+                  </button>
+                </div>
+                <div *ngIf="isEditing('shopee_partner_id')" class="tw-flex tw-items-center tw-gap-1">
+                  <input type="number" class="tw-input tw-flex-1"
+                         [(ngModel)]="editingSettings.shopee_partner_id"
+                         (ngModelChange)="dirtyFields.add('shopee_partner_id')"
+                         placeholder="e.g. 1234567">
+                  <button type="button" class="tw-shrink-0 tw-text-green-500 hover:tw-text-green-700 tw-p-1" (click)="stopEditing('shopee_partner_id')" title="Confirm">
+                    <app-icon name="check" iconOnly />
+                  </button>
+                  <button type="button" class="tw-shrink-0 tw-text-red-400 hover:tw-text-red-600 tw-p-1" (click)="cancelEditing('shopee_partner_id')" title="Cancel">
+                    <app-icon name="x" iconOnly />
+                  </button>
+                </div>
+              </div>
+
+              <!-- Partner Key -->
+              <div>
+                <label class="tw-label">Partner Key</label>
+                <div *ngIf="!isEditing('shopee_partner_key')" class="tw-flex tw-items-center tw-gap-1 tw-min-h-[32px]">
+                  <span class="tw-text-sm tw-text-body" style="font-family: 'Courier New', monospace; letter-spacing: 1px;">
+                    {{ editingSettings.shopee_partner_key ? '••••••••' : '—' }}
+                  </span>
+                  <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('shopee_partner_key')" title="Edit">
+                    <app-icon name="edit" iconOnly />
+                  </button>
+                </div>
+                <div *ngIf="isEditing('shopee_partner_key')" class="tw-flex tw-items-center tw-gap-1">
+                  <div class="tw-relative tw-flex-1">
+                    <input [type]="isVisible('shopee_partner_key') ? 'text' : 'password'"
+                           class="tw-input tw-pr-10"
+                           [(ngModel)]="editingSettings.shopee_partner_key"
+                           (ngModelChange)="dirtyFields.add('shopee_partner_key')"
+                           placeholder="Partner key from Shopee Open Platform">
+                    <button type="button"
+                            class="tw-absolute tw-inset-y-0 tw-right-0 tw-px-3 tw-flex tw-items-center tw-text-gray-400 hover:tw-text-gray-600"
+                            (click)="toggleVisibility('shopee_partner_key')"
+                            tabindex="-1">
+                      <app-icon [name]="isVisible('shopee_partner_key') ? 'eye-off' : 'eye'" />
+                    </button>
+                  </div>
+                  <button type="button" class="tw-shrink-0 tw-text-green-500 hover:tw-text-green-700 tw-p-1" (click)="stopEditing('shopee_partner_key')" title="Confirm">
+                    <app-icon name="check" iconOnly />
+                  </button>
+                  <button type="button" class="tw-shrink-0 tw-text-red-400 hover:tw-text-red-600 tw-p-1" (click)="cancelEditing('shopee_partner_key')" title="Cancel">
+                    <app-icon name="x" iconOnly />
+                  </button>
+                </div>
+              </div>
+
+              <!-- OAuth status + connect/disconnect -->
+              <div class="tw-flex tw-flex-col tw-gap-2 tw-pt-1">
+                <div class="tw-flex tw-items-center tw-gap-3">
+                  <ng-container *ngIf="!(editingSettings as any).shopee_access_token">
+                    <button type="button"
+                            class="btn btn-sm btn-secondary"
+                            [disabled]="shopeeAuthenticating || !editingSettings.shopee_partner_id || !editingSettings.shopee_partner_key"
+                            (click)="initiateShopeeAuth()">
+                      <app-vinyl-spinner *ngIf="shopeeAuthenticating" class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
+                      <app-icon *ngIf="!shopeeAuthenticating" name="log-in" />
+                      {{ shopeeAuthenticating ? 'Redirecting…' : 'Authorize with Shopee' }}
+                    </button>
+                    <span class="tw-text-xs tw-text-muted">Not connected to any shop</span>
+                  </ng-container>
+                  <ng-container *ngIf="(editingSettings as any).shopee_access_token">
+                    <app-icon name="check-circle" iconOnly class="tw-text-green-600" />
+                    <span class="tw-text-xs tw-text-green-600">Connected — Shop ID {{ (editingSettings as any).shopee_shop_id }}</span>
+                    <button type="button" class="btn btn-sm btn-outline-danger tw-ml-2" (click)="disconnectShopee()">Disconnect</button>
+                  </ng-container>
+                </div>
+
+                <!-- Push webhook status (shown when connected) -->
+                <div *ngIf="(editingSettings as any).shopee_access_token" class="tw-flex tw-items-center tw-gap-1 tw-text-xs">
+                  <ng-container *ngIf="shopeeWebhookRegistering">
+                    <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1"></app-vinyl-spinner>
+                    <span class="tw-text-muted">Registering push webhook…</span>
+                  </ng-container>
+                  <ng-container *ngIf="!shopeeWebhookRegistering && shopeeWebhookStatus !== null">
+                    <app-icon [name]="shopeeWebhookStatus.registered ? 'check-circle' : 'x-circle'" iconOnly
+                              [class.tw-text-green-600]="shopeeWebhookStatus.registered"
+                              [class.tw-text-red-500]="!shopeeWebhookStatus.registered" />
+                    <span [class.tw-text-green-600]="shopeeWebhookStatus.registered"
+                          [class.tw-text-red-500]="!shopeeWebhookStatus.registered">
+                      {{ shopeeWebhookStatus.registered ? 'Push webhook active' : 'Push webhook not registered' }}
+                    </span>
+                  </ng-container>
+                </div>
+              </div>
+
+            </ng-container>
+
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 

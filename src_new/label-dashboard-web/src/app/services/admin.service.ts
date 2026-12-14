@@ -38,6 +38,8 @@ export interface BrandSettings {
   shopee_partner_id?: number | null;
   shopee_partner_key?: string | null;
   shopee_shop_id?: number | null;
+  shopee_access_token?: string | null;
+  shopee_access_token_expires_at?: number | null;
 }
 
 export interface ArtistCustomField {
