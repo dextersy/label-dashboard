@@ -1772,6 +1772,41 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
                       }
                     }
                   }
+                } else if (
+                  'woocommerce_preorder' in req.body ||
+                  'woocommerce_shipping_class' in req.body ||
+                  'woocommerce_tags' in req.body ||
+                  'woocommerce_original_price' in req.body
+                ) {
+                  // Advanced settings changed — push full product payload
+                  const productWithDetails = await Product.findOne({
+                    where: { id: product.id, brand_id: brandId },
+                    include: [
+                      { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
+                      { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
+                      {
+                        model: ProductVariant, as: 'variants',
+                        include: [
+                          {
+                            model: ProductVariantAttribute, as: 'variantAttributes',
+                            include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+                          },
+                        ],
+                      },
+                    ],
+                  });
+                  if (productWithDetails) {
+                    const syncLocId = product.track_inventory
+                      ? await getSyncLocationId((product as any).woocommerce_inventory_location_id, brandId)
+                      : null;
+                    const inventoryQty = syncLocId != null ? await getInventoryQty(product.id, syncLocId, null) : null;
+                    const payload = buildWcProductPayload((productWithDetails as any).toJSON(), storeUrl, inventoryQty);
+                    await wcRequest(
+                      `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}`,
+                      woocommerce_consumer_key, woocommerce_consumer_secret,
+                      'PUT', payload,
+                    );
+                  }
                 } else if (trackInventoryBeingSwitchedOn || trackInventoryBeingSwitchedOff || (wcLocationChanged && product.track_inventory)) {
                   // Inventory-only change — push manage_stock + quantity
                   const manageStock = !trackInventoryBeingSwitchedOff;
