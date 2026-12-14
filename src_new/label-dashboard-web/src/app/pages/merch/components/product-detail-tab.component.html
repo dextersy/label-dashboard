@@ -10,7 +10,7 @@
         <div class="tw-flex tw-items-start tw-gap-4">
           @if (product.images?.length) {
             <a [routerLink]="['/merch/products', product.id, 'gallery']" class="tw-flex-shrink-0" title="View gallery">
-              <img [src]="product.images![0].path" alt="{{ product.name }}"
+              <img [src]="primaryImagePath" alt="{{ product.name }}"
                    class="tw-rounded-lg tw-object-cover tw-border tw-border-gray-200 tw-cursor-pointer"
                    style="width:72px;height:72px;">
             </a>
