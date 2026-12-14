@@ -166,14 +166,16 @@
               <div class="tw-pb-3 tw-space-y-4">
 
                 <!-- Preorder -->
-                <div>
-                  <label class="tw-text-sm tw-font-medium tw-text-gray-700 tw-block tw-mb-1">Preorder</label>
-                  <div class="tw-text-xs tw-text-gray-500 tw-mb-2">When enabled, customers can purchase this product even when out of stock.</div>
-                  <select class="form-select form-select-sm" [(ngModel)]="wcPreorder">
-                    <option [ngValue]="null">Not set (use WooCommerce default)</option>
-                    <option [ngValue]="true">ON — allow backorders</option>
-                    <option [ngValue]="false">OFF — no backorders</option>
-                  </select>
+                <div class="tw-flex tw-items-center tw-justify-between">
+                  <div>
+                    <div class="tw-text-sm tw-font-medium tw-text-gray-700">Preorder</div>
+                    <div class="tw-text-xs tw-text-gray-500">When enabled, customers can purchase this product even when out of stock.</div>
+                  </div>
+                  <label class="tw-relative tw-inline-flex tw-items-center tw-cursor-pointer">
+                    <input type="checkbox" class="tw-sr-only tw-peer" [checked]="wcPreorder === true" (change)="wcPreorder = $any($event.target).checked ? true : false" />
+                    <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
+                                after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
+                  </label>
                 </div>
 
                 <!-- Original price -->

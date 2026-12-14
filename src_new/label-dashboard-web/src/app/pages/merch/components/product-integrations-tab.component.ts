@@ -498,7 +498,6 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   get wcAdvancedSummary(): string {
     const parts: string[] = [];
     if (this.wcPreorder === true) parts.push('Preorder: ON');
-    if (this.wcPreorder === false) parts.push('Preorder: OFF');
     if (this.wcShippingClass) {
       const cls = this.shippingClasses.find((c) => c.slug === this.wcShippingClass);
       parts.push(`Shipping: ${cls?.name ?? this.wcShippingClass}`);
