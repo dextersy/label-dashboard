@@ -631,8 +631,9 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
       base.regular_price = String(product.woocommerce_original_price);
       base.sale_price = product.price != null ? String(product.price) : '';
     } else {
+      // No original price set — only push regular_price, never touch sale_price.
+      // This avoids silently clearing any sale price that was set directly in WooCommerce.
       base.regular_price = product.price != null ? String(product.price) : '';
-      base.sale_price = '';
     }
   }
 
