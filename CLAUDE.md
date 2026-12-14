@@ -245,6 +245,14 @@ Document key decisions, gotchas, and lessons learned here after each PR merge.
 - **Preorder was explicitly not implemented.** WooCommerce has no native preorder module — it was initially mapped to `backorders` which is a different concept. Do not re-add this without a proper WC preorder plugin integration plan.
 - **Conflict checker** (`productSyncCheckerController.ts`) checks all 3 fields: shipping class (string equality), tags (sorted name sets as comma-joined strings), and original price (checks WC `sale_price` !== `''` as proxy for "has original price").
 
+### Merch — Disable in-sync items in Sync Now modal (feature/no-sync-when-in-sync)
+- **In-sync matched items are excluded from sync entirely** — they are never auto-selected on modal open and are not added to the payload sent to the API.
+- **UI**: In-sync rows are dimmed (`tw-opacity-50`), cursor changed to `default`, checkbox `disabled`, tooltip reads "Already in sync — no action needed".
+- **Guard is in the selection Sets, not the checkbox** — `loadPreview`/`loadLoyversePreview` skip adding in-sync items to `selectedMatched*` Sets. `confirmSync` builds its payload from those Sets, so in-sync items are structurally excluded regardless of UI state.
+- **`isMatchInSync(fieldSummary)`** helper in `merch-integrations.component.ts` — returns `true` when `conflicts`, `fills_to_dashboard`, and fills-out arrays are all empty. Accepts both WC and Loyverse field summary shapes via a union type.
+- **Select All / Unselect All** filters to syncable items only (`preview.*.matched.filter(m => !isMatchInSync(...))`). `allMatched*Selected()` uses the same filter so the toggle label stays correct.
+- **Collapsed counter denominator** uses `syncableMatched*Count` getters (not raw `.matched.length`) so the `x / y` display reflects only selectable items.
+
 ### Merch — Sync Now tooltip + description conflict + Loyverse fills gap (feature/sync-tooltip-and-description)
 - **"Fields to fill" tooltip**: `fieldFillTooltip()` in `merch-integrations.component.ts` renders a hover tooltip on the "X fields to fill" span showing each field name and direction (e.g. `description → Dashboard, images → WooCommerce`). Applied to all 4 matched-item rows (WC categories, WC products, Loyverse categories, Loyverse products).
 - **Description conflict in lambda**: `productSyncCheckerController.ts` now checks `description` for WooCommerce conflicts. WC returns HTML so it goes through `decodeHtmlEntities` → `stripHtml` before comparing — same pipeline as `woocommerceSyncController.ts`. Add `description` to the attributes list whenever fetching products for WC conflict checks.
