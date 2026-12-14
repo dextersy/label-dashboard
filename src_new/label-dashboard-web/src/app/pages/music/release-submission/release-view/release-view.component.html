@@ -763,12 +763,12 @@
   <app-song-form
     *ngIf="canEdit"
     [isVisible]="showSongForm"
-    [releaseId]="release?.id || 0"
+    [releaseId]="release.id || 0"
     [song]="editingSong"
     [isSubmitting]="submittingSong"
     [isAdmin]="true"
-    [releaseStatus]="release?.status || ''"
-    [releaseArtists]="release?.artists || []"
+    [releaseStatus]="release.status || ''"
+    [releaseArtists]="release.artists || []"
     (close)="showSongForm = false"
     (submit)="onSongFormSubmit($event)">
   </app-song-form>

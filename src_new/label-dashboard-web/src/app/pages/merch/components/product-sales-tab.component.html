@@ -45,9 +45,9 @@
                     <label class="tw-label">Description</label>
                     <textarea class="tw-input" [(ngModel)]="earningForm.description" name="e_description" rows="2" placeholder="Enter earning description" maxlength="45" required></textarea>
                     <div class="tw-text-xs tw-text-right tw-mt-1"
-                      [class.tw-text-muted]="(earningForm.description?.length || 0) < 45"
-                      [class.tw-text-red-500]="(earningForm.description?.length || 0) >= 45">
-                      {{ earningForm.description?.length || 0 }}/45
+                      [class.tw-text-muted]="(earningForm.description.length || 0) < 45"
+                      [class.tw-text-red-500]="(earningForm.description.length || 0) >= 45">
+                      {{ earningForm.description.length || 0 }}/45
                     </div>
                   </div>
                   <div class="sm:tw-col-span-2">

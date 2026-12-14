@@ -2,8 +2,6 @@ import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { environment } from 'environments/environment';
-import { IconComponent } from '../../../../components/shared/icon/icon.component';
-
 export interface LatestReleaseDetail {
   id: number;
   catalog_no: string;
@@ -19,7 +17,7 @@ export interface LatestReleaseDetail {
 @Component({
   selector: 'app-latest-release-card',
   standalone: true,
-  imports: [CommonModule, IconComponent],
+  imports: [CommonModule],
   templateUrl: './latest-release-card.component.html'
 })
 export class LatestReleaseCardComponent {
