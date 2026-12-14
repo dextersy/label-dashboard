@@ -107,7 +107,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
           this.loySyncEnabled = this.initialProduct.sync_to_loyverse === true;
           this.loyInventoryLocationId = (this.initialProduct as any).loyverse_inventory_location_id ?? null;
           this.wcShippingClass = this.initialProduct.woocommerce_shipping_class ?? null;
-          this.wcTags = this.initialProduct.woocommerce_tags ?? [];
+          this.wcTags = this.parseTags(this.initialProduct.woocommerce_tags);
           this.wcOriginalPrice = this.initialProduct.woocommerce_original_price ?? null;
           this.loading = false;
         } else {
@@ -132,7 +132,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.loySyncEnabled = p.sync_to_loyverse === true;
         this.loyInventoryLocationId = (p as any).loyverse_inventory_location_id ?? null;
         this.wcShippingClass = p.woocommerce_shipping_class ?? null;
-        this.wcTags = p.woocommerce_tags ?? [];
+        this.wcTags = this.parseTags(p.woocommerce_tags);
         this.wcOriginalPrice = p.woocommerce_original_price ?? null;
         this.loading = false;
       },
@@ -454,6 +454,13 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** Parse woocommerce_tags which may be a JSON string (from getProduct) or already an array (from settings response). */
+  parseTags(value: string[] | string | null | undefined): string[] {
+    if (!value) return [];
+    if (Array.isArray(value)) return value;
+    try { return JSON.parse(value as string); } catch { return []; }
+  }
+
   addWcTag(): void {
     const tag = this.wcTagInput.trim();
     if (tag && !this.wcTags.includes(tag)) {
@@ -484,7 +491,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: (data) => {
         this.wcShippingClass = data.woocommerce_shipping_class ?? null;
-        this.wcTags = data.woocommerce_tags ?? [];
+        this.wcTags = this.parseTags(data.woocommerce_tags);
         this.wcOriginalPrice = data.woocommerce_original_price ?? null;
         this.savingAdvanced = false;
         this.notificationService.showSuccess('Advanced WooCommerce settings saved.');

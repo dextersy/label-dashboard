@@ -369,6 +369,40 @@ function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
   if (!dashHasImages && wcHasImages) fills_to_dashboard.push('images');
   else if (dashHasImages && !wcHasImages) fills_to_wc.push('images');
 
+  // Shipping class (compare slugs)
+  const shippingStatus = fieldStatus(dp.woocommerce_shipping_class ?? null, wcp.shipping_class || null);
+  if (shippingStatus === 'fill_dashboard') fills_to_dashboard.push('shipping_class');
+  else if (shippingStatus === 'fill_wc') fills_to_wc.push('shipping_class');
+  else if (shippingStatus === 'conflict') conflicts.push('shipping_class');
+
+  // Tags (compare sorted name sets)
+  const dashTagNames: string[] = dp.woocommerce_tags
+    ? (() => { try { return JSON.parse(dp.woocommerce_tags); } catch { return []; } })()
+    : [];
+  const wcTagNames: string[] = Array.isArray(wcp.tags) ? wcp.tags.map((t: any) => t.name) : [];
+  const dashTagStr = dashTagNames.slice().sort().join(',');
+  const wcTagStr = wcTagNames.slice().sort().join(',');
+  const tagsStatus = fieldStatus(dashTagStr || null, wcTagStr || null);
+  if (tagsStatus === 'fill_dashboard') fills_to_dashboard.push('tags');
+  else if (tagsStatus === 'fill_wc') fills_to_wc.push('tags');
+  else if (tagsStatus === 'conflict') conflicts.push('tags');
+
+  // Original price / sale price
+  // Dashboard: original_price set → regular=original_price, sale=price; else regular=price, no sale
+  // WC: sale_price set → has a sale setup
+  const dashOriginal = dp.woocommerce_original_price != null
+    ? parseFloat(String(dp.woocommerce_original_price)).toFixed(2)
+    : null;
+  const wcSale = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
+  const wcRegular = wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null;
+  // Treat "has original/sale pricing" as the comparable value
+  const dashOriginalVal = dashOriginal; // null means no sale setup on dashboard
+  const wcOriginalVal = wcSale ? wcRegular : null; // null means no sale setup on WC
+  const originalStatus = fieldStatus(dashOriginalVal, wcOriginalVal);
+  if (originalStatus === 'fill_dashboard') fills_to_dashboard.push('original_price');
+  else if (originalStatus === 'fill_wc') fills_to_wc.push('original_price');
+  else if (originalStatus === 'conflict') conflicts.push('original_price');
+
   return { conflicts, fills_to_dashboard, fills_to_wc };
 }
 
@@ -1302,6 +1336,44 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           const statusStatus = fieldStatus(dpStatusWc, wcp.status);
           if (statusStatus === 'fill_dashboard') { dp.status = wcp.status === 'publish' ? 'active' : 'inactive'; dashChanged = true; }
           else if (statusStatus === 'fill_wc' || statusStatus === 'conflict') { wcChanges.status = normalizeStatus(dp.status); }
+
+          // Shipping class
+          const shippingStatus = fieldStatus((dp as any).woocommerce_shipping_class ?? null, wcp.shipping_class || null);
+          if (shippingStatus === 'fill_dashboard') { (dp as any).woocommerce_shipping_class = wcp.shipping_class; dashChanged = true; }
+          else if (shippingStatus === 'fill_wc' || shippingStatus === 'conflict') { wcChanges.shipping_class = (dp as any).woocommerce_shipping_class; }
+
+          // Tags
+          const dashTagNames: string[] = (dp as any).woocommerce_tags
+            ? (() => { try { return JSON.parse((dp as any).woocommerce_tags); } catch { return []; } })()
+            : [];
+          const wcTagNames: string[] = Array.isArray(wcp.tags) ? wcp.tags.map((t: any) => t.name) : [];
+          const dashTagStr = dashTagNames.slice().sort().join(',');
+          const wcTagStr = wcTagNames.slice().sort().join(',');
+          const tagsStatus = fieldStatus(dashTagStr || null, wcTagStr || null);
+          if (tagsStatus === 'fill_dashboard') {
+            (dp as any).woocommerce_tags = JSON.stringify(wcTagNames);
+            dashChanged = true;
+          } else if (tagsStatus === 'fill_wc' || tagsStatus === 'conflict') {
+            wcChanges.tags = dashTagNames.map((name: string) => ({ name }));
+          }
+
+          // Original price / sale price
+          const dashOriginal = (dp as any).woocommerce_original_price != null
+            ? parseFloat(String((dp as any).woocommerce_original_price)).toFixed(2)
+            : null;
+          const wcSalePriceFill = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
+          const wcRegularFill = wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null;
+          const wcOriginalVal = wcSalePriceFill ? wcRegularFill : null;
+          const originalStatus = fieldStatus(dashOriginal, wcOriginalVal);
+          if (originalStatus === 'fill_dashboard') {
+            // WC has a sale setup: pull regular → woocommerce_original_price, sale → dp.price
+            (dp as any).woocommerce_original_price = parseFloat(wcp.regular_price);
+            if (wcp.sale_price) { dp.price = parseFloat(wcp.sale_price); }
+            dashChanged = true;
+          } else if (originalStatus === 'fill_wc' || originalStatus === 'conflict') {
+            wcChanges.regular_price = String((dp as any).woocommerce_original_price);
+            wcChanges.sale_price = dp.price != null ? String(dp.price) : '';
+          }
 
           // Always ensure matched products are visible in the shop
           if (wcp.catalog_visibility !== 'visible') { wcChanges.catalog_visibility = 'visible'; }
