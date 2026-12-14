@@ -530,7 +530,8 @@ export class MerchIntegrationsComponent implements OnInit {
     );
   }
 
-  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] }): boolean {
+  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] } | undefined): boolean {
+    if (!fs) return true;
     const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_shopee ?? []).length;
     return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
   }
