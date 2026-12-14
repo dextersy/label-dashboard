@@ -29,7 +29,6 @@ export interface Product {
   sync_to_woocommerce?: boolean;
   track_inventory?: boolean;
   woocommerce_inventory_location_id?: number | null;
-  woocommerce_preorder?: boolean | null;
   woocommerce_shipping_class?: string | null;
   woocommerce_tags?: string[] | null;
   woocommerce_original_price?: number | null;

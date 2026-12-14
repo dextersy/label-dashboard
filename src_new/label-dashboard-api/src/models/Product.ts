@@ -24,7 +24,6 @@ interface ProductAttributes {
   barcode?: string | null;
   ignore_woocommerce_sync?: boolean;
   ignore_loyverse_sync?: boolean;
-  woocommerce_preorder?: boolean | null;
   woocommerce_shipping_class?: string | null;
   woocommerce_tags?: string | null;
   woocommerce_original_price?: number | null;
@@ -53,7 +52,6 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public barcode?: string | null;
   public ignore_woocommerce_sync?: boolean;
   public ignore_loyverse_sync?: boolean;
-  public woocommerce_preorder?: boolean | null;
   public woocommerce_shipping_class?: string | null;
   public woocommerce_tags?: string | null;
   public woocommerce_original_price?: number | null;
@@ -166,11 +164,6 @@ Product.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
-    },
-    woocommerce_preorder: {
-      type: DataTypes.BOOLEAN,
-      allowNull: true,
-      defaultValue: null,
     },
     woocommerce_shipping_class: {
       type: DataTypes.STRING(255),

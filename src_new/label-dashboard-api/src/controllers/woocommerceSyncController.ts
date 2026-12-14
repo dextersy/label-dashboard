@@ -602,13 +602,6 @@ function buildWcProductPayload(product: any, storeUrl: string, inventoryQty?: nu
     }
   }
 
-  // Preorder: allow backorders so out-of-stock items can still be purchased
-  if (product.woocommerce_preorder === true) {
-    base.backorders = 'yes';
-  } else if (product.woocommerce_preorder === false) {
-    base.backorders = 'no';
-  }
-
   // Shipping class slug
   if (product.woocommerce_shipping_class != null) {
     base.shipping_class = product.woocommerce_shipping_class;
@@ -1631,7 +1624,6 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       woocommerce_inventory_location_id,
       track_inventory,
       delete_from_channel,
-      woocommerce_preorder,
       woocommerce_shipping_class,
       woocommerce_tags,
       woocommerce_original_price,
@@ -1682,9 +1674,6 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
         if (!location) return res.status(400).json({ error: 'Invalid location.' });
       }
       (product as any).woocommerce_inventory_location_id = locationId;
-    }
-    if ('woocommerce_preorder' in req.body) {
-      product.woocommerce_preorder = woocommerce_preorder === true ? true : woocommerce_preorder === false ? false : null;
     }
     if ('woocommerce_shipping_class' in req.body) {
       product.woocommerce_shipping_class = woocommerce_shipping_class ?? null;
@@ -1773,7 +1762,6 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
                     }
                   }
                 } else if (
-                  'woocommerce_preorder' in req.body ||
                   'woocommerce_shipping_class' in req.body ||
                   'woocommerce_tags' in req.body ||
                   'woocommerce_original_price' in req.body
@@ -1848,7 +1836,6 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
       track_inventory: product.track_inventory,
       woocommerce_id: product.woocommerce_id,
       woocommerce_inventory_location_id: (product as any).woocommerce_inventory_location_id ?? null,
-      woocommerce_preorder: product.woocommerce_preorder ?? null,
       woocommerce_shipping_class: product.woocommerce_shipping_class ?? null,
       woocommerce_tags: product.woocommerce_tags ? JSON.parse(product.woocommerce_tags) : null,
       woocommerce_original_price: product.woocommerce_original_price ?? null,

@@ -47,7 +47,6 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
 
   // WooCommerce advanced settings
   wcAdvancedOpen = false;
-  wcPreorder: boolean | null = null;
   wcShippingClass: string | null = null;
   wcTags: string[] = [];
   wcOriginalPrice: number | null = null;
@@ -107,7 +106,6 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
           this.inventoryLocationId = (this.initialProduct as any).woocommerce_inventory_location_id ?? null;
           this.loySyncEnabled = this.initialProduct.sync_to_loyverse === true;
           this.loyInventoryLocationId = (this.initialProduct as any).loyverse_inventory_location_id ?? null;
-          this.wcPreorder = this.initialProduct.woocommerce_preorder ?? null;
           this.wcShippingClass = this.initialProduct.woocommerce_shipping_class ?? null;
           this.wcTags = this.initialProduct.woocommerce_tags ?? [];
           this.wcOriginalPrice = this.initialProduct.woocommerce_original_price ?? null;
@@ -133,7 +131,6 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.inventoryLocationId = (p as any).woocommerce_inventory_location_id ?? null;
         this.loySyncEnabled = p.sync_to_loyverse === true;
         this.loyInventoryLocationId = (p as any).loyverse_inventory_location_id ?? null;
-        this.wcPreorder = p.woocommerce_preorder ?? null;
         this.wcShippingClass = p.woocommerce_shipping_class ?? null;
         this.wcTags = p.woocommerce_tags ?? [];
         this.wcOriginalPrice = p.woocommerce_original_price ?? null;
@@ -481,13 +478,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     this.savingAdvanced = true;
     this.productService.invalidateProduct(this.productId);
     this.woocommerceSyncService.updateProductSyncSettings(this.productId, {
-      woocommerce_preorder: this.wcPreorder,
       woocommerce_shipping_class: this.wcShippingClass || null,
       woocommerce_tags: this.wcTags,
       woocommerce_original_price: this.wcOriginalPrice,
     }).subscribe({
       next: (data) => {
-        this.wcPreorder = data.woocommerce_preorder ?? null;
         this.wcShippingClass = data.woocommerce_shipping_class ?? null;
         this.wcTags = data.woocommerce_tags ?? [];
         this.wcOriginalPrice = data.woocommerce_original_price ?? null;
@@ -503,7 +498,6 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
 
   get wcAdvancedSummary(): string {
     const parts: string[] = [];
-    if (this.wcPreorder === true) parts.push('Preorder: ON');
     if (this.wcShippingClass) {
       const cls = this.shippingClasses.find((c) => c.slug === this.wcShippingClass);
       parts.push(`Shipping: ${cls?.name ?? this.wcShippingClass}`);
