@@ -1289,6 +1289,24 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           if (!loyChanges.option3_name && loyItem.option3_name) loyChanges.option3_name = loyItem.option3_name;
         }
 
+        // If we're about to push option-valued variants to an item that currently has only
+        // stub variants (no option1_value), Loyverse will reject with "cannot add or delete
+        // options for an existing item with variants". Delete the stubs first.
+        if (
+          finalVariants.some((v: any) => v.option1_value) &&
+          existingLoyVariants.length > 0 &&
+          existingLoyVariants.every((lv: any) => !lv.option1_value)
+        ) {
+          for (const stubV of existingLoyVariants) {
+            const delResult = await loyverseRequest(apiKey, 'DELETE', `/variants/${stubV.variant_id}`);
+            if (delResult.status >= 200 && delResult.status < 300) {
+              console.log(`[loyverseSync] Deleted stub variant ${stubV.variant_id} from item ${loyItem.id}`);
+            } else {
+              console.warn(`[loyverseSync] Failed to delete stub variant ${stubV.variant_id}: HTTP ${delResult.status}`);
+            }
+          }
+        }
+
         // Push field changes to Loyverse
         if (Object.keys(loyChanges).length > 1) {
           const pushResult = await loyverseRequest(apiKey, 'POST', '/items', loyChanges);
