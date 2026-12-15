@@ -200,6 +200,10 @@ const startServer = async () => {
       { name: 'releaseTaskTemplates', path: './routes/releaseTaskTemplates' },
       { name: 'eventAccess', path: './routes/eventAccess' },
       { name: 'eventBrandCollab', path: './routes/eventBrandCollab' },
+      { name: 'pressCampaignAccess', path: './routes/pressCampaignAccess' },
+      { name: 'pressCampaignBrandCollab', path: './routes/pressCampaignBrandCollab' },
+      { name: 'fundraiserAccess', path: './routes/fundraiserAccess' },
+      { name: 'fundraiserBrandCollab', path: './routes/fundraiserBrandCollab' },
       { name: 'publicWristband', path: './routes/publicWristband' },
       { name: 'products', path: './routes/product' },
       { name: 'productCategories', path: './routes/productCategory' },
@@ -269,6 +273,10 @@ const startServer = async () => {
     const releaseTaskTemplateRoutes = routes.releaseTaskTemplates;
     const eventAccessRoutes = routes.eventAccess;
     const eventBrandCollabRoutes = routes.eventBrandCollab;
+    const pressCampaignAccessRoutes = routes.pressCampaignAccess;
+    const pressCampaignBrandCollabRoutes = routes.pressCampaignBrandCollab;
+    const fundraiserAccessRoutes = routes.fundraiserAccess;
+    const fundraiserBrandCollabRoutes = routes.fundraiserBrandCollab;
     const publicWristbandRoutes = routes.publicWristband;
     const productRoutes = routes.products;
     const productCategoryRoutes = routes.productCategories;
@@ -303,6 +311,10 @@ const startServer = async () => {
     app.use('/api/release-task-templates', releaseTaskTemplateRoutes);
     app.use('/api/event-access', eventAccessRoutes);
     app.use('/api/event-brand-collab', eventBrandCollabRoutes);
+    app.use('/api/press-campaign-access', pressCampaignAccessRoutes);
+    app.use('/api/press-campaign-brand-collab', pressCampaignBrandCollabRoutes);
+    app.use('/api/fundraiser-access', fundraiserAccessRoutes);
+    app.use('/api/fundraiser-brand-collab', fundraiserBrandCollabRoutes);
     app.use('/api/products', productRoutes);
     app.use('/api/product-categories', productCategoryRoutes);
     app.use('/api/product-attributes', productAttributeRoutes);

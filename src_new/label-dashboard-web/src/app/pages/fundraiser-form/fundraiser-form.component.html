@@ -175,6 +175,19 @@
         </div>
       </div>
     </div>
+
+    <!-- Collaborators Section (only for existing fundraisers) -->
+    <div *ngIf="!isNewFundraiser && fundraiser && isAdmin" class="form-section tw-mt-6">
+      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
+        <h3 class="tw-mb-0">Collaborators</h3>
+      </div>
+      <p>Invite other brands and team members to access this fundraiser.</p>
+      <app-fundraiser-access-tab
+        [selectedFundraiser]="fundraiser"
+        [isAdmin]="isAdmin">
+      </app-fundraiser-access-tab>
+    </div>
+
   </div>
 </div>
 

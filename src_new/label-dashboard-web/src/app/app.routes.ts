@@ -59,6 +59,8 @@ import { campaignsAccessGuard } from './guards/campaigns-access.guard';
 import { WristbandOrderReviewComponent } from './pages/events/wristband-order-review/wristband-order-review.component';
 import { EventInviteComponent } from './pages/event-invite/event-invite.component';
 import { EventBrandCollabInviteComponent } from './pages/event-brand-collab-invite/event-brand-collab-invite.component';
+import { PressCampaignBrandCollabInviteComponent } from './pages/press-campaign-brand-collab-invite/press-campaign-brand-collab-invite.component';
+import { FundraiserBrandCollabInviteComponent } from './pages/fundraiser-brand-collab-invite/fundraiser-brand-collab-invite.component';
 import { AdminAccessComponent } from './pages/admin-access/admin-access.component';
 
 export const routes: Routes = [
@@ -72,6 +74,8 @@ export const routes: Routes = [
   { path: 'invite/accept', component: InviteComponent }, // Legacy route - alias for /invite
   { path: 'event-invite', component: EventInviteComponent }, // No auth guard - standalone event invite flow
   { path: 'event-brand-collab-invite', component: EventBrandCollabInviteComponent }, // No auth guard - standalone brand collab invite flow
+  { path: 'press-campaign-brand-collab-invite', component: PressCampaignBrandCollabInviteComponent }, // No auth guard - standalone press campaign brand collab invite
+  { path: 'fundraiser-brand-collab-invite', component: FundraiserBrandCollabInviteComponent }, // No auth guard - standalone fundraiser brand collab invite
   { path: 'admin-invite', component: AdminInviteComponent }, // No auth guard - standalone
   { path: 'admin-setup', component: AdminSetupComponent }, // No auth guard - standalone
   { path: 'admin-access', component: AdminAccessComponent }, // No auth guard - exchanges one-time code
