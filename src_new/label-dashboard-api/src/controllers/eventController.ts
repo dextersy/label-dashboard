@@ -20,7 +20,6 @@ const addResponsiveImageStyling = (content: string): string => {
     '<img$1 style="max-width: 100%; height: auto; display: block;">'
   );
 };
-import crypto from 'crypto';
 import multer from 'multer';
 import path from 'path';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
