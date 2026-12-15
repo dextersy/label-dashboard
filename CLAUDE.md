@@ -179,6 +179,7 @@ Set `TICKETING_PARENT_BRAND_ID` in the API `.env` to the brand ID that acts as t
 15. **Terms & Conditions Review**: After implementing a new feature, consider whether it introduces anything not covered by the existing terms and conditions across the affected platforms (spindly.app, ticketing-app, label-dashboard-web). Things that typically warrant a terms update: new data collected from users, new payment or physical goods flows, new third-party integrations, new user-facing communications tools, or significant changes to liability exposure. If a meaningful gap exists, open a separate PR targeting master with the suggested legal doc changes. Not every feature needs a terms update — only add language when there is a genuine legal reason to do so.
 14. **Post-Merge Documentation**: After every PR is merged, update CLAUDE.md with any relevant information about the feature: key architectural decisions, important gotchas, non-obvious implementation details, or lessons learned. Add new entries under a `## Feature Notes` section at the bottom of this file, or update existing entries if the feature extends something already documented. This keeps future Claude runs informed without needing to re-discover context from git history.
 13. **Breadcrumbs on every page**: Every new routable page component in `label-dashboard-web` must include `<app-breadcrumb></app-breadcrumb>` as the first element in its template, and must import `BreadcrumbComponent` in its `imports` array. Also add a corresponding entry to `menuStructure` in `breadcrumb.service.ts` (see rule #1 above).
+16. **Product Sync Work**: Before implementing any product sync feature (new field, new platform, webhook, conflict checker change), read the entire **Product Sync Architecture** section in `## Feature Notes`. It is the canonical reference — all patterns, rules, platform differences, and implementation checklists live there.
 10. **No Hardcoded Brand Names**: Never use specific brand names (e.g. "scenetix", "spindly", or any other label name) as string literals, identifiers, variable names, comments, or any other code content. Brands are dynamic data loaded from the database. Hardcoding brand names creates brittle code that breaks when brands are added, renamed, or removed. Always reference brands generically (e.g. `brand.name`, `brand.slug`) or through the Brand model/service. **Exception**: "Your Scene" is the fixed brand name of the ticketing platform's audience-facing product and may be hardcoded in the ticketing app (`src_new/ticketing-app/`) and audience-related UI in label-dashboard-web. It is not a dynamic organizer brand.
 
 ## Angular Frontend Reference Documents
@@ -224,56 +225,204 @@ Run: `bash start_dev.sh [optional-ngrok-domain]`
 
 Document key decisions, gotchas, and lessons learned here after each PR merge.
 
-### WooCommerce Sync — spurious variable product handling (fix/wc-sync-remove-dp-prefetch)
-- `wcIsSingleNoAttrVariant` guard detects WC products incorrectly typed as `variable`. Two cases are now handled:
-  - **0 variations**: flip `wcp.type` to `'simple'` and queue `wcChanges.type = 'simple'` — no DELETE needed.
-  - **1 no-attribute variation**: DELETE the variation, then flip type. This is WC's default stub when a product is created as variable without real variants.
-- `dp.has_variants` is intentionally not checked in this guard — detection is purely WC-side. Whether the dashboard product has variants is irrelevant to whether WC's data is broken.
-- `dp` is populated lazily inside the transaction (unchanged) — no extra SELECT per product.
+---
 
-### Merch — Product Primary Photo (feature/product-primary-photo)
-- `is_primary` boolean on `product_image`. Enforced at DB level via a partial unique index (`UNIQUE (product_id) WHERE is_primary = true`) — no application-layer tricks needed. Migration: `20261213000001-add-is-primary-to-product-image.js`.
-- **`is_primary` must be included in every image attributes list** in the API — it was missing from several endpoints and caused the flag to silently disappear on page load. Any new query that returns `ProductImage` should include `['id', 'path', 'sort_order', 'is_primary']`.
-- **Limit-1 image queries** (product list, dashboard recent products) must order by `[['is_primary', 'DESC'], ['sort_order', 'ASC']]` so the primary image is the one fetched. Without this, the first image by sort_order is always returned regardless of primary flag.
-- **WooCommerce**: `buildWcProductPayload` now sorts primary image first (WC treats first image as featured). Also uses `woocommerce_image_id` when available to avoid re-sideloading.
-- **Loyverse**: `pushProductImagesToLoyverse` picks `is_primary` image first, falls back to first public image. Requires a publicly accessible URL — localhost images are skipped by design. Cannot be tested locally; only verifiable on production where images are on S3.
-- **Re-enable sync**: `updateProductLoyverseSettings` now calls `pushProductImagesToLoyverse` when sync is switched back on. The WooCommerce equivalent already did a full product push on re-enable (via `buildWcProductPayload` which now includes primary-first image order).
-- **Frontend state**: `ProductGalleryTabComponent` emits `imagesChanged` after every mutation (setPrimary, upload, delete, reorder). Parent `MerchComponent` handles this to keep `currentProduct.images` fresh — prevents stale `initialImages` resetting the gallery on tab switch.
-- **Primary image display**: Use `images.find(i => i.is_primary) ?? images[0]` pattern everywhere a product thumbnail is shown. Affected: merch header, detail tab, list tab table formatter, list tab mobile card, merch-sales formatter, product-filter-modal.
+## Product Sync Architecture
 
-### Merch — WooCommerce Advanced Settings (feature/wc-advanced-settings)
-- New DB columns on `product` table: `woocommerce_shipping_class` (VARCHAR 255), `woocommerce_tags` (TEXT, JSON array), `woocommerce_original_price` (DECIMAL 10,2). Migration: `20261213000001-add-woocommerce-advanced-settings-to-product.js`. **Migration must run before API deploy.**
-- **`woocommerce_tags` is stored as a JSON string in the DB.** `getProduct` returns it raw (unparsed). Always call `parseTags()` on the frontend when reading from `getProduct`. The `updateProductWoocommerceSettings` response already returns a parsed array — no `parseTags()` needed there. Never iterate the raw DB value directly or Angular `@for` will iterate characters.
-- **`sale_price: ''` is intentionally always sent** on simple product pushes to WooCommerce. This clears any WC-side sale prices when no `woocommerce_original_price` is set on the dashboard. Do not remove this.
-- **Original price logic**: When `woocommerce_original_price` is set, `regular_price` = original price and `sale_price` = product price (sent to WC as a sale). When not set, `regular_price` = product price and `sale_price` = `''`.
-- **`buildVariantPricePayload(variant, product)`** helper consolidates this same pricing logic for all variants. There are 3 places in `woocommerceSyncController.ts` where variant payloads are built (syncVariantsBidirectional, POST new variation, PUT existing variation) — all use this helper.
-- **`productSyncCheckerController.ts` is a completely separate implementation** from `woocommerceSyncController.ts`. It has its own HTTP helpers and field comparison functions and does not share `computeProductFieldSummary`. Any new sync fields must be added to both files independently.
-- **Shipping classes are fetched lazily** — only on first open of the Advanced Settings panel. They are brand-scoped (fetched from the brand's configured WC store). Products with no shipping class send `shipping_class: ''` to WC.
-- **Preorder was explicitly not implemented.** WooCommerce has no native preorder module — it was initially mapped to `backorders` which is a different concept. Do not re-add this without a proper WC preorder plugin integration plan.
-- **Conflict checker** (`productSyncCheckerController.ts`) checks all 3 fields: shipping class (string equality), tags (sorted name sets as comma-joined strings), and original price (checks WC `sale_price` !== `''` as proxy for "has original price").
+> **MANDATORY READ**: Before implementing any product sync feature, modifying any sync controller, adding a sync field, or integrating a new external platform, you **must** read this entire section in full. Do not skip ahead to the checklists — the rules and gotchas above them are required context.
 
-### Merch — Disable in-sync items in Sync Now modal (feature/no-sync-when-in-sync)
-- **In-sync matched items are excluded from sync entirely** — they are never auto-selected on modal open and are not added to the payload sent to the API.
-- **UI**: In-sync rows are dimmed (`tw-opacity-50`), cursor changed to `default`, checkbox `disabled`, tooltip reads "Already in sync — no action needed".
-- **Guard is in the selection Sets, not the checkbox** — `loadPreview`/`loadLoyversePreview` skip adding in-sync items to `selectedMatched*` Sets. `confirmSync` builds its payload from those Sets, so in-sync items are structurally excluded regardless of UI state.
-- **`isMatchInSync(fieldSummary)`** helper in `merch-integrations.component.ts` — returns `true` when `conflicts`, `fills_to_dashboard`, and fills-out arrays are all empty. Accepts both WC and Loyverse field summary shapes via a union type.
-- **Select All / Unselect All** filters to syncable items only (`preview.*.matched.filter(m => !isMatchInSync(...))`). `allMatched*Selected()` uses the same filter so the toggle label stays correct.
-- **Collapsed counter denominator** uses `syncableMatched*Count` getters (not raw `.matched.length`) so the `x / y` display reflects only selectable items.
+This section is the canonical reference for adding or modifying product sync with any external platform (WooCommerce, Loyverse, or future integrations).
 
-### Merch — Sync Now tooltip + description conflict + Loyverse fills gap (feature/sync-tooltip-and-description)
-- **"Fields to fill" tooltip**: `fieldFillTooltip()` in `merch-integrations.component.ts` renders a hover tooltip on the "X fields to fill" span showing each field name and direction (e.g. `description → Dashboard, images → WooCommerce`). Applied to all 4 matched-item rows (WC categories, WC products, Loyverse categories, Loyverse products).
-- **Description conflict in lambda**: `productSyncCheckerController.ts` now checks `description` for WooCommerce conflicts. WC returns HTML so it goes through `decodeHtmlEntities` → `stripHtml` before comparing — same pipeline as `woocommerceSyncController.ts`. Add `description` to the attributes list whenever fetching products for WC conflict checks.
-- **Loyverse fills gap fixed**: The Loyverse modal was computing `fills_to_dashboard`/`fills_to_loyverse` in the backend but never rendering the fills span in the template. Both Loyverse rows (categories + products) now show the fills-to span with tooltip, matching the WC modal behaviour.
-- **Email truncation**: `truncate(str, 120)` in the lambda email builder caps field values in the conflict table. Applied before `escapeHtml` (values are plain text at that point). Prevents description conflicts from producing walls of text in email cells.
+### Overview
 
-### Loyverse Sync — variant push error fixes (fix/loyverse-sync-variant-errors)
-- **`purchase_cost` stripped when `track_stock` is false** — `sanitizeLoyVariant` was checking `lv.track_stock` (a variant-level field, always `undefined`) instead of the item-level flag. Now reads `itemTrackStock` from `loyChanges.track_stock ?? existingLoyVariants[0]?.track_stock ?? true`. When false, strips both `purchase_cost` from the variant and `low_stock` from each store entry.
-- **Duplicate SKUs now deduplicated in the merge path** — `deduplicateVariantSkus()` was only called inside `buildLoyverseItemPayload`, not in the `executeLoyverseSync` merge path. Applied to `finalVariants` before assigning to `loyChanges.variants`.
-- **Empty variants array guarded** — When no dashboard variants have `loyverse_id` set and there are no new dashboard-only variants, `mergedVariants` is `[]`. Sending `variants: []` causes Loyverse to reject with "Could not update variants to []". Falls back to `existingLoyVariants.map(sanitizeLoyVariant)` instead.
+Sync is bidirectional between the dashboard and each external platform. The dashboard always wins on conflicts. The system consists of:
 
-### WooCommerce Sync — description conflict fixes (fix/wc-sync-description-conflicts)
-- **Descriptions are stored as Quill HTML** — `dp.description` is rich HTML, not plain text. The sync pushes raw HTML to WC; WC displays it formatted.
-- **Comparison normalizes both sides** — `normalizeWcDescription()` strips tags, decodes HTML entities, trims, and collapses whitespace on both the dashboard and WC side before comparing. This prevents spurious conflicts from WC reformatting (e.g. wrapping in `<p>` tags, adding newlines, encoding entities differently). Same logic applied in `productSyncCheckerController.ts`.
-- **Dashboard always wins on conflict** — `wcChanges.description = dp.description` (raw HTML) is pushed to WC on conflict or fill_wc. WC receives and stores the Quill HTML including bold, lists, etc.
-- **fill_dashboard stores raw WC HTML** — When WC has a description and dashboard doesn't, the raw WC HTML (not stripped) is stored so formatting is preserved in Quill.
-- **`fills_to_wc` on `original_price` with scheduled WC sale** — If a product's WC sale price is scheduled (future dates), the WC REST API returns `sale_price: ""` even though the value is stored. This makes the comparison always see `wcOriginalVal = null`, causing a persistent `fills_to_wc`. This is expected WC behaviour — not a bug in the sync. No code change needed.
+| Controller | File | Purpose |
+|---|---|---|
+| Sync controller | `woocommerceSyncController.ts` / `loyverseSyncController.ts` | User-initiated preview + execute flow (single brand) |
+| Conflict checker | `productSyncCheckerController.ts` | System Lambda job — monitors all brands for conflicts, sends email alerts |
+| Webhook handlers | `woocommerceWebhookController.ts` / `loyverseWebhookController.ts` | Inbound events (order placed → decrement inventory) |
+
+**Critical rule:** `productSyncCheckerController.ts` is a completely separate implementation from the sync controllers — it has its own HTTP helpers and field comparison functions and does not share `computeProductFieldSummary`. **Any new sync field must be added to both files independently.**
+
+---
+
+### Sync Flow (Repeatable Pattern)
+
+#### Phase 1 — Preview (`getXxxSyncPreview`)
+1. Fetch all dashboard products/categories from DB
+2. Fetch all external products/categories via paginated HTTP (WC: 100/page; Loyverse: 250/page, cursor-based)
+3. Load `SyncIgnoreExternal` records (user-dismissed items)
+4. 3-pass match: `external_id` → exact SKU → fuzzy name (Levenshtein)
+5. `computeProductFieldSummary(dp, externalProduct)` per matched pair → `FieldSummary`
+6. Return: `matched[]`, `only_on_dashboard[]`, `only_on_external[]`, `warnings[]`
+
+#### Phase 2 — Execute (`executeXxxSync`)
+1. Sync categories first (product category links depend on them)
+2. For each matched pair:
+   - Fetch current external state (GET by ID)
+   - Apply field changes inside a `sequelize.transaction()`
+   - Dashboard value wins on conflict — push raw dashboard value to external
+   - Sync variants bidirectionally (platform-specific logic)
+   - Push to external if changed (PUT)
+3. Import `only_on_external` → create new dashboard products/variants
+4. Push `only_on_dashboard` → POST to external, store returned ID
+5. Create/delete `SyncIgnoreExternal` records per ignore/unignore lists
+6. Return summary counts + any per-item errors
+
+#### FieldSummary shape
+```typescript
+interface FieldSummary {
+  conflicts: string[];          // Both sides have different non-empty values
+  fills_to_dashboard: string[]; // External has data, dashboard empty
+  fills_to_wc: string[];        // Dashboard has data, external empty
+  // (or fills_to_loyverse for Loyverse)
+}
+```
+
+An item is "in sync" when all three arrays are empty. The UI uses `isMatchInSync(fieldSummary)` in `merch-integrations.component.ts` for this check — it accepts both WC and Loyverse shapes via a union type.
+
+---
+
+### Platform Differences
+
+| Concern | WooCommerce | Loyverse |
+|---|---|---|
+| Auth | OAuth 1.0a or Basic Auth | Bearer token |
+| Pagination limit | 2,000 products total | 2,500 items total |
+| Variants | `variations[]` with `attributes[]` | `variants[]` with `option1/2/3_value` |
+| Description format | HTML (may add `<p>` tags, re-encode entities) | Plain text only |
+| Images | `src` URL or `id` reference (`woocommerce_image_id`) | Primary image URL (public S3 only) |
+| Inventory | Per-variation (variable) or product-level (simple) | Per-store per-variant (`stores[]`) |
+| Categories | `categories[]` array by WC ID | Single `category_id` UUID |
+| Platform-specific fields | `shipping_class`, `tags` (JSON), `original_price` | `track_stock` (item-level flag) |
+| Stub variant quirk | WC creates 1 no-attribute variation on new variable products — detect and DELETE it before sync | Loyverse creates a default stub variant — exclude it; replace with real variants |
+
+#### Description normalization rule
+- **Dashboard stores** Quill HTML (`dp.description`).
+- **Push to WC**: send raw HTML — WC renders it.
+- **Push to Loyverse**: strip HTML to plain text.
+- **Compare (WC)**: run both sides through `normalizeWcDescription()` (strip tags → decode HTML entities → trim → collapse whitespace) before comparing. Never compare raw HTML strings.
+- **fill_dashboard from WC**: store raw WC HTML (preserves formatting in Quill).
+- **Conflict checker**: use the same `decodeHtmlEntities → stripHtml` pipeline as the sync controller.
+
+#### Loyverse-specific rules
+- `track_stock` is an **item-level** flag, not per-variant. `sanitizeLoyVariant()` reads it from `loyChanges.track_stock ?? existingLoyVariants[0]?.track_stock ?? true`. When false, strip `purchase_cost` from every variant and `low_stock` from every store entry.
+- **Never send `variants: []`** — Loyverse rejects it. If `mergedVariants` is empty, fall back to `existingLoyVariants.map(sanitizeLoyVariant)`.
+- Always call `deduplicateVariantSkus()` on the final variants array before assigning to `loyChanges.variants` (not just inside `buildLoyverseItemPayload`).
+- Always set `option1_name` on the item whenever any variant has an `option1_value`.
+
+#### WooCommerce pricing rules
+- Simple products: always send `sale_price: ''` to clear any WC-side sale unless `woocommerce_original_price` is set.
+- When `woocommerce_original_price` is set: `regular_price` = original price, `sale_price` = product price (sale).
+- Use `buildVariantPricePayload(variant, product)` for all variant price payloads — 3 call sites in `woocommerceSyncController.ts` (syncVariantsBidirectional, POST new variation, PUT existing variation).
+- WC REST API returns `sale_price: ""` for scheduled (future-dated) sales even when a value is stored. This causes a persistent `fills_to_wc` on `original_price`. This is expected WC behaviour — do not add workaround code.
+- WC tags: stored as a JSON string in `product.woocommerce_tags`. Always call `parseTags()` on the frontend when reading from `getProduct`. The `updateProductWoocommerceSettings` response returns a parsed array — no `parseTags()` needed there.
+
+---
+
+### Product Images in Sync
+
+- `ProductImage` has `is_primary` (partial unique index: `UNIQUE (product_id) WHERE is_primary = true`).
+- **Always include `is_primary` in image attribute lists** — omitting it causes the flag to silently disappear.
+- **Limit-1 image queries** must order by `[['is_primary', 'DESC'], ['sort_order', 'ASC']]`.
+- **WC payload**: sort primary image first (WC treats index 0 as featured). Use `woocommerce_image_id` when available to avoid re-sideloading.
+- **Loyverse payload**: pick `is_primary` image first, fall back to first public image. Only public S3 URLs work — localhost images are silently skipped.
+- After a successful WC push, call `syncWcImageIds()` to store returned WC image IDs on `ProductImage.woocommerce_image_id`.
+- Use `images.find(i => i.is_primary) ?? images[0]` everywhere a product thumbnail is shown.
+
+---
+
+### Automatic Push Triggers
+
+Product data and inventory are pushed automatically on every mutation — **not only during manual "Sync Now"**. All pushes are **fire-and-forget** (non-blocking) and **best-effort** (errors do not fail the main response).
+
+| Endpoint | Pushes to | What is pushed |
+|---|---|---|
+| PUT `/products/:id` | WC + Loyverse | name, sku, description, price, status |
+| POST `/products/:id/inventory/adjust` | WC + Loyverse | Quantity only |
+| POST `/products/:id/inventory/transfer` | WC + Loyverse | Quantity at both source and destination locations |
+| PUT `/woocommerce-sync/products/:id/settings` | WooCommerce | Full product push when sync enabled or advanced settings changed; inventory only when location/tracking changes |
+| PUT `/loyverse-sync/products/:id/settings` | Loyverse | Full item push when track_inventory or location changes; `pushProductImagesToLoyverse` when sync re-enabled |
+| POST `/products/:id/variants` | WC + Loyverse | Full product structural push (variant added) |
+| PUT `/products/:id/variants/:vid` | WC + Loyverse | Full structural push if attributes changed; field-only push (sku, price_override, status) otherwise |
+| DELETE `/products/:id/variants/:vid` | WC + Loyverse | Full product structural push (variant removed) |
+| POST `/webhooks/woocommerce/:brandId` (inbound) | Loyverse only | Inventory decrement from WC order (skipWooCommerce to prevent loop) |
+| POST `/webhooks/loyverse/:brandId` (inbound) | WooCommerce only | Absolute inventory set from Loyverse event (skipLoyverse to prevent loop) |
+
+**Push routing** lives in `pushInventoryToChannels()` (`src_new/label-dashboard-api/src/utils/inventorySync.ts`). It guards on:
+- `product.track_inventory` must be true
+- `product.sync_to_woocommerce` / `sync_to_loyverse` must be true
+- Incoming `locationId` must match the channel's configured sync location
+- `skipWooCommerce` / `skipLoyverse` flags respected (set by inbound webhooks to prevent feedback loops)
+
+**Push helpers in `productController.ts` / `productVariantController.ts`:**
+- `pushProductChangesToWooCommerce(productId, wcChanges)` — field-level update
+- `pushProductChangesToLoyverse(productId, loyChanges)` — field-level update
+- `pushFullProductToWooCommerce(productId)` — full structural push (variant changes)
+- `pushFullProductToLoyverse(productId)` — full structural push (variant changes)
+- `pushVariantChangesToWooCommerce(productId, variantId, changes)` — variant-only field patch
+- `pushVariantChangesToLoyverse(productId, variantId, changes)` — variant-only field patch
+
+**Checklist for new product fields that should sync automatically:**
+- [ ] Add to the `wcChanges` / `loyChanges` diff logic in `updateProduct()` in `productController.ts`
+- [ ] Handle the field in `pushProductChangesToWooCommerce` / `pushProductChangesToLoyverse`
+- [ ] Ensure it's included in `buildWcProductPayload` / `buildLoyverseItemPayload` for full pushes
+
+### Webhooks (Inbound Events)
+
+- **Register** (admin action): POST webhook URL to external platform, store secret for HMAC verification.
+- **Receive** (public endpoint, no auth): verify HMAC-SHA256 signature → process event.
+- **WC `order.updated`**: decrement dashboard inventory per line item → call `pushInventoryToChannels()`.
+- **Loyverse** events: similar pattern for item/inventory changes.
+
+---
+
+### Sync UI (merch-integrations.component.ts)
+
+- In-sync matched items are excluded from sync entirely — never auto-selected, never added to payload. Guard is in the selection Sets (`loadPreview`/`loadLoyversePreview`), not in the checkbox or template.
+- `isMatchInSync(fieldSummary)` — returns `true` when all three arrays are empty. Union-typed to accept both WC and Loyverse shapes.
+- Select All / Unselect All filter to syncable items only. `allMatchedSelected()` and counter denominators use `syncableMatchedCount` getters (not raw `.matched.length`).
+- "Fields to fill" tooltip: `fieldFillTooltip()` renders field names with direction arrows (e.g. `description → Dashboard`).
+- In-sync rows: `tw-opacity-50`, `cursor: default`, checkbox `disabled`, tooltip "Already in sync — no action needed".
+
+---
+
+### Checklist: Adding a New Sync Field
+
+Use this when adding any new field to the WC or Loyverse sync:
+
+**Backend sync controller (`woocommerceSyncController.ts` / `loyverseSyncController.ts`):**
+- [ ] Add field comparison in `computeProductFieldSummary()` using `fieldStatus(dashVal, extVal)`
+- [ ] Handle `fill_dashboard`, `fill_wc`/`fill_loyverse`, and conflict cases in `executeXxxSync()`
+- [ ] Add field to `buildWcProductPayload()` / `buildLoyverseItemPayload()` outbound payload
+- [ ] Store returned external value on the dashboard model (transaction)
+- [ ] Add migration for any new DB column (`YYYYMMDD000001-description.js`)
+
+**Conflict checker (`productSyncCheckerController.ts`):**
+- [ ] Add same field comparison in its own `computeProductFieldSummary()` (not shared!)
+- [ ] Include field in email conflict table if relevant
+
+**Frontend (`merch-integrations.component.ts` and related):**
+- [ ] Display new field in matched-item rows if it has a fills/conflict state
+- [ ] Update `isMatchInSync()` if the new field uses a different fills key name
+
+**Per-product settings panel (if field is configurable per-product):**
+- [ ] Add UI control in the WC/Loyverse settings panel
+- [ ] Add `updateProductXxxSettings` handler
+- [ ] Fetch lazily if expensive (e.g. shipping classes)
+
+---
+
+### Checklist: Adding a New Sync Platform
+
+1. **DB columns on `product`**: `external_id`, `sync_to_external`, `external_inventory_location_id`, `ignore_external_sync`
+2. **Migration** for all new columns
+3. **Sync controller** (`externalSyncController.ts`): implement the full Preview → Execute flow following the pattern above
+4. **Routes** (`externalSync.ts`): preview, sync, settings, match, push, webhook CRUD endpoints
+5. **Webhook controller**: register, unregister, status, inbound receiver with HMAC verification
+6. **Conflict checker** (`productSyncCheckerController.ts`): add new platform's HTTP helpers + field comparison — do not reuse from sync controller
+7. **Frontend** (`merch-integrations.component.ts`): add new platform tab mirroring WC/Loyverse patterns
+8. **`getUsedS3Urls`** in `systemController.ts`: add any new S3 image fields to prevent cleanup job deleting them
+9. **Re-enable sync hook**: when user re-enables sync for a product, trigger a full push (images + fields)
+10. **Description handling**: decide push format (HTML vs plain text) and normalization pipeline for comparison
