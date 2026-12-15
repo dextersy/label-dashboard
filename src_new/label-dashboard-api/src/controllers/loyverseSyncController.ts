@@ -1193,7 +1193,10 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
         // - Strips purchase_cost from the variant when the item does not track stock (Loyverse rejects it).
         // itemTrackStock: the track_stock value being sent on the item payload (loyChanges.track_stock),
         // or the existing item's track_stock if we're not changing it.
-        const itemTrackStock: boolean = loyChanges.track_stock ?? existingLoyVariants[0]?.track_stock ?? true;
+        // Use === true so that null (Loyverse "not tracking") and undefined both resolve to false/true correctly.
+        // ?? only skips null/undefined, so `null ?? true` would incorrectly give true.
+        const rawTrackStock = loyChanges.track_stock ?? existingLoyVariants[0]?.track_stock;
+        const itemTrackStock: boolean = rawTrackStock === true;
         const sanitizeLoyVariant = (lv: any) => {
           const { purchase_cost, ...lvNoCost } = lv;
           const result: any = itemTrackStock ? { ...lv } : { ...lvNoCost };
@@ -1227,7 +1230,13 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           newVar.option1_value = attrVals[0]?.value ?? dv.sku ?? String(mergedVariants.length + 1);
           if (attrVals[1]) newVar.option2_value = attrVals[1].value;
           if (attrVals[2]) newVar.option3_value = attrVals[2].value;
-          mergedVariants.push(newVar);
+          // Skip if a variant with the same option values already exists — Loyverse rejects duplicates.
+          const isDuplicate = mergedVariants.some((mv: any) =>
+            mv.option1_value === newVar.option1_value &&
+            (mv.option2_value ?? null) === (newVar.option2_value ?? null) &&
+            (mv.option3_value ?? null) === (newVar.option3_value ?? null),
+          );
+          if (!isDuplicate) mergedVariants.push(newVar);
         }
 
         // Guard: never send variants:[] — Loyverse rejects empty variant arrays.
