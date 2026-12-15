@@ -397,6 +397,28 @@
 
         <ng-container *ngIf="!loadingDetail && detailCampaign">
 
+          <!-- Modal tab navigation -->
+          <div class="tw-mb-4 tw-flex tw-justify-center">
+            <div class="sub-tab-toggle" role="group" aria-label="Campaign detail tabs">
+              <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="detailActiveTab === 'details'" (click)="detailActiveTab = 'details'">
+                <app-icon name="file-text" />Details
+              </button>
+              <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="detailActiveTab === 'collaborators'" (click)="detailActiveTab = 'collaborators'">
+                <app-icon name="users" />Collaborators
+              </button>
+            </div>
+          </div>
+
+          <!-- Collaborators tab -->
+          <div *ngIf="detailActiveTab === 'collaborators'">
+            <app-press-campaign-access-tab
+              [selectedCampaign]="detailCampaign"
+              [isAdmin]="true">
+            </app-press-campaign-access-tab>
+          </div>
+
+          <ng-container *ngIf="detailActiveTab === 'details'">
+
           <!-- Draft info box -->
           <div *ngIf="detailCampaign.status === 'Draft'" class="alert alert-warning tw-mb-4">
             <div class="tw-flex tw-items-start tw-gap-2">
@@ -1004,7 +1026,8 @@
             </div>
           </div>
 
-        </ng-container>
+        </ng-container><!-- /detailActiveTab === 'details' -->
+        </ng-container><!-- /!loadingDetail && detailCampaign -->
       </div><!-- /modal-body -->
 
       <div class="modal-footer">
