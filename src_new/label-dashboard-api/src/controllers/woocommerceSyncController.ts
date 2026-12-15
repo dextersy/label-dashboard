@@ -1302,7 +1302,14 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const wcp = wcResult.body;
 
         const wcChanges: any = {};
-        let dp: any;
+
+        // Pre-fetch the dashboard product before any WC-side decisions so we can
+        // safely check dp.has_variants in the wcIsSingleNoAttrVariant guard below.
+        let dp: any = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId } });
+        if (!dp) {
+          results.errors.push(`Dashboard product #${match.dashboard_product_id} not found`);
+          continue;
+        }
 
         // Pre-fetch WC variations before opening the transaction (external HTTP call)
         let wcVariations: any[] = [];
