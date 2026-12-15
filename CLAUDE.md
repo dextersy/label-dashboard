@@ -224,6 +224,13 @@ Run: `bash start_dev.sh [optional-ngrok-domain]`
 
 Document key decisions, gotchas, and lessons learned here after each PR merge.
 
+### WooCommerce Sync — spurious variable product handling (fix/wc-sync-remove-dp-prefetch)
+- `wcIsSingleNoAttrVariant` guard detects WC products incorrectly typed as `variable`. Two cases are now handled:
+  - **0 variations**: flip `wcp.type` to `'simple'` and queue `wcChanges.type = 'simple'` — no DELETE needed.
+  - **1 no-attribute variation**: DELETE the variation, then flip type. This is WC's default stub when a product is created as variable without real variants.
+- `dp.has_variants` is intentionally not checked in this guard — detection is purely WC-side. Whether the dashboard product has variants is irrelevant to whether WC's data is broken.
+- `dp` is populated lazily inside the transaction (unchanged) — no extra SELECT per product.
+
 ### Merch — Product Primary Photo (feature/product-primary-photo)
 - `is_primary` boolean on `product_image`. Enforced at DB level via a partial unique index (`UNIQUE (product_id) WHERE is_primary = true`) — no application-layer tricks needed. Migration: `20261213000001-add-is-primary-to-product-image.js`.
 - **`is_primary` must be included in every image attributes list** in the API — it was missing from several endpoints and caused the flag to silently disappear on page load. Any new query that returns `ProductImage` should include `['id', 'path', 'sort_order', 'is_primary']`.
