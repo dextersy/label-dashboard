@@ -2419,7 +2419,7 @@ export const resendTicket = async (req: AuthRequest, res: Response) => {
       } catch (error) {
         console.error(`Failed to resend ticket ${ticket.id}:`, error);
         failedCount++;
-        errors.push(`Ticket ${ticket.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        errors.push(`Ticket ${ticket.id}: processing failed`);
       }
     }
 
