@@ -1263,6 +1263,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
             if (attrNames[1]) loyChanges.option2_name = attrNames[1];
             if (attrNames[2]) loyChanges.option3_name = attrNames[2];
           }
+          // Fall back to existing Loyverse option names if dashboard attrs are unavailable
+          // (e.g. the item was matched as simple and syncVariantsBidirectional returned early)
+          if (!loyChanges.option1_name && loyItem.option1_name) loyChanges.option1_name = loyItem.option1_name;
+          if (!loyChanges.option2_name && loyItem.option2_name) loyChanges.option2_name = loyItem.option2_name;
+          if (!loyChanges.option3_name && loyItem.option3_name) loyChanges.option3_name = loyItem.option3_name;
         }
 
         // Push field changes to Loyverse
