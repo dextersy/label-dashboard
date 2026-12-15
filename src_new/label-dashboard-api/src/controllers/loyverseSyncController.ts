@@ -1188,15 +1188,21 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           (allDashVariants as any[]).filter((v: any) => v.loyverse_id).map((v: any) => v.loyverse_id),
         );
 
-        // Sanitize variant stores: strip low_stock when track_stock is false/null —
-        // Loyverse rejects low_stock on non-tracked variants.
-        const sanitizeLoyVariant = (lv: any) => ({
-          ...lv,
-          stores: (lv.stores ?? []).map((s: any) => {
-            if (!lv.track_stock) { const { low_stock, ...rest } = s; return rest; }
+        // Sanitize a Loyverse variant before including it in a push payload.
+        // - Strips low_stock from stores when the item does not track stock (Loyverse rejects it).
+        // - Strips purchase_cost from the variant when the item does not track stock (Loyverse rejects it).
+        // itemTrackStock: the track_stock value being sent on the item payload (loyChanges.track_stock),
+        // or the existing item's track_stock if we're not changing it.
+        const itemTrackStock: boolean = loyChanges.track_stock ?? existingLoyVariants[0]?.track_stock ?? true;
+        const sanitizeLoyVariant = (lv: any) => {
+          const { purchase_cost, ...lvNoCost } = lv;
+          const result: any = itemTrackStock ? { ...lv } : { ...lvNoCost };
+          result.stores = (lv.stores ?? []).map((s: any) => {
+            if (!itemTrackStock) { const { low_stock, ...rest } = s; return rest; }
             return s;
-          }),
-        });
+          });
+          return result;
+        };
 
         // Start with matched Loyverse variants (preserve stores/stock), apply field changes
         const mergedVariants = existingLoyVariants
@@ -1224,7 +1230,15 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           mergedVariants.push(newVar);
         }
 
-        loyChanges.variants = mergedVariants;
+        // Guard: never send variants:[] — Loyverse rejects empty variant arrays.
+        // If mergedVariants is empty (no dashboard variants have loyverse_ids yet and no new
+        // dashboard-only variants), fall back to the existing Loyverse variants as-is so we
+        // don't accidentally wipe all variants from the item.
+        const finalVariants = mergedVariants.length > 0
+          ? deduplicateVariantSkus(mergedVariants)
+          : existingLoyVariants.map(sanitizeLoyVariant);
+
+        loyChanges.variants = finalVariants;
 
         // If new variants were added, ensure option names are set on the item
         if (dashboardOnlyVariants.length > 0 && mergedVariants.length > 1) {
