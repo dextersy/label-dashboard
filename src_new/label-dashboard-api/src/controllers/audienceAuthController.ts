@@ -95,7 +95,7 @@ const signAudienceToken = (audienceUserId: number): string => {
   return jwt.sign(
     { audienceUserId, type: 'audience' },
     process.env.JWT_SECRET,
-    { expiresIn: '90d' }
+    { expiresIn: '30d' }
   );
 };
 
