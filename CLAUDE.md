@@ -160,6 +160,17 @@ The ticketing app uses dedicated auth endpoints scoped to a configured parent br
 
 Set `TICKETING_PARENT_BRAND_ID` in the API `.env` to the brand ID that acts as the root of the ticketing organizer hierarchy.
 
+## Channel Integration Safety Rules
+
+**NEVER auto-delete a product or item from an external channel (WooCommerce, Loyverse, or any future integration) during automated sync.** Deleting a channel item can cause irreversible data loss — sales history, order attribution, and reporting data in those systems may be permanently affected. This applies to all sync controllers.
+
+The only permitted deletions are:
+- **Explicit user action**: the user has checked a "delete from channel" option in the UI (`delete_from_channel: true` in the request body). This is conscious, user-initiated.
+- **Orphaned variations cleanup**: deleting WC/Loyverse *variants* (not the top-level item/product) that the dashboard no longer owns — this is lower risk since the product record and its sales history are preserved.
+- **Stub variation cleanup** (`wcIsSingleNoAttrVariant`): deleting a single no-attribute WC variation that is a known WC data corruption artifact with no meaningful sales data.
+
+If a sync operation *would* require deleting a top-level channel item to proceed (e.g. Loyverse stub variant blocking option push), surface a **clear actionable error message** to the user explaining exactly what to do manually in the channel's back office. Never auto-delete silently.
+
 ## Development Workflow
 
 1. **Breadcrumb Updates**: Whenever a new route is added to `app.routes.ts` in label-dashboard-web, always add a corresponding entry to the `menuStructure` map in `src_new/label-dashboard-web/src/app/services/breadcrumb.service.ts`. Use the parent path that logically contains the new route. Auth routes, public routes, and error pages do not need breadcrumb entries.
