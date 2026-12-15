@@ -576,7 +576,7 @@ class ArtistBalanceCheckService {
    * Send per-brand balance reminder emails to opted-in brand admins
    */
   async sendBrandBalanceReminders(brands: BrandBalance[], walletsByBrandId: Map<number, number>): Promise<void> {
-    const reminderBrands = brands.filter(b => b.send_artist_balance_reminders && b.admin_emails.length > 0);
+    const reminderBrands = brands.filter(b => b.send_artist_balance_reminders && b.admin_emails.length > 0 && b.total_payable > 0);
 
     if (reminderBrands.length === 0) {
       console.log('No brands opted in to balance reminders — skipping per-brand emails.');
