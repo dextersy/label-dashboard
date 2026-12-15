@@ -387,6 +387,8 @@ Product data and inventory are pushed automatically on every mutation — **not 
 - Select All / Unselect All filter to syncable items only. `allMatchedSelected()` and counter denominators use `syncableMatchedCount` getters (not raw `.matched.length`).
 - "Fields to fill" tooltip: `fieldFillTooltip()` renders field names with direction arrows (e.g. `description → Dashboard`).
 - In-sync rows: `tw-opacity-50`, `cursor: default`, checkbox `disabled`, tooltip "Already in sync — no action needed".
+- **Auto-collapse**: after preview loads, sections with no syncable items collapse by default. Matched sections collapse when `syncableMatchedCount === 0`; "Only on X" sections collapse when their selection set is empty (all items ignored). Collapse state is set in the `loadPreview`/`loadLoyversePreview` `next` callback, after auto-selection runs.
+- **All-in-sync banner**: if `hasAnySyncableWork`/`hasAnyLoyverseSyncableWork` returns `false`, the check-mark banner is shown instead of the grid and Confirm & Sync is hidden. Exception: when the "Show ignored items" toggle is on (`wcShowIgnoredItems`/`lsShowIgnoredItems`), these methods always return `true` so the grid stays visible for ignore-list management.
 
 ---
 
