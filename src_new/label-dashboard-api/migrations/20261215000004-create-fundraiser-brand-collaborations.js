@@ -51,5 +51,7 @@ module.exports = {
 
   async down(queryInterface) {
     await queryInterface.dropTable('fundraiser_brand_collaborations');
+    await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_fundraiser_brand_collaborations_role"');
+    await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_fundraiser_brand_collaborations_status"');
   },
 };

@@ -73,6 +73,14 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/event-access/setup-profile`, data);
   }
 
+  setupPressCampaignInviteProfile(data: { invite_hash: string; first_name: string; last_name: string; username?: string; password: string }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/press-campaign-access/setup-profile`, data);
+  }
+
+  setupFundraiserInviteProfile(data: { invite_hash: string; first_name: string; last_name: string; username?: string; password: string }): Observable<any> {
+    return this.http.post(`${this.baseUrl}/fundraiser-access/setup-profile`, data);
+  }
+
   // Admin invite handling
   processAdminInvite(inviteToken: string): Observable<any> {
     return this.http.post(`${this.baseUrl}/invite/admin/process`, { invite_hash: inviteToken });

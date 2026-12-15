@@ -6,16 +6,15 @@ module.exports = {
       campaign_id: {
         type: Sequelize.INTEGER,
         allowNull: false,
-        primaryKey: true,
         references: { model: 'press_campaign', key: 'id' },
         onDelete: 'CASCADE',
         onUpdate: 'CASCADE',
       },
       user_id: {
         type: Sequelize.INTEGER,
-        allowNull: true,
+        allowNull: false,
         references: { model: 'user', key: 'id' },
-        onDelete: 'SET NULL',
+        onDelete: 'CASCADE',
         onUpdate: 'CASCADE',
       },
       invite_email: {
