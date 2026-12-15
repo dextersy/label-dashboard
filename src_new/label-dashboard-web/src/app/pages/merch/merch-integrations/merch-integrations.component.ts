@@ -479,6 +479,8 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   hasAnySyncableWork(preview: SyncPreview): boolean {
+    // When the ignored-items toggle is on, the user is explicitly managing the ignore list — always show the grid.
+    if (this.wcShowIgnoredItems) return true;
     return (
       preview.products.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
       preview.categories.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
@@ -883,6 +885,8 @@ export class MerchIntegrationsComponent implements OnInit {
   }
 
   hasAnyLoyverseSyncableWork(preview: LoyverseSyncPreview): boolean {
+    // When the ignored-items toggle is on, the user is explicitly managing the ignore list — always show the grid.
+    if (this.lsShowIgnoredItems) return true;
     return (
       preview.products.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
       preview.categories.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
