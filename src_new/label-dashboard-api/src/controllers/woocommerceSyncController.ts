@@ -329,8 +329,23 @@ function normalizeStatus(dashStatus: string): string {
   return dashStatus === 'active' ? 'publish' : 'draft';
 }
 
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+}
+
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, '');
+  return html.replace(/<[^>]*>/g, '').trim();
+}
+
+function normalizeWcDescription(html: string): string {
+  return stripHtml(decodeHtmlEntities(html));
 }
 
 interface FieldSummary {
@@ -352,7 +367,7 @@ function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
     { key: 'name', dashVal: dp.name, wcVal: wcp.name },
     { key: 'sku', dashVal: dp.sku, wcVal: wcp.sku },
     { key: 'price', dashVal: dpPrice, wcVal: wcPrice },
-    { key: 'description', dashVal: dp.description, wcVal: wcp.description ? stripHtml(wcp.description) : null },
+    { key: 'description', dashVal: dp.description ?? null, wcVal: wcp.description ?? null },
     { key: 'status', dashVal: dpStatusWc, wcVal: wcp.status },
   ];
 
@@ -413,7 +428,7 @@ function computeCategoryFieldSummary(dc: any, wcc: any): FieldSummary {
 
   const fields: Array<{ key: string; dashVal: any; wcVal: any }> = [
     { key: 'name', dashVal: dc.name, wcVal: wcc.name },
-    { key: 'description', dashVal: dc.description, wcVal: wcc.description ? stripHtml(wcc.description) : null },
+    { key: 'description', dashVal: dc.description ?? null, wcVal: wcc.description ?? null },
     { key: 'slug', dashVal: dc.slug, wcVal: wcc.slug },
   ];
 
@@ -1180,10 +1195,8 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (nameStatus === 'fill_dashboard') { dc.name = wcc.name; dashChanged = true; }
           else if (nameStatus === 'fill_wc' || nameStatus === 'conflict') { wcChanges.name = dc.name; }
 
-          const wcDesc = wcc.description ? stripHtml(wcc.description) : null;
-          const descStatus = fieldStatus(dc.description, wcDesc);
-          if (descStatus === 'fill_dashboard') { dc.description = wcDesc; dashChanged = true; }
-          else if (descStatus === 'fill_wc' || descStatus === 'conflict') { wcChanges.description = dc.description; }
+          if (!dc.description && wcc.description) { dc.description = wcc.description; dashChanged = true; }
+          else if (dc.description) { wcChanges.description = dc.description; }
 
           const slugStatus = fieldStatus(dc.slug, wcc.slug);
           if (slugStatus === 'fill_dashboard') { dc.slug = wcc.slug; dashChanged = true; }
@@ -1224,7 +1237,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
             await existing.update({
               name: wcc.name,
               slug: wcc.slug || null,
-              description: wcc.description ? stripHtml(wcc.description) : null,
+              description: wcc.description ?? null,
               deleted_at: null,
             } as any, { transaction: t });
           } else {
@@ -1232,7 +1245,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
               brand_id: brandId,
               name: wcc.name,
               slug: wcc.slug || null,
-              description: wcc.description ? stripHtml(wcc.description) : null,
+              description: wcc.description ?? null,
               woocommerce_id: wcc.id,
             } as any, { transaction: t });
           }
@@ -1358,10 +1371,8 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           if (priceStatus === 'fill_dashboard') { dp.price = parseFloat(wcp.price); dashChanged = true; }
           else if (priceStatus === 'fill_wc' || priceStatus === 'conflict') { wcChanges.regular_price = String(dp.price); }
 
-          const wcDesc = wcp.description ? stripHtml(wcp.description) : null;
-          const descStatus = fieldStatus(dp.description, wcDesc);
-          if (descStatus === 'fill_dashboard') { dp.description = wcDesc; dashChanged = true; }
-          else if (descStatus === 'fill_wc' || descStatus === 'conflict') { wcChanges.description = dp.description; }
+          if (!dp.description && wcp.description) { dp.description = wcp.description; dashChanged = true; }
+          else if (dp.description) { wcChanges.description = dp.description; }
 
           const dpStatusWc = dp.status ? normalizeStatus(dp.status) : null;
           const statusStatus = fieldStatus(dpStatusWc, wcp.status);
@@ -1528,7 +1539,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           created = await Product.create({
             brand_id: brandId,
             name: wcp.name,
-            description: wcp.description ? stripHtml(wcp.description) : null,
+            description: wcp.description ?? null,
             sku: wcp.sku || null,
             price: wcp.price ? parseFloat(wcp.price) : null,
             status: wcp.status === 'publish' ? 'active' : 'inactive',
