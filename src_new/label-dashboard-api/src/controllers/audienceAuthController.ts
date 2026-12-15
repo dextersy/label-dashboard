@@ -386,6 +386,16 @@ export const audienceLogin = async (req: Request, res: Response) => {
     const token = signAudienceToken(user.id);
     const needs_terms_acceptance = !user.terms_accepted_at || !user.privacy_accepted_at || !user.age_confirmed_at;
 
+    // Set httpOnly cookie as a more secure alternative to localStorage
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.cookie('audience_token', token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days (matches JWT expiry)
+      path: '/',
+    });
+
     return res.json({
       token,
       user: buildUserPayload(user),
@@ -825,6 +835,17 @@ export const audienceVerifyEmail = async (req: Request, res: Response) => {
     sendWelcomeEmail(user).catch((err) => console.error('Failed to send welcome email:', err));
 
     const authToken = signAudienceToken(user.id);
+
+    // Set httpOnly cookie as a more secure alternative to localStorage
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.cookie('audience_token', authToken, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days (matches JWT expiry)
+      path: '/',
+    });
+
     return res.json({
       message: 'Email verified successfully',
       token: authToken,
@@ -900,6 +921,17 @@ export const audienceOAuthExchange = async (req: Request, res: Response) => {
 
     const token = signAudienceToken(user.id);
     const needs_terms_acceptance = !user.terms_accepted_at || !user.privacy_accepted_at || !user.age_confirmed_at;
+
+    // Set httpOnly cookie as a more secure alternative to localStorage
+    const isProduction = process.env.NODE_ENV === 'production';
+    res.cookie('audience_token', token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: 'strict',
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days (matches JWT expiry)
+      path: '/',
+    });
+
     return res.json({
       token,
       user: buildUserPayload(user),
