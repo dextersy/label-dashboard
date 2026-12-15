@@ -187,13 +187,20 @@ export class MerchIntegrationsComponent implements OnInit {
         data.categories.only_on_dashboard.forEach((c) => {
           if (!(c as any).is_ignored) this.selectedDashCategoriesToPush.add(c.id);
         });
-        // Auto-collapse sections that have no syncable items
-        this.wcMatchedCatCollapsed = this.syncableMatchedWcCategoriesCount === 0;
-        this.wcMatchedProdCollapsed = this.syncableMatchedWcProductsCount === 0;
-        this.wcOnlyWcCatCollapsed = this.selectedWcCategoriesToImport.size === 0;
-        this.wcOnlyWcProdCollapsed = this.selectedWcProductsToImport.size === 0;
-        this.wcOnlyDashCatCollapsed = this.selectedDashCategoriesToPush.size === 0;
-        this.wcOnlyDashProdCollapsed = this.selectedDashProductsToPush.size === 0;
+        // Auto-collapse sections that have no syncable items.
+        // When showing ignored items, also expand sections that contain ignored items.
+        const wcHasIgnoredMatchedCat = this.wcShowIgnoredItems && data.categories.matched.some((m) => (m.dashboard_category as any).is_ignored);
+        const wcHasIgnoredMatchedProd = this.wcShowIgnoredItems && data.products.matched.some((m) => (m.dashboard_product as any).is_ignored);
+        const wcHasIgnoredOnlyWcCat = this.wcShowIgnoredItems && data.categories.only_on_woocommerce.some((c) => (c as any).is_ignored);
+        const wcHasIgnoredOnlyWcProd = this.wcShowIgnoredItems && data.products.only_on_woocommerce.some((p) => (p as any).is_ignored);
+        const wcHasIgnoredOnlyDashCat = this.wcShowIgnoredItems && data.categories.only_on_dashboard.some((c) => (c as any).is_ignored);
+        const wcHasIgnoredOnlyDashProd = this.wcShowIgnoredItems && data.products.only_on_dashboard.some((p) => (p as any).is_ignored);
+        this.wcMatchedCatCollapsed = this.syncableMatchedWcCategoriesCount === 0 && !wcHasIgnoredMatchedCat;
+        this.wcMatchedProdCollapsed = this.syncableMatchedWcProductsCount === 0 && !wcHasIgnoredMatchedProd;
+        this.wcOnlyWcCatCollapsed = this.selectedWcCategoriesToImport.size === 0 && !wcHasIgnoredOnlyWcCat;
+        this.wcOnlyWcProdCollapsed = this.selectedWcProductsToImport.size === 0 && !wcHasIgnoredOnlyWcProd;
+        this.wcOnlyDashCatCollapsed = this.selectedDashCategoriesToPush.size === 0 && !wcHasIgnoredOnlyDashCat;
+        this.wcOnlyDashProdCollapsed = this.selectedDashProductsToPush.size === 0 && !wcHasIgnoredOnlyDashProd;
       },
       error: (err) => {
         this.loadingPreview = false;
@@ -603,13 +610,20 @@ export class MerchIntegrationsComponent implements OnInit {
         data.categories.only_on_dashboard.forEach((c) => {
           if (!(c as any).is_ignored) this.selectedDashCategoriesToPushToLoyverse.add(c.id);
         });
-        // Auto-collapse sections that have no syncable items
-        this.lsMatchedCatCollapsed = this.syncableMatchedLsCategoriesCount === 0;
-        this.lsMatchedProdCollapsed = this.syncableMatchedLsProductsCount === 0;
-        this.lsOnlyLoyverseCatCollapsed = this.selectedLoyverseCategoriesToImport.size === 0;
-        this.lsOnlyLoyverseProdCollapsed = this.selectedLoyverseProductsToImport.size === 0;
-        this.lsOnlyDashCatCollapsed = this.selectedDashCategoriesToPushToLoyverse.size === 0;
-        this.lsOnlyDashProdCollapsed = this.selectedDashProductsToPushToLoyverse.size === 0;
+        // Auto-collapse sections that have no syncable items.
+        // When showing ignored items, also expand sections that contain ignored items.
+        const lsHasIgnoredMatchedCat = this.lsShowIgnoredItems && data.categories.matched.some((m) => (m.dashboard_category as any).is_ignored);
+        const lsHasIgnoredMatchedProd = this.lsShowIgnoredItems && data.products.matched.some((m) => (m.dashboard_product as any).is_ignored);
+        const lsHasIgnoredOnlyLsCat = this.lsShowIgnoredItems && data.categories.only_on_loyverse.some((c) => (c as any).is_ignored);
+        const lsHasIgnoredOnlyLsProd = this.lsShowIgnoredItems && data.products.only_on_loyverse.some((p) => (p as any).is_ignored);
+        const lsHasIgnoredOnlyDashCat = this.lsShowIgnoredItems && data.categories.only_on_dashboard.some((c) => (c as any).is_ignored);
+        const lsHasIgnoredOnlyDashProd = this.lsShowIgnoredItems && data.products.only_on_dashboard.some((p) => (p as any).is_ignored);
+        this.lsMatchedCatCollapsed = this.syncableMatchedLsCategoriesCount === 0 && !lsHasIgnoredMatchedCat;
+        this.lsMatchedProdCollapsed = this.syncableMatchedLsProductsCount === 0 && !lsHasIgnoredMatchedProd;
+        this.lsOnlyLoyverseCatCollapsed = this.selectedLoyverseCategoriesToImport.size === 0 && !lsHasIgnoredOnlyLsCat;
+        this.lsOnlyLoyverseProdCollapsed = this.selectedLoyverseProductsToImport.size === 0 && !lsHasIgnoredOnlyLsProd;
+        this.lsOnlyDashCatCollapsed = this.selectedDashCategoriesToPushToLoyverse.size === 0 && !lsHasIgnoredOnlyDashCat;
+        this.lsOnlyDashProdCollapsed = this.selectedDashProductsToPushToLoyverse.size === 0 && !lsHasIgnoredOnlyDashProd;
       },
       error: (err) => {
         this.loadingLoyversePreview = false;
