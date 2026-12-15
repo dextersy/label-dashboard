@@ -182,9 +182,12 @@ function decodeHtmlEntities(str: string): string {
     .replace(/&nbsp;/g, ' ');
 }
 
-/** Strip HTML tags from a string (for comparing WC description to dashboard plain-text description). */
 function stripHtml(str: string): string {
   return str.replace(/<[^>]*>/g, '').trim();
+}
+
+function normalizeDescription(html: string): string {
+  return stripHtml(decodeHtmlEntities(html)).replace(/\s+/g, ' ');
 }
 
 // ---------------------------------------------------------------------------
@@ -314,10 +317,11 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       conflicting.push({ field: 'sku', dashboard_value: dp.sku ?? null, external_value: wcSku || null });
     }
 
-    // Description: strip HTML from WC description before comparing
-    const wcDescription = wcp.description ? stripHtml(decodeHtmlEntities(wcp.description)) : null;
-    if (fieldConflict(dp.description, wcDescription)) {
-      conflicting.push({ field: 'description', dashboard_value: dp.description ?? null, external_value: wcDescription });
+    // Description: normalize both sides (strip HTML, decode entities, collapse whitespace)
+    const wcDescription = wcp.description ? normalizeDescription(wcp.description) : null;
+    const dpDescription = dp.description ? normalizeDescription(dp.description) : null;
+    if (fieldConflict(dpDescription, wcDescription)) {
+      conflicting.push({ field: 'description', dashboard_value: dp.description ?? null, external_value: wcp.description ?? null });
     }
 
     // Price: WC populates wcp.price for variable products too (shows the min variation price),
