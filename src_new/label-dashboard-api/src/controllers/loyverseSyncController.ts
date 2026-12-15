@@ -803,9 +803,9 @@ async function syncVariantsBidirectional(
 ): Promise<{ variantLoyChanges: any[]; dashboardOnlyVariants: any[] }> {
   const loyVariants: any[] = loyItem.variants ?? [];
 
-  // Single-variant Loyverse items are simple products on the dashboard —
-  // set price on the product itself, do not create a variant row.
-  if (loyVariants.length <= 1) {
+  // Single-variant (or no-variant) Loyverse items are simple products on the dashboard —
+  // UNLESS the dashboard product has real variants, in which case fall through to push them.
+  if (loyVariants.length <= 1 && !product.has_variants) {
     const loyv = loyVariants[0];
     if (loyv) {
       const loyRawPrice = loyv.default_price ?? loyv.price;
