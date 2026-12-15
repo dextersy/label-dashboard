@@ -120,18 +120,19 @@
             } @else if (preview) {
 
               @if (!hasAnySyncWork(preview) || !hasAnySyncableWork(preview)) {
-                <div class="tw-text-sm tw-text-gray-500 tw-text-center tw-py-10">
-                  <app-icon name="check-circle" class="tw-text-green-500 tw-w-8 tw-h-8 tw-mb-2 tw-block tw-mx-auto" />
-                  Everything is up to date — no changes found.
+                <div class="tw-flex tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-green-200 tw-bg-green-50 tw-px-4 tw-py-3 tw-mb-5">
+                  <app-icon name="check-circle" class="tw-text-green-500 tw-w-4 tw-h-4 tw-shrink-0" />
+                  <span class="tw-text-sm tw-text-green-800">Everything is up to date — no changes found.</span>
                 </div>
-              } @else {
-
+              }
+              @if (hasAnySyncWork(preview) && hasAnySyncableWork(preview)) {
                 <p class="tw-text-sm tw-text-gray-500 tw-mb-5">
                   Review the findings below. For matched items, only empty fields will be filled in from the other side — fields with values on both sides are left unchanged.
                   Deselect any items you don't want to sync, then confirm.
                 </p>
+              }
 
-                @if (preview!.warnings?.length) {
+              @if (preview!.warnings?.length) {
                   <div class="tw-rounded-lg tw-border tw-border-amber-200 tw-bg-amber-50 tw-px-4 tw-py-3 tw-mb-5">
                     @for (w of preview!.warnings; track $index) {
                       <p class="tw-text-xs tw-text-amber-800 tw-m-0">⚠ {{ w }}</p>
@@ -532,7 +533,6 @@
 
                 </div>
 
-              }
             }
           }
 
@@ -644,16 +644,17 @@
             } @else if (loyversePreview) {
 
               @if (!hasAnyLoyverseSyncWork(loyversePreview) || !hasAnyLoyverseSyncableWork(loyversePreview)) {
-                <div class="tw-text-sm tw-text-gray-500 tw-text-center tw-py-10">
-                  <app-icon name="check-circle" class="tw-text-green-500 tw-w-8 tw-h-8 tw-mb-2 tw-block tw-mx-auto" />
-                  Everything is up to date — no changes found.
+                <div class="tw-flex tw-items-center tw-gap-2 tw-rounded-lg tw-border tw-border-green-200 tw-bg-green-50 tw-px-4 tw-py-3 tw-mb-5">
+                  <app-icon name="check-circle" class="tw-text-green-500 tw-w-4 tw-h-4 tw-shrink-0" />
+                  <span class="tw-text-sm tw-text-green-800">Everything is up to date — no changes found.</span>
                 </div>
-              } @else {
-
+              }
+              @if (hasAnyLoyverseSyncWork(loyversePreview) && hasAnyLoyverseSyncableWork(loyversePreview)) {
                 <p class="tw-text-sm tw-text-gray-500 tw-mb-5">
                   Review the findings below. For matched items, only empty fields will be filled in from the other side — fields with values on both sides are left unchanged.
                   Deselect any items you don't want to sync, then confirm.
                 </p>
+              }
 
                 @if (loyversePreview!.warnings?.length) {
                   <div class="tw-rounded-lg tw-border tw-border-amber-200 tw-bg-amber-50 tw-px-4 tw-py-3 tw-mb-5">
@@ -1057,7 +1058,6 @@
 
                 </div>
 
-              }
             }
           }
 
