@@ -338,7 +338,20 @@ function fieldStatus(dashVal: any, loyVal: any): 'fill_dashboard' | 'fill_loyver
 }
 
 function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, '');
+  return html.replace(/<[^>]*>/g, '').trim();
+}
+
+/** Normalize a description for comparison — strip HTML, decode entities, collapse whitespace. */
+function normalizeDescription(html: string): string {
+  return stripHtml(html
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&apos;/g, "'").replace(/&nbsp;/g, ' '),
+  ).replace(/\s+/g, ' ');
+}
+
+/** Strip HTML from a dashboard description before sending to Loyverse (plain text only). */
+function toPlainText(html: string): string {
+  return normalizeDescription(html);
 }
 
 interface FieldSummary {
@@ -384,7 +397,7 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
     { key: 'name', dashVal: dp.name, loyVal: loyItem.item_name },
     { key: 'sku', dashVal: dp.sku, loyVal: getLoyverseItemSku(loyItem) },
     { key: 'price', dashVal: dpPrice, loyVal: loyPriceStr },
-    { key: 'description', dashVal: dp.description, loyVal: loyItem.description ? stripHtml(loyItem.description) : null },
+    { key: 'description', dashVal: dp.description ? normalizeDescription(dp.description) : null, loyVal: loyItem.description ? normalizeDescription(loyItem.description) : null },
   ];
 
   for (const { key, dashVal, loyVal } of fields) {
@@ -654,7 +667,7 @@ function matchLoyverseVariant(loyv: any, dpVariants: any[], loyIdx: number): any
 function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | null): object {
   const payload: any = {
     item_name: loyTruncate(product.name ?? '', LOY_MAX_NAME_LEN),
-    description: product.description ?? '',
+    description: product.description ? toPlainText(product.description) : '',
     reference_id: product.sku ?? '',
   };
 
@@ -1147,9 +1160,9 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           if (priceStatus === 'fill_dashboard') { dp.price = loyPrice; dashChanged = true; }
           // price conflicts/fills to loyverse handled in variant sync below
 
-          const descStatus = fieldStatus(dp.description, loyItem.description ? stripHtml(loyItem.description) : null);
-          if (descStatus === 'fill_dashboard') { dp.description = loyItem.description ? stripHtml(loyItem.description) : null; dashChanged = true; }
-          else if (descStatus === 'fill_loyverse' || descStatus === 'conflict') { loyChanges.description = dp.description; }
+          const descStatus = fieldStatus(dp.description ? normalizeDescription(dp.description) : null, loyItem.description ? normalizeDescription(loyItem.description) : null);
+          if (descStatus === 'fill_dashboard') { dp.description = loyItem.description ?? null; dashChanged = true; }
+          else if (descStatus === 'fill_loyverse' || descStatus === 'conflict') { loyChanges.description = dp.description ? toPlainText(dp.description) : ''; }
 
           if (!(dp as any).loyverse_id) { (dp as any).loyverse_id = loyItem.id; dashChanged = true; }
           if (!(dp as any).sync_to_loyverse) { (dp as any).sync_to_loyverse = true; dashChanged = true; }
@@ -1363,7 +1376,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           created = await Product.create({
             brand_id: brandId,
             name: loyItem.item_name,
-            description: loyItem.description ? stripHtml(loyItem.description) : null,
+            description: loyItem.description ?? null,
             sku: getLoyverseItemSku(loyItem),
             price: getLoyverseItemPrice(loyItem),
             status: 'active',
