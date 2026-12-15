@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
@@ -44,7 +44,7 @@ interface BrandSearchResult {
   imports: [CommonModule, FormsModule, PaginatedTableComponent, IconComponent],
   templateUrl: './fundraiser-access-tab.component.html',
 })
-export class FundraiserAccessTabComponent implements OnChanges {
+export class FundraiserAccessTabComponent implements OnChanges, OnDestroy {
   @Input() selectedFundraiser!: Fundraiser;
   @Input() isAdmin: boolean = false;
 
@@ -102,6 +102,10 @@ export class FundraiserAccessTabComponent implements OnChanges {
       },
       error: () => { this.brandSearchLoading = false; },
     });
+  }
+
+  ngOnDestroy(): void {
+    this.brandSearch$.complete();
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -200,7 +204,10 @@ export class FundraiserAccessTabComponent implements OnChanges {
       this.http.delete<any>(
         `${this.apiUrl}/fundraiser-access/${this.selectedFundraiser.id}/collaborators`,
         { headers: this.getHeaders(), body: { user_id: c.user_id } }
-      ).subscribe({ next: () => this.loadCollaborators() });
+      ).subscribe({
+        next: () => this.loadCollaborators(),
+        error: (err) => this.notificationService.showError(err.error?.error || 'Failed to remove collaborator.'),
+      });
     });
   }
 
@@ -299,7 +306,10 @@ export class FundraiserAccessTabComponent implements OnChanges {
       this.http.delete<any>(
         `${this.apiUrl}/fundraiser-brand-collab/${this.selectedFundraiser.id}/brand-collaborators`,
         { headers: this.getHeaders(), body: { brand_id: c.brand_id } }
-      ).subscribe({ next: () => this.loadBrandCollaborators() });
+      ).subscribe({
+        next: () => this.loadBrandCollaborators(),
+        error: (err) => this.notificationService.showError(err.error?.error || 'Failed to remove brand collaborator.'),
+      });
     });
   }
 

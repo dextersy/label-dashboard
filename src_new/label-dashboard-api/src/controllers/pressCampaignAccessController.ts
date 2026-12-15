@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import crypto from 'crypto';
-import { PressCampaignAccess, PressCampaign, User, Brand } from '../models';
+import { PressCampaignAccess, FundraiserAccess, EventAccess, PressCampaign, User, Brand } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotification } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
@@ -122,7 +122,14 @@ export const revokeCollaborator = async (req: AuthRequest, res: Response) => {
 
     const linkedUser = (access as any).user;
     if (linkedUser && !hasPassword(linkedUser)) {
-      await linkedUser.destroy();
+      const otherAccess = await Promise.all([
+        EventAccess.findOne({ where: { user_id: linkedUser.id } }),
+        PressCampaignAccess.findOne({ where: { user_id: linkedUser.id } }),
+        FundraiserAccess.findOne({ where: { user_id: linkedUser.id } }),
+      ]);
+      if (otherAccess.every(a => !a)) {
+        await linkedUser.destroy();
+      }
     }
 
     res.json({ message: 'Collaborator removed' });
@@ -238,6 +245,7 @@ export const setupInviteProfile = async (req: Request, res: Response) => {
       username: username?.trim() || user.username,
       password_hash: passwordHash,
     });
+    await user.reload();
 
     await access.update({ status: 'Accepted', invite_hash: null });
 
