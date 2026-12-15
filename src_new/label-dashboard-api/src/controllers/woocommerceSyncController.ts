@@ -367,7 +367,7 @@ function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
     { key: 'name', dashVal: dp.name, wcVal: wcp.name },
     { key: 'sku', dashVal: dp.sku, wcVal: wcp.sku },
     { key: 'price', dashVal: dpPrice, wcVal: wcPrice },
-    { key: 'description', dashVal: dp.description ?? null, wcVal: wcp.description ?? null },
+    { key: 'description', dashVal: dp.description ? normalizeWcDescription(dp.description) : null, wcVal: wcp.description ? normalizeWcDescription(wcp.description) : null },
     { key: 'status', dashVal: dpStatusWc, wcVal: wcp.status },
   ];
 
@@ -428,7 +428,7 @@ function computeCategoryFieldSummary(dc: any, wcc: any): FieldSummary {
 
   const fields: Array<{ key: string; dashVal: any; wcVal: any }> = [
     { key: 'name', dashVal: dc.name, wcVal: wcc.name },
-    { key: 'description', dashVal: dc.description ?? null, wcVal: wcc.description ?? null },
+    { key: 'description', dashVal: dc.description ? normalizeWcDescription(dc.description) : null, wcVal: wcc.description ? normalizeWcDescription(wcc.description) : null },
     { key: 'slug', dashVal: dc.slug, wcVal: wcc.slug },
   ];
 
