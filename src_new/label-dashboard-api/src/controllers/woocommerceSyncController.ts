@@ -1313,6 +1313,13 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           )).items;
         }
 
+        // If WC reports a variable product with no variations at all, it's broken data —
+        // flip it to simple so downstream logic doesn't try to sync non-existent variants.
+        if (wcp.type === 'variable' && wcVariations.length === 0) {
+          wcp.type = 'simple';
+          wcChanges.type = 'simple';
+        }
+
         // If WC has exactly 1 variation with no attribute values, it's a simple product
         // that was incorrectly created as variable. Convert it: delete the variation and
         // treat WC as simple so the dashboard is not infected with a spurious variant row.
