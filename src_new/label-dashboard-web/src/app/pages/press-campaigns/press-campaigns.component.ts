@@ -17,12 +17,13 @@ import { AdminService } from '../../services/admin.service';
 import { NotificationService } from '../../services/notification.service';
 import { PlanLimitService } from '../../services/plan-limit.service';
 import { FileUploadComponent } from '../../components/shared/file-upload/file-upload.component';
+import { PressCampaignAccessTabComponent } from './components/press-campaign-access-tab/press-campaign-access-tab.component';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-press-campaigns',
   standalone: true,
-  imports: [CommonModule, FormsModule, QuillModule, PaginatedTableComponent, BreadcrumbComponent, IconComponent, InPageNavComponent, FileUploadComponent, RouterLink],
+  imports: [CommonModule, FormsModule, QuillModule, PaginatedTableComponent, BreadcrumbComponent, IconComponent, InPageNavComponent, FileUploadComponent, RouterLink, PressCampaignAccessTabComponent],
   templateUrl: './press-campaigns.component.html',
   styleUrl: './press-campaigns.component.scss',
 })
@@ -89,6 +90,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
   // Detail/manage modal
   showDetailModal = false;
   detailCampaign: PressCampaign | null = null;
+  detailActiveTab: 'details' | 'collaborators' = 'details';
   loadingDetail = false;
   editingField: string | null = null;
   fieldOriginals: any = {};
