@@ -6,23 +6,23 @@ type AccessRole = 'viewer' | 'manager';
 
 interface PressCampaignAccessAttributes {
   campaign_id: number;
-  user_id: number | null;
+  user_id: number;
   invite_email: string;
   role: AccessRole;
   status: AccessStatus;
-  invite_hash?: string;
+  invite_hash?: string | null;
 }
 
 interface PressCampaignAccessCreationAttributes extends Optional<PressCampaignAccessAttributes,
-  'user_id' | 'role' | 'status' | 'invite_hash'> {}
+  'role' | 'status' | 'invite_hash'> {}
 
 class PressCampaignAccess extends Model<PressCampaignAccessAttributes, PressCampaignAccessCreationAttributes> implements PressCampaignAccessAttributes {
   public campaign_id!: number;
-  public user_id!: number | null;
+  public user_id!: number;
   public invite_email!: string;
   public role!: AccessRole;
   public status!: AccessStatus;
-  public invite_hash?: string;
+  public invite_hash?: string | null;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -37,7 +37,7 @@ PressCampaignAccess.init(
     },
     user_id: {
       type: DataTypes.INTEGER,
-      allowNull: true,
+      allowNull: false,
       primaryKey: true,
     },
     invite_email: {

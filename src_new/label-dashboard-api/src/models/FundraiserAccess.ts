@@ -6,23 +6,23 @@ type AccessRole = 'viewer' | 'manager';
 
 interface FundraiserAccessAttributes {
   fundraiser_id: number;
-  user_id: number | null;
+  user_id: number;
   invite_email: string;
   role: AccessRole;
   status: AccessStatus;
-  invite_hash?: string;
+  invite_hash?: string | null;
 }
 
 interface FundraiserAccessCreationAttributes extends Optional<FundraiserAccessAttributes,
-  'user_id' | 'role' | 'status' | 'invite_hash'> {}
+  'role' | 'status' | 'invite_hash'> {}
 
 class FundraiserAccess extends Model<FundraiserAccessAttributes, FundraiserAccessCreationAttributes> implements FundraiserAccessAttributes {
   public fundraiser_id!: number;
-  public user_id!: number | null;
+  public user_id!: number;
   public invite_email!: string;
   public role!: AccessRole;
   public status!: AccessStatus;
-  public invite_hash?: string;
+  public invite_hash?: string | null;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -37,7 +37,7 @@ FundraiserAccess.init(
     },
     user_id: {
       type: DataTypes.INTEGER,
-      allowNull: true,
+      allowNull: false,
       primaryKey: true,
     },
     invite_email: {

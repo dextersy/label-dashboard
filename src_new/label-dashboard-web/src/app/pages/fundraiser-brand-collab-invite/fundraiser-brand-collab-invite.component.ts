@@ -99,7 +99,7 @@ export class FundraiserBrandCollabInviteComponent implements OnInit {
       next: () => {
         this.state = 'success';
         setTimeout(() => {
-          this.router.navigate(['/campaigns/fundraisers/details']);
+          this.router.navigate(['/campaigns/fundraisers']);
         }, 1500);
       },
       error: (err) => {
