@@ -1302,14 +1302,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         const wcp = wcResult.body;
 
         const wcChanges: any = {};
-
-        // Pre-fetch the dashboard product before any WC-side decisions so we can
-        // safely check dp.has_variants in the wcIsSingleNoAttrVariant guard below.
-        let dp: any = await Product.findOne({ where: { id: match.dashboard_product_id, brand_id: brandId } });
-        if (!dp) {
-          results.errors.push(`Dashboard product #${match.dashboard_product_id} not found`);
-          continue;
-        }
+        let dp: any;
 
         // Pre-fetch WC variations before opening the transaction (external HTTP call)
         let wcVariations: any[] = [];
@@ -1323,9 +1316,9 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
         // If WC has exactly 1 variation with no attribute values, it's a simple product
         // that was incorrectly created as variable. Convert it: delete the variation and
         // treat WC as simple so the dashboard is not infected with a spurious variant row.
+        // dp.has_variants is not relevant here — the detection is purely WC-side.
         const wcIsSingleNoAttrVariant =
           wcp.type === 'variable' &&
-          !dp.has_variants &&
           wcVariations.length === 1 &&
           (wcVariations[0].attributes ?? []).length === 0;
         if (wcIsSingleNoAttrVariant) {
