@@ -292,18 +292,17 @@ export class SetProfileComponent implements OnInit, OnDestroy {
       });
     } else if (this.eventInviteHash || this.pressCampaignInviteHash || this.fundraiserInviteHash) {
       // Collaboration invite flow — update the pre-created user and accept the invite in one call
-      const profileData = {
-        invite_hash: this.eventInviteHash || this.pressCampaignInviteHash || this.fundraiserInviteHash,
+      const sharedProfileFields = {
         first_name: this.profile.first_name,
         last_name: this.profile.last_name,
         username: this.canChangeUsername ? this.profile.username : undefined,
         password: this.password,
       };
       const apiCall = this.eventInviteHash
-        ? this.apiService.setupEventInviteProfile({ event_invite_hash: this.eventInviteHash, ...profileData })
+        ? this.apiService.setupEventInviteProfile({ event_invite_hash: this.eventInviteHash, ...sharedProfileFields })
         : this.pressCampaignInviteHash
-          ? this.apiService.setupPressCampaignInviteProfile(profileData)
-          : this.apiService.setupFundraiserInviteProfile(profileData);
+          ? this.apiService.setupPressCampaignInviteProfile({ invite_hash: this.pressCampaignInviteHash, ...sharedProfileFields })
+          : this.apiService.setupFundraiserInviteProfile({ invite_hash: this.fundraiserInviteHash, ...sharedProfileFields });
       const redirectPath = this.eventInviteHash
         ? '/campaigns/events/tickets'
         : this.pressCampaignInviteHash
