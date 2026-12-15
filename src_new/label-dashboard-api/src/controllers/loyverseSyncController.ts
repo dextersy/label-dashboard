@@ -1291,20 +1291,52 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         // If we're about to push option-valued variants to an item that currently has only
         // stub variants (no option1_value), Loyverse will reject with "cannot add or delete
-        // options for an existing item with variants". Delete the stubs first.
-        if (
+        // options for an existing item with variants". You cannot delete the last variant of
+        // an item either, so the only way out is to delete the entire item and recreate it.
+        const needsRecreate =
           finalVariants.some((v: any) => v.option1_value) &&
           existingLoyVariants.length > 0 &&
-          existingLoyVariants.every((lv: any) => !lv.option1_value)
-        ) {
-          for (const stubV of existingLoyVariants) {
-            const delResult = await loyverseRequest(apiKey, 'DELETE', `/variants/${stubV.variant_id}`);
-            if (delResult.status >= 200 && delResult.status < 300) {
-              console.log(`[loyverseSync] Deleted stub variant ${stubV.variant_id} from item ${loyItem.id}`);
-            } else {
-              console.warn(`[loyverseSync] Failed to delete stub variant ${stubV.variant_id}: HTTP ${delResult.status}`);
-            }
+          existingLoyVariants.every((lv: any) => !lv.option1_value);
+
+        if (needsRecreate) {
+          console.log(`[loyverseSync] Item ${loyItem.id} has only stub variants — deleting and recreating to push option-valued variants`);
+          const delResult = await loyverseRequest(apiKey, 'DELETE', `/items/${loyItem.id}`);
+          if (delResult.status < 200 || delResult.status >= 300) {
+            const msg = delResult.body?.message || delResult.body?.error || JSON.stringify(delResult.body);
+            results.errors.push(`Failed to delete stub Loyverse item ${loyItem.id} for recreation: HTTP ${delResult.status} — ${msg}`);
+            continue;
           }
+          // Clear existing loyverse_id on dashboard product and variants
+          await Product.update({ loyverse_id: null } as any, { where: { id: dp.id } });
+          await ProductVariant.update({ loyverse_id: null } as any, { where: { product_id: dp.id } });
+
+          // Recreate the item fresh (no id in payload → Loyverse creates a new one)
+          const dpJson = (dp as any).toJSON ? (dp as any).toJSON() : dp;
+          dpJson.variants = await ProductVariant.findAll({
+            where: { product_id: dp.id },
+            include: [{ model: ProductVariantAttribute, as: 'attributeValues', include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute' }] }] }],
+          });
+          const freshPayload = buildLoyverseItemPayload(dpJson);
+          const createResult = await loyverseRequest(apiKey, 'POST', '/items', freshPayload);
+          if (createResult.status < 200 || createResult.status >= 300) {
+            const msg = createResult.body?.message || createResult.body?.error || JSON.stringify(createResult.body);
+            results.errors.push(`Failed to recreate Loyverse item for product #${dp.id}: HTTP ${createResult.status} — ${msg}`);
+          } else {
+            const newLoyItem = createResult.body;
+            await Product.update({ loyverse_id: newLoyItem.id } as any, { where: { id: dp.id } });
+            // Map variant IDs by option values
+            const newLoyVariants: any[] = newLoyItem.variants ?? [];
+            for (const nlv of newLoyVariants) {
+              if (!nlv.option1_value) continue;
+              const dv = (dpJson.variants as any[]).find((v: any, i: number) => {
+                const [o1] = getVariantOptionValues(v, i);
+                return o1 === nlv.option1_value;
+              });
+              if (dv) await ProductVariant.update({ loyverse_id: nlv.variant_id }, { where: { id: dv.id } });
+            }
+            console.log(`[loyverseSync] Recreated Loyverse item ${newLoyItem.id} for product #${dp.id}`);
+          }
+          continue;
         }
 
         // Push field changes to Loyverse
