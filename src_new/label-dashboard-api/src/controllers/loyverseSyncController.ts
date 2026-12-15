@@ -855,8 +855,12 @@ async function syncVariantsBidirectional(
 
       // Collect variant changes to push to Loyverse outside the transaction
       if (Object.keys(loyChanges).length > 1) variantLoyChanges.push(loyChanges);
+    } else if (!loyv.option1_value) {
+      // Loyverse stub variant (no option values) on a product that already has real dashboard
+      // variants — skip creating a spurious dashboard variant row for it. The stub will be
+      // replaced when the dashboard variants are pushed to Loyverse.
     } else {
-      // Loyverse-only variant: create on dashboard
+      // Loyverse-only variant with real option values: create on dashboard
       await ProductVariant.create({
         product_id: product.id,
         sku: loyv.sku || null,
@@ -1220,9 +1224,11 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           return result;
         };
 
-        // Start with matched Loyverse variants (preserve stores/stock), apply field changes
+        // Start with matched Loyverse variants (preserve stores/stock), apply field changes.
+        // Exclude stub variants (no option1_value) — these are Loyverse default simple-product
+        // placeholders that will be replaced when dashboard variants are pushed.
         const mergedVariants = existingLoyVariants
-          .filter((lv: any) => matchedLoyIds.has(lv.variant_id))
+          .filter((lv: any) => matchedLoyIds.has(lv.variant_id) && lv.option1_value)
           .map((lv: any) => {
             const changes = variantLoyChanges.find((vc: any) => vc.variant_id === lv.variant_id);
             return sanitizeLoyVariant(changes ? { ...lv, ...changes } : lv);
