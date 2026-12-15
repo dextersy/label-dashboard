@@ -685,6 +685,20 @@ export interface VariantFieldChanges {
   sku?: string | null;
   price_override?: number | null;
   status?: string;
+  image_id?: number | null;
+}
+
+/**
+ * Build a WooCommerce image payload for a variant image.
+ * Returns { id: wcId } if woocommerce_image_id is set, { src: path } for a public URL,
+ * or null if no image or the image path is localhost.
+ */
+function buildVariantImagePayload(image: any): { id: number } | { src: string } | null {
+  if (!image) return null;
+  if (image.woocommerce_image_id) return { id: image.woocommerce_image_id };
+  const path: string = image.path ?? '';
+  if (!path || path.includes('localhost') || path.includes('127.0.0.1')) return null;
+  return { src: path };
 }
 
 /**
@@ -725,6 +739,15 @@ export async function pushVariantChangesToWooCommerce(
     if ('sku' in changes) wcPayload.sku = changes.sku ?? '';
     if ('price_override' in changes) wcPayload.regular_price = changes.price_override != null ? String(changes.price_override) : '';
     if ('status' in changes) wcPayload.status = changes.status === 'active' ? 'publish' : 'draft';
+    if ('image_id' in changes) {
+      let img: any = null;
+      if (changes.image_id != null) {
+        img = await ProductImage.findByPk(changes.image_id);
+      }
+      const imgPayload = buildVariantImagePayload(img);
+      if (imgPayload) wcPayload.image = imgPayload;
+      else if (changes.image_id == null) wcPayload.image = {};
+    }
 
     const url = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
     console.log(`[inventorySync] pushing variant fields to WC variation ${wcVariantId}:`, Object.keys(wcPayload));

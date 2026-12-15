@@ -11,6 +11,7 @@ interface ProductVariantAttributes {
   status: ProductVariantStatus;
   woocommerce_id?: number | null;
   loyverse_id?: string | null;
+  image_id?: number | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -25,9 +26,11 @@ class ProductVariant extends Model<ProductVariantAttributes, ProductVariantCreat
   public status!: ProductVariantStatus;
   public woocommerce_id?: number | null;
   public loyverse_id?: string | null;
+  public image_id?: number | null;
 
   // Association properties
   public attributeValues?: any[];
+  public image?: any;
 
   public readonly created_at!: Date;
   public readonly updated_at!: Date;
@@ -70,6 +73,10 @@ ProductVariant.init(
     },
     loyverse_id: {
       type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    image_id: {
+      type: DataTypes.INTEGER,
       allowNull: true,
     },
   },

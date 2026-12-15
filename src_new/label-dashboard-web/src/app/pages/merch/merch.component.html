@@ -131,7 +131,7 @@
         <app-product-sales-tab />
       }
       @if (activeTab === 'product-variants') {
-        <app-product-variants-tab [initialProduct]="currentProduct" />
+        <app-product-variants-tab [initialProduct]="currentProduct" [productImages]="currentProduct?.images ?? []" (imagesChanged)="onGalleryImagesChanged($event)" />
       }
       @if (activeTab === 'product-inventory') {
         <app-product-inventory-tab [initialProduct]="currentProduct" />

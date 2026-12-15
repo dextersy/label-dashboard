@@ -355,6 +355,9 @@ ProductVariant.hasMany(ProductVariantAttribute, { foreignKey: 'variant_id', as: 
 ProductVariantAttribute.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
 ProductVariantAttribute.belongsTo(ProductAttributeValue, { foreignKey: 'attribute_value_id', as: 'attributeValue' });
 
+// ProductVariant image relationship
+ProductVariant.belongsTo(ProductImage, { foreignKey: 'image_id', as: 'image' });
+
 // ProductInventory variant relationship
 ProductInventory.belongsTo(ProductVariant, { foreignKey: 'variant_id', as: 'variant' });
 ProductVariant.hasMany(ProductInventory, { foreignKey: 'variant_id', as: 'inventory' });

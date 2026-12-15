@@ -58,6 +58,7 @@ export interface ProductImage {
   path: string;
   sort_order: number;
   is_primary: boolean;
+  woocommerce_image_id?: number | null;
 }
 
 export interface ProductArtistSplit {
