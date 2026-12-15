@@ -187,6 +187,13 @@ export class MerchIntegrationsComponent implements OnInit {
         data.categories.only_on_dashboard.forEach((c) => {
           if (!(c as any).is_ignored) this.selectedDashCategoriesToPush.add(c.id);
         });
+        // Auto-collapse sections that have no syncable items
+        this.wcMatchedCatCollapsed = this.syncableMatchedWcCategoriesCount === 0;
+        this.wcMatchedProdCollapsed = this.syncableMatchedWcProductsCount === 0;
+        this.wcOnlyWcCatCollapsed = this.selectedWcCategoriesToImport.size === 0;
+        this.wcOnlyWcProdCollapsed = this.selectedWcProductsToImport.size === 0;
+        this.wcOnlyDashCatCollapsed = this.selectedDashCategoriesToPush.size === 0;
+        this.wcOnlyDashProdCollapsed = this.selectedDashProductsToPush.size === 0;
       },
       error: (err) => {
         this.loadingPreview = false;
@@ -471,6 +478,19 @@ export class MerchIntegrationsComponent implements OnInit {
     );
   }
 
+  hasAnySyncableWork(preview: SyncPreview): boolean {
+    // When the ignored-items toggle is on, the user is explicitly managing the ignore list — always show the grid.
+    if (this.wcShowIgnoredItems) return true;
+    return (
+      preview.products.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
+      preview.categories.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
+      preview.products.only_on_woocommerce.some((p) => !(p as any).is_ignored) ||
+      preview.categories.only_on_woocommerce.some((c) => !(c as any).is_ignored) ||
+      preview.products.only_on_dashboard.some((p) => !(p as any).is_ignored) ||
+      preview.categories.only_on_dashboard.some((c) => !(c as any).is_ignored)
+    );
+  }
+
   isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): boolean {
     const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? []).length;
     return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
@@ -583,6 +603,13 @@ export class MerchIntegrationsComponent implements OnInit {
         data.categories.only_on_dashboard.forEach((c) => {
           if (!(c as any).is_ignored) this.selectedDashCategoriesToPushToLoyverse.add(c.id);
         });
+        // Auto-collapse sections that have no syncable items
+        this.lsMatchedCatCollapsed = this.syncableMatchedLsCategoriesCount === 0;
+        this.lsMatchedProdCollapsed = this.syncableMatchedLsProductsCount === 0;
+        this.lsOnlyLoyverseCatCollapsed = this.selectedLoyverseCategoriesToImport.size === 0;
+        this.lsOnlyLoyverseProdCollapsed = this.selectedLoyverseProductsToImport.size === 0;
+        this.lsOnlyDashCatCollapsed = this.selectedDashCategoriesToPushToLoyverse.size === 0;
+        this.lsOnlyDashProdCollapsed = this.selectedDashProductsToPushToLoyverse.size === 0;
       },
       error: (err) => {
         this.loadingLoyversePreview = false;
@@ -854,6 +881,19 @@ export class MerchIntegrationsComponent implements OnInit {
       preview.categories.matched.length > 0 ||
       preview.categories.only_on_loyverse.length > 0 ||
       preview.categories.only_on_dashboard.length > 0
+    );
+  }
+
+  hasAnyLoyverseSyncableWork(preview: LoyverseSyncPreview): boolean {
+    // When the ignored-items toggle is on, the user is explicitly managing the ignore list — always show the grid.
+    if (this.lsShowIgnoredItems) return true;
+    return (
+      preview.products.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
+      preview.categories.matched.some((m) => !this.isMatchInSync(m.field_summary)) ||
+      preview.products.only_on_loyverse.some((p) => !(p as any).is_ignored) ||
+      preview.categories.only_on_loyverse.some((c) => !(c as any).is_ignored) ||
+      preview.products.only_on_dashboard.some((p) => !(p as any).is_ignored) ||
+      preview.categories.only_on_dashboard.some((c) => !(c as any).is_ignored)
     );
   }
 

@@ -119,7 +119,7 @@
               </div>
             } @else if (preview) {
 
-              @if (!hasAnySyncWork(preview)) {
+              @if (!hasAnySyncWork(preview) || !hasAnySyncableWork(preview)) {
                 <div class="tw-text-sm tw-text-gray-500 tw-text-center tw-py-10">
                   <app-icon name="check-circle" class="tw-text-green-500 tw-w-8 tw-h-8 tw-mb-2 tw-block tw-mx-auto" />
                   Everything is up to date — no changes found.
@@ -593,7 +593,7 @@
         <div class="modal-footer">
           @if (syncStep === 'preview' && !loadingPreview) {
             <button type="button" class="btn btn-secondary" (click)="closeSyncModal()">Cancel</button>
-            @if (preview && hasAnySyncWork(preview)) {
+            @if (preview && hasAnySyncWork(preview) && hasAnySyncableWork(preview)) {
               <button type="button" class="btn btn-primary" (click)="confirmSync()" [disabled]="totalSelected === 0 && wcPendingIgnore.size === 0 && wcPendingUnignore.size === 0">
                 Confirm &amp; Sync
                 @if (totalSelected > 0) { <span class="tw-ml-1 tw-opacity-70">({{ totalSelected }})</span> }
@@ -643,7 +643,7 @@
               </div>
             } @else if (loyversePreview) {
 
-              @if (!hasAnyLoyverseSyncWork(loyversePreview)) {
+              @if (!hasAnyLoyverseSyncWork(loyversePreview) || !hasAnyLoyverseSyncableWork(loyversePreview)) {
                 <div class="tw-text-sm tw-text-gray-500 tw-text-center tw-py-10">
                   <app-icon name="check-circle" class="tw-text-green-500 tw-w-8 tw-h-8 tw-mb-2 tw-block tw-mx-auto" />
                   Everything is up to date — no changes found.
@@ -1132,7 +1132,7 @@
         <div class="modal-footer">
           @if (loyverseSyncStep === 'preview' && !loadingLoyversePreview) {
             <button type="button" class="btn btn-secondary" (click)="closeLoyverseSyncModal()">Cancel</button>
-            @if (loyversePreview && hasAnyLoyverseSyncWork(loyversePreview)) {
+            @if (loyversePreview && hasAnyLoyverseSyncWork(loyversePreview) && hasAnyLoyverseSyncableWork(loyversePreview)) {
               <button type="button" class="btn btn-primary" (click)="confirmLoyverseSync()" [disabled]="loyverseTotalSelected === 0 && lsPendingIgnore.size === 0 && lsPendingUnignore.size === 0">
                 Confirm &amp; Sync
                 @if (loyverseTotalSelected > 0) { <span class="tw-ml-1 tw-opacity-70">({{ loyverseTotalSelected }})</span> }
