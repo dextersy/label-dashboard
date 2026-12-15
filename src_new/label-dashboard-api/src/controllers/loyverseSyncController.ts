@@ -1249,8 +1249,9 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         loyChanges.variants = finalVariants;
 
-        // If new variants were added, ensure option names are set on the item
-        if (dashboardOnlyVariants.length > 0 && mergedVariants.length > 1) {
+        // Loyverse requires option1_name on the item payload whenever any variant has option1_value.
+        // Always set option names when pushing variants, not just when adding new ones.
+        if (finalVariants.some((v: any) => v.option1_value)) {
           const firstDashVariant = (allDashVariants as any[]).find((v: any) => v.id);
           if (firstDashVariant) {
             const attrs: any[] = await ProductVariantAttribute.findAll({
