@@ -345,7 +345,7 @@ function stripHtml(html: string): string {
 }
 
 function normalizeWcDescription(html: string): string {
-  return stripHtml(decodeHtmlEntities(html));
+  return stripHtml(decodeHtmlEntities(html)).replace(/\s+/g, ' ');
 }
 
 interface FieldSummary {
