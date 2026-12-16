@@ -7,9 +7,10 @@
  * System endpoint: GET /api/system/product-sync-conflicts
  *
  * Conflict types checked:
- *   - Product info: name, SKU, price, status — with actual dashboard vs external values
+ *   - Price: product-level and variant-level price conflicts
  *   - Inventory: stock quantity for simple AND variable products/variants
  *     (checked per variant at the configured sync location)
+ *   - Variants: dashboard variants missing on external platform (orphaned IDs)
  */
 
 import { Request, Response } from 'express';
@@ -166,29 +167,6 @@ function fieldConflict(dashVal: any, extVal: any): boolean {
   return String(dashVal).trim() !== String(extVal).trim();
 }
 
-function normalizeWcStatus(dashStatus: string): string {
-  return dashStatus === 'active' ? 'publish' : 'draft';
-}
-
-/** Decode common HTML entities that WooCommerce encodes in text fields (e.g. &amp; → &). */
-function decodeHtmlEntities(str: string): string {
-  return str
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ');
-}
-
-function stripHtml(str: string): string {
-  return str.replace(/<[^>]*>/g, '').trim();
-}
-
-function normalizeDescription(html: string): string {
-  return stripHtml(decodeHtmlEntities(html)).replace(/\s+/g, ' ');
-}
 
 // ---------------------------------------------------------------------------
 // Types — exported so the Lambda can type the API response
@@ -271,10 +249,9 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       },
     ],
     attributes: [
-      'id', 'name', 'description', 'sku', 'price', 'status',
+      'id', 'name', 'price',
       'woocommerce_id', 'track_inventory', 'woocommerce_inventory_location_id',
       'has_variants',
-      'woocommerce_shipping_class', 'woocommerce_tags', 'woocommerce_original_price',
     ],
   });
 
@@ -298,106 +275,27 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
 
   for (const dp of products) {
     const wcp = wcById.get(dp.woocommerce_id!);
-    if (!wcp) continue; // product missing on WC — orphan cleanup is handled by the sync job
+    if (!wcp) continue;
 
     result.total_checked++;
 
-    // --- product info conflicts ---
-    const conflicting: ConflictingField[] = [];
-
-    // Decode HTML entities from WC text fields (WC encodes & as &amp; etc.)
-    const wcName = decodeHtmlEntities(wcp.name ?? '');
-    const wcSku = decodeHtmlEntities(wcp.sku ?? '');
-
-    if (fieldConflict(dp.name, wcName)) {
-      conflicting.push({ field: 'name', dashboard_value: dp.name, external_value: wcName });
-    }
-
-    if (fieldConflict(dp.sku, wcSku)) {
-      conflicting.push({ field: 'sku', dashboard_value: dp.sku ?? null, external_value: wcSku || null });
-    }
-
-    // Description: normalize both sides (strip HTML, decode entities, collapse whitespace)
-    const wcDescription = wcp.description ? normalizeDescription(wcp.description) : null;
-    const dpDescription = dp.description ? normalizeDescription(dp.description) : null;
-    if (fieldConflict(dpDescription, wcDescription)) {
-      conflicting.push({ field: 'description', dashboard_value: dp.description ?? null, external_value: wcp.description ?? null });
-    }
-
-    // Price: WC populates wcp.price for variable products too (shows the min variation price),
-    // so we compare it against the dashboard base price for all product types.
-    const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
-    const rawWcPrice = wcp.sale_price || wcp.regular_price || wcp.price;
-    const wcPrice = rawWcPrice ? parseFloat(rawWcPrice).toFixed(2) : null;
-    if (fieldConflict(dpPrice, wcPrice)) {
-      conflicting.push({ field: 'price', dashboard_value: dpPrice, external_value: wcPrice });
-    }
-
-    const dpStatusWc = normalizeWcStatus(dp.status);
-    if (fieldConflict(dpStatusWc, wcp.status)) {
-      conflicting.push({ field: 'status', dashboard_value: dpStatusWc, external_value: wcp.status });
-    }
-
-    // Shipping class
-    const dpShipping = (dp as any).woocommerce_shipping_class ?? null;
-    const wcShipping = wcp.shipping_class || null;
-    if (fieldConflict(dpShipping, wcShipping)) {
-      conflicting.push({ field: 'shipping_class', dashboard_value: dpShipping, external_value: wcShipping });
-    }
-
-    // Tags (compare sorted name sets)
-    const dpTagNames: string[] = (() => {
-      const raw = (dp as any).woocommerce_tags;
-      if (!raw) return [];
-      try { return JSON.parse(raw); } catch { return []; }
-    })();
-    const wcTagNames: string[] = Array.isArray(wcp.tags) ? wcp.tags.map((t: any) => t.name) : [];
-    const dpTagStr = dpTagNames.slice().sort().join(',') || null;
-    const wcTagStr = wcTagNames.slice().sort().join(',') || null;
-    if (fieldConflict(dpTagStr, wcTagStr)) {
-      conflicting.push({ field: 'tags', dashboard_value: dpTagStr, external_value: wcTagStr });
-    }
-
-    // Original price (sale pricing setup)
-    const dpOriginal = (dp as any).woocommerce_original_price != null
-      ? parseFloat(String((dp as any).woocommerce_original_price)).toFixed(2)
-      : null;
-    const wcSalePrice = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
-    const wcOriginalInSale = wcSalePrice ? (wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null) : null;
-    if (fieldConflict(dpOriginal, wcOriginalInSale)) {
-      conflicting.push({ field: 'original_price', dashboard_value: dpOriginal, external_value: wcOriginalInSale });
-    }
-
-    if (conflicting.length > 0) {
-      result.product_conflicts.push({
-        product_id: dp.id,
-        product_name: dp.name,
-        external_id: dp.woocommerce_id!,
-        conflicting_fields: conflicting,
-      });
-    }
-
-    if (!dp.track_inventory || dp.woocommerce_inventory_location_id == null) continue;
-
+    // --- Price conflict (simple / non-variant products) ---
     if (!dp.has_variants) {
-      // Simple product inventory
-      if (wcp.manage_stock === true && wcp.stock_quantity != null) {
-        const invRow = await ProductInventory.findOne({
-          where: { product_id: dp.id, location_id: dp.woocommerce_inventory_location_id, variant_id: null },
-          attributes: ['quantity'],
+      const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+      const rawWcPrice = wcp.sale_price || wcp.regular_price || wcp.price;
+      const wcPrice = rawWcPrice ? parseFloat(rawWcPrice).toFixed(2) : null;
+      if (fieldConflict(dpPrice, wcPrice)) {
+        result.product_conflicts.push({
+          product_id: dp.id,
+          product_name: dp.name,
+          external_id: dp.woocommerce_id!,
+          conflicting_fields: [{ field: 'price', dashboard_value: dpPrice, external_value: wcPrice }],
         });
-        const dashQty = invRow?.quantity ?? 0;
-        const wcQty = wcp.stock_quantity as number;
-        if (dashQty !== wcQty) {
-          result.inventory_conflicts.push({
-            product_id: dp.id, product_name: dp.name,
-            variant_id: null, variant_label: null,
-            dashboard_qty: dashQty, external_qty: wcQty,
-          });
-        }
       }
-    } else {
-      // Variable product — check each variant
+    }
+
+    // --- Variable product: variant price conflicts + variant existence ---
+    if (dp.has_variants) {
       const variants: any[] = (dp as any).variants ?? [];
       if (variants.length === 0) continue;
 
@@ -407,7 +305,7 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
           wcBaseUrl, brand.woocommerce_consumer_key, brand.woocommerce_consumer_secret, dp.woocommerce_id!,
         );
       } catch {
-        continue; // skip inventory for this product on API error
+        continue;
       }
 
       const wcVarById = new Map<number, any>(wcVariations.map((v) => [v.id, v]));
@@ -415,9 +313,19 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       for (const variant of variants) {
         if (!variant.woocommerce_id) continue;
         const wcVar = wcVarById.get(variant.woocommerce_id);
-        if (!wcVar) continue;
 
-        // Price conflict check (independent of inventory tracking)
+        // Variant missing on WC
+        if (!wcVar) {
+          result.product_conflicts.push({
+            product_id: dp.id,
+            product_name: `${dp.name} — ${variant.sku ?? `Variant #${variant.id}`}`,
+            external_id: variant.woocommerce_id,
+            conflicting_fields: [{ field: 'variant', dashboard_value: 'exists', external_value: 'missing on WooCommerce' }],
+          });
+          continue;
+        }
+
+        // Variant price conflict
         const variantEffectivePrice = variant.price_override != null ? variant.price_override : dp.price;
         const variantDashPrice = variantEffectivePrice != null
           ? parseFloat(String(variantEffectivePrice)).toFixed(2)
@@ -433,7 +341,8 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
           });
         }
 
-        // Inventory conflict check
+        // Variant inventory conflict
+        if (!dp.track_inventory || dp.woocommerce_inventory_location_id == null) continue;
         if (wcVar.manage_stock !== true || wcVar.stock_quantity == null) continue;
 
         const invRow = await ProductInventory.findOne({
@@ -450,6 +359,25 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
             dashboard_qty: dashQty, external_qty: wcQty,
           });
         }
+      }
+      continue; // skip simple-product inventory block below
+    }
+
+    // --- Simple product inventory ---
+    if (!dp.track_inventory || dp.woocommerce_inventory_location_id == null) continue;
+    if (wcp.manage_stock === true && wcp.stock_quantity != null) {
+      const invRow = await ProductInventory.findOne({
+        where: { product_id: dp.id, location_id: dp.woocommerce_inventory_location_id, variant_id: null },
+        attributes: ['quantity'],
+      });
+      const dashQty = invRow?.quantity ?? 0;
+      const wcQty = wcp.stock_quantity as number;
+      if (dashQty !== wcQty) {
+        result.inventory_conflicts.push({
+          product_id: dp.id, product_name: dp.name,
+          variant_id: null, variant_label: null,
+          dashboard_qty: dashQty, external_qty: wcQty,
+        });
       }
     }
   }
@@ -487,7 +415,7 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
       },
     ],
     attributes: [
-      'id', 'name', 'sku', 'price', 'status',
+      'id', 'name', 'price',
       'loyverse_id', 'track_inventory', 'loyverse_inventory_location_id',
       'has_variants',
     ],
@@ -512,56 +440,48 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
 
     result.total_checked++;
 
-    // --- product info conflicts ---
-    const conflicting: ConflictingField[] = [];
+    const loyVariantsById = new Map<string, any>(
+      Array.isArray(loy.variants) ? loy.variants.map((v: any) => [v.id, v]) : [],
+    );
 
-    const loyName = decodeHtmlEntities(loy.item_name ?? '');
-    if (fieldConflict(dp.name, loyName)) {
-      conflicting.push({ field: 'name', dashboard_value: dp.name, external_value: loyName });
-    }
-
-    // Loyverse stores price on variants — loy.variants[0] holds the base/default price
-    // for both simple and variable products.
-    const loyDefaultVariant = Array.isArray(loy.variants) ? loy.variants[0] : null;
-    if (loyDefaultVariant) {
-      const loyPrice = loyDefaultVariant.default_price != null
-        ? parseFloat(String(loyDefaultVariant.default_price)).toFixed(2)
-        : null;
-      const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
-      if (fieldConflict(dpPrice, loyPrice)) {
-        conflicting.push({ field: 'price', dashboard_value: dpPrice, external_value: loyPrice });
+    // --- Price conflict (simple / non-variant products) ---
+    if (!dp.has_variants) {
+      const loyDefaultVariant = Array.isArray(loy.variants) ? loy.variants[0] : null;
+      if (loyDefaultVariant) {
+        const loyPrice = loyDefaultVariant.default_price != null
+          ? parseFloat(String(loyDefaultVariant.default_price)).toFixed(2)
+          : null;
+        const dpPrice = dp.price != null ? parseFloat(String(dp.price)).toFixed(2) : null;
+        if (fieldConflict(dpPrice, loyPrice)) {
+          result.product_conflicts.push({
+            product_id: dp.id,
+            product_name: dp.name,
+            external_id: dp.loyverse_id!,
+            conflicting_fields: [{ field: 'price', dashboard_value: dpPrice, external_value: loyPrice }],
+          });
+        }
       }
     }
 
-    // Loyverse only has ACTIVE / DELETED — no draft state.
-    // Only flag when Loyverse says DELETED but our product is still active.
-    if (loy.status === 'DELETED' && dp.status === 'active') {
-      conflicting.push({
-        field: 'status',
-        dashboard_value: 'active',
-        external_value: 'DELETED (removed from Loyverse)',
-      });
-    }
-
-    if (conflicting.length > 0) {
-      result.product_conflicts.push({
-        product_id: dp.id,
-        product_name: dp.name,
-        external_id: dp.loyverse_id!,
-        conflicting_fields: conflicting,
-      });
-    }
-
-    // Variant-level price conflict check for variable products (independent of inventory tracking)
+    // --- Variable product: variant price conflicts + variant existence ---
     if (dp.has_variants) {
       const variants: any[] = (dp as any).variants ?? [];
-      const loyVariantsById = new Map<string, any>(
-        Array.isArray(loy.variants) ? loy.variants.map((v: any) => [v.id, v]) : [],
-      );
       for (const variant of variants) {
         if (!variant.loyverse_id) continue;
         const loyVariantObj = loyVariantsById.get(variant.loyverse_id);
-        if (!loyVariantObj) continue;
+
+        // Variant missing on Loyverse
+        if (!loyVariantObj) {
+          result.product_conflicts.push({
+            product_id: dp.id,
+            product_name: `${dp.name} — ${variant.sku ?? `Variant #${variant.id}`}`,
+            external_id: variant.loyverse_id,
+            conflicting_fields: [{ field: 'variant', dashboard_value: 'exists', external_value: 'missing on Loyverse' }],
+          });
+          continue;
+        }
+
+        // Variant price conflict
         const variantEffectivePrice = variant.price_override != null ? variant.price_override : dp.price;
         const variantDashPrice = variantEffectivePrice != null
           ? parseFloat(String(variantEffectivePrice)).toFixed(2)
