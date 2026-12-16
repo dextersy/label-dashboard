@@ -308,6 +308,22 @@ function isEmpty(v: any): boolean {
   return v == null || v === '';
 }
 
+/** Normalized attribute key for a dashboard variant (from attributeValues). */
+function dashAttrKey(attributeValues: any[]): string {
+  return (attributeValues ?? [])
+    .map((av: any) => `${String(av.attribute?.name ?? '').toLowerCase()}:${String(av.value ?? '').toLowerCase()}`)
+    .sort()
+    .join('|');
+}
+
+/** Normalized attribute key for a WC variation (from attributes array). */
+function wcAttrKey(attributes: any[]): string {
+  return (attributes ?? [])
+    .map((a: any) => `${String(a.name ?? '').toLowerCase()}:${String(a.option ?? '').toLowerCase()}`)
+    .sort()
+    .join('|');
+}
+
 /**
  * Determine what should happen with a single field:
  * - 'fill_dashboard': WC has a value, dashboard is empty → fill dashboard from WC
@@ -454,8 +470,10 @@ function computeVariantFillsWc(dpVariants: any[], wcVariations: any[]): FieldSum
   let dataFillToWc = false;
 
   for (const wcv of wcVariations) {
+    const wcKey = wcAttrKey(wcv.attributes);
     const dpv = dpVariants.find(
-      (v: any) => v.woocommerce_id === wcv.id || (v.sku && wcv.sku && v.sku === wcv.sku),
+      (v: any) => v.woocommerce_id === wcv.id
+        || (wcKey && dashAttrKey(v.attributeValues) === wcKey),
     );
     if (!dpv) {
       // WC-only variation — needs to be created on dashboard
@@ -491,8 +509,10 @@ function computeVariantFillsWc(dpVariants: any[], wcVariations: any[]): FieldSum
 
   // Dashboard-only variants (no WC counterpart yet) → need to push to WC
   for (const dpv of dpVariants) {
+    const dpKey = dashAttrKey(dpv.attributeValues);
     const hasWcMatch = wcVariations.some(
-      (w: any) => w.id === dpv.woocommerce_id || (dpv.sku && w.sku && dpv.sku === w.sku),
+      (w: any) => w.id === dpv.woocommerce_id
+        || (dpKey && wcAttrKey(w.attributes) === dpKey),
     );
     if (!hasWcMatch) {
       dataFillToWc = true;

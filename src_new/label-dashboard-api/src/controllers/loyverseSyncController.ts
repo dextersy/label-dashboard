@@ -360,6 +360,30 @@ interface FieldSummary {
   fills_to_loyverse: string[];
 }
 
+/** Loyverse variants use `variant_id` as their UUID (not `id`). */
+function loyVariantId(loyVariant: any): string {
+  return loyVariant.variant_id ?? loyVariant.id;
+}
+
+/** Normalized attribute key for a dashboard variant (from attributeValues). */
+function dashAttrKey(attributeValues: any[]): string {
+  return (attributeValues ?? [])
+    .map((av: any) => `${String(av.attribute?.name ?? '').toLowerCase()}:${String(av.value ?? '').toLowerCase()}`)
+    .sort()
+    .join('|');
+}
+
+/** Normalized attribute key for a Loyverse variant (option values + item-level names). */
+function loyAttrKey(loyItem: any, loyVariant: any): string {
+  const pairs: string[] = [];
+  for (let n = 1; n <= 3; n++) {
+    const name = loyItem[`option${n}_name`];
+    const value = loyVariant[`option${n}_value`];
+    if (name && value) pairs.push(`${String(name).toLowerCase()}:${String(value).toLowerCase()}`);
+  }
+  return pairs.sort().join('|');
+}
+
 /**
  * Returns the price from the first variant of a Loyverse item.
  * Loyverse stores price at the variant level.
@@ -423,19 +447,17 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
     let varDataFillToLoyverse = false;
 
     for (const loyv of loyVariants) {
+      const loyId = loyVariantId(loyv);
+      const loyKey = loyAttrKey(loyItem, loyv);
       const dpv = dpVariants.find(
-        (v: any) => v.loyverse_id === loyv.id || (v.sku && loyv.reference_id && v.sku === loyv.reference_id),
+        (v: any) => v.loyverse_id === loyId
+          || (loyKey && dashAttrKey(v.attributeValues) === loyKey),
       );
       if (!dpv) {
         // Loyverse-only variant — needs to be created on dashboard
         varDataFillToDash = true;
         continue;
       }
-
-      // SKU
-      const skuStatus = fieldStatus(dpv.sku ?? null, loyv.reference_id ?? null);
-      if (skuStatus === 'fill_dashboard') varDataFillToDash = true;
-      else if (skuStatus === 'fill_loyverse') varDataFillToLoyverse = true;
 
       // Price
       const dpPrice = dpv.price_override != null ? parseFloat(String(dpv.price_override)).toFixed(2) : null;
@@ -448,8 +470,10 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
 
     // Dashboard-only variants (not yet on Loyverse) → need to push to Loyverse
     for (const dpv of dpVariants) {
+      const dpKey = dashAttrKey(dpv.attributeValues);
       const hasLoyMatch = loyVariants.some(
-        (lv: any) => lv.id === dpv.loyverse_id || (dpv.sku && lv.reference_id && dpv.sku === lv.reference_id),
+        (lv: any) => loyVariantId(lv) === dpv.loyverse_id
+          || (dpKey && loyAttrKey(loyItem, lv) === dpKey),
       );
       if (!hasLoyMatch) varDataFillToLoyverse = true;
     }
