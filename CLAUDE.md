@@ -227,6 +227,18 @@ Document key decisions, gotchas, and lessons learned here after each PR merge.
 
 ---
 
+### Merch — Variant Image Assignment (feature/variant-image-assignment, PR #85)
+- `image_id` nullable FK on `product_variant` → `product_image` (SET NULL on delete). Migration: `20261215000001-add-image-id-to-product-variant.js`. **Run before API deploy.**
+- **One image per variant** — this is correct WooCommerce behaviour. WC variations accept a single `image` object (not an array): `{ "image": { "id": 123 } }` or `{ "image": { "src": "..." } }`. Send `image: {}` to clear.
+- **`buildVariantImagePayload(image)`** in `inventorySync.ts` — returns `{ id: woocommerce_image_id }`, `{ src: path }`, or `null` for null/localhost images. Used in `pushVariantChangesToWooCommerce` and `pushFullProductToWooCommerce`. Note: `syncVariantsBidirectional` in `woocommerceSyncController.ts` has inline equivalent logic (duplication — both must be updated if the localhost-filter rule changes).
+- **Auto-save on upload** — `uploadVariantImage()` in the variants tab auto-saves the variant via `saveEditVariantImage()` (image_id-only PUT) after a successful upload. This avoids the UX trap where the image shows in the edit form but isn't persisted until Save is clicked.
+- **Bidirectional fill in Sync Now** — `syncVariantsBidirectional` fills `image_id` from WC via `product_image.woocommerce_image_id` lookup. For the preview, `computeVariantFillsWc()` is called after fetching WC variations per matched variable product in `getWoocommerceSyncPreview`. Surfaces as `variant_images` (image fills) and `variants` (sku/price/status/unmatched) in `field_summary`.
+- **Loyverse variant preview** — variant sku/price comparison added to `computeProductFieldSummary` in `loyverseSyncController.ts`. Always filter Loyverse stub variants (`option1_value` must be truthy) before comparing — stubs are Loyverse's default single-variant for simple products and must never be matched against dashboard variants.
+- **`productSyncCheckerController.ts` NOT updated** — the email conflict checker has no variant image comparison. Known gap; acceptable since email alerts for per-variant image mismatches are low-priority.
+- **WC preview latency** — the preview now fetches WC variations per matched variable product (parallel). Adds latency proportional to variable product count. Acceptable for typical catalogues.
+
+---
+
 ## Product Sync Architecture
 
 > **MANDATORY READ**: Before implementing any product sync feature, modifying any sync controller, adding a sync field, or integrating a new external platform, you **must** read this entire section in full. Do not skip ahead to the checklists — the rules and gotchas above them are required context.
