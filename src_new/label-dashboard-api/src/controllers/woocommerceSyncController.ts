@@ -897,6 +897,66 @@ async function syncVariantsFromWc(
 }
 
 // ---------------------------------------------------------------------------
+// resolveOrImportVariantImage
+// Find (or import into the gallery) a ProductImage corresponding to a WC variation image.
+// Strategy:
+//   1. Match by woocommerce_image_id
+//   2. Fall back to URL match against product_image.path
+//   3. If still nothing, create a new product_image row (import from WC)
+// ---------------------------------------------------------------------------
+
+async function resolveOrImportVariantImage(
+  productId: number,
+  wcImage: { id: number; src?: string } | null | undefined,
+  t: Transaction,
+): Promise<any | null> {
+  if (!wcImage?.id) return null;
+  const wcImageId = wcImage.id;
+  const wcSrc = wcImage.src ?? null;
+
+  // 1. Match by woocommerce_image_id
+  const byId = await ProductImage.findOne({
+    where: { product_id: productId, woocommerce_image_id: wcImageId },
+    transaction: t,
+  });
+  if (byId) return byId;
+
+  // 2. Fall back to URL match
+  if (wcSrc) {
+    const byUrl = await ProductImage.findOne({
+      where: { product_id: productId, path: wcSrc },
+      transaction: t,
+    });
+    if (byUrl) {
+      // Stamp the woocommerce_image_id now that we know it
+      await (byUrl as any).update({ woocommerce_image_id: wcImageId }, { transaction: t });
+      return byUrl;
+    }
+  }
+
+  // 3. Import the image into the gallery (create a new product_image row)
+  if (!wcSrc) return null;
+  // Don't import localhost/private URLs
+  if (wcSrc.includes('localhost') || wcSrc.includes('127.0.0.1')) return null;
+
+  const maxSortRow = await ProductImage.findOne({
+    where: { product_id: productId },
+    order: [['sort_order', 'DESC']],
+    transaction: t,
+  });
+  const nextSort = maxSortRow ? (maxSortRow as any).sort_order + 1 : 0;
+
+  const imported = await (ProductImage as any).create({
+    product_id: productId,
+    path: wcSrc,
+    woocommerce_image_id: wcImageId,
+    sort_order: nextSort,
+    is_primary: false,
+  }, { transaction: t });
+  return imported;
+}
+
+// ---------------------------------------------------------------------------
 // syncVariantsBidirectional — used for matched products (fill-only per field)
 // ---------------------------------------------------------------------------
 
@@ -977,13 +1037,10 @@ async function syncVariantsBidirectional(
       const wcImageId: number | null = wcv.image?.id ?? null;
       const dpImageWcId: number | null = variant.image?.woocommerce_image_id ?? null;
       if (!variant.image_id && wcImageId) {
-        // WC has image, dashboard doesn't → fill dashboard
-        const matchedImg = await ProductImage.findOne({
-          where: { product_id: product.id, woocommerce_image_id: wcImageId },
-          transaction: t,
-        });
+        // WC has image, dashboard doesn't → fill dashboard (import if necessary)
+        const matchedImg = await resolveOrImportVariantImage(product.id, wcv.image, t);
         if (matchedImg) {
-          variant.image_id = matchedImg.id;
+          variant.image_id = (matchedImg as any).id;
           variant.image = matchedImg;
           changed = true;
         }
@@ -1039,11 +1096,8 @@ async function syncVariantsBidirectional(
       // WC-only variation: create on dashboard
       let newImageId: number | null = null;
       if (wcv.image?.id) {
-        const matchedImg = await ProductImage.findOne({
-          where: { product_id: product.id, woocommerce_image_id: wcv.image.id },
-          transaction: t,
-        });
-        if (matchedImg) newImageId = matchedImg.id;
+        const matchedImg = await resolveOrImportVariantImage(product.id, wcv.image, t);
+        if (matchedImg) newImageId = (matchedImg as any).id;
       }
       const created = await ProductVariant.create({
         product_id: product.id,
