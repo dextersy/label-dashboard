@@ -1,25 +1,28 @@
-import { Component, OnInit, OnDestroy, Input } from '@angular/core';
+import { Component, OnInit, OnDestroy, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { Product } from '../../../models/product.model';
+import { Product, ProductImage } from '../../../models/product.model';
 import { LocationService } from '../../../services/location.service';
 import { ProductService } from '../../../services/product.service';
 import { AuthService } from '../../../services/auth.service';
 import { NotificationService } from '../../../services/notification.service';
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { FileUploadComponent } from '../../../components/shared/file-upload/file-upload.component';
 import { ProductAttribute, ProductAttributeValue, ProductVariant } from '../../../models/location.model';
 
 @Component({
   selector: 'app-product-variants-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, FileUploadComponent],
   templateUrl: './product-variants-tab.component.html',
 })
 export class ProductVariantsTabComponent implements OnInit, OnDestroy {
   @Input() initialProduct: Product | null = null;
+  @Input() productImages: ProductImage[] = [];
+  @Output() imagesChanged = new EventEmitter<ProductImage[]>();
 
   productId: number | null = null;
   hasVariants = false;
@@ -49,7 +52,8 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
     price_override: string;
     status: 'active' | 'inactive';
     selections: Record<number, number>; // attribute_id -> attribute_value_id
-  } = { sku: '', price_override: '', status: 'active', selections: {} };
+    image_id: number | null;
+  } = { sku: '', price_override: '', status: 'active', selections: {}, image_id: null };
 
   editingVariantId: number | null = null;
   editVariantForm: {
@@ -57,7 +61,13 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
     price_override: string;
     status: 'active' | 'inactive';
     selections: Record<number, number>;
-  } = { sku: '', price_override: '', status: 'active', selections: {} };
+    image_id: number | null;
+  } = { sku: '', price_override: '', status: 'active', selections: {}, image_id: null };
+
+  // Image picker state: 'new' | variantId | null
+  showImagePickerFor: 'new' | number | null = null;
+  uploadingForContext: 'new' | number | null = null;
+  variantUploadFiles: File[] | null = null;
 
   private routeSub: Subscription | null = null;
 
@@ -283,11 +293,12 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
 
   openVariantForm(): void {
     this.showVariantForm = true;
-    this.variantForm = { sku: '', price_override: '', status: 'active', selections: {} };
+    this.variantForm = { sku: '', price_override: '', status: 'active', selections: {}, image_id: null };
   }
 
   closeVariantForm(): void {
     this.showVariantForm = false;
+    this.showImagePickerFor = null;
   }
 
   createVariant(): void {
@@ -304,10 +315,12 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
       price_override: priceOverride,
       status: this.variantForm.status,
       attribute_value_ids: attributeValueIds,
+      image_id: this.variantForm.image_id,
     }).subscribe({
       next: (variant) => {
         this.variants.push(variant);
         this.showVariantForm = false;
+        this.showImagePickerFor = null;
         this.saving = false;
         this.notificationService.showSuccess('Variant created.');
       },
@@ -329,7 +342,9 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
       price_override: variant.price_override != null ? String(variant.price_override) : '',
       status: variant.status,
       selections,
+      image_id: variant.image_id ?? null,
     };
+    this.showImagePickerFor = null;
   }
 
   saveEditVariant(variant: ProductVariant): void {
@@ -346,11 +361,13 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
       price_override: priceOverride,
       status: this.editVariantForm.status,
       attribute_value_ids: attributeValueIds,
+      image_id: this.editVariantForm.image_id,
     }).subscribe({
       next: (updated) => {
         const idx = this.variants.findIndex(v => v.id === variant.id);
         if (idx >= 0) this.variants[idx] = updated;
         this.editingVariantId = null;
+        this.showImagePickerFor = null;
         this.saving = false;
         this.notificationService.showSuccess('Variant saved.');
       },
@@ -377,6 +394,106 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
         this.notificationService.showSuccess('Variant deleted.');
       },
       error: (err) => { this.notificationService.showError(err?.error?.error || 'Failed to delete variant.'); },
+    });
+  }
+
+  // --- Image picker ---
+
+  openImagePicker(context: 'new' | number): void {
+    this.showImagePickerFor = context;
+    this.variantUploadFiles = null;
+  }
+
+  closeImagePicker(): void {
+    this.showImagePickerFor = null;
+    this.variantUploadFiles = null;
+  }
+
+  selectImageForVariant(image: ProductImage): void {
+    if (this.showImagePickerFor === 'new') {
+      this.variantForm.image_id = image.id;
+    } else if (typeof this.showImagePickerFor === 'number') {
+      this.editVariantForm.image_id = image.id;
+    }
+    this.showImagePickerFor = null;
+  }
+
+  clearVariantImage(context: 'new' | 'edit'): void {
+    if (context === 'new') {
+      this.variantForm.image_id = null;
+    } else {
+      this.editVariantForm.image_id = null;
+    }
+  }
+
+  getImageById(imageId: number | null | undefined): ProductImage | undefined {
+    if (!imageId) return undefined;
+    return this.productImages.find(i => i.id === imageId);
+  }
+
+  onVariantUploadFilesSelected(files: File[]): void {
+    if (files.length > 0) this.variantUploadFiles = files;
+  }
+
+  uploadVariantImage(): void {
+    if (!this.productId || !this.variantUploadFiles || this.variantUploadFiles.length === 0) return;
+    const file = this.variantUploadFiles[0];
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      this.notificationService.showError('Invalid file type.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      this.notificationService.showError('File too large (max 10 MB).');
+      return;
+    }
+
+    const context = this.showImagePickerFor;
+    this.uploadingForContext = context;
+    this.productService.uploadImage(this.productId, file).subscribe({
+      next: (img) => {
+        const updatedImages = [...this.productImages, img];
+        this.imagesChanged.emit(updatedImages);
+        this.uploadingForContext = null;
+        this.variantUploadFiles = null;
+        this.showImagePickerFor = null;
+
+        if (context === 'new') {
+          this.variantForm.image_id = img.id;
+          this.notificationService.showSuccess('Image uploaded and assigned.');
+        } else if (typeof context === 'number') {
+          // Auto-save the variant so the image assignment persists immediately
+          const variant = this.variants.find(v => v.id === context);
+          if (variant) {
+            this.editVariantForm.image_id = img.id;
+            this.saveEditVariantImage(variant);
+          }
+        }
+      },
+      error: (err) => {
+        this.uploadingForContext = null;
+        this.notificationService.showError(err?.error?.error || 'Failed to upload image.');
+      },
+    });
+  }
+
+  /** Save only the image_id change for an existing variant (called after image upload). */
+  private saveEditVariantImage(variant: ProductVariant): void {
+    if (!this.productId || this.saving) return;
+    this.saving = true;
+    this.locationService.updateProductVariant(this.productId, variant.id, {
+      image_id: this.editVariantForm.image_id,
+    }).subscribe({
+      next: (updated) => {
+        const idx = this.variants.findIndex(v => v.id === variant.id);
+        if (idx >= 0) this.variants[idx] = updated;
+        this.saving = false;
+        this.notificationService.showSuccess('Image uploaded and saved to variant.');
+      },
+      error: (err) => {
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error || 'Image uploaded but failed to assign to variant. Click Save to retry.');
+      },
     });
   }
 

@@ -96,11 +96,11 @@ export class LocationService {
     return this.http.get<ProductVariant[]>(`${this.baseUrl}/products/${productId}/variants`, { headers: this.getAuthHeaders() });
   }
 
-  createProductVariant(productId: number, data: { sku?: string; price_override?: number | null; status?: string; attribute_value_ids: number[] }): Observable<ProductVariant> {
+  createProductVariant(productId: number, data: { sku?: string; price_override?: number | null; status?: string; attribute_value_ids: number[]; image_id?: number | null }): Observable<ProductVariant> {
     return this.http.post<ProductVariant>(`${this.baseUrl}/products/${productId}/variants`, data, { headers: this.getAuthHeaders() });
   }
 
-  updateProductVariant(productId: number, variantId: number, data: Partial<{ sku: string; price_override: number | null; status: string; attribute_value_ids: number[] }>): Observable<ProductVariant> {
+  updateProductVariant(productId: number, variantId: number, data: Partial<{ sku: string; price_override: number | null; status: string; attribute_value_ids: number[]; image_id: number | null }>): Observable<ProductVariant> {
     return this.http.put<ProductVariant>(`${this.baseUrl}/products/${productId}/variants/${variantId}`, data, { headers: this.getAuthHeaders() });
   }
 

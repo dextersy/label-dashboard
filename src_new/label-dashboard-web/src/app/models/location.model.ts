@@ -36,6 +36,8 @@ export interface ProductVariant {
   sku?: string | null;
   price_override?: number | null;
   status: 'active' | 'inactive';
+  image_id?: number | null;
+  image?: import('./product.model').ProductImage;
   attributeValues?: ProductAttributeValue[];
 }
 

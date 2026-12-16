@@ -115,6 +115,57 @@
           </div>
         </div>
 
+        <!-- Image assignment (new variant) -->
+        <div class="tw-mt-3">
+          <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Variant Image (optional)</label>
+          @if (variantForm.image_id && getImageById(variantForm.image_id); as img) {
+            <div class="tw-flex tw-items-center tw-gap-3">
+              <img [src]="img.path" alt="Variant image" class="tw-w-14 tw-h-14 tw-object-cover tw-rounded tw-border tw-border-gray-200" />
+              <div class="tw-flex tw-gap-2">
+                <button type="button" class="btn-secondary btn-sm" (click)="openImagePicker('new')">Change</button>
+                <button type="button" class="tw-text-xs tw-text-red-500 hover:tw-text-red-700" (click)="clearVariantImage('new')">Remove</button>
+              </div>
+            </div>
+          } @else {
+            <button type="button" class="btn-secondary btn-sm" (click)="openImagePicker('new')">
+              <app-icon name="image" class="tw-mr-0.5" /> Assign Image
+            </button>
+          }
+
+          <!-- Gallery picker (new variant) -->
+          @if (showImagePickerFor === 'new') {
+            <div class="tw-mt-2 tw-p-3 tw-border tw-border-gray-200 tw-rounded tw-bg-gray-50">
+              @if (productImages.length > 0) {
+                <p class="tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-2">Select from gallery:</p>
+                <div class="tw-flex tw-flex-wrap tw-gap-2 tw-mb-3">
+                  @for (img of productImages; track img.id) {
+                    <button type="button" class="tw-relative tw-rounded tw-overflow-hidden tw-border-2 tw-transition-colors"
+                      [class.tw-border-blue-500]="variantForm.image_id === img.id"
+                      [class.tw-border-transparent]="variantForm.image_id !== img.id"
+                      (click)="selectImageForVariant(img)"
+                      title="Select this image">
+                      <img [src]="img.path" alt="Gallery image" class="tw-w-14 tw-h-14 tw-object-cover" />
+                    </button>
+                  }
+                </div>
+              }
+              <p class="tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Or upload a new image:</p>
+              <div class="tw-flex tw-items-center tw-gap-2">
+                <app-file-upload
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  [multiple]="false"
+                  (fileSelected)="onVariantUploadFilesSelected([$event])" />
+                @if (variantUploadFiles && variantUploadFiles.length > 0) {
+                  <button type="button" class="btn-primary btn-sm" [disabled]="uploadingForContext === 'new'" (click)="uploadVariantImage()">
+                    @if (uploadingForContext === 'new') { Uploading… } @else { Upload }
+                  </button>
+                }
+              </div>
+              <button type="button" class="tw-text-xs tw-text-muted tw-mt-2 hover:tw-text-gray-700" (click)="closeImagePicker()">Cancel</button>
+            </div>
+          }
+        </div>
+
         <div class="tw-flex tw-gap-2 tw-mt-4">
           <button class="btn-primary btn-sm" [disabled]="saving" (click)="createVariant()">
             <app-icon name="check" class="tw-mr-0.5" /> Save Variant
@@ -139,6 +190,7 @@
         <table class="tw-w-full tw-text-sm tw-min-w-[480px]">
           <thead class="tw-bg-gray-50 tw-border-b tw-border-gray-200">
             <tr>
+              <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Image</th>
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Variant</th>
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">SKU</th>
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Price</th>
@@ -153,7 +205,7 @@
               <tr class="hover:tw-bg-gray-50 tw-transition-colors">
                 @if (editingVariantId === variant.id) {
                   <!-- Edit row -->
-                  <td colspan="4" class="tw-px-4 tw-py-4">
+                  <td colspan="5" class="tw-px-4 tw-py-4">
                     <div class="tw-mb-3">
                       @for (attr of attributes; track attr.id) {
                         <div class="tw-mb-2">
@@ -194,13 +246,71 @@
                         </select>
                       </div>
                     </div>
+                    <!-- Image assignment (edit) -->
+                    <div class="tw-mt-3">
+                      <label class="tw-block tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Variant Image (optional)</label>
+                      @if (editVariantForm.image_id && getImageById(editVariantForm.image_id); as img) {
+                        <div class="tw-flex tw-items-center tw-gap-3">
+                          <img [src]="img.path" alt="Variant image" class="tw-w-14 tw-h-14 tw-object-cover tw-rounded tw-border tw-border-gray-200" />
+                          <div class="tw-flex tw-gap-2">
+                            <button type="button" class="btn-secondary btn-sm" (click)="openImagePicker(variant.id)">Change</button>
+                            <button type="button" class="tw-text-xs tw-text-red-500 hover:tw-text-red-700" (click)="clearVariantImage('edit')">Remove</button>
+                          </div>
+                        </div>
+                      } @else {
+                        <button type="button" class="btn-secondary btn-sm" (click)="openImagePicker(variant.id)">
+                          <app-icon name="image" class="tw-mr-0.5" /> Assign Image
+                        </button>
+                      }
+
+                      <!-- Gallery picker (edit) -->
+                      @if (showImagePickerFor === variant.id) {
+                        <div class="tw-mt-2 tw-p-3 tw-border tw-border-gray-200 tw-rounded tw-bg-gray-50">
+                          @if (productImages.length > 0) {
+                            <p class="tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-2">Select from gallery:</p>
+                            <div class="tw-flex tw-flex-wrap tw-gap-2 tw-mb-3">
+                              @for (img of productImages; track img.id) {
+                                <button type="button" class="tw-relative tw-rounded tw-overflow-hidden tw-border-2 tw-transition-colors"
+                                  [class.tw-border-blue-500]="editVariantForm.image_id === img.id"
+                                  [class.tw-border-transparent]="editVariantForm.image_id !== img.id"
+                                  (click)="selectImageForVariant(img)"
+                                  title="Select this image">
+                                  <img [src]="img.path" alt="Gallery image" class="tw-w-14 tw-h-14 tw-object-cover" />
+                                </button>
+                              }
+                            </div>
+                          }
+                          <p class="tw-text-xs tw-font-medium tw-text-gray-600 tw-mb-1">Or upload a new image:</p>
+                          <div class="tw-flex tw-items-center tw-gap-2">
+                            <app-file-upload
+                              accept="image/jpeg,image/png,image/gif,image/webp"
+                              [multiple]="false"
+                              (fileSelected)="onVariantUploadFilesSelected([$event])" />
+                            @if (variantUploadFiles && variantUploadFiles.length > 0) {
+                              <button type="button" class="btn-primary btn-sm" [disabled]="uploadingForContext === variant.id" (click)="uploadVariantImage()">
+                                @if (uploadingForContext === variant.id) { Uploading… } @else { Upload }
+                              </button>
+                            }
+                          </div>
+                          <button type="button" class="tw-text-xs tw-text-muted tw-mt-2 hover:tw-text-gray-700" (click)="closeImagePicker()">Cancel</button>
+                        </div>
+                      }
+                    </div>
+
                     <div class="tw-flex tw-gap-2 tw-mt-3">
                       <button class="btn-primary btn-sm" [disabled]="saving" (click)="saveEditVariant(variant)">Save</button>
-                      <button class="btn-secondary btn-sm" (click)="editingVariantId = null">Cancel</button>
+                      <button class="btn-secondary btn-sm" (click)="editingVariantId = null; showImagePickerFor = null">Cancel</button>
                     </div>
                   </td>
                 } @else {
                   <!-- Display row -->
+                  <td class="tw-px-4 tw-py-3">
+                    @if (variant.image || getImageById(variant.image_id); as img) {
+                      <img [src]="img.path" alt="Variant" class="tw-w-10 tw-h-10 tw-object-cover tw-rounded tw-border tw-border-gray-200" />
+                    } @else {
+                      <span class="tw-text-muted tw-text-xs">—</span>
+                    }
+                  </td>
                   <td class="tw-px-4 tw-py-3 tw-font-medium tw-text-gray-900">
                     {{ getVariantLabel(variant) }}
                   </td>
