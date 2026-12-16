@@ -457,7 +457,12 @@ function computeVariantFillsWc(dpVariants: any[], wcVariations: any[]): FieldSum
     const dpv = dpVariants.find(
       (v: any) => v.woocommerce_id === wcv.id || (v.sku && wcv.sku && v.sku === wcv.sku),
     );
-    if (!dpv) continue;
+    if (!dpv) {
+      // WC-only variation — needs to be created on dashboard
+      dataFillToDash = true;
+      if (wcv.image?.id) imageFillToDash = true;
+      continue;
+    }
 
     // Image
     const dpHasImage = !!dpv.image_id;
@@ -484,12 +489,15 @@ function computeVariantFillsWc(dpVariants: any[], wcVariations: any[]): FieldSum
     else if (statusStatus === 'fill_wc') dataFillToWc = true;
   }
 
-  // Dashboard-only variants (no WC counterpart yet) with an image → need to push to WC
+  // Dashboard-only variants (no WC counterpart yet) → need to push to WC
   for (const dpv of dpVariants) {
     const hasWcMatch = wcVariations.some(
       (w: any) => w.id === dpv.woocommerce_id || (dpv.sku && w.sku && dpv.sku === w.sku),
     );
-    if (!hasWcMatch && dpv.image_id) imageFillToWc = true;
+    if (!hasWcMatch) {
+      dataFillToWc = true;
+      if (dpv.image_id) imageFillToWc = true;
+    }
   }
 
   const fills_to_dashboard: string[] = [];

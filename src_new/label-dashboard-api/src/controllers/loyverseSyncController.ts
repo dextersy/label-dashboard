@@ -426,7 +426,11 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
       const dpv = dpVariants.find(
         (v: any) => v.loyverse_id === loyv.id || (v.sku && loyv.reference_id && v.sku === loyv.reference_id),
       );
-      if (!dpv) continue;
+      if (!dpv) {
+        // Loyverse-only variant — needs to be created on dashboard
+        varDataFillToDash = true;
+        continue;
+      }
 
       // SKU
       const skuStatus = fieldStatus(dpv.sku ?? null, loyv.reference_id ?? null);
@@ -440,6 +444,14 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
       const priceStatus = fieldStatus(dpPrice, loyPrice);
       if (priceStatus === 'fill_dashboard') varDataFillToDash = true;
       else if (priceStatus === 'fill_loyverse') varDataFillToLoyverse = true;
+    }
+
+    // Dashboard-only variants (not yet on Loyverse) → need to push to Loyverse
+    for (const dpv of dpVariants) {
+      const hasLoyMatch = loyVariants.some(
+        (lv: any) => lv.id === dpv.loyverse_id || (dpv.sku && lv.reference_id && dpv.sku === lv.reference_id),
+      );
+      if (!hasLoyMatch) varDataFillToLoyverse = true;
     }
 
     if (varDataFillToDash) fills_to_dashboard.push('variants');
