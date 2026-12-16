@@ -436,6 +436,27 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
   if (!dashHasImages && loyHasImage) fills_to_dashboard.push('images');
   else if (dashHasImages && !loyHasImage) fills_to_loyverse.push('images');
 
+  // Barcode (simple products only — Loyverse stub variant carries barcode for simple items)
+  const loyRealVariants = (loyItem.variants ?? []).filter((v: any) => !!v.option1_value);
+  const dpHasRealVariants = Array.isArray(dp.variants) && dp.variants.some((v: any) => Array.isArray(v.attributeValues) && v.attributeValues.length > 0);
+  if (!dpHasRealVariants && loyRealVariants.length === 0) {
+    const loyStubVariant = (loyItem.variants ?? []).find((v: any) => !v.option1_value);
+    const loyBarcode = loyStubVariant?.barcode ?? null;
+    const barcodeStatus = fieldStatus(dp.barcode ?? null, loyBarcode);
+    if (barcodeStatus === 'fill_dashboard') fills_to_dashboard.push('barcode');
+    else if (barcodeStatus === 'fill_loyverse') fills_to_loyverse.push('barcode');
+    else if (barcodeStatus === 'conflict') conflicts.push('barcode');
+  }
+
+  // Track stock: compare dashboard track_inventory vs Loyverse track_stock.
+  // Treat false/null as equivalent (both mean "not tracking") — only flag when one side is true and the other is not.
+  const dashTrackStock = dp.track_inventory === true ? 'true' : null;
+  const loyTrackStock = loyItem.track_stock === true ? 'true' : null;
+  const trackStockStatus = fieldStatus(dashTrackStock, loyTrackStock);
+  if (trackStockStatus === 'fill_dashboard') fills_to_dashboard.push('track_stock');
+  else if (trackStockStatus === 'fill_loyverse') fills_to_loyverse.push('track_stock');
+  else if (trackStockStatus === 'conflict') conflicts.push('track_stock');
+
   // Variant-level comparison (sku and price per matched variant).
   // Exclude Loyverse stub variants (no option1_value) — these are the default single
   // variant Loyverse creates for simple products and are not real dashboard variants.
@@ -1241,9 +1262,22 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           if (!(dp as any).loyverse_id) { (dp as any).loyverse_id = loyItem.id; dashChanged = true; }
           if (!(dp as any).sync_to_loyverse) { (dp as any).sync_to_loyverse = true; dashChanged = true; }
 
-          // Barcode: pull from first Loyverse variant if dashboard product has none
-          const firstLoyVariant = (loyItem.variants ?? [])[0];
-          if (firstLoyVariant?.barcode && !(dp as any).barcode) { (dp as any).barcode = firstLoyVariant.barcode; dashChanged = true; }
+          // Barcode (simple products only): two-way sync via fieldStatus. Dashboard wins on conflict.
+          const loyRealVariantsExec = (loyItem.variants ?? []).filter((v: any) => !!v.option1_value);
+          if (loyRealVariantsExec.length === 0 && !dp.has_variants) {
+            const loyStubVariant = (loyItem.variants ?? []).find((v: any) => !v.option1_value);
+            const loyBarcode = loyStubVariant?.barcode ?? null;
+            const barcodeStatus = fieldStatus((dp as any).barcode ?? null, loyBarcode);
+            if (barcodeStatus === 'fill_dashboard') { (dp as any).barcode = loyBarcode; dashChanged = true; }
+            else if (barcodeStatus === 'fill_loyverse' || barcodeStatus === 'conflict') { (dp as any).__barcodeToLoyverse = (dp as any).barcode; }
+          }
+
+          // Track stock: dashboard always wins on conflict.
+          const dpTrackStr = dp.track_inventory === true ? 'true' : null;
+          const loyTrackStr = loyItem.track_stock === true ? 'true' : null;
+          const trackStockStatus = fieldStatus(dpTrackStr, loyTrackStr);
+          if (trackStockStatus === 'fill_dashboard') { dp.track_inventory = true; dashChanged = true; }
+          else if (trackStockStatus === 'fill_loyverse' || trackStockStatus === 'conflict') { loyChanges.track_stock = dp.track_inventory === true; }
 
           if (dashChanged) await dp.save({ transaction: t });
 
@@ -1337,6 +1371,14 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           : existingLoyVariants.map(sanitizeLoyVariant);
 
         loyChanges.variants = finalVariants;
+
+        // Inject dashboard barcode into simple product stub variant if needed
+        if ((dp as any).__barcodeToLoyverse) {
+          const stubIdx = (loyChanges.variants as any[]).findIndex((v: any) => !v.option1_value);
+          if (stubIdx >= 0) {
+            (loyChanges.variants as any[])[stubIdx] = { ...(loyChanges.variants as any[])[stubIdx], barcode: (dp as any).__barcodeToLoyverse };
+          }
+        }
 
         // Loyverse requires option1_name on the item payload whenever any variant has option1_value.
         // Always set option names when pushing variants, not just when adding new ones.

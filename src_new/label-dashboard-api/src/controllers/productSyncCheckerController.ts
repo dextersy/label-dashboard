@@ -455,7 +455,7 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
       },
     ],
     attributes: [
-      'id', 'name', 'price',
+      'id', 'name', 'price', 'barcode',
       'loyverse_id', 'track_inventory', 'loyverse_inventory_location_id',
       'has_variants',
     ],
@@ -502,6 +502,35 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
           });
         }
       }
+    }
+
+    // --- Barcode conflict (simple products only) ---
+    if (!dp.has_variants) {
+      const loyStubVariant = Array.isArray(loy.variants) ? loy.variants.find((v: any) => !v.option1_value) : null;
+      if (loyStubVariant) {
+        const dpBarcode = (dp as any).barcode ?? null;
+        const loyBarcode = loyStubVariant.barcode ?? null;
+        if (fieldConflict(dpBarcode, loyBarcode)) {
+          result.product_conflicts.push({
+            product_id: dp.id,
+            product_name: dp.name,
+            external_id: dp.loyverse_id!,
+            conflicting_fields: [{ field: 'barcode', dashboard_value: dpBarcode, external_value: loyBarcode }],
+          });
+        }
+      }
+    }
+
+    // --- Track stock conflict ---
+    const dpTrackStock = dp.track_inventory === true;
+    const loyTrackStock = loy.track_stock === true;
+    if (dpTrackStock !== loyTrackStock) {
+      result.product_conflicts.push({
+        product_id: dp.id,
+        product_name: dp.name,
+        external_id: dp.loyverse_id!,
+        conflicting_fields: [{ field: 'track_stock', dashboard_value: String(dpTrackStock), external_value: String(loyTrackStock) }],
+      });
     }
 
     // --- Variable product: variant price conflicts + variant existence ---
