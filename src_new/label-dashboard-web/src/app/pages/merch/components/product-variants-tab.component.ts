@@ -448,24 +448,51 @@ export class ProductVariantsTabComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.uploadingForContext = this.showImagePickerFor;
+    const context = this.showImagePickerFor;
+    this.uploadingForContext = context;
     this.productService.uploadImage(this.productId, file).subscribe({
       next: (img) => {
         const updatedImages = [...this.productImages, img];
         this.imagesChanged.emit(updatedImages);
-        if (this.uploadingForContext === 'new') {
-          this.variantForm.image_id = img.id;
-        } else if (typeof this.uploadingForContext === 'number') {
-          this.editVariantForm.image_id = img.id;
-        }
         this.uploadingForContext = null;
         this.variantUploadFiles = null;
         this.showImagePickerFor = null;
-        this.notificationService.showSuccess('Image uploaded and assigned.');
+
+        if (context === 'new') {
+          this.variantForm.image_id = img.id;
+          this.notificationService.showSuccess('Image uploaded and assigned.');
+        } else if (typeof context === 'number') {
+          // Auto-save the variant so the image assignment persists immediately
+          const variant = this.variants.find(v => v.id === context);
+          if (variant) {
+            this.editVariantForm.image_id = img.id;
+            this.saveEditVariantImage(variant);
+          }
+        }
       },
       error: (err) => {
         this.uploadingForContext = null;
         this.notificationService.showError(err?.error?.error || 'Failed to upload image.');
+      },
+    });
+  }
+
+  /** Save only the image_id change for an existing variant (called after image upload). */
+  private saveEditVariantImage(variant: ProductVariant): void {
+    if (!this.productId || this.saving) return;
+    this.saving = true;
+    this.locationService.updateProductVariant(this.productId, variant.id, {
+      image_id: this.editVariantForm.image_id,
+    }).subscribe({
+      next: (updated) => {
+        const idx = this.variants.findIndex(v => v.id === variant.id);
+        if (idx >= 0) this.variants[idx] = updated;
+        this.saving = false;
+        this.notificationService.showSuccess('Image uploaded and saved to variant.');
+      },
+      error: (err) => {
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error || 'Image uploaded but failed to assign to variant. Click Save to retry.');
       },
     });
   }
