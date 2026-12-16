@@ -868,7 +868,11 @@ async function syncVariantsBidirectional(
     attrByName.set(attrName.toLowerCase(), { attr, valueMap });
   }
 
-  const existingVariants: any[] = await ProductVariant.findAll({ where: { product_id: product.id }, transaction: t });
+  const existingVariants: any[] = await ProductVariant.findAll({
+    where: { product_id: product.id },
+    include: [{ model: ProductImage, as: 'image', attributes: ['id', 'path', 'woocommerce_image_id'], required: false }],
+    transaction: t,
+  });
   const matchedDashVarIds = new Set<number>();
 
   // Process WC variations
@@ -900,6 +904,31 @@ async function syncVariantsBidirectional(
       else if (statusStatus === 'fill_wc' || statusStatus === 'conflict') { wcChanges.status = normalizeStatus(variant.status); }
 
       if (!variant.woocommerce_id) { variant.woocommerce_id = wcv.id; changed = true; }
+
+      // Variant image fill (bidirectional)
+      const wcImageId: number | null = wcv.image?.id ?? null;
+      const dpImageWcId: number | null = variant.image?.woocommerce_image_id ?? null;
+      if (!variant.image_id && wcImageId) {
+        // WC has image, dashboard doesn't → fill dashboard
+        const matchedImg = await ProductImage.findOne({
+          where: { product_id: product.id, woocommerce_image_id: wcImageId },
+          transaction: t,
+        });
+        if (matchedImg) {
+          variant.image_id = matchedImg.id;
+          variant.image = matchedImg;
+          changed = true;
+        }
+      } else if (variant.image_id && !wcImageId) {
+        // Dashboard has image, WC doesn't → fill WC
+        if (variant.image) {
+          if (dpImageWcId) {
+            wcChanges.image = { id: dpImageWcId };
+          } else if (variant.image.path && !variant.image.path.includes('localhost') && !variant.image.path.includes('127.0.0.1')) {
+            wcChanges.image = { src: variant.image.path };
+          }
+        }
+      }
 
       if (changed) await variant.save({ transaction: t });
 
@@ -940,12 +969,21 @@ async function syncVariantsBidirectional(
       }
     } else {
       // WC-only variation: create on dashboard
+      let newImageId: number | null = null;
+      if (wcv.image?.id) {
+        const matchedImg = await ProductImage.findOne({
+          where: { product_id: product.id, woocommerce_image_id: wcv.image.id },
+          transaction: t,
+        });
+        if (matchedImg) newImageId = matchedImg.id;
+      }
       const created = await ProductVariant.create({
         product_id: product.id,
         sku: wcv.sku || null,
         price_override: wcv.price ? parseFloat(wcv.price) : null,
         status: wcv.status === 'publish' ? 'active' : 'inactive',
         woocommerce_id: wcv.id,
+        image_id: newImageId,
       } as any, { transaction: t });
 
       const newAvIds: number[] = [];
@@ -984,11 +1022,20 @@ async function syncVariantsBidirectional(
         option: va.attributeValue?.value ?? '',
       }));
 
+      const dvImage = dv.image;
+      const dvImagePayload = dvImage
+        ? (dvImage.woocommerce_image_id
+          ? { id: dvImage.woocommerce_image_id }
+          : (dvImage.path && !dvImage.path.includes('localhost') && !dvImage.path.includes('127.0.0.1')
+            ? { src: dvImage.path }
+            : null))
+        : null;
       const dvPayload: any = {
         sku: dv.sku ?? '',
         status: normalizeStatus(dv.status ?? 'active'),
         attributes: attrs,
         ...buildVariantPricePayload(dv, product),
+        ...(dvImagePayload ? { image: dvImagePayload } : {}),
       };
       if (trackInventory && syncLocationId != null) {
         const dvQty = await getInventoryQty(product.id, syncLocationId, dv.id);
