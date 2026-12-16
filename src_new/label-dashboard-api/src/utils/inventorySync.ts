@@ -1236,10 +1236,13 @@ export async function pushFullProductToWooCommerce(productId: number): Promise<v
       include: [
         {
           model: ProductVariant, as: 'variants',
-          include: [{
-            model: ProductVariantAttribute, as: 'variantAttributes',
-            include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
-          }],
+          include: [
+            {
+              model: ProductVariantAttribute, as: 'variantAttributes',
+              include: [{ model: ProductAttributeValue, as: 'attributeValue', include: [{ model: ProductAttribute, as: 'attribute', attributes: ['id', 'name'] }] }],
+            },
+            { model: ProductImage, as: 'image', attributes: ['id', 'path', 'woocommerce_image_id'], required: false },
+          ],
         },
       ],
     });
@@ -1275,6 +1278,7 @@ export async function pushFullProductToWooCommerce(productId: number): Promise<v
       const pushedWcVarIds = new Set<number>();
 
       for (const dv of dp.variants) {
+        const varImagePayload = buildVariantImagePayload(dv.image);
         const varPayload: any = {
           sku: dv.sku ?? '',
           regular_price: dv.price_override != null ? String(dv.price_override) : (dp.price != null ? String(dp.price) : ''),
@@ -1283,6 +1287,7 @@ export async function pushFullProductToWooCommerce(productId: number): Promise<v
             name: va.attributeValue?.attribute?.name ?? 'Attribute',
             option: va.attributeValue?.value ?? '',
           })),
+          ...(varImagePayload ? { image: varImagePayload } : {}),
         };
 
         if (dv.woocommerce_id) {

@@ -154,7 +154,7 @@
                 <app-file-upload
                   accept="image/jpeg,image/png,image/gif,image/webp"
                   [multiple]="false"
-                  (filesSelected)="onVariantUploadFilesSelected($event)" />
+                  (fileSelected)="onVariantUploadFilesSelected([$event])" />
                 @if (variantUploadFiles && variantUploadFiles.length > 0) {
                   <button type="button" class="btn-primary btn-sm" [disabled]="uploadingForContext === 'new'" (click)="uploadVariantImage()">
                     @if (uploadingForContext === 'new') { Uploading… } @else { Upload }
