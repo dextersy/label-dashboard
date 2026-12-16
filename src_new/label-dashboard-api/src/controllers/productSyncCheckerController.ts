@@ -334,6 +334,20 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       }
     }
 
+    // --- manage_stock conflict (simple products only) ---
+    if (!dp.has_variants && wcp.type !== 'variable') {
+      const dpManageStock = dp.track_inventory === true;
+      const wcManageStock = wcp.manage_stock === true;
+      if (dpManageStock !== wcManageStock) {
+        result.product_conflicts.push({
+          product_id: dp.id,
+          product_name: dp.name,
+          external_id: dp.woocommerce_id!,
+          conflicting_fields: [{ field: 'manage_stock', dashboard_value: String(dpManageStock), external_value: String(wcManageStock) }],
+        });
+      }
+    }
+
     // --- Variable product: variant price conflicts + variant existence ---
     if (dp.has_variants) {
       const variants: any[] = (dp as any).variants ?? [];
