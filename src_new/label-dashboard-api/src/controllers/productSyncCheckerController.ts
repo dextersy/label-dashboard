@@ -167,6 +167,10 @@ function fieldConflict(dashVal: any, extVal: any): boolean {
   return String(dashVal).trim() !== String(extVal).trim();
 }
 
+function normalizeWcStatus(dashStatus: string): string {
+  return dashStatus === 'active' ? 'publish' : 'draft';
+}
+
 
 // ---------------------------------------------------------------------------
 // Types — exported so the Lambda can type the API response
@@ -249,9 +253,10 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
       },
     ],
     attributes: [
-      'id', 'name', 'price',
+      'id', 'name', 'price', 'status',
       'woocommerce_id', 'track_inventory', 'woocommerce_inventory_location_id',
       'has_variants',
+      'woocommerce_shipping_class', 'woocommerce_original_price',
     ],
   });
 
@@ -278,6 +283,41 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     if (!wcp) continue;
 
     result.total_checked++;
+
+    // --- Product-level conflicts (all product types) ---
+    const productConflicts: ConflictingField[] = [];
+
+    // Status — draft products are unpurchasable on WC
+    const dpStatusWc = normalizeWcStatus(dp.status);
+    if (fieldConflict(dpStatusWc, wcp.status)) {
+      productConflicts.push({ field: 'status', dashboard_value: dpStatusWc, external_value: wcp.status });
+    }
+
+    // Shipping class — affects shipping rate at checkout
+    const dpShipping = (dp as any).woocommerce_shipping_class ?? null;
+    const wcShipping = wcp.shipping_class || null;
+    if (fieldConflict(dpShipping, wcShipping)) {
+      productConflicts.push({ field: 'shipping_class', dashboard_value: dpShipping, external_value: wcShipping });
+    }
+
+    // Original price (sale pricing) — affects what customer pays
+    const dpOriginal = (dp as any).woocommerce_original_price != null
+      ? parseFloat(String((dp as any).woocommerce_original_price)).toFixed(2)
+      : null;
+    const wcSalePrice = wcp.sale_price ? parseFloat(wcp.sale_price).toFixed(2) : null;
+    const wcOriginalInSale = wcSalePrice ? (wcp.regular_price ? parseFloat(wcp.regular_price).toFixed(2) : null) : null;
+    if (fieldConflict(dpOriginal, wcOriginalInSale)) {
+      productConflicts.push({ field: 'original_price', dashboard_value: dpOriginal, external_value: wcOriginalInSale });
+    }
+
+    if (productConflicts.length > 0) {
+      result.product_conflicts.push({
+        product_id: dp.id,
+        product_name: dp.name,
+        external_id: dp.woocommerce_id!,
+        conflicting_fields: productConflicts,
+      });
+    }
 
     // --- Price conflict (simple / non-variant products) ---
     if (!dp.has_variants) {
