@@ -928,8 +928,8 @@ async function resolveOrImportVariantImage(
       transaction: t,
     });
     if (byUrl) {
-      // Stamp the woocommerce_image_id now that we know it
-      await (byUrl as any).update({ woocommerce_image_id: wcImageId }, { transaction: t });
+      // Stamp the woocommerce_image_id now that we know it (best-effort, non-fatal)
+      try { await (byUrl as any).update({ woocommerce_image_id: wcImageId }, { transaction: t }); } catch (_) { /* ignore */ }
       return byUrl;
     }
   }
@@ -939,21 +939,26 @@ async function resolveOrImportVariantImage(
   // Don't import localhost/private URLs
   if (wcSrc.includes('localhost') || wcSrc.includes('127.0.0.1')) return null;
 
-  const maxSortRow = await ProductImage.findOne({
-    where: { product_id: productId },
-    order: [['sort_order', 'DESC']],
-    transaction: t,
-  });
-  const nextSort = maxSortRow ? (maxSortRow as any).sort_order + 1 : 0;
+  // Run outside the transaction so a failure here doesn't roll back the whole product sync
+  try {
+    const maxSortRow = await ProductImage.findOne({
+      where: { product_id: productId },
+      order: [['sort_order', 'DESC']],
+    });
+    const nextSort = maxSortRow ? (maxSortRow as any).sort_order + 1 : 0;
 
-  const imported = await (ProductImage as any).create({
-    product_id: productId,
-    path: wcSrc,
-    woocommerce_image_id: wcImageId,
-    sort_order: nextSort,
-    is_primary: false,
-  }, { transaction: t });
-  return imported;
+    const imported = await (ProductImage as any).create({
+      product_id: productId,
+      path: wcSrc,
+      woocommerce_image_id: wcImageId,
+      sort_order: nextSort,
+      is_primary: false,
+    });
+    return imported;
+  } catch (e) {
+    console.warn(`[resolveOrImportVariantImage] Could not import WC image ${wcImageId} (${wcSrc}) into gallery for product ${productId}:`, e);
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
