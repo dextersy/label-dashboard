@@ -434,6 +434,17 @@ function computeProductFieldSummary(dp: any, wcp: any): FieldSummary {
   else if (originalStatus === 'fill_wc') fills_to_wc.push('original_price');
   else if (originalStatus === 'conflict') conflicts.push('original_price');
 
+  // manage_stock (simple products only — variable products always have manage_stock:false at the
+  // product level; stock is managed per-variation there, so comparing here would always be a false conflict)
+  if (!dp.has_variants && wcp.type !== 'variable') {
+    const dashManageStock = dp.track_inventory === true ? 'true' : null;
+    const wcManageStock = wcp.manage_stock === true ? 'true' : null;
+    const manageStockStatus = fieldStatus(dashManageStock, wcManageStock);
+    if (manageStockStatus === 'fill_dashboard') fills_to_dashboard.push('manage_stock');
+    else if (manageStockStatus === 'fill_wc') fills_to_wc.push('manage_stock');
+    else if (manageStockStatus === 'conflict') conflicts.push('manage_stock');
+  }
+
   return { conflicts, fills_to_dashboard, fills_to_wc };
 }
 
@@ -1649,6 +1660,16 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
           if (!dp.woocommerce_id) { dp.woocommerce_id = wcp.id; dashChanged = true; }
           if (!dp.sync_to_woocommerce) { dp.sync_to_woocommerce = true; dashChanged = true; }
+
+          // manage_stock fill to dashboard (simple products only).
+          // fill_wc / conflict are handled post-transaction by the manage_stock block below.
+          if (!dp.has_variants && wcp.type !== 'variable') {
+            const manageStockStatus = fieldStatus(
+              dp.track_inventory === true ? 'true' : null,
+              wcp.manage_stock === true ? 'true' : null,
+            );
+            if (manageStockStatus === 'fill_dashboard') { dp.track_inventory = true; dashChanged = true; }
+          }
 
           if (dashChanged) await dp.save({ transaction: t });
 
