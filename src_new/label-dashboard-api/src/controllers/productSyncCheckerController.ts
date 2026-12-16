@@ -483,6 +483,12 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
     const loyVariantsById = new Map<string, any>(
       Array.isArray(loy.variants) ? loy.variants.map((v: any) => [v.id, v]) : [],
     );
+    // Secondary index by reference_id (SKU) — mirrors the fallback matching in the sync controller
+    const loyVariantsByRefId = new Map<string, any>(
+      Array.isArray(loy.variants)
+        ? loy.variants.filter((v: any) => v.reference_id).map((v: any) => [v.reference_id, v])
+        : [],
+    );
 
     // --- Price conflict (simple / non-variant products) ---
     if (!dp.has_variants) {
@@ -508,7 +514,8 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
       const variants: any[] = (dp as any).variants ?? [];
       for (const variant of variants) {
         if (!variant.loyverse_id) continue;
-        const loyVariantObj = loyVariantsById.get(variant.loyverse_id);
+        const loyVariantObj = loyVariantsById.get(variant.loyverse_id)
+          ?? (variant.sku ? loyVariantsByRefId.get(variant.sku) : undefined);
 
         // Variant missing on Loyverse
         if (!loyVariantObj) {
