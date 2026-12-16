@@ -412,6 +412,40 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
   if (!dashHasImages && loyHasImage) fills_to_dashboard.push('images');
   else if (dashHasImages && !loyHasImage) fills_to_loyverse.push('images');
 
+  // Variant-level comparison (sku and price per matched variant).
+  // Exclude Loyverse stub variants (no option1_value) — these are the default single
+  // variant Loyverse creates for simple products and are not real dashboard variants.
+  const dpVariants: any[] = Array.isArray(dp.variants) ? dp.variants : [];
+  const loyVariants: any[] = (Array.isArray(loyItem.variants) ? loyItem.variants : [])
+    .filter((v: any) => !!v.option1_value);
+  if (dpVariants.length > 0 && loyVariants.length > 0) {
+    let varDataFillToDash = false;
+    let varDataFillToLoyverse = false;
+
+    for (const loyv of loyVariants) {
+      const dpv = dpVariants.find(
+        (v: any) => v.loyverse_id === loyv.id || (v.sku && loyv.reference_id && v.sku === loyv.reference_id),
+      );
+      if (!dpv) continue;
+
+      // SKU
+      const skuStatus = fieldStatus(dpv.sku ?? null, loyv.reference_id ?? null);
+      if (skuStatus === 'fill_dashboard') varDataFillToDash = true;
+      else if (skuStatus === 'fill_loyverse') varDataFillToLoyverse = true;
+
+      // Price
+      const dpPrice = dpv.price_override != null ? parseFloat(String(dpv.price_override)).toFixed(2) : null;
+      const loyRaw = loyv.default_price ?? loyv.price;
+      const loyPrice = loyRaw != null && parseFloat(loyRaw) > 0 ? parseFloat(loyRaw).toFixed(2) : null;
+      const priceStatus = fieldStatus(dpPrice, loyPrice);
+      if (priceStatus === 'fill_dashboard') varDataFillToDash = true;
+      else if (priceStatus === 'fill_loyverse') varDataFillToLoyverse = true;
+    }
+
+    if (varDataFillToDash) fills_to_dashboard.push('variants');
+    if (varDataFillToLoyverse) fills_to_loyverse.push('variants');
+  }
+
   return { conflicts, fills_to_dashboard, fills_to_loyverse };
 }
 

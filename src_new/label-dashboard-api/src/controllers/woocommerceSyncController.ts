@@ -442,6 +442,66 @@ function computeCategoryFieldSummary(dc: any, wcc: any): FieldSummary {
   return { conflicts, fills_to_dashboard, fills_to_wc };
 }
 
+/**
+ * Compute variant-level fills for a matched product pair.
+ * Compares sku, price, status, and image_id across matched variants.
+ * Returns fills to merge into the product's field_summary.
+ */
+function computeVariantFillsWc(dpVariants: any[], wcVariations: any[]): FieldSummary {
+  let imageFillToDash = false;
+  let imageFillToWc = false;
+  let dataFillToDash = false;
+  let dataFillToWc = false;
+
+  for (const wcv of wcVariations) {
+    const dpv = dpVariants.find(
+      (v: any) => v.woocommerce_id === wcv.id || (v.sku && wcv.sku && v.sku === wcv.sku),
+    );
+    if (!dpv) continue;
+
+    // Image
+    const dpHasImage = !!dpv.image_id;
+    const wcHasImage = !!wcv.image?.id;
+    if (!dpHasImage && wcHasImage) imageFillToDash = true;
+    else if (dpHasImage && !wcHasImage) imageFillToWc = true;
+
+    // SKU
+    const skuStatus = fieldStatus(dpv.sku ?? null, wcv.sku ?? null);
+    if (skuStatus === 'fill_dashboard') dataFillToDash = true;
+    else if (skuStatus === 'fill_wc') dataFillToWc = true;
+
+    // Price
+    const dpPrice = dpv.price_override != null ? parseFloat(String(dpv.price_override)).toFixed(2) : null;
+    const wcPrice = wcv.price ? parseFloat(wcv.price).toFixed(2) : null;
+    const priceStatus = fieldStatus(dpPrice, wcPrice);
+    if (priceStatus === 'fill_dashboard') dataFillToDash = true;
+    else if (priceStatus === 'fill_wc') dataFillToWc = true;
+
+    // Status
+    const dpStatusWc = dpv.status ? normalizeStatus(dpv.status) : null;
+    const statusStatus = fieldStatus(dpStatusWc, wcv.status ?? null);
+    if (statusStatus === 'fill_dashboard') dataFillToDash = true;
+    else if (statusStatus === 'fill_wc') dataFillToWc = true;
+  }
+
+  // Dashboard-only variants (no WC counterpart yet) with an image → need to push to WC
+  for (const dpv of dpVariants) {
+    const hasWcMatch = wcVariations.some(
+      (w: any) => w.id === dpv.woocommerce_id || (dpv.sku && w.sku && dpv.sku === w.sku),
+    );
+    if (!hasWcMatch && dpv.image_id) imageFillToWc = true;
+  }
+
+  const fills_to_dashboard: string[] = [];
+  const fills_to_wc: string[] = [];
+  if (imageFillToDash) fills_to_dashboard.push('variant_images');
+  if (imageFillToWc) fills_to_wc.push('variant_images');
+  if (dataFillToDash) fills_to_dashboard.push('variants');
+  if (dataFillToWc) fills_to_wc.push('variants');
+
+  return { conflicts: [], fills_to_dashboard, fills_to_wc };
+}
+
 // ---------------------------------------------------------------------------
 // Product matching
 // ---------------------------------------------------------------------------
@@ -1147,9 +1207,42 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       warnings.push(`Only the first ${WC_PAGE_LIMIT} WooCommerce categories were loaded. Some categories may not appear in the preview.`);
     }
 
+    const matchResult = matchProducts(filteredDashProducts, filteredWcProducts);
+
+    // Fetch WC variations for matched variable products to preview variant-level fills
+    const variationsMap = new Map<number, any[]>();
+    const variablePairs = matchResult.matched.filter(
+      (m) => m.dashboard_product.has_variants || m.wc_product.type === 'variable',
+    );
+    if (variablePairs.length > 0) {
+      await Promise.all(variablePairs.map(async (pair) => {
+        const result = await fetchAllWcPages(
+          `${storeUrl}/wp-json/wc/v3/products/${pair.wc_product.id}/variations`,
+          woocommerce_consumer_key, woocommerce_consumer_secret,
+        );
+        variationsMap.set(pair.wc_product.id, result.items);
+      }));
+    }
+
+    // Enrich field summaries with variant fills
+    const enrichedMatched = matchResult.matched.map((m) => {
+      const wcVariations = variationsMap.get(m.wc_product.id);
+      if (!wcVariations || wcVariations.length === 0) return m;
+      const varFills = computeVariantFillsWc(m.dashboard_product.variants ?? [], wcVariations);
+      if (varFills.fills_to_dashboard.length === 0 && varFills.fills_to_wc.length === 0) return m;
+      return {
+        ...m,
+        field_summary: {
+          conflicts: [...m.field_summary.conflicts, ...varFills.conflicts],
+          fills_to_dashboard: [...m.field_summary.fills_to_dashboard, ...varFills.fills_to_dashboard],
+          fills_to_wc: [...m.field_summary.fills_to_wc, ...varFills.fills_to_wc],
+        },
+      };
+    });
+
     return res.json({
       warnings,
-      products: matchProducts(filteredDashProducts, filteredWcProducts),
+      products: { ...matchResult, matched: enrichedMatched },
       categories: matchCategories(filteredDashCategories, filteredWcCategories),
     });
   } catch (err: any) {

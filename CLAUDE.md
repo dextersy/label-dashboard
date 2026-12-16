@@ -257,7 +257,8 @@ Sync is bidirectional between the dashboard and each external platform. The dash
 3. Load `SyncIgnoreExternal` records (user-dismissed items)
 4. 3-pass match: `external_id` → exact SKU → fuzzy name (Levenshtein)
 5. `computeProductFieldSummary(dp, externalProduct)` per matched pair → `FieldSummary`
-6. Return: `matched[]`, `only_on_dashboard[]`, `only_on_external[]`, `warnings[]`
+6. **Variant-level preview (mandatory)**: For WC, fetch variations per matched variable product (in parallel) and merge `computeVariantFillsWc()` into the product's `field_summary`. For Loyverse, variant data is embedded in the item — `computeProductFieldSummary` handles it directly (filtering out stub variants with no `option1_value`). The UI must show variant fills so users know a product needs syncing due to variant differences.
+7. Return: `matched[]`, `only_on_dashboard[]`, `only_on_external[]`, `warnings[]`
 
 #### Phase 2 — Execute (`executeXxxSync`)
 1. Sync categories first (product category links depend on them)
@@ -402,6 +403,8 @@ Use this when adding any new field to the WC or Loyverse sync:
 - [ ] Add field to `buildWcProductPayload()` / `buildLoyverseItemPayload()` outbound payload
 - [ ] Store returned external value on the dashboard model (transaction)
 - [ ] Add migration for any new DB column (`YYYYMMDD000001-description.js`)
+- [ ] **If the field is variant-level (WC)**: add it to `computeVariantFillsWc()` so it appears in the preview. WC variations are fetched per matched variable product in `getWoocommerceSyncPreview` and merged into the product's `field_summary`.
+- [ ] **If the field is variant-level (Loyverse)**: add it to the variant comparison block inside `computeProductFieldSummary()` in `loyverseSyncController.ts`. Always filter out stub variants (`loyVariant.option1_value` must be truthy) before comparing.
 
 **Conflict checker (`productSyncCheckerController.ts`):**
 - [ ] Add same field comparison in its own `computeProductFieldSummary()` (not shared!)
