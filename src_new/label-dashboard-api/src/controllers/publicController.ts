@@ -10,6 +10,7 @@ import { sendEmail, sendArtistRegistrationNotification, sendTicketAdminNotificat
 import { getBrandAdminUserIds, createNotificationsForUsers } from '../utils/notificationService';
 import { getEventDisplayPriceSync } from '../utils/eventPriceUtils';
 import { resolveEventCloseTime } from '../utils/eventCloseTime';
+import { getRecommendedEventsForEvent } from '../utils/eventRecommendations';
 import { Op, fn, col, literal } from 'sequelize';
 import jwt from 'jsonwebtoken';
 import PDFDocument from 'pdfkit';
@@ -807,6 +808,7 @@ export const buyTicket = async (req: Request, res: Response) => {
 
       // Send ticket email immediately
       try {
+        const emailRecommendations = await getRecommendedEventsForEvent(eventIdNum).catch(() => []);
         await sendTicketEmail(
           {
             email_address: ticket.email_address,
@@ -836,7 +838,8 @@ export const buyTicket = async (req: Request, res: Response) => {
           {
             brand_name: event.brand?.brand_name
           },
-          event.brand_id
+          event.brand_id,
+          emailRecommendations
         );
       } catch (emailError) {
         console.error('Failed to send free ticket email:', emailError);
@@ -2336,6 +2339,33 @@ export const getEventsByTag = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('getEventsByTag error:', error);
     return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// Get event recommendations for a given event (same city, ≥2 matching tags)
+export const getEventRecommendations = async (req: Request, res: Response) => {
+  try {
+    const eventId = parseInt(req.params.id as string, 10);
+    if (!eventId || isNaN(eventId)) return res.status(400).json({ error: 'Invalid event id' });
+
+    const recommendations = await getRecommendedEventsForEvent(eventId);
+    const data = recommendations.map(event => ({
+      id: event.id,
+      title: event.title,
+      date_and_time: event.date_and_time,
+      venue: event.venue,
+      venue_city: event.venue_city,
+      poster_url: event.poster_url || null,
+      buy_shortlink: event.buy_shortlink || null,
+      external_ticket_link: event.external_ticket_link || null,
+      tags: ((event as any).tags || []).map((t: any) => ({ id: t.id, name: t.name })),
+      brand: { id: (event as any).brand?.id, name: (event as any).brand?.brand_name }
+    }));
+
+    res.json({ recommendations: data });
+  } catch (error) {
+    console.error('getEventRecommendations error:', error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 };
 

@@ -11,6 +11,7 @@ import ArtistAccess from '../models/ArtistAccess';
 import Payment from '../models/Payment';
 import LabelPayment from '../models/LabelPayment';
 import { sendTicketEmail } from './ticketEmailService';
+import { getRecommendedEventsForEvent } from './eventRecommendations';
 import { sendBrandedEmail, sendEmail, sendPaymentNotification, sendSublabelPaymentNotification, sendPaymentFailedAdminNotification, sendPaymentSucceededAdminNotification, sendAddOnPaymentNotification } from './emailService';
 import { createNotification, createNotificationsForUsers, getArtistTeamUserIds, getBrandAdminUserIds } from './notificationService';
 import { calculatePlatformFeeForEventTickets, calculatePlatformFeeForFundraiserDonation } from './platformFeeCalculator';
@@ -1055,6 +1056,9 @@ export class PaymentService {
         return false;
       }
 
+      // Fetch recommendations (non-blocking on failure)
+      const emailRecommendations = await getRecommendedEventsForEvent(ticket.event.id).catch(() => []);
+
       // Send ticket email
       const success = await sendTicketEmail(
         {
@@ -1085,7 +1089,8 @@ export class PaymentService {
         {
           brand_name: ticket.event.brand.brand_name
         },
-        ticket.event.brand_id
+        ticket.event.brand_id,
+        emailRecommendations
       );
       
       if (success) {

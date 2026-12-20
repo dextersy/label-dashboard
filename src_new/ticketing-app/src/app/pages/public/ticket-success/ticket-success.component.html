@@ -1,0 +1,109 @@
+<div class="tw-min-h-screen tw-bg-gray-50 tw-flex tw-items-start tw-justify-center tw-py-10 tw-px-4">
+  <!-- Loading -->
+  @if (loading()) {
+    <div class="tw-text-center tw-py-20">
+      <div class="tw-animate-spin tw-rounded-full tw-h-12 tw-w-12 tw-border-b-2 tw-border-gray-900 tw-mx-auto"></div>
+      <p class="tw-mt-4 tw-text-gray-500">Loading your ticket...</p>
+    </div>
+  }
+
+  <!-- Error -->
+  @if (!loading() && error()) {
+    <div class="tw-max-w-lg tw-w-full tw-bg-white tw-rounded-2xl tw-shadow tw-p-8 tw-text-center">
+      <div class="tw-text-4xl tw-mb-4">🎟️</div>
+      <h1 class="tw-text-xl tw-font-bold tw-text-gray-800 tw-mb-2">Your ticket is on its way!</h1>
+      <p class="tw-text-gray-500 tw-text-sm">{{ error() }}</p>
+    </div>
+  }
+
+  <!-- Success -->
+  @if (!loading() && !error() && ticket()) {
+    <div class="tw-max-w-lg tw-w-full">
+      <!-- Ticket card -->
+      <div class="tw-bg-white tw-rounded-2xl tw-shadow tw-overflow-hidden">
+        <!-- Event poster -->
+        @if (ticket()!.event.poster_url) {
+          <div class="tw-w-full tw-h-48 tw-overflow-hidden">
+            <img [src]="ticket()!.event.poster_url" [alt]="ticket()!.event.title"
+                 class="tw-w-full tw-h-full tw-object-cover">
+          </div>
+        }
+
+        <div class="tw-p-6">
+          <!-- Success header -->
+          <div class="tw-text-center tw-mb-6">
+            <div class="tw-text-5xl tw-mb-3">🙌</div>
+            <h1 class="tw-text-2xl tw-font-extrabold tw-text-gray-900">You're In!</h1>
+            <p class="tw-text-gray-500 tw-text-sm tw-mt-1">Your ticket has been confirmed</p>
+          </div>
+
+          <!-- Ticket code -->
+          <div class="tw-bg-gray-50 tw-rounded-xl tw-p-4 tw-text-center tw-mb-6 tw-border tw-border-gray-200">
+            @if (ticket()!.ticket_type) {
+              <div class="tw-text-xs tw-text-gray-400 tw-uppercase tw-tracking-wider tw-mb-1">{{ ticket()!.ticket_type!.name }}</div>
+            }
+            <div class="tw-text-4xl tw-font-black tw-tracking-widest tw-text-gray-900">{{ ticket()!.ticket_code }}</div>
+            <div class="tw-text-xs tw-text-gray-400 tw-mt-1">Show this code at the gate · Admits {{ ticket()!.number_of_entries }} person(s)</div>
+          </div>
+
+          <!-- Event details -->
+          <div class="tw-space-y-2 tw-text-sm tw-text-gray-700">
+            <div class="tw-font-bold tw-text-base tw-text-gray-900">{{ ticket()!.event.title }}</div>
+            <div class="tw-flex tw-items-start tw-gap-2">
+              <span>📅</span>
+              <span>{{ formatDate(ticket()!.event.date_and_time) }} at {{ formatTime(ticket()!.event.date_and_time) }}</span>
+            </div>
+            <div class="tw-flex tw-items-start tw-gap-2">
+              <span>📍</span>
+              <span>{{ ticket()!.event.venue }}@if (ticket()!.event.venue_address) {<span class="tw-text-gray-400">, {{ ticket()!.event.venue_address }}</span>}</span>
+            </div>
+          </div>
+
+          <!-- View event link -->
+          <div class="tw-mt-5">
+            <a [routerLink]="['/events', ticket()!.event.id]"
+               class="tw-block tw-w-full tw-text-center tw-py-3 tw-px-4 tw-rounded-lg tw-bg-black tw-text-white tw-font-semibold tw-text-sm tw-no-underline hover:tw-opacity-80">
+              View Event Page
+            </a>
+          </div>
+
+          <!-- Email reminder -->
+          <p class="tw-text-center tw-text-xs tw-text-gray-400 tw-mt-4">
+            A copy of your ticket has been sent to your email.
+          </p>
+        </div>
+      </div>
+
+      <!-- Recommendations -->
+      @if (recommendations().length > 0) {
+        <div class="tw-mt-8">
+          <h2 class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-4">You might also like</h2>
+          <div class="tw-space-y-3">
+            @for (event of recommendations(); track event.id) {
+              <a [routerLink]="getEventUrl(event)"
+                 class="tw-flex tw-bg-white tw-rounded-xl tw-shadow-sm tw-overflow-hidden tw-no-underline hover:tw-shadow-md tw-transition-shadow tw-block">
+                @if (event.poster_url) {
+                  <div class="tw-w-24 tw-flex-shrink-0">
+                    <img [src]="event.poster_url" [alt]="event.title"
+                         class="tw-w-24 tw-h-full tw-object-cover">
+                  </div>
+                }
+                <div class="tw-p-3 tw-flex-1 tw-min-w-0">
+                  <div class="tw-font-bold tw-text-sm tw-text-gray-900 tw-truncate">{{ event.title }}</div>
+                  <div class="tw-text-xs tw-text-gray-500 tw-mt-0.5">{{ formatRecDate(event.date_and_time) }}</div>
+                  <div class="tw-text-xs tw-text-gray-400 tw-truncate tw-mt-0.5">{{ event.venue }}</div>
+                  <div class="tw-mt-2">
+                    <span class="tw-text-xs tw-font-semibold tw-text-blue-600">Get Tickets →</span>
+                  </div>
+                </div>
+              </a>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Footer -->
+      <p class="tw-text-center tw-text-xs tw-text-gray-400 tw-mt-6 tw-pb-6">Powered by <strong>Spindly.</strong></p>
+    </div>
+  }
+</div>

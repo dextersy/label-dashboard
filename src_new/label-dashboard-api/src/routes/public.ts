@@ -39,7 +39,8 @@ import {
   trackEventShare,
   searchTicketing,
   getPublicAudienceUserProfile,
-  getEventsByTag
+  getEventsByTag,
+  getEventRecommendations
 } from '../controllers/publicController';
 import { audienceInviteFriend } from '../controllers/audienceAuthController';
 import {
@@ -72,6 +73,7 @@ router.get('/brand/domain/:domain', getBrandByDomain);
 router.get('/events/domain/:domain', getAllEventsForDomain);
 router.get('/events', getTicketingEvents);
 router.get('/events/by-tag/:tagSlugOrId', publicRateLimit, getEventsByTag);
+router.get('/events/:id/recommendations', publicRateLimit, getEventRecommendations);
 router.get('/events/:id', getEventForPublic);
 router.get('/events/:id/info', getPublicEventInfo);
 router.get('/events/ticket-types/available', getAvailableTicketTypesPublic);
