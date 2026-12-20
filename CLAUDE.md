@@ -227,6 +227,15 @@ Document key decisions, gotchas, and lessons learned here after each PR merge.
 
 ---
 
+### Release Splits — Admin Edit on Non-Draft Releases (feature/release-splits-edit-v2, PR #93)
+- Admins can now edit royalty splits on Live/Pending/For Submission/Taken Down releases via an edit icon button next to the "Artists & Royalties" heading in `release-view`.
+- **No new form** — clicking the icon calls `onEnableEditMode('credits')` on `release-submission`, which switches out of read-only view and lands directly on the existing `album-credits-section` (with its remaining-royalty summary and validation).
+- `onEnableEditMode()` now takes an optional `section: ReleaseSubmissionSection = 'info'` parameter. It also calls `initAlbumCreditsFromRelease` (previously omitted) so jumping straight to the credits tab populates the form correctly.
+- After saving credits on a non-draft release, `onAlbumCreditsSaved` calls `onCancelEditMode()` to return to the read-only view automatically.
+- The `@Output() enableEditMode` on `release-view` is typed `EventEmitter<'info' | 'credits' | 'tracks'>` — not `string` — to stay compatible with `ReleaseSubmissionSection` without creating a circular import.
+
+---
+
 ### Merch — Variant Image Assignment (feature/variant-image-assignment, PR #85)
 - `image_id` nullable FK on `product_variant` → `product_image` (SET NULL on delete). Migration: `20261215000001-add-image-id-to-product-variant.js`. **Run before API deploy.**
 - **One image per variant** — this is correct WooCommerce behaviour. WC variations accept a single `image` object (not an array): `{ "image": { "id": 123 } }` or `{ "image": { "src": "..." } }`. Send `image: {}` to clear.
