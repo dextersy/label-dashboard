@@ -5,6 +5,7 @@ import { distinctUntilChanged, skip } from 'rxjs/operators';
 import { WorkspaceService, WorkspaceType } from './workspace.service';
 import { SidebarService } from './sidebar.service';
 import { BrandService } from './brand.service';
+import { AuthService } from './auth.service';
 
 export interface OnboardingWizard {
   id: string;
@@ -49,7 +50,8 @@ export class OnboardingService {
     private router: Router,
     private workspaceService: WorkspaceService,
     private sidebarService: SidebarService,
-    private brandService: BrandService
+    private brandService: BrandService,
+    private authService: AuthService
   ) {
     this.checkMobileView();
     window.addEventListener('resize', () => this.checkMobileView());
@@ -168,10 +170,17 @@ export class OnboardingService {
     if (this.showOnboardingSubject.value) return;
     // Admin workspace is covered inside the Welcome wizard — no separate wizard
     if (workspace === 'admin') return;
-    // Not an available workspace for this user
-    if (!this.availableWorkspaces.includes(workspace)) return;
     // Already seen this workspace wizard
     if (this.isWizardComplete(workspace)) return;
+
+    // availableWorkspaces is populated by initializeOnboarding (login event), but on a
+    // page refresh with an existing session that event never fires. Derive on-demand instead.
+    if (this.availableWorkspaces.length === 0) {
+      this.isAdmin = this.authService.isAdmin();
+      this.availableWorkspaces = this.workspaceService.getAvailableWorkspaces(this.isAdmin);
+    }
+    // Not an available workspace for this user
+    if (!this.availableWorkspaces.includes(workspace)) return;
 
     // Build steps for this workspace wizard
     const steps = this.buildWorkspaceSteps(workspace);
