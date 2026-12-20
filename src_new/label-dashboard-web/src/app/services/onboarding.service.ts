@@ -166,6 +166,8 @@ export class OnboardingService {
    * Called when the user switches to a workspace (and once after the welcome wizard completes).
    */
   private maybeStartWorkspaceWizard(workspace: WorkspaceType): void {
+    // Don't show onboarding to unauthenticated users (e.g. on the login page)
+    if (!this.authService.isLoggedIn()) return;
     // Don't interrupt a currently-running wizard
     if (this.showOnboardingSubject.value) return;
     // Admin workspace is covered inside the Welcome wizard — no separate wizard
