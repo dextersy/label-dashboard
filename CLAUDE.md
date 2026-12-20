@@ -227,6 +227,18 @@ Document key decisions, gotchas, and lessons learned here after each PR merge.
 
 ---
 
+### Onboarding — Lazy Per-Workspace Wizards (feature/onboarding-lazy-workspace-wizards, PR #96)
+- **Architecture**: Onboarding is now split into a Welcome wizard (fires once at login) + per-workspace wizards (fire lazily the first time a user opens that workspace). Skipping one wizard no longer skips others.
+- **Completion keys**: Each wizard stores its own `localStorage` flag: `onboarding_wizard_welcome`, `onboarding_wizard_music`, `onboarding_wizard_merch`, etc. Clearing these (via `resetOnboarding`) replays the full tour.
+- **`ALL_WIZARD_IDS` constant** in `onboarding.service.ts` lists every wizard ID. `resetOnboarding` and `skipOnboarding` (X button) both use it — adding a new workspace wizard only requires updating this one constant.
+- **Page refresh**: `initializeOnboarding` only fires on login events. On page refresh with an existing session, `availableWorkspaces` is derived on-demand inside `maybeStartWorkspaceWizard` via `AuthService.isAdmin()` + `WorkspaceService.getAvailableWorkspaces()`.
+- **`distinctUntilChanged` + `skip(1)` gotcha**: The `currentWorkspace$` subscription skips the initial BehaviorSubject emission. When the welcome wizard completes/is skipped, the workspace wizard is triggered by an explicit `setTimeout(() => maybeStartWorkspaceWizard(currentWorkspace), 1500)` call rather than relying on a workspace change event.
+- **Tooltip flash fix**: `tooltipReady` flag + `visibility: hidden` on `.tooltip-hidden` suppresses the tooltip until its position is calculated. The `slideIn` keyframe animation was removed entirely — it conflicted with absolute positioning and caused a visible jump.
+- **New Merch wizard** with animated SVG graphic (shopping bag + price tags + sparkles). Admin-only steps: Categories, Locations, Sales Channels.
+- **`skipOnboarding` (X button)** uses `ALL_WIZARD_IDS` to mark all wizards complete, even on page refresh before `availableWorkspaces` is populated.
+
+---
+
 ### Release Splits — Admin Edit on Non-Draft Releases (feature/release-splits-edit-v2, PR #93)
 - Admins can now edit royalty splits on Live/Pending/For Submission/Taken Down releases via an edit icon button next to the "Artists & Royalties" heading in `release-view`.
 - **No new form** — clicking the icon calls `onEnableEditMode('credits')` on `release-submission`, which switches out of read-only view and lands directly on the existing `album-credits-section` (with its remaining-royalty summary and validation).
