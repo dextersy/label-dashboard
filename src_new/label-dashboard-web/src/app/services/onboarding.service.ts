@@ -915,8 +915,9 @@ export class OnboardingService {
   completeOnboarding(): void {
     // Mark the current wizard as complete (last step clicked)
     const currentStep = this.getCurrentStep();
-    if (currentStep?.wizardId) {
-      this.markWizardComplete(currentStep.wizardId);
+    const completedWizardId = currentStep?.wizardId;
+    if (completedWizardId) {
+      this.markWizardComplete(completedWizardId);
     }
 
     this.showOnboardingSubject.next(false);
@@ -929,13 +930,19 @@ export class OnboardingService {
       this.sidebarService.closeSidebar();
     }
 
-    const landingWorkspace = this.availableWorkspaces[0] ?? 'music';
-    this.workspaceService.setWorkspace(landingWorkspace);
-    this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(landingWorkspace)]);
-
-    // Launch the workspace wizard for the landing workspace immediately after the
-    // welcome tour. Delay gives the page time to render before the wizard appears.
-    setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
+    // For workspace wizards (music, merch, campaigns, labels), stay on the current
+    // workspace — the user is already there. Only the welcome wizard needs to navigate
+    // to a landing workspace and chain into that workspace's wizard.
+    if (completedWizardId === 'welcome') {
+      const landingWorkspace = this.workspaceService.currentWorkspace !== 'admin'
+        ? this.workspaceService.currentWorkspace
+        : (this.availableWorkspaces[0] ?? 'music');
+      this.workspaceService.setWorkspace(landingWorkspace);
+      this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(landingWorkspace)]);
+      // Launch the workspace wizard for the landing workspace immediately after the
+      // welcome tour. Delay gives the page time to render before the wizard appears.
+      setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
+    }
   }
 
   resetOnboarding(): void {
