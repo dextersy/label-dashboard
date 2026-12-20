@@ -29,6 +29,7 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
   @Output() alertMessage = new EventEmitter<{type: 'success' | 'error', message: string}>();
   @Output() releaseSubmitted = new EventEmitter<Release>();
   @Output() releaseUpdated = new EventEmitter<Release>();
+  @Output() enableEditMode = new EventEmitter<'info' | 'credits' | 'tracks'>();
 
   // Song form state (admin only)
   showSongForm = false;
