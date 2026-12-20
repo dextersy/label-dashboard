@@ -88,6 +88,12 @@ export class OnboardingService {
     // Nothing to show — welcome wizard already completed
     if (this.steps.length === 0) return;
 
+    // Mark that this user entered onboarding via the new lazy-wizard flow.
+    // Users who completed or skipped the old all-at-once flow already have
+    // onboarding_wizard_welcome set but NOT this flag, so they won't see
+    // unexpected workspace wizards for workspaces they never opted into touring.
+    localStorage.setItem('onboarding_new_flow', 'true');
+
     // Open/expand sidebar if the first step requires it
     const firstStep = this.steps[0];
     if (firstStep?.requiresSidebar) {
@@ -166,6 +172,10 @@ export class OnboardingService {
     if (!this.availableWorkspaces.includes(workspace)) return;
     // Already seen this workspace wizard
     if (this.isWizardComplete(workspace)) return;
+    // Only fire for users who went through the new lazy-wizard welcome flow.
+    // Old users who completed or skipped the previous all-at-once onboarding
+    // never had this flag written, so they won't see unexpected workspace wizards.
+    if (localStorage.getItem('onboarding_new_flow') !== 'true') return;
 
     // Build steps for this workspace wizard
     const steps = this.buildWorkspaceSteps(workspace);
@@ -883,6 +893,7 @@ export class OnboardingService {
     // Clear all per-wizard flags (welcome + all workspaces) so the full tour can be replayed
     const allIds = ['welcome', 'music', 'merch', 'campaigns', 'labels'];
     allIds.forEach(id => localStorage.removeItem(`onboarding_wizard_${id}`));
+    localStorage.removeItem('onboarding_new_flow');
     this.currentStepSubject.next(0);
     this.steps = [];
     this.wizards = [];
