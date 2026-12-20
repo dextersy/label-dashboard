@@ -68,8 +68,8 @@
           [class.tw-bg-white]="!isTagSelected(tag.id)"
           [class.tw-text-body]="!isTagSelected(tag.id)"
           [class.tw-border-border-default]="!isTagSelected(tag.id)"
-          [style.background-color]="isTagSelected(tag.id) ? 'var(--brand-color)' : null"
-          [style.border-color]="isTagSelected(tag.id) ? 'var(--brand-color)' : null">
+          [style.background-color]="isTagSelected(tag.id) ? 'var(--brand-color-adjusted)' : null"
+          [style.border-color]="isTagSelected(tag.id) ? 'var(--brand-color-adjusted)' : null">
           {{ tag.name }}
         </button>
       </div>
