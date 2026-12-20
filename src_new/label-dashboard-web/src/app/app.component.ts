@@ -113,22 +113,26 @@ export class AppComponent implements OnInit, OnDestroy {
     });
 
     // Subscribe to brand settings changes for dynamic updates
-    this.brandService.brandSettings$.subscribe(brandSettings => {
-      if (brandSettings) {
-        this.applyBrandStyling(brandSettings);
-      }
-    });
-
-    this.router.events
-      .pipe(filter(event => event instanceof NavigationEnd))
-      .subscribe((event) => {
-        const url = (event as NavigationEnd).url;
-        this.currentRoute = url;
-        const workspace = this.getWorkspaceFromUrl(url);
-        if (workspace !== null && workspace !== this.workspaceService.currentWorkspace) {
-          this.workspaceService.setWorkspace(workspace);
+    this.subscriptions.push(
+      this.brandService.brandSettings$.subscribe(brandSettings => {
+        if (brandSettings) {
+          this.applyBrandStyling(brandSettings);
         }
-      });
+      })
+    );
+
+    this.subscriptions.push(
+      this.router.events
+        .pipe(filter(event => event instanceof NavigationEnd))
+        .subscribe((event) => {
+          const url = (event as NavigationEnd).url;
+          this.currentRoute = url;
+          const workspace = this.getWorkspaceFromUrl(url);
+          if (workspace !== null && workspace !== this.workspaceService.currentWorkspace) {
+            this.workspaceService.setWorkspace(workspace);
+          }
+        })
+    );
     
     // Global sublabel completion listener - works regardless of current page
     const completionSubscription = this.adminService.sublabelCompletion$.subscribe(

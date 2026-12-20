@@ -1,4 +1,5 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -96,7 +97,8 @@ interface DashboardData {
   templateUrl: './labels-dashboard.component.html',
   styleUrl: './labels-dashboard.component.scss'
 })
-export class LabelsDashboardComponent implements OnInit {
+export class LabelsDashboardComponent implements OnInit, OnDestroy {
+  private subscriptions = new Subscription();
   dashboardData: DashboardData | null = null;
   loading = true;
   error: string | null = null;
@@ -123,6 +125,10 @@ export class LabelsDashboardComponent implements OnInit {
     this.loadBrandSettings();
     this.loadDashboardData();
     this.loadPayoutAccountStatus();
+  }
+
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
   }
 
   loadDashboardData(): void {
@@ -240,20 +246,24 @@ export class LabelsDashboardComponent implements OnInit {
       this.applyBrandSettings(cachedSettings);
     }
 
-    this.brandService.brandSettings$.subscribe((settings: BrandSettings | null) => {
-      if (settings) {
-        this.applyBrandSettings(settings);
-      }
-    });
+    this.subscriptions.add(
+      this.brandService.brandSettings$.subscribe((settings: BrandSettings | null) => {
+        if (settings) {
+          this.applyBrandSettings(settings);
+        }
+      })
+    );
 
-    this.brandService.loadBrandByDomain().subscribe({
-      next: (settings: BrandSettings) => {
-        this.applyBrandSettings(settings);
-      },
-      error: (error) => {
-        console.error('Error loading brand settings:', error);
-      }
-    });
+    this.subscriptions.add(
+      this.brandService.loadBrandByDomain().subscribe({
+        next: (settings: BrandSettings) => {
+          this.applyBrandSettings(settings);
+        },
+        error: (error) => {
+          console.error('Error loading brand settings:', error);
+        }
+      })
+    );
   }
 
   private applyBrandSettings(settings: BrandSettings): void {
