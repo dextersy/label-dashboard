@@ -54,7 +54,8 @@
   transition: opacity 0.2s ease;
   opacity: 1;
 
-  &.transitioning {
+  &.transitioning,
+  &.tooltip-hidden {
     opacity: 0;
   }
 

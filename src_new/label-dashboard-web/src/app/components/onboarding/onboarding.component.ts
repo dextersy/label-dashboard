@@ -21,6 +21,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
   wizardTotalSteps = 0;
   highlightStyle: any = {};
   highlightReady = false; // true only when highlight has a valid measured position
+  tooltipReady = false;   // true only after tooltip position has been calculated
   tooltipStyle: any = {};
   isTransitioning = false;
   isClosing = false;
@@ -41,6 +42,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
           setTimeout(() => {
             this.isClosing = false;
             this.highlightReady = false;
+            this.tooltipReady = false;
             this.currentStep = null;
           }, 300);
         }
@@ -74,8 +76,9 @@ export class OnboardingComponent implements OnInit, OnDestroy {
     this.wizardTotalSteps = this.onboardingService.getWizardTotalSteps();
 
     if (this.currentStep) {
-      // Reset highlight while we wait for the new step's element to appear
+      // Reset highlight and tooltip visibility while we wait for the new position
       this.highlightReady = false;
+      this.tooltipReady = false;
       // Use the step's delay if specified, otherwise use default 100ms
       const delay = this.currentStep.delay || 100;
       setTimeout(() => {
@@ -106,6 +109,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
         left: '50%',
         transform: 'translate(-50%, -50%)'
       };
+      this.tooltipReady = true;
       if (finalizeTransition && this.isTransitioning) {
         setTimeout(() => { this.isTransitioning = false; }, 50);
       }
@@ -143,6 +147,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
 
     // Position tooltip based on step position
     this.tooltipStyle = this.calculateTooltipPosition(rect);
+    this.tooltipReady = true;
 
     if (finalizeTransition && this.isTransitioning) {
       setTimeout(() => { this.isTransitioning = false; }, 50);

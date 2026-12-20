@@ -5,8 +5,8 @@
   <!-- Highlight around target element (only shown once a valid position has been measured) -->
   <div class="onboarding-highlight" *ngIf="currentStep?.targetElement && highlightReady" [ngStyle]="highlightStyle" [class.transitioning]="isTransitioning"></div>
 
-  <!-- Tooltip with step content -->
-  <div class="onboarding-tooltip" [ngStyle]="tooltipStyle" [class.transitioning]="isTransitioning">
+  <!-- Tooltip with step content (hidden until position is calculated to avoid jump-in) -->
+  <div class="onboarding-tooltip" [ngStyle]="tooltipStyle" [class.transitioning]="isTransitioning" [class.tooltip-hidden]="!tooltipReady">
 
     <div class="tooltip-header">
       <!-- Graphic background (optional) -->
