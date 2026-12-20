@@ -27,7 +27,8 @@
             [isArtistRestricted]="artist?.locked || artist?.status === 'Inactive'"
             (alertMessage)="onAlertMessage($event)"
             (releaseSubmitted)="onReleaseSubmitted($event)"
-            (releaseUpdated)="onReleaseUpdated($event)">
+            (releaseUpdated)="onReleaseUpdated($event)"
+            (enableEditMode)="onEnableEditMode($event)">
           </app-release-view>
           <app-release-planning-tab
             *ngSwitchCase="'planning'"
@@ -46,7 +47,8 @@
         [isArtistRestricted]="artist?.locked || artist?.status === 'Inactive'"
         (alertMessage)="onAlertMessage($event)"
         (releaseSubmitted)="onReleaseSubmitted($event)"
-        (releaseUpdated)="onReleaseUpdated($event)">
+        (releaseUpdated)="onReleaseUpdated($event)"
+        (enableEditMode)="onEnableEditMode($event)">
       </app-release-view>
     </ng-container>
   </ng-container>

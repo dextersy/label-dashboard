@@ -235,7 +235,18 @@ Document key decisions, gotchas, and lessons learned here after each PR merge.
 - **Bidirectional fill in Sync Now** — `syncVariantsBidirectional` fills `image_id` from WC via `product_image.woocommerce_image_id` lookup. For the preview, `computeVariantFillsWc()` is called after fetching WC variations per matched variable product in `getWoocommerceSyncPreview`. Surfaces as `variant_images` (image fills) and `variants` (sku/price/status/unmatched) in `field_summary`.
 - **Loyverse variant preview** — variant sku/price comparison added to `computeProductFieldSummary` in `loyverseSyncController.ts`. Always filter Loyverse stub variants (`option1_value` must be truthy) before comparing — stubs are Loyverse's default single-variant for simple products and must never be matched against dashboard variants.
 - **`productSyncCheckerController.ts` NOT updated** — the email conflict checker has no variant image comparison. Known gap; acceptable since email alerts for per-variant image mismatches are low-priority.
+
+### Merch — Loyverse Barcode + Track Stock Sync (feature/loyverse-sync-barcode-trackstock, PR #88)
+- **Barcode in Sync Now** — `computeProductFieldSummary` in `loyverseSyncController.ts` now compares barcode for simple products (Loyverse stub variant carries barcode; skip comparison for variable products where barcode is per-variant). Execute is two-way: dashboard barcode is injected into the stub variant payload via `dp.__barcodeToLoyverse` after `loyChanges.variants` is built.
+- **Track stock in Sync Now** — `computeProductFieldSummary` compares `dp.track_inventory` vs `loyItem.track_stock`, treating `false`/`null` as equivalent (no diff when both are off; only flags when one side is `true`). Execute sets `loyChanges.track_stock` from the dashboard value; existing `sanitizeLoyVariant` handles stripping `purchase_cost`/`low_stock` when track_stock is switched off.
+- **Conflict checker updated** — both barcode and track_stock conflict checks independently added to `productSyncCheckerController.ts`'s `checkBrandLoyverse`.
+- **Spec items (by design, not bugs)**: WC `shipping_class`/`tags`/`original_price` are settings-panel-only fields — no auto-push on `PUT /products/:id`. WC `status` auto-pushes but Loyverse has no equivalent publish/draft field. `barcode` has no WC field. `catalog_visibility` only flows via full pushes (re-enable or structural variant changes). `track_stock` only reachable via settings endpoint or Sync Now (not auto-pushed on product update — intentional, it's a channel-specific flag).
 - **WC preview latency** — the preview now fetches WC variations per matched variable product (parallel). Adds latency proportional to variable product count. Acceptable for typical catalogues.
+
+### Merch — Loyverse Sync Now full-replace field preservation (PR #92)
+- **Root cause**: Loyverse `/items` POST is a **full-replace**, not a PATCH. Any field omitted from the payload is reset to its default (e.g. `track_stock → false`, `description → ''`). The execute flow in `loyverseSyncController.ts` built `loyChanges` by only adding fields that had a diff, so syncing one field (e.g. description) would silently clear another (e.g. track_stock), and vice versa.
+- **Fix**: After the per-product transaction block, before `loyChanges.variants = finalVariants`, always fill in `track_stock`, `category_id`, `description`, and `reference_id` from `loyItem` when not already set by diff logic. Guard is `=== undefined` so explicit diff-driven values are never overwritten.
+- **Rule**: Any new field added to the Loyverse execute sync must also include a fallback-from-loyItem block in this same section, or it will silently clear that field on every sync that doesn't touch it.
 
 ---
 
