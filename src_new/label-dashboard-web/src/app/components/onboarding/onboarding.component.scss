@@ -355,6 +355,30 @@
   .lb-d3 { animation-delay: 0.7s; }
 }
 
+// merch: shopping bag + price tags + sparkles
+.g-merch {
+  .mr-bag {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: gFadeScale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .mr-tag {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: gFadeScale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .mr-tag1 { animation-delay: 0.2s; }
+  .mr-tag2 { animation-delay: 0.35s; }
+
+  .mr-sp {
+    animation: gSparkleOpacity 2.2s ease-in-out infinite;
+  }
+  .mr-sp1 { animation-delay: 0s; }
+  .mr-sp2 { animation-delay: 0.75s; }
+  .mr-sp3 { animation-delay: 1.5s; }
+}
+
 // admin: shield + checkmark
 .g-admin {
   .ad-shield {
