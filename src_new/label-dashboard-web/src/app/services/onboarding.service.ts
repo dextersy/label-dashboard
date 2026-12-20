@@ -930,18 +930,19 @@ export class OnboardingService {
       this.sidebarService.closeSidebar();
     }
 
-    // For workspace wizards (music, merch, campaigns, labels), stay on the current
-    // workspace — the user is already there. Only the welcome wizard needs to navigate
-    // to a landing workspace and chain into that workspace's wizard.
     if (completedWizardId === 'welcome') {
+      // Welcome wizard: navigate to the landing workspace and chain its wizard.
       const landingWorkspace = this.workspaceService.currentWorkspace !== 'admin'
         ? this.workspaceService.currentWorkspace
         : (this.availableWorkspaces[0] ?? 'music');
       this.workspaceService.setWorkspace(landingWorkspace);
       this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(landingWorkspace)]);
-      // Launch the workspace wizard for the landing workspace immediately after the
-      // welcome tour. Delay gives the page time to render before the wizard appears.
       setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
+    } else if (completedWizardId) {
+      // Workspace wizard: return to the workspace's default landing page so the user
+      // isn't left on whatever deep page the last step navigated to.
+      const workspace = completedWizardId as WorkspaceType;
+      this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(workspace)]);
     }
   }
 
