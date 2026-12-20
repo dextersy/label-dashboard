@@ -31,7 +31,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid var(--brand-color, #3b82f6);
+    outline: 2px solid var(--brand-color-adjusted, #3b82f6);
     outline-offset: 2px;
   }
 
@@ -42,7 +42,7 @@
 
   &.sub-tab-btn-active {
     background: #fff;
-    color: var(--brand-color, #3b82f6);
+    color: var(--brand-color-adjusted, #3b82f6);
     font-weight: 600;
     box-shadow: 0 1px 4px rgba(0,0,0,0.1), 0 0 0 1px rgba(0,0,0,0.04);
   }
