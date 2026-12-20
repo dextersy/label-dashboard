@@ -424,8 +424,11 @@ export class ReleaseSubmissionComponent implements OnInit, OnDestroy, HasUnsaved
       };
     }
 
-    // The notification is handled by the album-credits-section component
-  }  
+    // Return to read-only view after saving on non-draft releases
+    if (!this.isDraftStatus) {
+      this.onCancelEditMode();
+    }
+  }
   
   onReleaseSaved(data: {releaseId: number, releaseData: ReleaseInfoData}): void {
     this.releaseId = data.releaseId;
