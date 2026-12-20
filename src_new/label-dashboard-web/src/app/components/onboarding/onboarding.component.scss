@@ -54,9 +54,17 @@
   transition: opacity 0.2s ease;
   opacity: 1;
 
-  &.transitioning,
-  &.tooltip-hidden {
+  &.transitioning {
     opacity: 0;
+  }
+
+  // visibility:hidden + animation:none fully suppresses the tooltip (including the
+  // slideIn animation) until the position has been measured. opacity alone is not
+  // enough because CSS animations take priority over transitions.
+  &.tooltip-hidden {
+    visibility: hidden;
+    opacity: 0;
+    animation: none;
   }
 
   @media (max-width: 768px) {
