@@ -167,22 +167,25 @@ export class OnboardingService {
    */
   private maybeStartWorkspaceWizard(workspace: WorkspaceType): void {
     // Don't show onboarding to unauthenticated users (e.g. on the login page)
-    if (!this.authService.isLoggedIn()) return;
+    if (!this.authService.isLoggedIn()) { console.log('[Onboarding] blocked: not logged in'); return; }
     // Don't interrupt a currently-running wizard
-    if (this.showOnboardingSubject.value) return;
+    if (this.showOnboardingSubject.value) { console.log('[Onboarding] blocked: wizard already showing'); return; }
     // Admin workspace is covered inside the Welcome wizard — no separate wizard
-    if (workspace === 'admin') return;
+    if (workspace === 'admin') { console.log('[Onboarding] blocked: admin workspace'); return; }
     // Already seen this workspace wizard
-    if (this.isWizardComplete(workspace)) return;
+    if (this.isWizardComplete(workspace)) { console.log(`[Onboarding] blocked: ${workspace} wizard already complete`); return; }
 
     // availableWorkspaces is populated by initializeOnboarding (login event), but on a
     // page refresh with an existing session that event never fires. Derive on-demand instead.
     if (this.availableWorkspaces.length === 0) {
       this.isAdmin = this.authService.isAdmin();
       this.availableWorkspaces = this.workspaceService.getAvailableWorkspaces(this.isAdmin);
+      console.log('[Onboarding] derived availableWorkspaces:', this.availableWorkspaces);
     }
     // Not an available workspace for this user
-    if (!this.availableWorkspaces.includes(workspace)) return;
+    if (!this.availableWorkspaces.includes(workspace)) { console.log(`[Onboarding] blocked: ${workspace} not in availableWorkspaces`, this.availableWorkspaces); return; }
+
+    console.log(`[Onboarding] starting ${workspace} wizard`);
 
     // Build steps for this workspace wizard
     const steps = this.buildWorkspaceSteps(workspace);
