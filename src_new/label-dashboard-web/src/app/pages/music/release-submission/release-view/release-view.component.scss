@@ -406,6 +406,40 @@
             margin-left: 1px;
           }
         }
+
+        .royalty-split-input-row {
+          display: flex;
+          align-items: center;
+          gap: 2px;
+        }
+
+        .royalty-split-input {
+          width: 44px;
+          font-size: 13px;
+          font-weight: 500;
+          color: #1f2937;
+          background: #fff;
+          border: 1px solid #d1d5db;
+          border-radius: 4px;
+          padding: 2px 4px;
+          text-align: right;
+          appearance: textfield;
+
+          &::-webkit-inner-spin-button,
+          &::-webkit-outer-spin-button {
+            opacity: 1;
+          }
+
+          &:focus {
+            outline: none;
+            border-color: var(--primary-color, #6366f1);
+          }
+        }
+
+        .royalty-split-pct {
+          font-size: 11px;
+          color: #9ca3af;
+        }
       }
     }
   }

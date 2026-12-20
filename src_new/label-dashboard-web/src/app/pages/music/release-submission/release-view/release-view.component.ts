@@ -102,6 +102,16 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
   private fieldOriginals: Map<string, any> = new Map();
   private savedRelease: Release | null = null;
   saving = false;
+
+  // Artist splits editing state (admin only)
+  editingArtistSplits: Array<{
+    artist_id: number;
+    streaming_royalty_percentage: number;
+    sync_royalty_percentage: number;
+    download_royalty_percentage: number;
+    physical_royalty_percentage: number;
+  }> = [];
+  splitsDirty = false;
   selectedCoverArt: File | null = null;
   coverArtPreview: string | null = null;
 
@@ -128,6 +138,22 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
   startEditing(field: string): void {
     this.fieldOriginals.set(field, this.editingRelease[field]);
     this.editingFields.add(field);
+  }
+
+  onSplitChange(): void {
+    this.splitsDirty = true;
+    this.dirtyFields.add('splits');
+  }
+
+  private initEditingArtistSplits(release: Release): void {
+    this.editingArtistSplits = (release.artists ?? []).map(a => ({
+      artist_id: a.id,
+      streaming_royalty_percentage: Math.round((a.ReleaseArtist?.streaming_royalty_percentage ?? 0) * 100),
+      sync_royalty_percentage: Math.round((a.ReleaseArtist?.sync_royalty_percentage ?? 0) * 100),
+      download_royalty_percentage: Math.round((a.ReleaseArtist?.download_royalty_percentage ?? 0) * 100),
+      physical_royalty_percentage: Math.round((a.ReleaseArtist?.physical_royalty_percentage ?? 0) * 100),
+    }));
+    this.splitsDirty = false;
   }
 
   stopEditing(field: string): void {
@@ -267,6 +293,16 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
       youtube_link: this.editingRelease.youtube_link ?? '',
     };
 
+    if (this.splitsDirty && this.editingArtistSplits.length > 0) {
+      payload.artists = this.editingArtistSplits.map(a => ({
+        artist_id: a.artist_id,
+        streaming_royalty_percentage: a.streaming_royalty_percentage / 100,
+        sync_royalty_percentage: a.sync_royalty_percentage / 100,
+        download_royalty_percentage: a.download_royalty_percentage / 100,
+        physical_royalty_percentage: a.physical_royalty_percentage / 100,
+      }));
+    }
+
     if (this.selectedCoverArt) {
       payload.cover_art = this.selectedCoverArt;
     }
@@ -281,6 +317,7 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
         this.fieldOriginals.clear();
         this.selectedCoverArt = null;
         this.coverArtPreview = null;
+        this.initEditingArtistSplits(response.release);
         this.descriptionCharCount = this.getPlainTextLength(response.release.description || '');
         this.linerNotesCharCount = this.getPlainTextLength(response.release.liner_notes || '');
         this.releaseUpdated.emit(response.release);
@@ -320,6 +357,7 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
       this.savedRelease = { ...this.release };
       this.descriptionCharCount = this.getPlainTextLength(this.release.description || '');
       this.linerNotesCharCount = this.getPlainTextLength(this.release.liner_notes || '');
+      this.initEditingArtistSplits(this.release);
     }
   }
 
@@ -334,6 +372,7 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
       this.fieldOriginals.clear();
       this.selectedCoverArt = null;
       this.coverArtPreview = null;
+      this.initEditingArtistSplits(this.release);
     }
   }
 

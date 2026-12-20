@@ -338,24 +338,62 @@
               <app-icon name="user" />
             </div>
             <span class="artist-name">{{ artist.name }}</span>
-            <div class="royalty-splits-grid" *ngIf="artist.ReleaseArtist">
-              <div class="royalty-split-tile">
-                <span class="royalty-split-label">Streaming</span>
-                <span class="royalty-split-value">{{ ((artist.ReleaseArtist.streaming_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
+            <ng-container *ngIf="artist.ReleaseArtist">
+              <!-- Admin: editable split inputs -->
+              <div class="royalty-splits-grid" *ngIf="isAdmin">
+                <ng-container *ngFor="let split of editingArtistSplits">
+                  <ng-container *ngIf="split.artist_id === artist.id">
+                    <div class="royalty-split-tile">
+                      <span class="royalty-split-label">Streaming</span>
+                      <div class="royalty-split-input-row">
+                        <input type="number" class="royalty-split-input" [(ngModel)]="split.streaming_royalty_percentage" (ngModelChange)="onSplitChange()" min="0" max="100" step="1">
+                        <span class="royalty-split-pct">%</span>
+                      </div>
+                    </div>
+                    <div class="royalty-split-tile">
+                      <span class="royalty-split-label">Sync</span>
+                      <div class="royalty-split-input-row">
+                        <input type="number" class="royalty-split-input" [(ngModel)]="split.sync_royalty_percentage" (ngModelChange)="onSplitChange()" min="0" max="100" step="1">
+                        <span class="royalty-split-pct">%</span>
+                      </div>
+                    </div>
+                    <div class="royalty-split-tile">
+                      <span class="royalty-split-label">Download</span>
+                      <div class="royalty-split-input-row">
+                        <input type="number" class="royalty-split-input" [(ngModel)]="split.download_royalty_percentage" (ngModelChange)="onSplitChange()" min="0" max="100" step="1">
+                        <span class="royalty-split-pct">%</span>
+                      </div>
+                    </div>
+                    <div class="royalty-split-tile">
+                      <span class="royalty-split-label">Physical</span>
+                      <div class="royalty-split-input-row">
+                        <input type="number" class="royalty-split-input" [(ngModel)]="split.physical_royalty_percentage" (ngModelChange)="onSplitChange()" min="0" max="100" step="1">
+                        <span class="royalty-split-pct">%</span>
+                      </div>
+                    </div>
+                  </ng-container>
+                </ng-container>
               </div>
-              <div class="royalty-split-tile">
-                <span class="royalty-split-label">Sync</span>
-                <span class="royalty-split-value">{{ ((artist.ReleaseArtist.sync_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
+              <!-- Non-admin: read-only split tiles -->
+              <div class="royalty-splits-grid" *ngIf="!isAdmin">
+                <div class="royalty-split-tile">
+                  <span class="royalty-split-label">Streaming</span>
+                  <span class="royalty-split-value">{{ ((artist.ReleaseArtist.streaming_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
+                </div>
+                <div class="royalty-split-tile">
+                  <span class="royalty-split-label">Sync</span>
+                  <span class="royalty-split-value">{{ ((artist.ReleaseArtist.sync_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
+                </div>
+                <div class="royalty-split-tile">
+                  <span class="royalty-split-label">Download</span>
+                  <span class="royalty-split-value">{{ ((artist.ReleaseArtist.download_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
+                </div>
+                <div class="royalty-split-tile">
+                  <span class="royalty-split-label">Physical</span>
+                  <span class="royalty-split-value">{{ ((artist.ReleaseArtist.physical_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
+                </div>
               </div>
-              <div class="royalty-split-tile">
-                <span class="royalty-split-label">Download</span>
-                <span class="royalty-split-value">{{ ((artist.ReleaseArtist.download_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
-              </div>
-              <div class="royalty-split-tile">
-                <span class="royalty-split-label">Physical</span>
-                <span class="royalty-split-value">{{ ((artist.ReleaseArtist.physical_royalty_percentage || 0) * 100).toFixed(0) }}<small>%</small></span>
-              </div>
-            </div>
+            </ng-container>
           </div>
         </div>
       </div>
