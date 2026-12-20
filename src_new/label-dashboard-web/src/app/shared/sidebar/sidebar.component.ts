@@ -438,9 +438,11 @@ export class SidebarComponent implements OnInit, OnDestroy {
     this.currentRoute = this.router.url;
     this.checkMobileView();
     
-    this.router.events.subscribe(() => {
-      this.currentRoute = this.router.url;
-    });
+    this.sidebarSubscription.add(
+      this.router.events.subscribe(() => {
+        this.currentRoute = this.router.url;
+      })
+    );
 
     // Subscribe to sidebar state changes
     this.sidebarSubscription.add(

@@ -163,22 +163,26 @@ export class DashboardComponent implements OnInit, OnDestroy {
     }
 
     // Subscribe to brand settings changes
-    this.brandService.brandSettings$.subscribe((settings: BrandSettings | null) => {
-      if (settings) {
-        this.applyBrandColors(settings);
-      }
-    });
+    this.artistSubscription.add(
+      this.brandService.brandSettings$.subscribe((settings: BrandSettings | null) => {
+        if (settings) {
+          this.applyBrandColors(settings);
+        }
+      })
+    );
 
     // Load brand settings based on current domain
-    this.brandService.loadBrandByDomain().subscribe({
-      next: (settings: BrandSettings) => {
-        this.applyBrandColors(settings);
-      },
-      error: (error) => {
-        console.error('Error loading brand settings:', error);
-        // Keep default values on error
-      }
-    });
+    this.artistSubscription.add(
+      this.brandService.loadBrandByDomain().subscribe({
+        next: (settings: BrandSettings) => {
+          this.applyBrandColors(settings);
+        },
+        error: (error) => {
+          console.error('Error loading brand settings:', error);
+          // Keep default values on error
+        }
+      })
+    );
   }
 
   private applyBrandColors(settings: BrandSettings): void {
