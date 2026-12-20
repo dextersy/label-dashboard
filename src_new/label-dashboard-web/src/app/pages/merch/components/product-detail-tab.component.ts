@@ -67,39 +67,34 @@ export class ProductDetailTabComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    const id = this.route.snapshot.params['id'];
-    if (!id) return;
-    const productId = parseInt(id as string, 10);
-
-    if (this.initialProduct) {
-      // Product data already loaded by parent — only fetch splits
-      this.product = this.initialProduct;
-      this.categories = this.initialProduct.categories || [];
-      this.productService.getProductArtists(productId).subscribe({
-        next: (splits) => { this.splits = splits; this.loading = false; },
-        error: () => { this.loading = false; },
-      });
-    } else {
-      this.routeSub = this.route.params.subscribe(params => {
-        const paramId = params['id'];
-        if (paramId) {
-          const pid = parseInt(paramId as string, 10);
-          this.loading = true;
-          forkJoin({
-            product: this.productService.getProduct(pid),
-            splits: this.productService.getProductArtists(pid),
-          }).subscribe({
-            next: ({ product, splits }) => {
-              this.product = product;
-              this.splits = splits;
-              this.categories = product.categories || [];
-              this.loading = false;
-            },
-            error: () => { this.loading = false; },
-          });
-        }
-      });
-    }
+    this.routeSub = this.route.params.subscribe(params => {
+      const paramId = params['id'];
+      if (!paramId) return;
+      const pid = parseInt(paramId as string, 10);
+      this.loading = true;
+      if (this.initialProduct && this.initialProduct.id === pid) {
+        // Product data already loaded by parent — only fetch splits
+        this.product = this.initialProduct;
+        this.categories = this.initialProduct.categories || [];
+        this.productService.getProductArtists(pid).subscribe({
+          next: (splits) => { this.splits = splits; this.loading = false; },
+          error: () => { this.loading = false; },
+        });
+      } else {
+        forkJoin({
+          product: this.productService.getProduct(pid),
+          splits: this.productService.getProductArtists(pid),
+        }).subscribe({
+          next: ({ product, splits }) => {
+            this.product = product;
+            this.splits = splits;
+            this.categories = product.categories || [];
+            this.loading = false;
+          },
+          error: () => { this.loading = false; },
+        });
+      }
+    });
   }
 
   ngOnDestroy(): void {
