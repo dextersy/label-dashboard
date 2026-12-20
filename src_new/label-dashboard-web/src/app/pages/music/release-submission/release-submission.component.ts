@@ -636,7 +636,7 @@ export class ReleaseSubmissionComponent implements OnInit, OnDestroy, HasUnsaved
   }
 
   // Switch from read-only view to edit mode (admin only)
-  onEnableEditMode(section: string = 'info'): void {
+  onEnableEditMode(section: ReleaseSubmissionSection = 'info'): void {
     if (!this.isUserAdmin) return;
 
     this.showReadOnlyView = false;
