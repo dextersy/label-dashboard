@@ -1,14 +1,19 @@
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
+import { distinctUntilChanged, skip } from 'rxjs/operators';
 import { WorkspaceService, WorkspaceType } from './workspace.service';
 import { SidebarService } from './sidebar.service';
 import { BrandService } from './brand.service';
+import { AuthService } from './auth.service';
 
 export interface OnboardingWizard {
   id: string;
   name: string;
 }
+
+/** All wizard IDs that can ever be shown. Used to reset / dismiss all wizards at once. */
+const ALL_WIZARD_IDS = ['welcome', 'music', 'merch', 'campaigns', 'labels'] as const;
 
 export interface OnboardingStep {
   id: string;
@@ -48,10 +53,20 @@ export class OnboardingService {
     private router: Router,
     private workspaceService: WorkspaceService,
     private sidebarService: SidebarService,
-    private brandService: BrandService
+    private brandService: BrandService,
+    private authService: AuthService
   ) {
     this.checkMobileView();
     window.addEventListener('resize', () => this.checkMobileView());
+
+    // Lazily trigger workspace wizards when the user switches to a workspace.
+    // skip(1) ignores the initial BehaviorSubject emission at subscription time.
+    this.workspaceService.currentWorkspace$.pipe(
+      distinctUntilChanged(),
+      skip(1)
+    ).subscribe(workspace => {
+      this.maybeStartWorkspaceWizard(workspace);
+    });
   }
 
   private checkMobileView(): void {
@@ -59,7 +74,9 @@ export class OnboardingService {
   }
 
   /**
-   * Initialize onboarding for a user
+   * Initialize onboarding for a user.
+   * Only shows the Welcome wizard on login; workspace wizards are shown lazily
+   * the first time the user opens each workspace.
    */
   initializeOnboarding(workspaces: WorkspaceType[], isAdmin = false): void {
     // Don't restart if the tour is already running — prevents re-init from auth
@@ -71,10 +88,16 @@ export class OnboardingService {
 
     this.availableWorkspaces = workspaces;
     this.isAdmin = isAdmin;
-    this.setupSteps();
+    this.setupWelcomeWizard();
 
-    // Nothing to show — all wizards already completed
-    if (this.steps.length === 0) return;
+    // Nothing to show — welcome wizard already completed.
+    // Still check the current workspace: the subscription uses distinctUntilChanged
+    // so if the user is already sitting on a workspace (loaded from localStorage),
+    // no new emission fires and maybeStartWorkspaceWizard would never be called.
+    if (this.steps.length === 0) {
+      setTimeout(() => this.maybeStartWorkspaceWizard(this.workspaceService.currentWorkspace), 1500);
+      return;
+    }
 
     // Open/expand sidebar if the first step requires it
     const firstStep = this.steps[0];
@@ -97,13 +120,14 @@ export class OnboardingService {
   }
 
   /**
-   * Setup onboarding steps based on available workspaces
+   * Build and show the Welcome wizard (runs at login).
    */
-  private setupSteps(): void {
+  private setupWelcomeWizard(): void {
     this.wizards = [];
     this.steps = [];
 
-    // --- Wizard 1: Welcome (+ workspace navigator + admin if available) ---
+    if (this.isWizardComplete('welcome')) return;
+
     const welcomeSteps: OnboardingStep[] = [];
     welcomeSteps.push({
       id: 'welcome',
@@ -133,46 +157,63 @@ export class OnboardingService {
         showOnDesktop: true
       });
     }
+
     this.wizards.push({ id: 'welcome', name: 'Welcome' });
-    this.steps.push(...welcomeSteps);
 
-    // --- Wizard 2: Music ---
-    if (this.availableWorkspaces.includes('music')) {
-      const bs = this.brandService.getCurrentBrandSettings();
-      const hasArtistProfiles = bs?.feature_artist_profiles !== false;
-      const hasMusicReleases = bs?.feature_music_releases !== false;
-      // Skip music wizard entirely if both sub-features are disabled (nothing meaningful to show)
-      if (hasArtistProfiles || hasMusicReleases) {
-        this.wizards.push({ id: 'music', name: 'Music' });
-        this.steps.push(...this.buildWorkspaceSteps('music'));
-      }
-    }
-
-    // --- Wizard 3: Campaigns ---
-    if (this.availableWorkspaces.includes('campaigns')) {
-      this.wizards.push({ id: 'campaigns', name: 'Campaigns' });
-      this.steps.push(...this.buildWorkspaceSteps('campaigns'));
-    }
-
-    // --- Wizard 4: Labels ---
-    if (this.availableWorkspaces.includes('labels')) {
-      this.wizards.push({ id: 'labels', name: 'Labels' });
-      this.steps.push(...this.buildWorkspaceSteps('labels'));
-    }
-
-    // Filter steps based on current device
-    this.steps = this.steps.filter(step =>
-      this.isMobile ? step.showOnMobile : step.showOnDesktop
-    );
-
-    // Remove wizards already completed in a previous session
-    const completedIds = new Set(this.wizards.filter(w => this.isWizardComplete(w.id)).map(w => w.id));
-    this.wizards = this.wizards.filter(w => !completedIds.has(w.id));
-    this.steps = this.steps.filter(s => !completedIds.has(s.wizardId));
+    // Filter steps by device
+    this.steps = welcomeSteps.filter(s => this.isMobile ? s.showOnMobile : s.showOnDesktop);
   }
 
   /**
-   * Add steps for a specific workspace
+   * Check if a workspace wizard should start and, if so, set it up and show it.
+   * Called when the user switches to a workspace (and once after the welcome wizard completes).
+   */
+  private maybeStartWorkspaceWizard(workspace: WorkspaceType): void {
+    // Don't show onboarding to unauthenticated users (e.g. on the login page)
+    if (!this.authService.isLoggedIn()) return;
+    // Don't interrupt a currently-running wizard
+    if (this.showOnboardingSubject.value) return;
+    // Admin workspace is covered inside the Welcome wizard — no separate wizard
+    if (workspace === 'admin') return;
+    // Already seen this workspace wizard
+    if (this.isWizardComplete(workspace)) return;
+
+    // availableWorkspaces is populated by initializeOnboarding (login event), but on a
+    // page refresh with an existing session that event never fires. Derive on-demand instead.
+    if (this.availableWorkspaces.length === 0) {
+      this.isAdmin = this.authService.isAdmin();
+      this.availableWorkspaces = this.workspaceService.getAvailableWorkspaces(this.isAdmin);
+    }
+    // Not an available workspace for this user
+    if (!this.availableWorkspaces.includes(workspace)) return;
+
+    // Build steps for this workspace wizard
+    const steps = this.buildWorkspaceSteps(workspace);
+    const filtered = steps.filter(s => this.isMobile ? s.showOnMobile : s.showOnDesktop);
+
+    if (filtered.length === 0) {
+      // Nothing meaningful to show — mark as complete silently
+      this.markWizardComplete(workspace);
+      return;
+    }
+
+    // Set up service state
+    this.steps = filtered;
+    this.wizards = [{ id: workspace, name: this.workspaceService.getWorkspaceLabel(workspace) }];
+    this.currentStepSubject.next(0);
+
+    // Open sidebar if first step requires it
+    if (filtered[0]?.requiresSidebar) {
+      this.sidebarService.openSidebar();
+    }
+
+    setTimeout(() => {
+      this.showOnboardingSubject.next(true);
+    }, 600);
+  }
+
+  /**
+   * Build steps for a specific workspace wizard.
    */
   private buildWorkspaceSteps(workspace: WorkspaceType): OnboardingStep[] {
     const wizardId = workspace;
@@ -183,6 +224,9 @@ export class OnboardingService {
         const bs = this.brandService.getCurrentBrandSettings();
         const hasArtistProfiles = bs?.feature_artist_profiles !== false;
         const hasMusicReleases = bs?.feature_music_releases !== false;
+
+        // Skip music wizard entirely if both sub-features are disabled
+        if (!hasArtistProfiles && !hasMusicReleases) return [];
 
         // Only show workspace intro if user has multiple workspaces
         if (this.availableWorkspaces.length > 1) {
@@ -250,8 +294,6 @@ export class OnboardingService {
             showOnMobile: true,
             showOnDesktop: true
           });
-        }
-        if (hasMusicReleases) {
           steps.push({
             id: 'music-financial',
             wizardId,
@@ -287,6 +329,113 @@ export class OnboardingService {
         break;
       }
 
+      case 'merch': {
+        // Only show workspace intro if user has multiple workspaces
+        if (this.availableWorkspaces.length > 1) {
+          steps.push({
+            id: 'merch-workspace',
+            wizardId,
+            title: 'Merch Workspace',
+            description: 'The Merch workspace is where you manage your merchandise catalogue, inventory, and sales.',
+            targetElement: this.isMobile ? '.mobile-workspace-btn-merch' : '.workspace-tab-merch',
+            position: this.isMobile ? 'top' : 'bottom',
+            graphic: 'merch',
+            workspace: 'merch',
+            navigateTo: this.workspaceService.getWorkspaceLandingUrl('merch'),
+            delay: 500,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+        }
+        steps.push({
+          id: 'merch-dashboard',
+          wizardId,
+          title: 'Merch Dashboard',
+          description: 'Get a quick overview of your top-selling products, recent sales activity, and inventory levels.',
+          targetElement: '.nav-menu-dashboard',
+          position: 'right',
+          workspace: 'merch',
+          navigateTo: '/merch/dashboard',
+          delay: 500,
+          requiresSidebar: true,
+          showOnMobile: true,
+          showOnDesktop: true
+        });
+        steps.push({
+          id: 'merch-products',
+          wizardId,
+          title: 'Products',
+          description: 'Browse and manage your merchandise catalogue — physical products, variants, pricing, images, and inventory.',
+          targetElement: '.nav-menu-products',
+          position: 'right',
+          workspace: 'merch',
+          navigateTo: '/merch/products',
+          delay: 500,
+          requiresSidebar: true,
+          showOnMobile: true,
+          showOnDesktop: true
+        });
+        steps.push({
+          id: 'merch-finance',
+          wizardId,
+          title: 'Finance',
+          description: 'Track your merchandise revenue, record earnings and expenses, and get a clear picture of your merch financial performance.',
+          targetElement: '.nav-menu-sales',
+          position: 'right',
+          workspace: 'merch',
+          navigateTo: '/merch/sales',
+          delay: 500,
+          requiresSidebar: true,
+          showOnMobile: true,
+          showOnDesktop: true
+        });
+        if (this.isAdmin) {
+          steps.push({
+            id: 'merch-categories',
+            wizardId,
+            title: 'Categories',
+            description: 'Organise your products into categories to make browsing easier and keep your catalogue tidy.',
+            targetElement: '.nav-menu-categories',
+            position: 'right',
+            workspace: 'merch',
+            navigateTo: '/merch/categories',
+            delay: 500,
+            requiresSidebar: true,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+          steps.push({
+            id: 'merch-locations',
+            wizardId,
+            title: 'Locations',
+            description: 'Manage the physical or virtual locations where your inventory is stored and tracked.',
+            targetElement: '.nav-menu-locations',
+            position: 'right',
+            workspace: 'merch',
+            navigateTo: '/merch/locations',
+            delay: 500,
+            requiresSidebar: true,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+          steps.push({
+            id: 'merch-channels',
+            wizardId,
+            title: 'Sales Channels',
+            description: 'Connect your online store channels — sync products, inventory, and orders between the dashboard and platforms like WooCommerce and Loyverse.',
+            targetElement: '.nav-menu-integrations',
+            position: 'right',
+            workspace: 'merch',
+            navigateTo: '/merch/integrations',
+            delay: 500,
+            requiresSidebar: true,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+        }
+        break;
+      }
+
       case 'campaigns': {
         // Only show workspace intro if user has multiple workspaces
         if (this.availableWorkspaces.length > 1) {
@@ -305,7 +454,6 @@ export class OnboardingService {
             showOnDesktop: true
           });
         }
-        // Events menu step
         steps.push({
           id: 'events-menu',
           wizardId,
@@ -320,7 +468,6 @@ export class OnboardingService {
           showOnMobile: true,
           showOnDesktop: true
         });
-        // Event selection step
         steps.push({
           id: 'event-selection',
           wizardId,
@@ -335,7 +482,6 @@ export class OnboardingService {
           showOnDesktop: true
         });
         if (this.isAdmin) {
-          // Fundraisers menu step
           steps.push({
             id: 'fundraisers-menu',
             wizardId,
@@ -350,7 +496,6 @@ export class OnboardingService {
             showOnMobile: true,
             showOnDesktop: true
           });
-          // Fundraiser selection step
           steps.push({
             id: 'fundraiser-selection',
             wizardId,
@@ -364,7 +509,6 @@ export class OnboardingService {
             showOnMobile: true,
             showOnDesktop: true
           });
-          // Sync licensing step (only when feature is enabled)
           const brandSettings = this.brandService.getCurrentBrandSettings();
           if (brandSettings?.feature_music_workspace !== false) {
             steps.push({
@@ -382,7 +526,6 @@ export class OnboardingService {
               showOnDesktop: true
             });
           }
-          // Press campaigns step
           steps.push({
             id: 'press-campaigns',
             wizardId,
@@ -682,7 +825,6 @@ export class OnboardingService {
       // Expand a specific menu if required - do this BEFORE updating the step
       // so the submenu animation can complete before the highlight is calculated
       if (nextStep.expandMenu) {
-        // Small delay to allow sidebar to open first, then expand menu
         setTimeout(() => {
           this.sidebarService.expandMenu(nextStep.expandMenu!);
         }, 50);
@@ -695,20 +837,16 @@ export class OnboardingService {
   }
 
   previousStep(): void {
-    // Find the previous step whose workspace is available, skipping any that are not
     const currentIndex = this.currentStepSubject.value;
     if (currentIndex > 0) {
       const prevStep = this.steps[currentIndex - 1];
 
-      // Switch workspace if the previous step requires a different workspace
       if (prevStep.workspace) {
         this.workspaceService.setWorkspace(prevStep.workspace);
       }
-      // Navigate to a specific route if required
       if (prevStep.navigateTo) {
         this.router.navigate([prevStep.navigateTo]);
       }
-      // Open/expand or close sidebar based on step requirements
       if (prevStep.requiresSidebar) {
         this.sidebarService.openSidebar();
       } else if (this.isMobile) {
@@ -724,59 +862,58 @@ export class OnboardingService {
     }
   }
 
+  /**
+   * Skip the current wizard only. Closes the overlay without marking other workspace
+   * wizards complete — they will still appear when the user visits those workspaces.
+   */
   skipWizard(): void {
     const currentStep = this.getCurrentStep();
-    if (!currentStep) {
-      this.completeOnboarding();
-      return;
+    const skippedWizardId = currentStep?.wizardId;
+    if (skippedWizardId) {
+      this.markWizardComplete(skippedWizardId);
     }
 
-    // Mark this wizard as done regardless of whether there's a next one
-    this.markWizardComplete(currentStep.wizardId);
+    this.steps = [];
+    this.wizards = [];
+    this.showOnboardingSubject.next(false);
+    this.currentStepSubject.next(0);
 
-    const currentWizardIndex = this.wizards.findIndex(w => w.id === currentStep.wizardId);
-    const nextWizard = this.wizards[currentWizardIndex + 1];
-
-    if (!nextWizard) {
-      this.completeOnboarding();
-      return;
-    }
-
-    const nextIndex = this.steps.findIndex(s => s.wizardId === nextWizard.id);
-    if (nextIndex === -1) {
-      this.completeOnboarding();
-      return;
-    }
-
-    const nextStep = this.steps[nextIndex];
-    if (nextStep.workspace) {
-      this.workspaceService.setWorkspace(nextStep.workspace);
-    }
-    if (nextStep.navigateTo) {
-      this.router.navigate([nextStep.navigateTo]);
-    }
-    if (nextStep.requiresSidebar) {
-      this.sidebarService.openSidebar();
-    } else if (this.isMobile) {
+    // Close sidebar on mobile — onboarding may have opened it
+    if (this.isMobile) {
       this.sidebarService.closeSidebar();
     }
-    if (nextStep.expandMenu) {
-      setTimeout(() => {
-        this.sidebarService.expandMenu(nextStep.expandMenu!);
-      }, 50);
-    }
 
-    this.currentStepSubject.next(nextIndex);
+    // If the user skipped the welcome wizard, still launch the workspace wizard
+    // for the current workspace — same behaviour as completing the welcome tour.
+    if (skippedWizardId === 'welcome') {
+      const currentWorkspace = this.workspaceService.currentWorkspace;
+      const landingWorkspace = (currentWorkspace && currentWorkspace !== 'admin')
+        ? currentWorkspace
+        : (this.availableWorkspaces[0] ?? 'music');
+      setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
+    }
   }
 
+  /**
+   * X button — permanently dismisses all wizards so none ever re-appear.
+   */
   skipOnboarding(): void {
-    // X button — mark all remaining wizards as complete so they don't re-appear
-    this.wizards.forEach(w => this.markWizardComplete(w.id));
-    this.completeOnboarding();
+    // Mark every possible wizard complete so workspace wizards don't re-appear later.
+    // Use ALL_WIZARD_IDS so this works even on page refresh before initializeOnboarding runs.
+    ALL_WIZARD_IDS.forEach(id => this.markWizardComplete(id));
+
+    this.steps = [];
+    this.wizards = [];
+    this.showOnboardingSubject.next(false);
+    this.currentStepSubject.next(0);
+
+    if (this.isMobile) {
+      this.sidebarService.closeSidebar();
+    }
   }
 
   completeOnboarding(): void {
-    // Mark the current wizard as complete (last step of last wizard)
+    // Mark the current wizard as complete (last step clicked)
     const currentStep = this.getCurrentStep();
     if (currentStep?.wizardId) {
       this.markWizardComplete(currentStep.wizardId);
@@ -784,6 +921,8 @@ export class OnboardingService {
 
     this.showOnboardingSubject.next(false);
     this.currentStepSubject.next(0);
+    this.steps = [];
+    this.wizards = [];
 
     // Close sidebar on mobile — onboarding may have opened it, leave the UI clean
     if (this.isMobile) {
@@ -793,12 +932,17 @@ export class OnboardingService {
     const landingWorkspace = this.availableWorkspaces[0] ?? 'music';
     this.workspaceService.setWorkspace(landingWorkspace);
     this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(landingWorkspace)]);
+
+    // Launch the workspace wizard for the landing workspace immediately after the
+    // welcome tour. Delay gives the page time to render before the wizard appears.
+    setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
   }
 
   resetOnboarding(): void {
-    // Clear all per-wizard flags so the full tour can be replayed
-    this.wizards.forEach(w => localStorage.removeItem(`onboarding_wizard_${w.id}`));
+    // Clear all per-wizard flags (welcome + all workspaces) so the full tour can be replayed
+    ALL_WIZARD_IDS.forEach(id => localStorage.removeItem(`onboarding_wizard_${id}`));
     this.currentStepSubject.next(0);
-    this.setupSteps();
+    this.steps = [];
+    this.wizards = [];
   }
 }

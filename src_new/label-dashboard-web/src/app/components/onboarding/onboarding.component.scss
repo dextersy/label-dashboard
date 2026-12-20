@@ -49,12 +49,18 @@
   max-width: 400px;
   width: 90vw;
   pointer-events: all; // Enable interactions on tooltip
-  animation: slideIn 0.3s ease;
   z-index: 10002;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.25s ease;
   opacity: 1;
 
   &.transitioning {
+    opacity: 0;
+  }
+
+  // Hidden until position is calculated. visibility:hidden prevents any paint
+  // at all; opacity:0 ensures a smooth fade-in once tooltipReady is set.
+  &.tooltip-hidden {
+    visibility: hidden;
     opacity: 0;
   }
 
@@ -200,13 +206,13 @@
         }
 
         &.btn-primary {
-          background: var(--brand-color, #3b82f6);
-          border-color: var(--brand-color, #3b82f6);
+          background: color-mix(in srgb, var(--brand-color, #3b82f6) 85%, #000000);
+          border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 85%, #000000);
           color: white;
 
           &:hover {
-            background: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
-            border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
+            background: color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #000000);
+            border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #000000);
             transform: translateY(-1px);
             box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-color, #3b82f6) 30%, transparent);
           }
@@ -259,16 +265,6 @@
   }
 }
 
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, calc(-50% + 20px));
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%);
-  }
-}
 
 // ─── Graphic animations ─────────────────────────────────────────────────────
 
@@ -353,6 +349,30 @@
   .lb-d1 { animation-delay: 0.4s; }
   .lb-d2 { animation-delay: 0.55s; }
   .lb-d3 { animation-delay: 0.7s; }
+}
+
+// merch: shopping bag + price tags + sparkles
+.g-merch {
+  .mr-bag {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: gFadeScale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  .mr-tag {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: gFadeScale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  .mr-tag1 { animation-delay: 0.2s; }
+  .mr-tag2 { animation-delay: 0.35s; }
+
+  .mr-sp {
+    animation: gSparkleOpacity 2.2s ease-in-out infinite;
+  }
+  .mr-sp1 { animation-delay: 0s; }
+  .mr-sp2 { animation-delay: 0.75s; }
+  .mr-sp3 { animation-delay: 1.5s; }
 }
 
 // admin: shield + checkmark
