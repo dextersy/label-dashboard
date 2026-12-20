@@ -200,13 +200,13 @@
         }
 
         &.btn-primary {
-          background: var(--brand-color, #3b82f6);
-          border-color: var(--brand-color, #3b82f6);
+          background: color-mix(in srgb, var(--brand-color, #3b82f6) 85%, #000000);
+          border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 85%, #000000);
           color: white;
 
           &:hover {
-            background: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
-            border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
+            background: color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #000000);
+            border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #000000);
             transform: translateY(-1px);
             box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-color, #3b82f6) 30%, transparent);
           }

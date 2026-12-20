@@ -888,10 +888,6 @@ export class OnboardingService {
     const landingWorkspace = this.availableWorkspaces[0] ?? 'music';
     this.workspaceService.setWorkspace(landingWorkspace);
     this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(landingWorkspace)]);
-
-    // After completing one wizard, offer the workspace wizard for the landing workspace
-    // if the user hasn't seen it yet. Delay gives the page time to load first.
-    setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
   }
 
   resetOnboarding(): void {
