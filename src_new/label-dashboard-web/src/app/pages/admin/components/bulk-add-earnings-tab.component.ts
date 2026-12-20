@@ -1,9 +1,9 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { of, Subject } from 'rxjs';
+import { of, Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { AdminService, BrandSettings, BulkEarning, ProcessedEarningRow, CsvProcessingResult } from '../../../services/admin.service';
 import { FinancialService } from '../../../services/financial.service';
@@ -28,7 +28,8 @@ interface CsvEarningRow {
     templateUrl: './bulk-add-earnings-tab.component.html',
     styleUrl: './bulk-add-earnings-tab.component.scss'
 })
-export class BulkAddEarningsTabComponent implements OnInit {
+export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
+  private searchSubscriptions = new Subscription();
   loading: boolean = false;
   filteredReleases: Array<{ id: number; catalog_no?: string; title: string; brand?: { brand_name: string } }> = [];
   filteredProducts: Array<{ id: number; name: string; sku?: string | null }> = [];
@@ -164,14 +165,18 @@ export class BulkAddEarningsTabComponent implements OnInit {
       switchMap(term => term.length >= 2 ? this.financialService.searchEarningTargets(term, undefined, true) : of(null))
     );
 
-    search$(this.searchSubject).subscribe(result => {
-      this.filteredReleases = result?.releases ?? [];
-      this.filteredProducts = result?.products ?? [];
-    });
+    this.searchSubscriptions.add(
+      search$(this.searchSubject).subscribe(result => {
+        this.filteredReleases = result?.releases ?? [];
+        this.filteredProducts = result?.products ?? [];
+      })
+    );
 
-    search$(this.editSearchSubject).subscribe(result => {
-      this.editFilteredReleases = result?.releases ?? [];
-    });
+    this.searchSubscriptions.add(
+      search$(this.editSearchSubject).subscribe(result => {
+        this.editFilteredReleases = result?.releases ?? [];
+      })
+    );
   }
 
   ngOnInit(): void {
@@ -179,6 +184,12 @@ export class BulkAddEarningsTabComponent implements OnInit {
       next: (settings) => { this.brandSettings = settings; },
       error: () => {}
     });
+  }
+
+  ngOnDestroy(): void {
+    this.searchSubscriptions.unsubscribe();
+    this.searchSubject.complete();
+    this.editSearchSubject.complete();
   }
 
   private initializeBulkEarnings(): void {
