@@ -49,22 +49,19 @@
   max-width: 400px;
   width: 90vw;
   pointer-events: all; // Enable interactions on tooltip
-  animation: slideIn 0.3s ease;
   z-index: 10002;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.25s ease;
   opacity: 1;
 
   &.transitioning {
     opacity: 0;
   }
 
-  // visibility:hidden + animation:none fully suppresses the tooltip (including the
-  // slideIn animation) until the position has been measured. opacity alone is not
-  // enough because CSS animations take priority over transitions.
+  // Hidden until position is calculated. visibility:hidden prevents any paint
+  // at all; opacity:0 ensures a smooth fade-in once tooltipReady is set.
   &.tooltip-hidden {
     visibility: hidden;
     opacity: 0;
-    animation: none;
   }
 
   @media (max-width: 768px) {
@@ -268,16 +265,6 @@
   }
 }
 
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, calc(-50% + 20px));
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%);
-  }
-}
 
 // ─── Graphic animations ─────────────────────────────────────────────────────
 
