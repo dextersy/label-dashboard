@@ -868,8 +868,9 @@ export class OnboardingService {
    */
   skipWizard(): void {
     const currentStep = this.getCurrentStep();
-    if (currentStep?.wizardId) {
-      this.markWizardComplete(currentStep.wizardId);
+    const skippedWizardId = currentStep?.wizardId;
+    if (skippedWizardId) {
+      this.markWizardComplete(skippedWizardId);
     }
 
     this.steps = [];
@@ -880,6 +881,13 @@ export class OnboardingService {
     // Close sidebar on mobile — onboarding may have opened it
     if (this.isMobile) {
       this.sidebarService.closeSidebar();
+    }
+
+    // If the user skipped the welcome wizard, still launch the workspace wizard
+    // for the current workspace — same behaviour as completing the welcome tour.
+    if (skippedWizardId === 'welcome') {
+      const landingWorkspace = this.availableWorkspaces[0] ?? 'music';
+      setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
     }
   }
 
