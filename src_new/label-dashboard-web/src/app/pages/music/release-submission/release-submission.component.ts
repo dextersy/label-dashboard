@@ -636,7 +636,7 @@ export class ReleaseSubmissionComponent implements OnInit, OnDestroy, HasUnsaved
   }
 
   // Switch from read-only view to edit mode (admin only)
-  onEnableEditMode(): void {
+  onEnableEditMode(section: string = 'info'): void {
     if (!this.isUserAdmin) return;
 
     this.showReadOnlyView = false;
@@ -644,13 +644,13 @@ export class ReleaseSubmissionComponent implements OnInit, OnDestroy, HasUnsaved
     // Initialize the form data from the loaded release
     if (this.editingRelease) {
       this.initReleaseInfoFromRelease(this.editingRelease);
+      this.initAlbumCreditsFromRelease(this.editingRelease);
 
       // Mark as valid since we're editing existing data
       this.isReleaseInfoValid = true;
       this.isAlbumCreditsValid = true;
 
-      // Start with release info section
-      this.activeSection = 'info';
+      this.activeSection = section;
 
       // Perform initial validation
       this.performInitialValidation(this.editingRelease, this.editingRelease.songs || []);

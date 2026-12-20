@@ -328,6 +328,9 @@
     <section class="view-section">
       <h3 class="section-title">
         <app-icon name="users" class="tw-mr-2" />Artists & Royalties
+        <button *ngIf="canEdit" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5 tw-ml-1" (click)="enableEditMode.emit('credits')" title="Edit royalty splits">
+          <app-icon name="edit" iconOnly />
+        </button>
       </h3>
       
       <div class="artists-grid" *ngIf="release.artists?.length; else noArtists">
