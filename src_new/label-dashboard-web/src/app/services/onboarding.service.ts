@@ -12,6 +12,9 @@ export interface OnboardingWizard {
   name: string;
 }
 
+/** All wizard IDs that can ever be shown. Used to reset / dismiss all wizards at once. */
+const ALL_WIZARD_IDS = ['welcome', 'music', 'merch', 'campaigns', 'labels'] as const;
+
 export interface OnboardingStep {
   id: string;
   wizardId: string;
@@ -167,25 +170,22 @@ export class OnboardingService {
    */
   private maybeStartWorkspaceWizard(workspace: WorkspaceType): void {
     // Don't show onboarding to unauthenticated users (e.g. on the login page)
-    if (!this.authService.isLoggedIn()) { console.log('[Onboarding] blocked: not logged in'); return; }
+    if (!this.authService.isLoggedIn()) return;
     // Don't interrupt a currently-running wizard
-    if (this.showOnboardingSubject.value) { console.log('[Onboarding] blocked: wizard already showing'); return; }
+    if (this.showOnboardingSubject.value) return;
     // Admin workspace is covered inside the Welcome wizard — no separate wizard
-    if (workspace === 'admin') { console.log('[Onboarding] blocked: admin workspace'); return; }
+    if (workspace === 'admin') return;
     // Already seen this workspace wizard
-    if (this.isWizardComplete(workspace)) { console.log(`[Onboarding] blocked: ${workspace} wizard already complete`); return; }
+    if (this.isWizardComplete(workspace)) return;
 
     // availableWorkspaces is populated by initializeOnboarding (login event), but on a
     // page refresh with an existing session that event never fires. Derive on-demand instead.
     if (this.availableWorkspaces.length === 0) {
       this.isAdmin = this.authService.isAdmin();
       this.availableWorkspaces = this.workspaceService.getAvailableWorkspaces(this.isAdmin);
-      console.log('[Onboarding] derived availableWorkspaces:', this.availableWorkspaces);
     }
     // Not an available workspace for this user
-    if (!this.availableWorkspaces.includes(workspace)) { console.log(`[Onboarding] blocked: ${workspace} not in availableWorkspaces`, this.availableWorkspaces); return; }
-
-    console.log(`[Onboarding] starting ${workspace} wizard`);
+    if (!this.availableWorkspaces.includes(workspace)) return;
 
     // Build steps for this workspace wizard
     const steps = this.buildWorkspaceSteps(workspace);
@@ -886,7 +886,10 @@ export class OnboardingService {
     // If the user skipped the welcome wizard, still launch the workspace wizard
     // for the current workspace — same behaviour as completing the welcome tour.
     if (skippedWizardId === 'welcome') {
-      const landingWorkspace = this.availableWorkspaces[0] ?? 'music';
+      const currentWorkspace = this.workspaceService.currentWorkspace;
+      const landingWorkspace = (currentWorkspace && currentWorkspace !== 'admin')
+        ? currentWorkspace
+        : (this.availableWorkspaces[0] ?? 'music');
       setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
     }
   }
@@ -895,9 +898,9 @@ export class OnboardingService {
    * X button — permanently dismisses all wizards so none ever re-appear.
    */
   skipOnboarding(): void {
-    // Mark every possible wizard complete so workspace wizards don't re-appear later
-    const allWizardIds = ['welcome', ...this.availableWorkspaces.filter(w => w !== 'admin')];
-    allWizardIds.forEach(id => this.markWizardComplete(id));
+    // Mark every possible wizard complete so workspace wizards don't re-appear later.
+    // Use ALL_WIZARD_IDS so this works even on page refresh before initializeOnboarding runs.
+    ALL_WIZARD_IDS.forEach(id => this.markWizardComplete(id));
 
     this.steps = [];
     this.wizards = [];
@@ -937,8 +940,7 @@ export class OnboardingService {
 
   resetOnboarding(): void {
     // Clear all per-wizard flags (welcome + all workspaces) so the full tour can be replayed
-    const allIds = ['welcome', 'music', 'merch', 'campaigns', 'labels'];
-    allIds.forEach(id => localStorage.removeItem(`onboarding_wizard_${id}`));
+    ALL_WIZARD_IDS.forEach(id => localStorage.removeItem(`onboarding_wizard_${id}`));
     this.currentStepSubject.next(0);
     this.steps = [];
     this.wizards = [];
