@@ -1370,6 +1370,34 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           ? deduplicateVariantSkus(mergedVariants)
           : existingLoyVariants.map(sanitizeLoyVariant);
 
+        // Always include track_stock — Loyverse /items POST is a full-replace, not a PATCH.
+        // Omitting it resets the item to track_stock: false even when nothing changed.
+        if (loyChanges.track_stock === undefined) {
+          loyChanges.track_stock = loyItem.track_stock ?? false;
+        }
+
+        // Always include category_id — same full-replace reason.
+        // Find the first linked category that has a Loyverse ID; fall back to the existing
+        // Loyverse category so we don't silently uncategorise the item.
+        if (loyChanges.category_id === undefined) {
+          const linkedCatRow = await ProductProductCategory.findOne({
+            where: { product_id: dp.id },
+            include: [{ model: ProductCategory, as: 'category', where: { brand_id: brandId }, required: true }],
+          } as any);
+          const loyLinkedCatId = (linkedCatRow as any)?.category?.loyverse_id ?? null;
+          loyChanges.category_id = loyLinkedCatId ?? loyItem.category_id ?? null;
+        }
+
+        // Always include description — Loyverse /items POST is a full-replace: omitting clears it.
+        if (loyChanges.description === undefined) {
+          loyChanges.description = loyItem.description ?? '';
+        }
+
+        // Always include reference_id (SKU) — same full-replace reason.
+        if (loyChanges.reference_id === undefined) {
+          loyChanges.reference_id = loyItem.reference_id ?? null;
+        }
+
         loyChanges.variants = finalVariants;
 
         // Inject dashboard barcode into simple product stub variant if needed
