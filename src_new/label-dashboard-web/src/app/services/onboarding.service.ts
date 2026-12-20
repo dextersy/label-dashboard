@@ -386,6 +386,34 @@ export class OnboardingService {
         });
         if (this.isAdmin) {
           steps.push({
+            id: 'merch-categories',
+            wizardId,
+            title: 'Categories',
+            description: 'Organise your products into categories to make browsing easier and keep your catalogue tidy.',
+            targetElement: '.nav-menu-categories',
+            position: 'right',
+            workspace: 'merch',
+            navigateTo: '/merch/categories',
+            delay: 500,
+            requiresSidebar: true,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+          steps.push({
+            id: 'merch-locations',
+            wizardId,
+            title: 'Locations',
+            description: 'Manage the physical or virtual locations where your inventory is stored and tracked.',
+            targetElement: '.nav-menu-locations',
+            position: 'right',
+            workspace: 'merch',
+            navigateTo: '/merch/locations',
+            delay: 500,
+            requiresSidebar: true,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+          steps.push({
             id: 'merch-channels',
             wizardId,
             title: 'Sales Channels',
