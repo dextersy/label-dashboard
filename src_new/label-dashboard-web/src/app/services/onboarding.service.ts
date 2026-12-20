@@ -85,8 +85,14 @@ export class OnboardingService {
     this.isAdmin = isAdmin;
     this.setupWelcomeWizard();
 
-    // Nothing to show — welcome wizard already completed
-    if (this.steps.length === 0) return;
+    // Nothing to show — welcome wizard already completed.
+    // Still check the current workspace: the subscription uses distinctUntilChanged
+    // so if the user is already sitting on a workspace (loaded from localStorage),
+    // no new emission fires and maybeStartWorkspaceWizard would never be called.
+    if (this.steps.length === 0) {
+      setTimeout(() => this.maybeStartWorkspaceWizard(this.workspaceService.currentWorkspace), 1500);
+      return;
+    }
 
     // Open/expand sidebar if the first step requires it
     const firstStep = this.steps[0];
