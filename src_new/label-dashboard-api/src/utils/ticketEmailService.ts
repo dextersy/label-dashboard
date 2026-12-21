@@ -76,7 +76,15 @@ export const sendTicketEmail = async (
   brand: {
     brand_name?: string;
   },
-  brandId: number
+  brandId: number,
+  recommendedEvents: Array<{
+    id: number;
+    title: string;
+    date_and_time: Date | string;
+    venue: string;
+    buy_shortlink?: string | null;
+    external_ticket_link?: string | null;
+  }> = []
 ): Promise<boolean> => {
   try {
     // Get or create QR code from S3
@@ -239,6 +247,35 @@ export const sendTicketEmail = async (
     } else {
       templateData.show_maps_link = '<!--';
       templateData['/show_maps_link'] = '-->';
+    }
+
+    // Build recommendations section
+    const audienceAppUrl = process.env.AUDIENCE_APP_URL || '';
+    if (recommendedEvents.length > 0) {
+      const fmtRecDate = (d: Date | string) => new Date(d).toLocaleDateString('en-US', {
+        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila'
+      });
+      const recsHtml = recommendedEvents.map(rec => {
+        const url = rec.buy_shortlink || `${audienceAppUrl}/events/${rec.id}`;
+        return `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eeeeee;">` +
+          `<table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation"><tr>` +
+          `<td valign="middle" style="font-family: Arial, Helvetica, sans-serif;">` +
+          `<a href="${url}" target="_blank" style="font-size: 14px; font-weight: 700; color: #000000; text-decoration: none;">${rec.title}</a>` +
+          `<div style="font-size: 12px; color: #666666; margin-top: 2px;">${fmtRecDate(rec.date_and_time)} · ${rec.venue}</div>` +
+          `</td>` +
+          `<td valign="middle" align="right" style="white-space: nowrap; padding-left: 12px;">` +
+          `<a href="${url}" target="_blank" style="font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 600; color: #1595e7; text-decoration: none;">Get tickets →</a>` +
+          `</td>` +
+          `</tr></table>` +
+          `</td></tr>`;
+      }).join('');
+      templateData.recommendations_html = recsHtml;
+      templateData.show_recommendations = '';
+      templateData['/show_recommendations'] = '';
+    } else {
+      templateData.recommendations_html = '';
+      templateData.show_recommendations = '<!--';
+      templateData['/show_recommendations'] = '-->';
     }
 
     await sendBrandedEmail(

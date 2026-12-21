@@ -335,6 +335,19 @@ export class PublicService {
     });
   }
 
+  getEventRecommendations(eventId: number): Observable<{ recommendations: Array<{
+    id: number;
+    title: string;
+    date_and_time: string;
+    venue: string;
+    poster_url?: string | null;
+    buy_shortlink?: string | null;
+    tags: { id: number; name: string }[];
+    brand: { id: number; name: string };
+  }> }> {
+    return this.http.get<any>(`${this.apiUrl}/public/events/${eventId}/recommendations`);
+  }
+
   /**
    * Get fundraiser details for public donation page
    */

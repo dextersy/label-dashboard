@@ -28,6 +28,7 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
   event: Partial<PublicEvent> | null = null;
   ticketLinked = false;
   ticketingAppUrl = environment.ticketingAppUrl;
+  recommendations: Array<{ id: number; title: string; date_and_time: string; venue: string; poster_url?: string | null; buy_shortlink?: string | null; tags: { id: number; name: string }[]; brand: { id: number; name: string } }> = [];
 
   constructor(
     private publicService: PublicService,
@@ -132,6 +133,12 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
             };
             // Store event data separately (only fields provided by backend or needed for display)
             if (response.ticket.event) {
+              const eventId = response.ticket.event.id;
+              if (eventId) {
+                this.publicService.getEventRecommendations(eventId)
+                  .pipe(takeUntil(this.destroy$))
+                  .subscribe({ next: (r) => { this.recommendations = r.recommendations || []; }, error: () => {} });
+              }
               this.event = {
                 id: response.ticket.event.id,
                 title: response.ticket.event.title,
@@ -217,6 +224,16 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
     this.isLoading = false;
     this.isSuccess = false;
     this.isError = true;
+  }
+
+  formatRecDate(dateString: string): string {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      weekday: 'short', month: 'short', day: 'numeric', timeZone: 'Asia/Manila'
+    });
+  }
+
+  getRecUrl(rec: { id: number; buy_shortlink?: string | null }): string {
+    return rec.buy_shortlink || `/events/${rec.id}`;
   }
 
   formatEventDate(dateString?: string): string {

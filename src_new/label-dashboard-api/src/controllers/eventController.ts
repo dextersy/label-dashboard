@@ -35,6 +35,17 @@ const paymentService = new PaymentService();
 /** Parse a numeric ID string/number. Returns NaN if invalid. */
 const parseId = (value: any): number => parseInt(value as string, 10);
 
+// Extract city from a Google Places address string.
+// Addresses are comma-separated; city is the second-to-last component (before country).
+// Strip leading zip codes (e.g. "1300 Metro Manila" → "Metro Manila").
+const parseCityFromAddress = (address: string | null | undefined): string | null => {
+  if (!address || !address.trim()) return null;
+  const parts = address.split(',').map(p => p.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const raw = parts[parts.length - 2];
+  return raw.replace(/^\d+\s+/, '').trim() || null;
+};
+
 /**
  * Look up an event by ID scoped to the user's brand.
  * Returns the event or null. Pass `include` for eager loads.
@@ -648,6 +659,7 @@ export const createEvent = async (req: AuthRequest, res: Response) => {
       brand_id: req.user.brand_id,
       google_place_id: google_place_id || null,
       venue_address: venue_address || null,
+      venue_city: parseCityFromAddress(venue_address),
       venue_latitude: venue_latitude || null,
       venue_longitude: venue_longitude || null,
       venue_phone: venue_phone || null,
@@ -990,6 +1002,7 @@ export const updateEvent = async (req: AuthRequest, res: Response) => {
       show_tickets_remaining: show_tickets_remaining !== undefined ? show_tickets_remaining : event.show_tickets_remaining,
       google_place_id: google_place_id !== undefined ? (google_place_id === '' ? null : google_place_id) : event.google_place_id,
       venue_address: venue_address !== undefined ? (venue_address === '' ? null : venue_address) : event.venue_address,
+      venue_city: venue_address !== undefined ? parseCityFromAddress(venue_address === '' ? null : venue_address) : event.venue_city,
       venue_latitude: venue_latitude !== undefined ? (venue_latitude === '' ? null : venue_latitude) : event.venue_latitude,
       venue_longitude: venue_longitude !== undefined ? (venue_longitude === '' ? null : venue_longitude) : event.venue_longitude,
       venue_phone: venue_phone !== undefined ? (venue_phone === '' ? null : venue_phone) : event.venue_phone,

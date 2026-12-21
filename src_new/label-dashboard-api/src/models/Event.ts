@@ -33,6 +33,7 @@ interface EventAttributes {
   venue_phone?: string;
   venue_website?: string;
   venue_maps_url?: string;
+  venue_city?: string | null;
   status: 'draft' | 'published' | 'canceled';
   event_type?: 'concert' | 'festival' | 'club_night' | 'open_mic' | 'dj_set' | 'listening_party' | 'album_launch' | 'workshop' | 'meetup' | 'other' | null;
   ticketing_enabled: boolean;
@@ -83,6 +84,7 @@ class Event extends Model<EventAttributes, EventCreationAttributes> implements E
   public venue_phone?: string;
   public venue_website?: string;
   public venue_maps_url?: string;
+  public venue_city?: string | null;
   public status!: 'draft' | 'published' | 'canceled';
   public event_type?: 'concert' | 'festival' | 'club_night' | 'open_mic' | 'dj_set' | 'listening_party' | 'album_launch' | 'workshop' | 'meetup' | 'other' | null;
   public ticketing_enabled!: boolean;
@@ -250,6 +252,10 @@ Event.init(
     },
     venue_maps_url: {
       type: DataTypes.STRING(1000),
+      allowNull: true,
+    },
+    venue_city: {
+      type: DataTypes.STRING(255),
       allowNull: true,
     },
     status: {
