@@ -233,7 +233,7 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
   }
 
   getRecUrl(rec: { id: number; buy_shortlink?: string | null }): string {
-    return `${this.ticketingAppUrl}/events/${rec.id}`;
+    return rec.buy_shortlink || `/events/${rec.id}`;
   }
 
   formatEventDate(dateString?: string): string {
