@@ -538,3 +538,12 @@ When adding a new collaboration entity type, extend `set-profile.component.ts`:
 #### Invite hash routing (notification URLs)
 - User invite: `/[entity]-invite?hash=...` (e.g. `/fundraiser-invite?hash=...`)
 - Brand collab invite: `/[entity]-brand-collab-invite?hash=...`
+
+---
+
+### Event Recommendations (feature/event-recommendations, PR #97)
+- **`venue_city` column**: Added to the `event` table (migration `20261220000001`). Never sent by the frontend — always derived server-side by `parseCityFromAddress()` in `eventController.ts` from the Google Places `venue_address` (takes the second-to-last comma segment, strips leading zip codes). A second migration (`20261221000001`) backfills existing rows using `REGEXP_REPLACE` to strip zip codes.
+- **Recommendation logic**: `src_new/label-dashboard-api/src/utils/eventRecommendations.ts` — same `venue_city` (case-insensitive), ≥2 overlapping tags, published, `listed_on_ticketing`, `ticketing_enabled`, not yet closed. Default limit: 2.
+- **Email**: Recommendations injected into `event_ticket_email.html` via `%SHOW_RECOMMENDATIONS%` conditional block, placed after the "Add to Calendar" section. Uses a two-row table with title/date left and "Get tickets →" right. Skipped silently when no recommendations exist.
+- **Thank-you page**: `ticket-success.component` in `label-dashboard-web` shows a 2-column poster card grid. URLs use `rec.buy_shortlink` with `/events/:id` as fallback — never links to `ticketing-app`.
+- **Timezone**: Both email and UI date formatting use `timeZone: 'Asia/Manila'` — consistent with the rest of `ticketEmailService.ts`.
