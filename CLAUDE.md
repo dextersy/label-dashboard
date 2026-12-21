@@ -57,6 +57,7 @@ This is the Melt Records Artist Dashboard - a multi-brand label management syste
 - **"spindly.app project"** or **"Spindly"** always refers to `src_new/spindly.app/`. Never confuse with `src_new/ticketing-app/`.
 - **"Your Scene"** is interchangeable with **"ticketing-app"** — it is the current brand name for `src_new/ticketing-app/`.
 - **"Dashboard"** refers to `src_new/label-dashboard-web/`.
+- **"ticketing"** (without the word "app") refers to the ticket purchase flow, which lives in **`src_new/label-dashboard-web/`** (the buyer-facing pages like the success page, event view, and ticket purchase are served from label-dashboard-web). `src_new/ticketing-app/` is the **organizer portal** (event creation, attendee management, payouts) — it is NOT where ticket buyers land. When in doubt: buyer-facing = label-dashboard-web, organizer-facing = ticketing-app.
 
 ## Common Development Commands
 
