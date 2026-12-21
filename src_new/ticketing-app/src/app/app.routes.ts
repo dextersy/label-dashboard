@@ -162,9 +162,5 @@ export const routes: Routes = [
     path: 'wristband-order/:token',
     loadComponent: () => import('./pages/public-wristband/public-wristband-order.component').then(m => m.PublicWristbandOrderComponent)
   },
-  {
-    path: 'public/tickets/success',
-    loadComponent: () => import('./pages/public/ticket-success/ticket-success.component').then(m => m.TicketSuccessComponent)
-  },
   { path: '**', redirectTo: '/' }
 ];
