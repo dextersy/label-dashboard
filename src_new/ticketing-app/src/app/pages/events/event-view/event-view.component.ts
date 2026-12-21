@@ -460,7 +460,8 @@ interface PublicEventView {
               <p class="text-xs font-mono text-white/30 uppercase tracking-widest mb-5">🎟 You might be interested in</p>
               <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                 @for (rec of recommendations(); track rec.id) {
-                  <a [href]="rec.buy_shortlink || ('/events/' + rec.id)"
+                  <a [href]="rec.buy_shortlink || null"
+                    [routerLink]="rec.buy_shortlink ? null : ['/events', rec.id]"
                     class="flex flex-col no-underline group">
                     <!-- Poster -->
                     <div class="w-full aspect-[3/4] bg-zinc-900 border border-white/10 overflow-hidden mb-2 group-hover:border-white/30 transition-colors">
@@ -475,7 +476,7 @@ interface PublicEventView {
                     </div>
                     <!-- Info -->
                     <p class="text-white text-xs font-bold uppercase leading-tight line-clamp-2 mb-0.5">{{ rec.title }}</p>
-                    <p class="text-white/35 text-[10px] font-mono">{{ rec.date_and_time | date:'EEE, MMM d' }}</p>
+                    <p class="text-white/35 text-[10px] font-mono">{{ rec.date_and_time | date:'EEE, MMM d':'Asia/Manila' }}</p>
                     <p class="text-yellow-400/70 text-[10px] font-mono uppercase tracking-wide mt-auto pt-1 group-hover:text-yellow-400 transition-colors">Get tickets →</p>
                   </a>
                 }
