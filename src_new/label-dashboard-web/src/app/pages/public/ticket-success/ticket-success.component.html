@@ -132,7 +132,7 @@
         <!-- Recommendations -->
         <div *ngIf="recommendations.length > 0" class="tw-mt-6 tw-pt-6 tw-border-t tw-border-gray-100">
           <p class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-gray-400 tw-mb-3">🎟️ You might also like</p>
-          <div class="tw-grid tw-grid-cols-3 tw-gap-2">
+          <div class="tw-grid tw-grid-cols-2 tw-gap-2">
             <a *ngFor="let rec of recommendations"
               [href]="getRecUrl(rec)" target="_blank"
               class="tw-flex tw-flex-col tw-rounded-xl tw-overflow-hidden tw-no-underline tw-bg-gray-50 tw-border tw-border-gray-100 hover:tw-shadow-md tw-transition-shadow">

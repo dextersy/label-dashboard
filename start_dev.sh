@@ -103,7 +103,7 @@ cd "$WEB_DIR"
 if [ -n "$NGROK_DOMAIN" ]; then
     NO_COLOR=1 npx ng serve -c local --host localhost --port "$WEB_PORT" > "$WEB_LOG" 2>&1 &
 else
-    NO_COLOR=1 npx ng serve --host localhost --port "$WEB_PORT" > "$WEB_LOG" 2>&1 &
+    NO_COLOR=1 npx ng serve -c local --host localhost --port "$WEB_PORT" > "$WEB_LOG" 2>&1 &
 fi
 WEB_PID=$!
 echo "Web server started (PID: $WEB_PID)"
@@ -114,7 +114,7 @@ cd "$WEB_DIR"
 if [ -n "$NGROK_DOMAIN" ]; then
     NO_COLOR=1 npx ng serve -c local --host localhost.subbrand --port "$WEB_PORT" > "$WEB_SUBBRAND_LOG" 2>&1 &
 else
-    NO_COLOR=1 npx ng serve --host localhost.subbrand --port "$WEB_PORT" > "$WEB_SUBBRAND_LOG" 2>&1 &
+    NO_COLOR=1 npx ng serve -c local --host localhost.subbrand --port "$WEB_PORT" > "$WEB_SUBBRAND_LOG" 2>&1 &
 fi
 WEB_SUBBRAND_PID=$!
 echo "Web server subbrand started (PID: $WEB_SUBBRAND_PID)"
