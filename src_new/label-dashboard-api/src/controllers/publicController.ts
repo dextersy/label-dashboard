@@ -2348,7 +2348,9 @@ export const getEventRecommendations = async (req: Request, res: Response) => {
     const eventId = parseInt(req.params.id as string, 10);
     if (!eventId || isNaN(eventId)) return res.status(400).json({ error: 'Invalid event id' });
 
-    const recommendations = await getRecommendedEventsForEvent(eventId);
+    const limitParam = req.query.limit ? parseInt(req.query.limit as string, 10) : 2;
+    const limit = isNaN(limitParam) || limitParam < 1 ? 2 : Math.min(limitParam, 20);
+    const recommendations = await getRecommendedEventsForEvent(eventId, limit);
     const data = recommendations.map(event => ({
       id: event.id,
       title: event.title,

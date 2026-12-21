@@ -453,6 +453,37 @@ interface PublicEventView {
           </div>
         </section>
 
+        <!-- Recommendations -->
+        @if (recommendations().length > 0) {
+          <section class="border-t-2 border-white/10">
+            <div class="max-w-4xl mx-auto px-4 sm:px-6 py-10">
+              <p class="text-xs font-mono text-white/30 uppercase tracking-widest mb-5">🎟 You might be interested in</p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                @for (rec of recommendations(); track rec.id) {
+                  <a [href]="rec.buy_shortlink || ('/events/' + rec.id)"
+                    class="flex flex-col no-underline group">
+                    <!-- Poster -->
+                    <div class="w-full aspect-[3/4] bg-zinc-900 border border-white/10 overflow-hidden mb-2 group-hover:border-white/30 transition-colors">
+                      @if (rec.poster_url) {
+                        <img [src]="rec.poster_url" [alt]="rec.title" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity">
+                      } @else {
+                        <div class="w-full h-full flex items-center justify-center"
+                          style="background-image: repeating-linear-gradient(45deg, rgba(255,255,255,0.02) 0, rgba(255,255,255,0.02) 1px, transparent 0, transparent 50%); background-size: 8px 8px;">
+                          <span class="text-white/10 font-black text-2xl uppercase tracking-widest">GIG</span>
+                        </div>
+                      }
+                    </div>
+                    <!-- Info -->
+                    <p class="text-white text-xs font-bold uppercase leading-tight line-clamp-2 mb-0.5">{{ rec.title }}</p>
+                    <p class="text-white/35 text-[10px] font-mono">{{ rec.date_and_time | date:'EEE, MMM d' }}</p>
+                    <p class="text-yellow-400/70 text-[10px] font-mono uppercase tracking-wide mt-auto pt-1 group-hover:text-yellow-400 transition-colors">Get tickets →</p>
+                  </a>
+                }
+              </div>
+            </div>
+          </section>
+        }
+
       }
     </main>
 
@@ -541,6 +572,7 @@ export class EventViewComponent implements OnInit, OnDestroy {
   shareModalOpen = signal(false);
   attendeesModalOpen = signal(false);
   attendees = signal<AudienceAttendee[]>([]);
+  recommendations = signal<{ id: number; title: string; date_and_time: string; venue: string; poster_url?: string | null; buy_shortlink?: string | null; external_ticket_link?: string | null }[]>([]);
 
   allOrganizers = computed(() => {
     const ev = this.event();
@@ -603,6 +635,9 @@ export class EventViewComponent implements OnInit, OnDestroy {
         this.likeCount.set(res.event.like_count ?? 0);
         this.loading.set(false);
         this.updateSEOTags(res.event);
+        this.recommendations.set([]);
+        this.http.get<{ recommendations: any[] }>(`${environment.apiUrl}/public/events/${res.event.id}/recommendations?limit=5`)
+          .subscribe({ next: (r) => this.recommendations.set(r.recommendations || []), error: () => {} });
 
         if (pendingLike && this.audienceAuth.isLoggedIn()) {
           this.toggleLike();
