@@ -361,7 +361,7 @@ export class EventsComponent implements OnInit, OnDestroy, HasUnsavedChanges {
     // Update the selected event in the list
     const index = this.availableEvents.findIndex(e => e.id === updatedEvent.id);
     if (index !== -1) {
-      this.availableEvents = this.availableEvents.map((e, i) => i === index ? updatedEvent : e);
+      this.availableEvents[index] = updatedEvent;
     }
     
     // Update the selected event reference to keep it in sync
