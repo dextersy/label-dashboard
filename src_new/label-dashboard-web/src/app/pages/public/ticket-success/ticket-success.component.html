@@ -132,17 +132,22 @@
         <!-- Recommendations -->
         <div *ngIf="recommendations.length > 0" class="tw-mt-6 tw-pt-6 tw-border-t tw-border-gray-100">
           <p class="tw-text-xs tw-font-bold tw-uppercase tw-tracking-widest tw-text-gray-400 tw-mb-3">🎟️ You might also like</p>
-          <div class="tw-space-y-3">
+          <div class="tw-grid tw-grid-cols-3 tw-gap-2">
             <a *ngFor="let rec of recommendations"
               [href]="getRecUrl(rec)" target="_blank"
-              class="tw-flex tw-rounded-xl tw-border tw-border-gray-100 tw-overflow-hidden tw-no-underline tw-bg-gray-50 hover:tw-bg-gray-100 tw-transition-colors tw-block">
-              <div *ngIf="rec.poster_url" class="tw-w-20 tw-flex-shrink-0">
-                <img [src]="rec.poster_url" [alt]="rec.title" class="tw-w-20 tw-h-full tw-object-cover">
+              class="tw-flex tw-flex-col tw-rounded-xl tw-overflow-hidden tw-no-underline tw-bg-gray-50 tw-border tw-border-gray-100 hover:tw-shadow-md tw-transition-shadow">
+              <!-- Poster -->
+              <div class="tw-w-full tw-aspect-square tw-bg-gray-200 tw-overflow-hidden">
+                <img *ngIf="rec.poster_url" [src]="rec.poster_url" [alt]="rec.title"
+                  class="tw-w-full tw-h-full tw-object-cover">
+                <div *ngIf="!rec.poster_url"
+                  class="tw-w-full tw-h-full tw-flex tw-items-center tw-justify-center tw-text-gray-400 tw-text-2xl">🎵</div>
               </div>
-              <div class="tw-p-3 tw-flex-1 tw-min-w-0">
-                <div class="tw-font-bold tw-text-sm tw-text-gray-900 tw-truncate">{{ rec.title }}</div>
-                <div class="tw-text-xs tw-text-gray-500 tw-mt-0.5">{{ formatRecDate(rec.date_and_time) }} · {{ rec.venue }}</div>
-                <div class="tw-mt-1.5 tw-text-xs tw-font-semibold tw-text-blue-600">Get Tickets →</div>
+              <!-- Info -->
+              <div class="tw-p-2 tw-flex tw-flex-col tw-flex-1">
+                <div class="tw-font-bold tw-text-xs tw-text-gray-900 tw-leading-tight tw-line-clamp-2">{{ rec.title }}</div>
+                <div class="tw-text-[10px] tw-text-gray-400 tw-mt-1">{{ formatRecDate(rec.date_and_time) }}</div>
+                <div class="tw-mt-auto tw-pt-1.5 tw-text-[10px] tw-font-semibold tw-text-blue-600">Get Tickets →</div>
               </div>
             </a>
           </div>

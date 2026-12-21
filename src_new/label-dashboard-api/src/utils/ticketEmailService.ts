@@ -256,11 +256,17 @@ export const sendTicketEmail = async (
         weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila'
       });
       const recsHtml = recommendedEvents.map(rec => {
-        const url = `${audienceAppUrl}/events/${rec.id}`;
+        const url = rec.buy_shortlink || `${audienceAppUrl}/events/${rec.id}`;
         return `<tr><td style="padding: 8px 0; border-bottom: 1px solid #eeeeee;">` +
-          `<a href="${url}" target="_blank" style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; font-weight: 700; color: #000000; text-decoration: none;">${rec.title}</a>` +
-          `<div style="font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #666666; margin-top: 2px;">${fmtRecDate(rec.date_and_time)} · ${rec.venue}</div>` +
-          `<div style="margin-top: 6px;"><a href="${url}" target="_blank" style="font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 600; color: #1595e7; text-decoration: none;">Get tickets →</a></div>` +
+          `<table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation"><tr>` +
+          `<td valign="middle" style="font-family: Arial, Helvetica, sans-serif;">` +
+          `<a href="${url}" target="_blank" style="font-size: 14px; font-weight: 700; color: #000000; text-decoration: none;">${rec.title}</a>` +
+          `<div style="font-size: 12px; color: #666666; margin-top: 2px;">${fmtRecDate(rec.date_and_time)} · ${rec.venue}</div>` +
+          `</td>` +
+          `<td valign="middle" align="right" style="white-space: nowrap; padding-left: 12px;">` +
+          `<a href="${url}" target="_blank" style="font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 600; color: #1595e7; text-decoration: none;">Get tickets →</a>` +
+          `</td>` +
+          `</tr></table>` +
           `</td></tr>`;
       }).join('');
       templateData.recommendations_html = recsHtml;
