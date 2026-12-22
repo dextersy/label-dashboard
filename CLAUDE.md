@@ -173,6 +173,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - New plan limit field `limit_merch_products` / `override_limit_merch_products`. Full architecture in **`PLAN_LIMITS.md`**.
 - `product.status` ENUM extended to `'active' | 'inactive' | 'archived'`. Archived products are excluded from count and default listing (`Op.ne: 'archived'`). Archive is irreversible — dedicated `PATCH /:id/archive` endpoint; `updateProduct` rejects edits to archived products and rejects setting status to archived via update.
 - **PostgreSQL ENUM migration gotcha**: `changeColumn` runs inside a transaction; `ALTER TYPE ... ADD VALUE` cannot. Use raw SQL with `{ transaction: false }`. See `migrations/20261222000002` (corrected) and `20261222000003`.
+- **Locked product pattern** (`productUtils.ts`): products beyond the limit (by creation order, id ASC) are locked. Locked = read-only: `updateProduct`/`deleteProduct` return 403; `archiveProduct` allowed (escape hatch). Frontend: Locked badge in list, amber banner in detail/form, Edit+Delete hidden, Archive visible.
 - Limit shown in: usage meters (label-subscription), plan cards (label-subscription + upgrade-plan-modal + spindly.app landing).
 
 ### Event Recommendations (PR #97 + #98)
