@@ -67,6 +67,12 @@ export class ProductService {
     );
   }
 
+  archiveProduct(id: number): Observable<{ success: boolean }> {
+    return this.http.patch<{ success: boolean }>(`${this.baseUrl}/products/${id}/archive`, {}, { headers: this.getAuthHeaders() }).pipe(
+      tap(() => this.productCache.delete(id))
+    );
+  }
+
   getProductArtists(productId: number): Observable<ProductArtistSplit[]> {
     return this.http.get<ProductArtistSplit[]>(`${this.baseUrl}/products/${productId}/artists`, { headers: this.getAuthHeaders() });
   }

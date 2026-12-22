@@ -100,7 +100,12 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
 
     if (artist_id) where.artist_id = parseInt(artist_id as string, 10);
     if (release_id) where.release_id = parseInt(release_id as string, 10);
-    if (status) where.status = status;
+    if (status) {
+      where.status = status;
+    } else {
+      // Exclude archived products from default listing
+      where.status = { [Op.ne]: 'archived' };
+    }
     if (barcode) {
       // Exact match on SKU or barcode field (used by barcode scanner)
       where[Op.or] = [
@@ -291,7 +296,7 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
     // Check merch product count limit
     const limits = await getEffectiveLimitsForBrand(brandId);
     if (limits && limits.limit_merch_products !== null) {
-      const productCount = await Product.count({ where: { brand_id: brandId } });
+      const productCount = await Product.count({ where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } });
       if (productCount >= limits.limit_merch_products) {
         return res.status(402).json({
           error: 'LIMIT_REACHED',
@@ -340,7 +345,15 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Product not found' });
     }
 
+    if (product.status === 'archived') {
+      return res.status(400).json({ error: 'Archived products cannot be edited.' });
+    }
+
     const { name, sku, barcode, description, price, release_id, artist_id, status, has_variants } = req.body;
+
+    if (status === 'archived') {
+      return res.status(400).json({ error: 'Use the archive endpoint to archive a product.' });
+    }
 
     // Guard: cannot enable variants if product already has non-variant inventory
     if (has_variants === true && !(product as any).has_variants) {
@@ -444,6 +457,34 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
     res.json(product);
   } catch (error) {
     console.error('Update product error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+// PATCH /products/:id/archive — permanently archive a product (cannot be undone)
+export const archiveProduct = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const brandId = req.user.brand_id;
+    const productId = parseInt(req.params.id as string, 10);
+
+    const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found' });
+    }
+
+    if (product.status === 'archived') {
+      return res.status(400).json({ error: 'Product is already archived.' });
+    }
+
+    await product.update({ status: 'archived' });
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Archive product error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

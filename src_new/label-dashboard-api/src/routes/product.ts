@@ -5,6 +5,7 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
+  archiveProduct,
   getProductArtists,
   setProductArtists,
   inheritSplitsFromRelease,
@@ -40,6 +41,7 @@ router.get('/', getProducts);
 router.get('/:id', getProduct);
 router.post('/', requireAdmin, createProduct);
 router.put('/:id', requireAdmin, updateProduct);
+router.patch('/:id/archive', requireAdmin, archiveProduct);
 router.delete('/:id', requireAdmin, deleteProduct);
 
 // Product artist splits

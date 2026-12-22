@@ -942,10 +942,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     }
 
     this.assignPlanSubmitting = true;
-    const overrideVal = this.assignOverrideMerchProducts !== null && String(this.assignOverrideMerchProducts) !== ''
-      ? Number(this.assignOverrideMerchProducts)
-      : null;
-    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, overrideVal).subscribe({
+    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, this.assignOverrideMerchProducts).subscribe({
       next: (result) => {
         const suffix = result.paypal_cancelled ? ' (PayPal subscription cancelled)' : '';
         this.notificationService.showSuccess(`Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);

@@ -156,7 +156,7 @@ export const getUsage = async (req: Request, res: Response): Promise<void> => {
     const [storageUsedBytes, storageBreakdown, merchProductCount] = await Promise.all([
       getStorageUsedBytesForBrand(brandId),
       getStorageBreakdownForBrand(brandId),
-      Product.count({ where: { brand_id: brandId } }),
+      Product.count({ where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } }),
     ]);
 
     res.json({
