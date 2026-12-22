@@ -302,10 +302,22 @@
                     {{ plan.limit_storage_gb === null ? '∞' : plan.limit_storage_gb + ' GB' }}
                   </span>
                 </div>
+                <div class="tw-flex tw-justify-between">
+                  <span>Merch products</span>
+                  <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_merch_products) }}</span>
+                </div>
               </div>
 
             </div>
           </div>
+        </div>
+
+        <!-- Per-brand merch product override -->
+        <div>
+          <label class="tw-label">Merch Product Limit Override</label>
+          <p class="tw-text-sm tw-text-muted tw-mb-1.5">Leave blank to use the plan's default.</p>
+          <input class="tw-input tw-w-full" type="number" min="0" placeholder="∞ (plan default)"
+                 [(ngModel)]="assignOverrideMerchProducts">
         </div>
 
       </div>

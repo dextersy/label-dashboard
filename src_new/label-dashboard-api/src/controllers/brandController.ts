@@ -1313,6 +1313,7 @@ interface ChildBrandData {
   plan_id: number | null;
   plan_name: string | null;
   has_active_paypal_subscription: boolean;
+  override_limit_merch_products: number | null;
 }
 
 export const getChildBrands = async (req: Request, res: Response) => {
@@ -1336,15 +1337,16 @@ export const getChildBrands = async (req: Request, res: Response) => {
     const brandPlans = await BrandPlan.findAll({
       where: { brand_id: { [Op.in]: childBrandIds } },
       include: [{ model: Plan, as: 'plan', attributes: ['id', 'name'] }],
-      attributes: ['brand_id', 'plan_id', 'billing_cycle', 'status', 'paypal_subscription_id']
+      attributes: ['brand_id', 'plan_id', 'billing_cycle', 'status', 'paypal_subscription_id', 'override_limit_merch_products']
     }) as any[];
-    const planByBrand = new Map<number, { plan_id: number; plan_name: string; billing_cycle: string; has_active_paypal_subscription: boolean }>();
+    const planByBrand = new Map<number, { plan_id: number; plan_name: string; billing_cycle: string; has_active_paypal_subscription: boolean; override_limit_merch_products: number | null }>();
     for (const bp of brandPlans) {
       planByBrand.set(bp.brand_id, {
         plan_id: bp.plan_id,
         plan_name: bp.plan?.name ?? 'Unknown',
         billing_cycle: bp.billing_cycle,
         has_active_paypal_subscription: !!bp.paypal_subscription_id,
+        override_limit_merch_products: bp.override_limit_merch_products ?? null,
       });
     }
 
@@ -1670,6 +1672,7 @@ export const getChildBrands = async (req: Request, res: Response) => {
         plan_id: planByBrand.get(bId)?.plan_id ?? null,
         plan_name: planByBrand.get(bId)?.plan_name ?? null,
         has_active_paypal_subscription: planByBrand.get(bId)?.has_active_paypal_subscription ?? false,
+        override_limit_merch_products: planByBrand.get(bId)?.override_limit_merch_products ?? null,
       };
     });
 
@@ -1689,7 +1692,11 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
   try {
     const parentBrandId = parseInt(req.params.brandId as string, 10);
     const sublabelId = parseInt(req.params.sublabelId as string, 10);
-    const { plan_id, billing_cycle } = req.body as { plan_id: number; billing_cycle: 'monthly' | 'annual' };
+    const { plan_id, billing_cycle, override_limit_merch_products } = req.body as {
+      plan_id: number;
+      billing_cycle: 'monthly' | 'annual';
+      override_limit_merch_products?: number | null;
+    };
 
     if (!plan_id || !billing_cycle) {
       res.status(400).json({ error: 'plan_id and billing_cycle are required' });
@@ -1729,6 +1736,12 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
       wasPaypalCancelled = true;
     }
 
+    // Build override fields — undefined means "don't change"; null means "clear override"
+    const overrideFields: Record<string, number | null> = {};
+    if (override_limit_merch_products !== undefined) {
+      overrideFields.override_limit_merch_products = override_limit_merch_products ?? null;
+    }
+
     if (existingBrandPlan) {
       await existingBrandPlan.update({
         plan_id: plan.id,
@@ -1740,6 +1753,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         pending_plan_id: null,
         pending_billing_cycle: null,
         pending_paypal_subscription_id: null,
+        ...overrideFields,
       });
     } else {
       await BrandPlan.create({
@@ -1750,6 +1764,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         ends_at: null,
         status: 'active',
         paypal_subscription_id: null,
+        ...overrideFields,
       } as any);
     }
 

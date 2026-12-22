@@ -171,6 +171,7 @@ export interface ChildBrand {
   plan_id?: number | null;
   plan_name?: string | null;
   has_active_paypal_subscription?: boolean;
+  override_limit_merch_products?: number | null;
 }
 
 export interface CreateSublabelResponse {

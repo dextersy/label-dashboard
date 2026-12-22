@@ -3,7 +3,7 @@ import { Op, fn, col } from 'sequelize';
 import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory, Location } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { pushProductChangesToWooCommerce, pushProductChangesToLoyverse, pushProductImagesToWooCommerce, pushProductImagesToLoyverse } from '../utils/inventorySync';
-import { checkStorageLimitForBrand } from '../services/subscriptionService';
+import { checkStorageLimitForBrand, getEffectiveLimitsForBrand } from '../services/subscriptionService';
 import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
@@ -285,6 +285,19 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
       const artist = await Artist.findOne({ where: { id: artist_id, brand_id: brandId } });
       if (!artist) {
         return res.status(404).json({ error: 'Artist not found' });
+      }
+    }
+
+    // Check merch product count limit
+    const limits = await getEffectiveLimitsForBrand(brandId);
+    if (limits && limits.limit_merch_products !== null) {
+      const productCount = await Product.count({ where: { brand_id: brandId } });
+      if (productCount >= limits.limit_merch_products) {
+        return res.status(402).json({
+          error: 'LIMIT_REACHED',
+          limit_type: 'merch_products',
+          limit: limits.limit_merch_products,
+        });
       }
     }
 
