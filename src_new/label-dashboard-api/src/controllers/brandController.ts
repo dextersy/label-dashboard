@@ -1736,12 +1736,6 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
       wasPaypalCancelled = true;
     }
 
-    // Build override fields — undefined means "don't change"; null means "clear override"
-    const overrideFields: Record<string, number | null> = {};
-    if (override_limit_merch_products !== undefined) {
-      overrideFields.override_limit_merch_products = override_limit_merch_products ?? null;
-    }
-
     if (existingBrandPlan) {
       await existingBrandPlan.update({
         plan_id: plan.id,
@@ -1753,7 +1747,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         pending_plan_id: null,
         pending_billing_cycle: null,
         pending_paypal_subscription_id: null,
-        ...overrideFields,
+        override_limit_merch_products: override_limit_merch_products ?? null,
       });
     } else {
       await BrandPlan.create({
@@ -1764,7 +1758,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         ends_at: null,
         status: 'active',
         paypal_subscription_id: null,
-        ...overrideFields,
+        override_limit_merch_products: override_limit_merch_products ?? null,
       } as any);
     }
 

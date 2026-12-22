@@ -23,7 +23,7 @@ export interface Product {
   brand_id: number;
   release_id?: number | null;
   artist_id?: number | null;
-  status: 'active' | 'inactive';
+  status: 'active' | 'inactive' | 'archived';
   has_variants?: boolean;
   woocommerce_id?: number | null;
   sync_to_woocommerce?: boolean;

@@ -120,9 +120,11 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     {
       key: 'status',
       label: 'Status',
-      formatter: (item: Product) => item.status === 'active'
-        ? `<span class="status-badge status-success">Active</span>`
-        : `<span class="status-badge status-secondary">Inactive</span>`,
+      formatter: (item: Product) => {
+        if (item.status === 'active') return `<span class="status-badge status-success">Active</span>`;
+        if (item.status === 'archived') return `<span class="status-badge status-danger">Archived</span>`;
+        return `<span class="status-badge status-secondary">Inactive</span>`;
+      },
       renderHtml: true,
     }
   ];
@@ -163,6 +165,13 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         icon: 'pencil',
         label: 'Edit',
         handler: (item: Product) => this.router.navigate(['/merch/products', item.id, 'edit']),
+      },
+      {
+        icon: 'archive',
+        label: 'Archive',
+        type: 'danger',
+        handler: (item: Product) => this.archiveProduct(item),
+        hidden: (item: Product) => item.status === 'archived',
       },
       {
         icon: 'trash',
@@ -380,6 +389,22 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   onPageChange(page: number): void {
     this.currentPage = page;
     this.loadProducts();
+  }
+
+  async archiveProduct(product: Product): Promise<void> {
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Archive Product',
+      message: `Archive "${product.name}"?`,
+      warning: 'This cannot be undone. The product will be removed from the list and will not count toward your plan limit.',
+      confirmText: 'Archive',
+      cancelText: 'Cancel',
+      type: 'danger',
+    });
+    if (!confirmed) return;
+    this.productService.archiveProduct(product.id).subscribe({
+      next: () => this.loadProducts(),
+      error: () => this.notificationService.showError('Failed to archive product.'),
+    });
   }
 
   async deleteProduct(product: Product): Promise<void> {
