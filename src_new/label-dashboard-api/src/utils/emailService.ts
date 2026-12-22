@@ -1979,7 +1979,8 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
   try {
     const brand = event.brand;
     const netAmount = totalPayment - platformFee;
-    const notificationTitle = `New ticket sold: ${event.title}`;
+    const isFree = totalPayment === 0;
+    const notificationTitle = isFree ? `New registration: ${event.title}` : `New ticket sold: ${event.title}`;
     const notificationBody = `${ticket.name} — ${ticketTypeName} x${ticket.number_of_entries}`;
     const ownerEventPath = `/campaigns/events/tickets?event=${event.id}`;
 
