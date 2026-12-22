@@ -50,6 +50,7 @@ export interface Product {
   productArtists?: ProductArtistSplit[];
   categories?: ProductCategory[];
   stock_count?: number;
+  locked?: boolean;
 }
 
 export interface ProductImage {

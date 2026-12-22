@@ -4,6 +4,7 @@ import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, 
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { pushProductChangesToWooCommerce, pushProductChangesToLoyverse, pushProductImagesToWooCommerce, pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { checkStorageLimitForBrand, getEffectiveLimitsForBrand } from '../services/subscriptionService';
+import { getLockedProductIds, isProductLocked } from '../utils/productUtils';
 import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
@@ -192,6 +193,12 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
       products = rows.map((p: any) => p.toJSON());
     }
 
+    // Attach locked flag for admin users
+    if (req.user.is_admin) {
+      const lockedIds = await getLockedProductIds(brandId);
+      products = products.map((p: any) => ({ ...p, locked: lockedIds.has(p.id) }));
+    }
+
     res.json({ products, total: count });
   } catch (error) {
     console.error('Get products error:', error);
@@ -231,7 +238,8 @@ export const getProduct = async (req: AuthRequest, res: Response) => {
       }
     }
 
-    res.json(product);
+    const locked = req.user.is_admin ? await isProductLocked(productId, brandId) : false;
+    res.json({ ...product.toJSON(), locked });
   } catch (error) {
     console.error('Get product error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -347,6 +355,10 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
 
     if (product.status === 'archived') {
       return res.status(400).json({ error: 'Archived products cannot be edited.' });
+    }
+
+    if (await isProductLocked(productId, brandId)) {
+      return res.status(403).json({ error: 'This product is locked due to plan limits and cannot be modified. Archive other products or upgrade your plan.' });
     }
 
     const { name, sku, barcode, description, price, release_id, artist_id, status, has_variants } = req.body;
@@ -502,6 +514,10 @@ export const deleteProduct = async (req: AuthRequest, res: Response) => {
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) {
       return res.status(404).json({ error: 'Product not found' });
+    }
+
+    if (await isProductLocked(productId, brandId)) {
+      return res.status(403).json({ error: 'This product is locked due to plan limits and cannot be deleted. Archive other products or upgrade your plan.' });
     }
 
     // Check if product has earnings
