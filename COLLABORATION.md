@@ -1,0 +1,64 @@
+# Collaboration Feature Pattern
+
+Covers: Events, Press Campaigns, Fundraisers (and any future entity types).
+
+## Two Collaboration Types
+
+1. **User access** — individual users invited by email with role (viewer|manager)
+2. **Brand collaboration** — entire brands invited, accepted by a brand admin
+
+## Database
+
+**Tables** (one pair per entity type): `{entity}_access` / `{entity}_brand_collaborations`
+
+**Access table PK**: Composite `(entity_id, user_id)`. **Do NOT add `primaryKey: true` to individual columns** in Sequelize model or migration — define composite PK only via raw `ALTER TABLE ADD PRIMARY KEY (x, y)`. Doing both causes a PostgreSQL conflict.
+
+`user_id` must be NOT NULL (a placeholder User record is always created before the access row). `onDelete: CASCADE`.
+
+Brand collab migrations: clean up ENUMs in `down()` with `DROP TYPE IF EXISTS`.
+
+## Controller Exports
+
+**Access controller** (per entity): `listCollaborators`, `inviteCollaborator`, `revokeCollaborator`, `acceptInvite`, `setupInviteProfile`, `resendCollaboratorInvite`, `updateCollaboratorRole`, `leave[Entity]`, `getInviteInfo`
+
+**Brand collab controller**: `listBrandCollaborators`, `inviteBrandCollaborator`, `revokeBrandCollaborator`, `getBrandCollabInviteInfo`, `acceptBrandCollabInvite`, `searchBrands`, `resendBrandCollabInvite`, `updateBrandCollabRole`
+
+## Key Gotchas
+
+**`revokeCollaborator` cross-entity cleanup**: For placeholder users (no password), check all three access tables (`EventAccess`, `PressCampaignAccess`, `FundraiserAccess`) before deleting. Only delete if zero remaining records across all entity types. Deleting without checking breaks access for other entities the user was invited to.
+
+**`setupInviteProfile` stale JWT**: Call `await user.reload()` after `user.update(...)` before signing JWT — Sequelize `update` doesn't refresh the in-memory instance.
+
+## Frontend Invite Pages (two per entity type)
+
+Both registered in `app.routes.ts` with no auth guard.
+
+1. **`[entity]-invite`** — user/team-member invite landing
+   - GET `/api/[entity]-access/invite-info` → POST `/api/[entity]-access/accept`
+   - On `create_account`: navigate to `/set-profile?[entity]_invite_hash=[hash]`
+   - On `accepted`: store token + navigate to entity list page
+
+2. **`[entity]-brand-collab-invite`** — brand collab landing
+   - Requires login; redirects to `/login?redirect=...` if not authenticated
+   - GET `/api/[entity]-brand-collab/invite-info` → POST `/api/[entity]-brand-collab/accept`
+   - Redirect after success: entity list page (never a parameterless detail route)
+
+## `set-profile` Integration
+
+When adding a new entity invite type, extend `set-profile.component.ts`:
+1. Add hash property (e.g. `fundraiserInviteHash`)
+2. Read from `queryParams` in `ngOnInit`
+3. Include in `hasInviteHash` check
+4. Add branch in save method calling `setupXxxInviteProfile`
+5. Add method to `api.service.ts` posting to `/[entity]-access/setup-profile`
+
+## Access Tab Components (`[entity]-access-tab`)
+
+- Implement `OnDestroy`, call `this.brandSearch$.complete()` in `ngOnDestroy` (prevent memory leak)
+- Always add error handlers to `removeCollaborator` and `removeBrandCollaborator` HTTP calls
+- Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — accept generic `event_title` parameter that works for all entity types
+
+## Invite Hash URL Pattern
+
+- User invite: `/[entity]-invite?hash=...`
+- Brand collab invite: `/[entity]-brand-collab-invite?hash=...`
