@@ -547,3 +547,10 @@ When adding a new collaboration entity type, extend `set-profile.component.ts`:
 - **Email**: Recommendations injected into `event_ticket_email.html` via `%SHOW_RECOMMENDATIONS%` conditional block, placed after the "Add to Calendar" section. Uses a two-row table with title/date left and "Get tickets →" right. Skipped silently when no recommendations exist.
 - **Thank-you page**: `ticket-success.component` in `label-dashboard-web` shows a 2-column poster card grid. URLs use `rec.buy_shortlink` with `/events/:id` as fallback — never links to `ticketing-app`.
 - **Timezone**: Both email and UI date formatting use `timeZone: 'Asia/Manila'` — consistent with the rest of `ticketEmailService.ts`.
+
+---
+
+### Event Recommendations — Ticketing App Event Page (feature/event-recommendations-ticketing-app, PR #98)
+- Reuses `GET /public/events/:id/recommendations` endpoint — updated to accept `?limit=` query param (capped at 20, default 2 preserves existing callers like the ticket success page and email).
+- Shows up to 5 recommendations in a poster-first card grid (2→3→5 columns) below the event details section, hidden when empty.
+- Always use `[routerLink]="['/events', rec.id]"` for recommendation links in ticketing-app — do NOT mix `[href]` and `[routerLink]` on the same element, RouterLink intercepts all clicks regardless of null conditions.
