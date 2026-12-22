@@ -91,6 +91,10 @@
                         <span class="tw-font-medium">{{ limitLabel(plan.limit_admin_users) }}</span>
                       </div>
                       <div class="tw-flex tw-justify-between">
+                        <span class="tw-text-[var(--color-muted)]">Merch products</span>
+                        <span class="tw-font-medium">{{ limitLabel(plan.limit_merch_products) }}</span>
+                      </div>
+                      <div class="tw-flex tw-justify-between">
                         <span class="tw-text-[var(--color-muted)]">Storage</span>
                         <span class="tw-font-medium">
                           {{ plan.limit_storage_gb === null ? 'Unlimited' : plan.limit_storage_gb + ' GB' }}

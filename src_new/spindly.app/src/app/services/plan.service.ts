@@ -14,6 +14,7 @@ export interface Plan {
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
   limit_admin_users: number | null;
+  limit_merch_products: number | null;
   feature_music_workspace: boolean;
   feature_campaigns_workspace: boolean;
   feature_sublabels: boolean;
