@@ -37,6 +37,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
   images: ProductImage[] = [];
   artistSplits: ProductArtistSplit[] = [];
   saving = false;
+  isLocked = false;
 
   // Link to
   linkType: 'none' | 'artist' | 'release' = 'none';
@@ -112,6 +113,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
       this.productId = parseInt(id, 10);
       this.productService.getProduct(this.productId).subscribe({
         next: (product) => {
+          this.isLocked = !!product.locked;
           this.form = {
             name: product.name,
             sku: product.sku,
@@ -320,7 +322,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
   }
 
   async save(): Promise<void> {
-    if (this.saving) return;
+    if (this.saving || this.isLocked) return;
 
     if (this.descriptionCharCount > this.descriptionCharLimit) {
       this.notificationService.showError(`Description exceeds the ${this.descriptionCharLimit} character limit.`);

@@ -13,6 +13,7 @@ import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { forkJoin, of } from 'rxjs';
+import { PlanLimitService } from '../../../services/plan-limit.service';
 
 const VISIBLE_CHIP_COUNT = 4;
 
@@ -121,9 +122,10 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       key: 'status',
       label: 'Status',
       formatter: (item: Product) => {
-        if (item.status === 'active') return `<span class="status-badge status-success">Active</span>`;
+        const lock = item.locked ? ` <span class="status-badge status-warning">Locked</span>` : '';
+        if (item.status === 'active') return `<span class="status-badge status-success">Active</span>${lock}`;
         if (item.status === 'archived') return `<span class="status-badge status-danger">Archived</span>`;
-        return `<span class="status-badge status-secondary">Inactive</span>`;
+        return `<span class="status-badge status-secondary">Inactive</span>${lock}`;
       },
       renderHtml: true,
     }
@@ -150,6 +152,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
     private ngZone: NgZone,
+    private planLimitService: PlanLimitService,
   ) {}
 
   ngOnInit(): void {
@@ -165,6 +168,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         icon: 'pencil',
         label: 'Edit',
         handler: (item: Product) => this.router.navigate(['/merch/products', item.id, 'edit']),
+        hidden: (item: Product) => !!item.locked,
       },
       {
         icon: 'archive',
@@ -178,6 +182,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         label: 'Delete',
         type: 'danger',
         handler: (item: Product) => this.deleteProduct(item),
+        hidden: (item: Product) => !!item.locked,
       }
     ] : [
       {
@@ -192,7 +197,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         icon: 'plus',
         label: 'New Product',
         type: 'primary',
-        handler: () => this.router.navigate(['/merch/products/new']),
+        handler: () => this.addProduct(),
       }
     ] : [];
 
@@ -389,6 +394,11 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   onPageChange(page: number): void {
     this.currentPage = page;
     this.loadProducts();
+  }
+
+  async addProduct(): Promise<void> {
+    const blocked = await this.planLimitService.checkLimit('merch_products');
+    if (!blocked) this.router.navigate(['/merch/products/new']);
   }
 
   async archiveProduct(product: Product): Promise<void> {
