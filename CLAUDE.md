@@ -169,6 +169,12 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **Fix**: After per-product transaction block, always fill `track_stock`, `category_id`, `description`, `reference_id` from `loyItem` when `=== undefined`.
 - **Rule**: Any new Loyverse sync field must include a fallback-from-loyItem block or it will silently clear on every sync that doesn't touch it.
 
+### Merch Product Limit (PR #99)
+- New plan limit field `limit_merch_products` / `override_limit_merch_products`. Full architecture in **`PLAN_LIMITS.md`**.
+- `product.status` ENUM extended to `'active' | 'inactive' | 'archived'`. Archived products are excluded from count and default listing (`Op.ne: 'archived'`). Archive is irreversible — dedicated `PATCH /:id/archive` endpoint; `updateProduct` rejects edits to archived products and rejects setting status to archived via update.
+- **PostgreSQL ENUM migration gotcha**: `changeColumn` runs inside a transaction; `ALTER TYPE ... ADD VALUE` cannot. Use raw SQL with `{ transaction: false }`. See `migrations/20261222000002` (corrected) and `20261222000003`.
+- Limit shown in: usage meters (label-subscription), plan cards (label-subscription + upgrade-plan-modal + spindly.app landing).
+
 ### Event Recommendations (PR #97 + #98)
 - `venue_city` column on `event` table (migration `20261220000001`). Never sent by frontend — derived server-side by `parseCityFromAddress()` in `eventController.ts` (second-to-last comma segment, strips zip codes). Migration `20261221000001` backfills existing rows.
 - Recommendation logic: `src_new/label-dashboard-api/src/utils/eventRecommendations.ts` — same `venue_city` (case-insensitive), ≥2 overlapping tags, published, `listed_on_ticketing`, `ticketing_enabled`, not yet closed. Default limit: 2.
