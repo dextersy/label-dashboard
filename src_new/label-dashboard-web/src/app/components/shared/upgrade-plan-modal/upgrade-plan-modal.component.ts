@@ -72,7 +72,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
   }
 
   limitLabel(value: number | null): string {
-    return value === null ? 'Unlimited' : value.toLocaleString();
+    return value === null ? '∞' : value.toLocaleString();
   }
 
   get limitMessage(): string {

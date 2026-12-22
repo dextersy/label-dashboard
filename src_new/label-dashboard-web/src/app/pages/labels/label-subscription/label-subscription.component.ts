@@ -473,7 +473,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   }
 
   limitLabel(value: number | null): string {
-    return value === null ? 'Unlimited' : value.toLocaleString();
+    return value === null ? '∞' : value.toLocaleString();
   }
 
   feeLabel(plan: Plan, type: 'event' | 'fundraiser'): string {
