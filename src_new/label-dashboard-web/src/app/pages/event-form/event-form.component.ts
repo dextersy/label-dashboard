@@ -537,6 +537,8 @@ export class EventFormComponent implements OnInit, OnDestroy, HasUnsavedChanges 
             this.listingTabRef?.save(true);
             // Update the event object and reset dirty tracking without repopulating form
             this.event = event;
+            // Notify subscribers (e.g. the event dropdown) so they reflect the updated title/poster
+            this.eventService.setSelectedEvent(event);
             // Update originalEventData to match current form state (what was just saved)
             this.originalEventData = JSON.parse(JSON.stringify(this.eventData));
             this.originalTicketTypes = this.snapshotTicketTypes();

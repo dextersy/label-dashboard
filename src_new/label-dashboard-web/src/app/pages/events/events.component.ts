@@ -144,11 +144,20 @@ export class EventsComponent implements OnInit, OnDestroy, HasUnsavedChanges {
       })
     );
 
-    // Subscribe to selected event changes
+    // Subscribe to selected event changes (also fired after saving an existing event)
     this.subscriptions.add(
       this.eventService.selectedEvent$.subscribe(event => {
         if (event && event !== this.selectedEvent) {
           this.selectedEvent = event;
+          // Keep the dropdown list in sync when an event is updated (title, poster, etc.)
+          const index = this.availableEvents.findIndex(e => e.id === event.id);
+          if (index !== -1) {
+            this.availableEvents = [
+              ...this.availableEvents.slice(0, index),
+              event,
+              ...this.availableEvents.slice(index + 1),
+            ];
+          }
         }
       })
     );
@@ -358,15 +367,22 @@ export class EventsComponent implements OnInit, OnDestroy, HasUnsavedChanges {
 
   // Simplified event handlers - tabs now handle their own logic
   onEventUpdated(updatedEvent: Event): void {
-    // Update the selected event in the list
+    // Replace the array reference so Angular detects the change and re-renders
+    // the event-selection dropdown with updated title/poster/etc.
     const index = this.availableEvents.findIndex(e => e.id === updatedEvent.id);
     if (index !== -1) {
-      this.availableEvents[index] = updatedEvent;
+      this.availableEvents = [
+        ...this.availableEvents.slice(0, index),
+        updatedEvent,
+        ...this.availableEvents.slice(index + 1),
+      ];
+      this.eventService.setAvailableEvents(this.availableEvents);
     }
-    
+
     // Update the selected event reference to keep it in sync
     if (this.selectedEvent && this.selectedEvent.id === updatedEvent.id) {
       this.selectedEvent = updatedEvent;
+      this.eventService.setSelectedEvent(updatedEvent);
     }
   }
 
