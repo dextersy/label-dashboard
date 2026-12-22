@@ -92,6 +92,27 @@ SVG circle meters for each limit. Add `usageX = 0` to the component, populate fr
 
 ---
 
+## Locked Entity Pattern
+
+When existing data exceeds a plan limit (e.g. after a plan downgrade), the system uses a **read-only lock** model — data is never auto-deleted, just made read-only until the admin resolves the conflict.
+
+### How it works
+- A utility function `getLockedXIds(brandId)` computes which records are over-limit (see `artistUtils.ts`, `productUtils.ts`).
+- The API attaches a `locked: boolean` flag to list and detail responses (admin only).
+- **API enforcement**: `update` and `delete` return HTTP 403 on locked records. The "deactivate/archive" endpoint remains open as the escape hatch to free a slot.
+- **Frontend list**: Locked rows show a `Locked` status badge; Edit and Delete actions are hidden; Archive (or Deactivate for artists) remains visible.
+- **Frontend detail/form**: An amber banner appears. The save button is blocked (`if (this.isLocked) return`).
+- **Subscription page**: `overLimitWarnings` getter builds an array of red warning banners for all over-limit metrics.
+
+### Ordering for lock selection
+- **Artists**: alphabetical by name (first N within limit, rest locked).
+- **Products**: creation order by id ASC (oldest N within limit, newest beyond locked).
+
+### When to implement this for a new limit
+Any limit on a *countable entity* (not a monthly quota like press campaigns) needs the locked pattern so existing data isn't silently broken after a plan change.
+
+---
+
 ## Adding a New Limit Field — Checklist
 
 1. **Migration**: `YYYYMMDD000001-add-X-limit.js` — add `limit_X` to `plan`, `override_limit_X` to `brand_plan`.
@@ -106,7 +127,8 @@ SVG circle meters for each limit. Add `usageX = 0` to the component, populate fr
 10. **`upgrade-plan-modal.component`**: plan card row, `limitMessage`, `freeUpAction`.
 11. **`plan-management.component`**: form state, blank/to/from form helpers, HTML input + read-only display.
 12. **`sublabels.component`**: override var, modal open/close/submit, HTML input row.
-13. **`spindly.app` Plan interface + landing card**: add field, add conditional list item.
+13. **`spindly.app` Plan interface + landing card**: add field, add list item (always shown, `formatLimit` returns `'Unlimited'` text — not ∞).
+14. **Lock utility** (countable entity limits only): create `src/utils/xUtils.ts` with `getLockedXIds` / `isXLocked`. Add `locked` flag to API responses. Block `update` and `delete` with 403 on locked records; leave archive/deactivate open. Frontend: status badge, hide Edit+Delete, amber banner in detail/form.
 
 ---
 
