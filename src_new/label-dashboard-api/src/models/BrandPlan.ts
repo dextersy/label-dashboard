@@ -17,6 +17,7 @@ interface BrandPlanAttributes {
   override_limit_sync_pitches_per_month?: number | null;
   override_limit_storage_gb?: number | null;
   override_limit_admin_users?: number | null;
+  override_limit_merch_products?: number | null;
 
   // PayPal subscription tracking
   status: 'active' | 'incomplete' | 'past_due' | 'unpaid' | 'cancelled';
@@ -48,6 +49,7 @@ class BrandPlan extends Model<BrandPlanAttributes, BrandPlanCreationAttributes> 
   public override_limit_sync_pitches_per_month?: number | null;
   public override_limit_storage_gb?: number | null;
   public override_limit_admin_users?: number | null;
+  public override_limit_merch_products?: number | null;
 
   public status!: 'active' | 'incomplete' | 'past_due' | 'unpaid' | 'cancelled';
   public paypal_subscription_id?: string | null;
@@ -128,6 +130,10 @@ BrandPlan.init(
       },
     },
     override_limit_admin_users: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    override_limit_merch_products: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },

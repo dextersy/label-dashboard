@@ -58,6 +58,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   availablePlans: AdminPlan[] = [];
   assignPlanId: number | null = null;
   assignBillingCycle: 'monthly' | 'annual' = 'monthly';
+  assignOverrideMerchProducts: number | null = null;
   assignPlanSubmitting: boolean = false;
   planSearchQuery: string = '';
 
@@ -903,6 +904,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     this.selectedSublabelForPlan = childBrand;
     this.assignPlanId = childBrand.plan_id ?? null;
     this.assignBillingCycle = 'monthly';
+    this.assignOverrideMerchProducts = childBrand.override_limit_merch_products ?? null;
     this.showAssignPlanModal = true;
     if (this.availablePlans.length === 0) {
       this.subscriptionService.getAdminPlans().subscribe({
@@ -916,6 +918,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     this.showAssignPlanModal = false;
     this.selectedSublabelForPlan = null;
     this.assignPlanId = null;
+    this.assignOverrideMerchProducts = null;
     this.assignPlanSubmitting = false;
     this.planSearchQuery = '';
   }
@@ -939,7 +942,10 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     }
 
     this.assignPlanSubmitting = true;
-    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle).subscribe({
+    const overrideVal = this.assignOverrideMerchProducts !== null && String(this.assignOverrideMerchProducts) !== ''
+      ? Number(this.assignOverrideMerchProducts)
+      : null;
+    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, overrideVal).subscribe({
       next: (result) => {
         const suffix = result.paypal_cancelled ? ' (PayPal subscription cancelled)' : '';
         this.notificationService.showSuccess(`Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);

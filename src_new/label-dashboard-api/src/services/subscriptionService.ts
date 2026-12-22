@@ -547,5 +547,9 @@ export function resolveEffectiveLimits(plan: Plan, brandPlan: BrandPlan) {
       brandPlan.override_limit_admin_users !== undefined && brandPlan.override_limit_admin_users !== null
         ? brandPlan.override_limit_admin_users
         : plan.limit_admin_users,
+    limit_merch_products:
+      brandPlan.override_limit_merch_products !== undefined && brandPlan.override_limit_merch_products !== null
+        ? brandPlan.override_limit_merch_products
+        : plan.limit_merch_products,
   };
 }

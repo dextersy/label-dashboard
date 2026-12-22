@@ -111,6 +111,7 @@
           <div class="tw-flex tw-flex-wrap tw-gap-x-4 tw-gap-y-0.5 tw-text-sm tw-text-[var(--color-muted)]">
             <span>₱{{ plan.price_monthly | number }}/mo · ₱{{ plan.price_annual | number }}/yr</span>
             <span>Artists: {{ limitDisplay(plan.limit_artists) }}</span>
+            <span>Merch: {{ limitDisplay(plan.limit_merch_products) }}</span>
             <span>Storage: {{ plan.limit_storage_gb === null ? '∞' : plan.limit_storage_gb + ' GB' }}</span>
             <span>Sort: {{ plan.sort_order }}</span>
           </div>
@@ -224,6 +225,10 @@
         <div>
           <label class="tw-label">Admin Users</label>
           <input class="tw-input tw-w-full" type="number" [(ngModel)]="form.limit_admin_users" min="0" placeholder="∞" [disabled]="saving">
+        </div>
+        <div>
+          <label class="tw-label">Merch Products</label>
+          <input class="tw-input tw-w-full" type="number" [(ngModel)]="form.limit_merch_products" min="0" placeholder="∞" [disabled]="saving">
         </div>
       </div>
     </div>

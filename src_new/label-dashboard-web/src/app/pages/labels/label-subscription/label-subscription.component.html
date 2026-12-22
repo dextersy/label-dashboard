@@ -115,8 +115,8 @@
                       }
                     </div>
 
-                    <!-- Meters grid: 4-col stacked on mobile, inline on sm+ -->
-                    <div class="tw-grid tw-grid-cols-4 tw-gap-2 sm:tw-flex sm:tw-flex-wrap sm:tw-gap-x-5 sm:tw-gap-y-3">
+                    <!-- Meters grid: 5-col stacked on mobile, inline on sm+ -->
+                    <div class="tw-grid tw-grid-cols-5 tw-gap-2 sm:tw-flex sm:tw-flex-wrap sm:tw-gap-x-5 sm:tw-gap-y-3">
 
                       <!-- Artists -->
                       <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
@@ -236,6 +236,35 @@
                           <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Storage</span>
                         </span>
                       </button>
+
+                      <!-- Merch products -->
+                      <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
+                        <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
+                          <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
+                          @if (usageLimits.limit_merch_products !== null) {
+                            @if (usageMerchProducts > usageLimits.limit_merch_products) {
+                              <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
+                                      stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
+                            } @else {
+                              <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
+                                      [attr.stroke]="usageBarStroke(usageMerchProducts, usageLimits.limit_merch_products)"
+                                      stroke-linecap="round"
+                                      [attr.stroke-dasharray]="usageCircleDash(usageMerchProducts, usageLimits.limit_merch_products)"
+                                      stroke-dashoffset="0"/>
+                            }
+                          }
+                        </svg>
+                        <span class="tw-text-center sm:tw-text-left">
+                          <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
+                                [class.tw-text-danger]="usageLimits.limit_merch_products !== null && usageMerchProducts > usageLimits.limit_merch_products"
+                                [class.tw-text-warning]="usageLimits.limit_merch_products !== null && usageMerchProducts === usageLimits.limit_merch_products"
+                                [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_merch_products !== null && usageMerchProducts >= usageLimits.limit_merch_products)">
+                            {{ usageMerchProducts }}&nbsp;/&nbsp;{{ usageLimits.limit_merch_products !== null ? usageLimits.limit_merch_products : '∞' }}
+                          </span>
+                          <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Products</span>
+                          <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Products</span>
+                        </span>
+                      </div>
 
                     </div>
 
