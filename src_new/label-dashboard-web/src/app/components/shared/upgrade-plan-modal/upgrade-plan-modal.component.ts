@@ -98,7 +98,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
       press_campaigns: 'wait until next month or upgrade your plan',
       sync_pitches: 'wait until next month or upgrade your plan',
       storage: 'delete unused files to free up space, or upgrade your plan for more storage',
-      merch_products: 'archive an existing product to free up a slot',
+      merch_products: 'delete an existing product to free up a slot',
     };
     return map[this.context.limit_type] ?? 'free up a slot';
   }
