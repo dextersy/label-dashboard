@@ -23,6 +23,7 @@ import { ProductInventorySummary, InventoryTransaction, ProductVariantInventory 
 })
 export class ProductInventoryTabComponent implements OnInit, OnDestroy {
   @Input() initialProduct: Product | null = null;
+  @Input() locked = false;
 
   productId: number | null = null;
   inventory: ProductInventorySummary | null = null;

@@ -22,6 +22,7 @@ import { ProductAttribute, ProductAttributeValue, ProductVariant } from '../../.
 export class ProductVariantsTabComponent implements OnInit, OnDestroy {
   @Input() initialProduct: Product | null = null;
   @Input() productImages: ProductImage[] = [];
+  @Input() locked = false;
   @Output() imagesChanged = new EventEmitter<ProductImage[]>();
 
   productId: number | null = null;

@@ -54,7 +54,7 @@
                   class="tw-sr-only tw-peer"
                   [checked]="syncEnabled"
                   (change)="onSyncToggle($event)"
-                  [disabled]="saving || syncToggleStep !== 'idle'"
+                  [disabled]="saving || syncToggleStep !== 'idle' || locked"
                 />
                 <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
                             after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
@@ -293,7 +293,7 @@
                   class="tw-sr-only tw-peer"
                   [checked]="loySyncEnabled"
                   (change)="onLoySyncToggle($event)"
-                  [disabled]="saving || loySyncToggleStep !== 'idle'"
+                  [disabled]="saving || loySyncToggleStep !== 'idle' || locked"
                 />
                 <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
                             after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>

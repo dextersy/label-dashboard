@@ -31,6 +31,7 @@ type SyncToggleStep =
 })
 export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   @Input() initialProduct: Product | null = null;
+  @Input() locked = false;
 
   product: Product | null = null;
   brandSettings: BrandSettings | null = null;

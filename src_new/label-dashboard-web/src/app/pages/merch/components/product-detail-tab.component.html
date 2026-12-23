@@ -35,7 +35,7 @@
             }
           </div>
         </div>
-        @if (isAdmin) {
+        @if (isAdmin && !locked) {
           <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
             <app-icon name="pencil" class="tw-mr-1" /> Edit
           </button>
@@ -105,7 +105,7 @@
     <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
       <div class="tw-flex tw-justify-between tw-items-center tw-mb-4">
         <p class="pd-section-label tw-mb-0">Artist Splits</p>
-        @if (isAdmin) {
+        @if (isAdmin && !locked) {
           <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
             <app-icon name="pencil" class="tw-mr-1" /> Edit splits
           </button>

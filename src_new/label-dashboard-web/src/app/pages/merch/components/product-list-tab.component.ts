@@ -68,25 +68,32 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         const skuHtml = item.sku
           ? `<div style="font-size:11px;color:#9ca3af;margin-top:1px;font-family:monospace;">${item.sku}</div>`
           : '';
-        const chipsHtml = item.categories?.length
-          ? item.categories.map(c => `<span class="category-chip" style="margin-left:6px;">${c.name}</span>`).join('')
-          : '';
         const wooHtml = item.woocommerce_id
           ? `<span class="woo-badge" style="margin-left:6px;" title="Synced to WooCommerce">✓ WC</span>`
           : '';
         const loyHtml = item.loyverse_id
           ? `<span class="loy-badge" style="margin-left:6px;" title="Synced to Loyverse">✓ LV</span>`
           : '';
-        const lockHtml = item.locked
-          ? `<span title="This product is locked — your plan limit has been reached" style="margin-left:6px;cursor:default;color:#d97706;font-size:13px;">🔒</span>`
+        const locked = !!item.locked;
+        const lockHtml = locked
+          ? `<span title="This product is locked — your plan limit has been reached" style="margin-left:5px;cursor:default;display:inline-flex;align-items:center;vertical-align:middle;color:#d97706;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </span>`
           : '';
-        const nameStyle = item.locked ? 'font-weight:600;color:#9ca3af;font-style:italic;' : 'font-weight:600;color:#111827;';
+        const nameStyle = locked ? 'font-weight:600;color:#9ca3af;font-style:italic;' : 'font-weight:600;color:#111827;';
+        const chipStyle = locked ? 'margin-left:6px;filter:grayscale(1);opacity:0.5;' : 'margin-left:6px;';
+        const lockedChipsHtml = item.categories?.length
+          ? item.categories.map(c => `<span class="category-chip" style="${chipStyle}">${c.name}</span>`).join('')
+          : '';
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:10px;">
             ${imgHtml}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0;">
-                <span style="${nameStyle}">${item.name}</span>${chipsHtml}${wooHtml}${loyHtml}${lockHtml}
+                <span style="${nameStyle}">${item.name}</span>${lockedChipsHtml}${locked ? '' : wooHtml}${locked ? '' : loyHtml}${lockHtml}
               </div>
               ${skuHtml}
             </div>
