@@ -1990,6 +1990,28 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
       ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
       : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brand?.brand_name || 'Dashboard'}</div>`;
 
+    // Free registrations have no payment to report
+    const paymentSectionHtml = isFree ? '' : `
+      <table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+          <td style="border-bottom: 1px solid #e5e5e5; padding: 15px 0;"></td>
+        </tr>
+      </table>
+      <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 15px;">
+        <tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Payment</td>
+          <td class="detail-value" style="font-size: 15px; color: #333333; font-weight: 600; padding: 8px 0;">₱${totalPayment.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Platform Fee</td>
+          <td class="detail-value" style="font-size: 15px; color: #999999; padding: 8px 0;">-₱${platformFee.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Amount You Receive</td>
+          <td class="detail-value" style="font-size: 15px; color: #333333; font-weight: 600; padding: 8px 0;">₱${netAmount.toFixed(2)}</td>
+        </tr>
+      </table>`;
+
     // ── Owning brand ──────────────────────────────────────────────────────────
 
     const domains = await Domain.findAll({ where: { brand_id: event.brand_id } });
@@ -2064,11 +2086,12 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
       TICKET_CODE: ticket.ticket_code,
       TICKET_TYPE: ticketTypeName,
       NUMBER_OF_ENTRIES: ticket.number_of_entries.toString(),
-      PAYMENT_AMOUNT: `₱${totalPayment.toFixed(2)}`,
-      PLATFORM_FEE: `₱${platformFee.toFixed(2)}`,
-      NET_AMOUNT: `₱${netAmount.toFixed(2)}`,
+      PAYMENT_SECTION: paymentSectionHtml,
       DASHBOARD_URL: ownerDashboardUrl || '',
       IS_FREE: isFree ? 'true' : '',
+      HEADING: isFree ? 'New Registration' : 'New Ticket Order',
+      ORDER_NOUN: isFree ? 'registration' : 'order',
+      DETAILS_SUBJECT: isFree ? 'ticket' : 'ticket and payment',
     };
 
     // ── Send emails ───────────────────────────────────────────────────────────
