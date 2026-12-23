@@ -1703,6 +1703,13 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
       return;
     }
 
+    // Verify the requesting user belongs to the parent brand
+    const requestingUser = (req as any).user;
+    if (requestingUser.brand_id !== parentBrandId) {
+      res.status(403).json({ error: 'Access denied' });
+      return;
+    }
+
     // Verify the sublabel belongs to the parent brand
     const sublabel = await Brand.findOne({ where: { id: sublabelId, parent_brand: parentBrandId, is_active: true } });
     if (!sublabel) {
