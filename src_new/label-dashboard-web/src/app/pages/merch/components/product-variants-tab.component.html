@@ -17,7 +17,7 @@
             Each variant has its own inventory per location and can have an optional price override.
           </p>
         </div>
-        @if (isAdmin) {
+        @if (isAdmin && !locked) {
           <!-- Toggle switch -->
           <button
             type="button"
@@ -48,7 +48,7 @@
         <strong>{{ variants.length }}</strong> variant{{ variants.length !== 1 ? 's' : '' }}
       </p>
       <div class="tw-flex tw-items-center tw-gap-2">
-        @if (isAdmin) {
+        @if (isAdmin && !locked) {
           <button
             class="btn-secondary btn-sm"
             [disabled]="saving || !canGenerateCombinations"
@@ -64,7 +64,7 @@
     </div>
 
     <!-- Add variant form -->
-    @if (showVariantForm && isAdmin) {
+    @if (showVariantForm && isAdmin && !locked) {
       <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-4 tw-border-l-4 tw-border-blue-500">
         <p class="tw-font-semibold tw-mb-3">New Variant</p>
 
@@ -195,7 +195,7 @@
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">SKU</th>
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Price</th>
               <th class="tw-text-left tw-px-4 tw-py-3 tw-text-xs tw-font-medium tw-text-gray-500 tw-uppercase tw-tracking-wide">Status</th>
-              @if (isAdmin) {
+              @if (isAdmin && !locked) {
                 <th class="tw-px-4 tw-py-3"></th>
               }
             </tr>
@@ -332,7 +332,7 @@
                       {{ variant.status === 'active' ? 'Active' : 'Inactive' }}
                     </span>
                   </td>
-                  @if (isAdmin) {
+                  @if (isAdmin && !locked) {
                     <td class="tw-px-4 tw-py-3 tw-text-right">
                       <div class="tw-flex tw-items-center tw-justify-end tw-gap-2">
                         <button class="tw-p-1 tw-text-muted hover:tw-text-gray-700 tw-transition-colors" (click)="startEditVariant(variant)" title="Edit">
@@ -357,7 +357,7 @@
   } <!-- end @else (not loading) -->
 
   <!-- Attributes section (shown when admin and variants are enabled) -->
-  @if (isAdmin && hasVariants) {
+  @if (isAdmin && !locked && hasVariants) {
     <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad">
       <div class="tw-flex tw-items-center tw-justify-between tw-mb-4">
         <div>

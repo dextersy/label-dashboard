@@ -122,22 +122,22 @@
       (tabChange)="onProductTabChange($event)">
 
       @if (activeTab === 'product-detail') {
-        <app-product-detail-tab [initialProduct]="currentProduct" />
+        <app-product-detail-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
       }
       @if (activeTab === 'product-gallery') {
-        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" (imagesChanged)="onGalleryImagesChanged($event)" />
+        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" [locked]="currentProduct?.locked ?? false" (imagesChanged)="onGalleryImagesChanged($event)" />
       }
       @if (activeTab === 'product-sales') {
         <app-product-sales-tab />
       }
       @if (activeTab === 'product-variants') {
-        <app-product-variants-tab [initialProduct]="currentProduct" [productImages]="currentProduct?.images ?? []" (imagesChanged)="onGalleryImagesChanged($event)" />
+        <app-product-variants-tab [initialProduct]="currentProduct" [productImages]="currentProduct?.images ?? []" [locked]="currentProduct?.locked ?? false" (imagesChanged)="onGalleryImagesChanged($event)" />
       }
       @if (activeTab === 'product-inventory') {
-        <app-product-inventory-tab [initialProduct]="currentProduct" />
+        <app-product-inventory-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
       }
       @if (activeTab === 'product-integrations') {
-        <app-product-integrations-tab [initialProduct]="currentProduct" />
+        <app-product-integrations-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
       }
 
     </app-in-page-nav>

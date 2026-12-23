@@ -18,6 +18,7 @@ import { forkJoin, Subscription } from 'rxjs';
 })
 export class ProductDetailTabComponent implements OnInit, OnDestroy {
   @Input() initialProduct: Product | null = null;
+  @Input() locked = false;
 
   product: Product | null = null;
   splits: ProductArtistSplit[] = [];
