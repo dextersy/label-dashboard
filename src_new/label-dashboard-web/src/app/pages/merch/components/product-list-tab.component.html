@@ -11,6 +11,7 @@
     [showSortableHeaders]="true"
     [actions]="actions"
     [headerActions]="headerActions"
+    [rowClassGetter]="rowClassGetter"
     (pageChange)="onPageChange($event)">
 
     <!-- Search bar + category chips — rendered inside the table card for alignment -->

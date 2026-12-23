@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService, WcShippingClass } from '../../../services/woocommerce-sync.service';
@@ -25,7 +25,7 @@ type SyncToggleStep =
 @Component({
   selector: 'app-product-integrations-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent],
   templateUrl: './product-integrations-tab.component.html',
   styleUrl: './product-integrations-tab.component.scss',
 })

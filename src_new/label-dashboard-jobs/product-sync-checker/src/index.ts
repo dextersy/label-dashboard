@@ -34,6 +34,8 @@ interface PlatformCheckResult {
   error: string | null;
   product_conflicts: ProductConflict[];
   inventory_conflicts: InventoryConflict[];
+  locked_product_conflicts: ProductConflict[];
+  locked_inventory_conflicts: InventoryConflict[];
 }
 
 interface BrandConflictReport {
@@ -147,6 +149,89 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
           </tbody>
         </table>
       `);
+    }
+
+    // Locked conflicts section
+    const lockedPcCount = p.locked_product_conflicts?.length ?? 0;
+    const lockedIcCount = p.locked_inventory_conflicts?.length ?? 0;
+    if (lockedPcCount + lockedIcCount > 0) {
+      lines.push(`
+        <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:12px 14px;margin:20px 0;">
+          <strong style="color:#92400e;">Locked products with sync conflicts (${lockedPcCount + lockedIcCount})</strong>
+          <p style="color:#78350f;font-size:13px;margin:6px 0 0;">
+            These products are over your plan&rsquo;s merch product limit and are excluded from automatic syncing.
+            Their data may be out of sync.
+            <a href="${brand.dashboard_url}/billing/subscription" style="color:#7c3aed;font-weight:600;">Upgrade your plan</a>
+            to unlock them, or archive existing products to free up slots.
+          </p>
+        </div>
+      `);
+
+      if (lockedPcCount > 0) {
+        lines.push(`
+          <h3 style="margin-top:16px;margin-bottom:4px;font-size:14px;color:#92400e;">
+            ${platformLabel} — Locked Product Info Conflicts
+            <span style="font-weight:400;color:#6b7280;">(${lockedPcCount})</span>
+          </h3>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;opacity:0.85;">
+            <thead>
+              <tr style="background:#fef3c7;">
+                <th style="padding:7px 10px;text-align:left;border-bottom:1px solid #fcd34d;">Product</th>
+                <th style="padding:7px 10px;text-align:left;border-bottom:1px solid #fcd34d;">Field</th>
+                <th style="padding:7px 10px;text-align:left;border-bottom:1px solid #fcd34d;">Dashboard</th>
+                <th style="padding:7px 10px;text-align:left;border-bottom:1px solid #fcd34d;">${platformLabel}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(p.locked_product_conflicts ?? []).flatMap((c) =>
+                c.conflicting_fields.map((f, i) => `
+                  <tr style="background:${i % 2 === 0 ? '#fff' : '#fafafa'};">
+                    <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;vertical-align:top;">
+                      ${i === 0 ? escapeHtml(c.product_name) : ''}
+                    </td>
+                    <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;color:#6b7280;">${escapeHtml(f.field)}</td>
+                    <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;">${escapeHtml(truncate(f.dashboard_value))}</td>
+                    <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;color:#dc2626;">${escapeHtml(truncate(f.external_value))}</td>
+                  </tr>
+                `)
+              ).join('')}
+            </tbody>
+          </table>
+        `);
+      }
+
+      if (lockedIcCount > 0) {
+        lines.push(`
+          <h3 style="margin-top:16px;margin-bottom:4px;font-size:14px;color:#92400e;">
+            ${platformLabel} — Locked Inventory Conflicts
+            <span style="font-weight:400;color:#6b7280;">(${lockedIcCount})</span>
+          </h3>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;opacity:0.85;">
+            <thead>
+              <tr style="background:#fef3c7;">
+                <th style="padding:7px 10px;text-align:left;border-bottom:1px solid #fcd34d;">Product</th>
+                <th style="padding:7px 10px;text-align:left;border-bottom:1px solid #fcd34d;">Variant</th>
+                <th style="padding:7px 10px;text-align:center;border-bottom:1px solid #fcd34d;">Dashboard Qty</th>
+                <th style="padding:7px 10px;text-align:center;border-bottom:1px solid #fcd34d;">${platformLabel} Qty</th>
+                <th style="padding:7px 10px;text-align:center;border-bottom:1px solid #fcd34d;">Difference</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(p.locked_inventory_conflicts ?? []).map((c, i) => `
+                <tr style="background:${i % 2 === 0 ? '#fff' : '#fafafa'};">
+                  <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;">${escapeHtml(c.product_name)}</td>
+                  <td style="padding:6px 10px;border-bottom:1px solid #f3f4f6;color:#6b7280;">${escapeHtml(c.variant_label ?? '—')}</td>
+                  <td style="padding:6px 10px;text-align:center;border-bottom:1px solid #f3f4f6;">${c.dashboard_qty}</td>
+                  <td style="padding:6px 10px;text-align:center;border-bottom:1px solid #f3f4f6;color:#dc2626;">${c.external_qty}</td>
+                  <td style="padding:6px 10px;text-align:center;border-bottom:1px solid #f3f4f6;color:#6b7280;">
+                    ${c.dashboard_qty - c.external_qty > 0 ? '+' : ''}${c.dashboard_qty - c.external_qty}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `);
+      }
     }
 
     return lines;
