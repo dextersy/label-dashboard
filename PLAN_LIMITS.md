@@ -25,7 +25,7 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 | `limit_releases_per_artist` | INT nullable | Max releases per artist |
 | `limit_press_campaigns_per_month` | INT nullable | Monthly press campaign cap |
 | `limit_sync_pitches_per_month` | INT nullable | Monthly sync pitch cap |
-| `limit_storage_gb` | INT nullable | Storage quota in GB |
+| `limit_storage_gb` | DECIMAL(10,2) nullable | Storage quota in GB |
 | `limit_admin_users` | INT nullable | Max admin-role users |
 | `limit_merch_products` | INT nullable | Max merch products (deleted/archived ones excluded) |
 
@@ -33,7 +33,7 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 
 ### `brand_plan` table (`src_new/label-dashboard-api/src/models/BrandPlan.ts`)
 
-Each plan field has a corresponding `override_limit_*` column. These are set per-sublabel via `PUT /brands/:id/plan` (`assignSublabelPlan`). Always send the override value (or null) — no conditional guards.
+Each plan field has a corresponding `override_limit_*` column. All of them are set per-sublabel in the Assign Plan modal, via `PUT /brands/:brandId/sublabels/:sublabelId/plan` (`assignSublabelPlan`) with a `limit_overrides` object. `null` clears an override; fields left out keep their value. The API reads and writes the columns listed in `LIMIT_OVERRIDE_FIELDS` (`BrandPlan.ts`).
 
 ---
 
@@ -70,7 +70,7 @@ Add new fields here for the frontend usage meters.
 - `Plan` interface: add `limit_X: number | null`
 - `EffectiveLimits` interface: add `limit_X: number | null`
 - `UsageResponse.usage`: add `x: number`
-- `assignSublabelPlan()`: add `overrideX?: number | null` param, always send `override_limit_X: overrideX ?? null`
+- `LimitOverrides` (sent by `assignSublabelPlan()`) is derived from `EffectiveLimits`, so it needs no change
 
 ### `plan-limit.service.ts`
 - `checkLimit(type)` — pre-flight guard before creation. Add a new `case 'x':` using `data.usage.x ?? 0`.
@@ -118,17 +118,17 @@ Any limit on a *countable entity* (not a monthly quota like press campaigns) nee
 ## Adding a New Limit Field — Checklist
 
 1. **Migration**: `YYYYMMDD000001-add-X-limit.js` — add `limit_X` to `plan`, `override_limit_X` to `brand_plan`.
-2. **API Models**: `Plan.ts`, `BrandPlan.ts` — add field to interface, class, and `init()`.
+2. **API Models**: `Plan.ts`, `BrandPlan.ts` — add field to interface, class, and `init()`. Also add `'override_limit_X'` to `LIMIT_OVERRIDE_FIELDS`.
 3. **`resolveEffectiveLimits`**: add new entry following the existing pattern.
 4. **`PLAN_EDITABLE_FIELDS`** in `subscriptionController.ts`: add `'limit_X'`.
 5. **`getUsage`** in `subscriptionController.ts`: count and return `x`.
 6. **Enforcement** in relevant controller: `getEffectiveLimitsForBrand` → count → 402.
-7. **`subscription.service.ts`** (web): `Plan`, `EffectiveLimits`, `UsageResponse`, `assignSublabelPlan`.
+7. **`subscription.service.ts`** (web): `Plan`, `EffectiveLimits`, `UsageResponse`.
 8. **`plan-limit.service.ts`** (web): new `case`.
 9. **`label-subscription.component`**: usage var, meter, over-limit warning, plan card row.
 10. **`upgrade-plan-modal.component`**: plan card row, `limitMessage`, `freeUpAction`.
 11. **`plan-management.component`**: form state, blank/to/from form helpers, HTML input + read-only display.
-12. **`sublabels.component`**: override var, modal open/close/submit, HTML input row.
+12. **`sublabels.component`**: add a row to `limitOverrideFields`.
 13. **`spindly.app` Plan interface + landing card**: add field, add list item (always shown, `formatLimit` returns `'Unlimited'` text — not ∞).
 14. **Lock utility** (countable entity limits only): create `src/utils/xUtils.ts` with `getLockedXIds` / `isXLocked`. Add `locked` flag to API responses. Block all writes with 403 on locked records, including sub-resources, and leave one escape hatch open. Check the limit on every creation path, imports included. Frontend: status badge, hide Edit, amber banner in detail/form.
 

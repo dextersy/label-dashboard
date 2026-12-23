@@ -21,7 +21,7 @@ import { SublabelAdminsModalComponent } from '../../admin/components/sublabel-ad
 import { FeeSettings } from '../../../services/admin.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { ConfirmationService } from '../../../services/confirmation.service';
-import { SubscriptionService, AdminPlan } from '../../../services/subscription.service';
+import { SubscriptionService, AdminPlan, EffectiveLimits, LimitOverrides } from '../../../services/subscription.service';
 
 @Component({
     selector: 'app-labels-sublabels',
@@ -58,9 +58,27 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   availablePlans: AdminPlan[] = [];
   assignPlanId: number | null = null;
   assignBillingCycle: 'monthly' | 'annual' = 'monthly';
-  assignOverrideMerchProducts: number | null = null;
+  readonly limitOverrideFields: { key: keyof LimitOverrides; planKey: keyof EffectiveLimits; label: string; step: string }[] = [
+    { key: 'override_limit_artists', planKey: 'limit_artists', label: 'Artists', step: '1' },
+    { key: 'override_limit_releases_per_artist', planKey: 'limit_releases_per_artist', label: 'Releases / artist', step: '1' },
+    { key: 'override_limit_press_campaigns_per_month', planKey: 'limit_press_campaigns_per_month', label: 'Press campaigns / month', step: '1' },
+    { key: 'override_limit_sync_pitches_per_month', planKey: 'limit_sync_pitches_per_month', label: 'Sync pitches / month', step: '1' },
+    { key: 'override_limit_storage_gb', planKey: 'limit_storage_gb', label: 'Storage (GB)', step: '0.01' },
+    { key: 'override_limit_admin_users', planKey: 'limit_admin_users', label: 'Admin users', step: '1' },
+    { key: 'override_limit_merch_products', planKey: 'limit_merch_products', label: 'Merch products', step: '1' },
+  ];
+  assignLimitOverrides: LimitOverrides = this.emptyLimitOverrides();
   assignPlanSubmitting: boolean = false;
   planSearchQuery: string = '';
+
+  private emptyLimitOverrides(): LimitOverrides {
+    return Object.fromEntries(this.limitOverrideFields.map(f => [f.key, null])) as LimitOverrides;
+  }
+
+  planLimitPlaceholder(planKey: keyof EffectiveLimits): string {
+    const plan = this.availablePlans.find(p => p.id === this.assignPlanId);
+    return plan ? `Plan: ${this.limitLabel(plan[planKey])}` : 'Plan default';
+  }
 
   selectedPlanIsPaid(): boolean {
     if (!this.assignPlanId) return false;
@@ -904,7 +922,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     this.selectedSublabelForPlan = childBrand;
     this.assignPlanId = childBrand.plan_id ?? null;
     this.assignBillingCycle = 'monthly';
-    this.assignOverrideMerchProducts = childBrand.override_limit_merch_products ?? null;
+    this.assignLimitOverrides = { ...this.emptyLimitOverrides(), ...childBrand.limit_overrides };
     this.showAssignPlanModal = true;
     if (this.availablePlans.length === 0) {
       this.subscriptionService.getAdminPlans().subscribe({
@@ -918,7 +936,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     this.showAssignPlanModal = false;
     this.selectedSublabelForPlan = null;
     this.assignPlanId = null;
-    this.assignOverrideMerchProducts = null;
+    this.assignLimitOverrides = this.emptyLimitOverrides();
     this.assignPlanSubmitting = false;
     this.planSearchQuery = '';
   }
@@ -942,7 +960,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     }
 
     this.assignPlanSubmitting = true;
-    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, this.assignOverrideMerchProducts).subscribe({
+    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, this.assignLimitOverrides).subscribe({
       next: (result) => {
         const suffix = result.paypal_cancelled ? ' (PayPal subscription cancelled)' : '';
         this.notificationService.showSuccess(`Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);
@@ -952,7 +970,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
           brand.plan_id = result.plan_id;
           brand.plan_name = result.plan_name;
           brand.has_active_paypal_subscription = false;
-          brand.override_limit_merch_products = this.assignOverrideMerchProducts;
+          brand.limit_overrides = { ...this.assignLimitOverrides };
         }
         this.applySorting();
         this.closeAssignPlanModal();

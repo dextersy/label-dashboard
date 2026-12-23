@@ -112,6 +112,9 @@ export interface EffectiveLimits {
   limit_merch_products: number | null;
 }
 
+/** Per-brand limit overrides, keyed like brand_plan columns (null = use the plan's limit). */
+export type LimitOverrides = { [K in keyof EffectiveLimits as `override_${K}`]: number | null };
+
 export interface CurrentSubscription {
   plan_id: number;
   billing_cycle: 'monthly' | 'annual';
@@ -222,10 +225,10 @@ export class SubscriptionService {
     return this.http.put<{ plan: AdminPlan }>(`${this.apiUrl}/admin/plans/${id}`, data);
   }
 
-  assignSublabelPlan(parentBrandId: number, sublabelId: number, planId: number, billingCycle: 'monthly' | 'annual', overrideMerchProducts?: number | null): Observable<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }> {
+  assignSublabelPlan(parentBrandId: number, sublabelId: number, planId: number, billingCycle: 'monthly' | 'annual', limitOverrides: LimitOverrides): Observable<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }> {
     return this.http.put<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }>(
       `${environment.apiUrl}/brands/${parentBrandId}/sublabels/${sublabelId}/plan`,
-      { plan_id: planId, billing_cycle: billingCycle, override_limit_merch_products: overrideMerchProducts ?? null }
+      { plan_id: planId, billing_cycle: billingCycle, limit_overrides: limitOverrides }
     );
   }
 }

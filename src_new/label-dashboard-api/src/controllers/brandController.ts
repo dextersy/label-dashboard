@@ -3,6 +3,7 @@ import Brand from '../models/Brand';
 import Domain from '../models/Domain';
 import User from '../models/User';
 import { Earning, Royalty, Ticket, Event, Release, LabelPayment, Artist, Payment, Fundraiser, Donation, EventAddOnPayment, Plan, BrandPlan } from '../models';
+import { LIMIT_OVERRIDE_FIELDS, LimitOverrides } from '../models/BrandPlan';
 import { Op, literal, fn, col } from 'sequelize';
 import multer from 'multer';
 import path from 'path';
@@ -1313,8 +1314,11 @@ interface ChildBrandData {
   plan_id: number | null;
   plan_name: string | null;
   has_active_paypal_subscription: boolean;
-  override_limit_merch_products: number | null;
+  limit_overrides: LimitOverrides;
 }
+
+const getLimitOverrides = (brandPlan?: Partial<LimitOverrides>): LimitOverrides =>
+  Object.fromEntries(LIMIT_OVERRIDE_FIELDS.map((field) => [field, brandPlan?.[field] ?? null])) as LimitOverrides;
 
 export const getChildBrands = async (req: Request, res: Response) => {
   try {
@@ -1337,16 +1341,16 @@ export const getChildBrands = async (req: Request, res: Response) => {
     const brandPlans = await BrandPlan.findAll({
       where: { brand_id: { [Op.in]: childBrandIds } },
       include: [{ model: Plan, as: 'plan', attributes: ['id', 'name'] }],
-      attributes: ['brand_id', 'plan_id', 'billing_cycle', 'status', 'paypal_subscription_id', 'override_limit_merch_products']
+      attributes: ['brand_id', 'plan_id', 'billing_cycle', 'status', 'paypal_subscription_id', ...LIMIT_OVERRIDE_FIELDS]
     }) as any[];
-    const planByBrand = new Map<number, { plan_id: number; plan_name: string; billing_cycle: string; has_active_paypal_subscription: boolean; override_limit_merch_products: number | null }>();
+    const planByBrand = new Map<number, { plan_id: number; plan_name: string; billing_cycle: string; has_active_paypal_subscription: boolean; limit_overrides: LimitOverrides }>();
     for (const bp of brandPlans) {
       planByBrand.set(bp.brand_id, {
         plan_id: bp.plan_id,
         plan_name: bp.plan?.name ?? 'Unknown',
         billing_cycle: bp.billing_cycle,
         has_active_paypal_subscription: !!bp.paypal_subscription_id,
-        override_limit_merch_products: bp.override_limit_merch_products ?? null,
+        limit_overrides: getLimitOverrides(bp),
       });
     }
 
@@ -1672,7 +1676,7 @@ export const getChildBrands = async (req: Request, res: Response) => {
         plan_id: planByBrand.get(bId)?.plan_id ?? null,
         plan_name: planByBrand.get(bId)?.plan_name ?? null,
         has_active_paypal_subscription: planByBrand.get(bId)?.has_active_paypal_subscription ?? false,
-        override_limit_merch_products: planByBrand.get(bId)?.override_limit_merch_products ?? null,
+        limit_overrides: planByBrand.get(bId)?.limit_overrides ?? getLimitOverrides(),
       };
     });
 
@@ -1688,14 +1692,16 @@ export const getChildBrands = async (req: Request, res: Response) => {
 // PUT /api/brands/:brandId/sublabels/:sublabelId/plan
 // Allows a parent brand admin to assign/override a plan for a sublabel brand.
 // ---------------------------------------------------------------------------
+const MAX_LIMIT_OVERRIDE = 10_000_000; // fits every override column
+
 export const assignSublabelPlan = async (req: Request, res: Response) => {
   try {
     const parentBrandId = parseInt(req.params.brandId as string, 10);
     const sublabelId = parseInt(req.params.sublabelId as string, 10);
-    const { plan_id, billing_cycle, override_limit_merch_products } = req.body as {
+    const { plan_id, billing_cycle, limit_overrides } = req.body as {
       plan_id: number;
       billing_cycle: 'monthly' | 'annual';
-      override_limit_merch_products?: number | null;
+      limit_overrides?: Partial<LimitOverrides>;
     };
 
     if (!plan_id || !billing_cycle) {
@@ -1703,9 +1709,17 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
       return;
     }
 
-    if (override_limit_merch_products != null && (!Number.isInteger(override_limit_merch_products) || override_limit_merch_products < 0)) {
-      res.status(400).json({ error: 'override_limit_merch_products must be a whole number of 0 or more, or null' });
-      return;
+    // null clears an override; fields left out keep their current value
+    const overrides: Partial<LimitOverrides> = {};
+    for (const field of LIMIT_OVERRIDE_FIELDS) {
+      const value = limit_overrides?.[field];
+      if (value === undefined) continue;
+      const allowDecimals = field === 'override_limit_storage_gb';
+      if (value !== null && (!(allowDecimals ? Number.isFinite(value) : Number.isInteger(value)) || value < 0 || value > MAX_LIMIT_OVERRIDE)) {
+        res.status(400).json({ error: `${field} must be a ${allowDecimals ? '' : 'whole '}number from 0 to ${MAX_LIMIT_OVERRIDE}, or null` });
+        return;
+      }
+      overrides[field] = value;
     }
 
     // Verify the sublabel belongs to the parent brand
@@ -1752,7 +1766,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         pending_plan_id: null,
         pending_billing_cycle: null,
         pending_paypal_subscription_id: null,
-        override_limit_merch_products: override_limit_merch_products ?? null,
+        ...overrides,
       });
     } else {
       await BrandPlan.create({
@@ -1763,7 +1777,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         ends_at: null,
         status: 'active',
         paypal_subscription_id: null,
-        override_limit_merch_products: override_limit_merch_products ?? null,
+        ...overrides,
       } as any);
     }
 
