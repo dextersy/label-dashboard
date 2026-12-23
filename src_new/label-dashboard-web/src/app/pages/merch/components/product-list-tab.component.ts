@@ -134,6 +134,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       key: 'status',
       label: 'Status',
       formatter: (item: Product) => {
+        if (item.locked) return `<span class="status-badge status-warning">Locked</span>`;
         if (item.status === 'active') return `<span class="status-badge status-success">Active</span>`;
         if (item.status === 'archived') return `<span class="status-badge status-danger">Archived</span>`;
         return `<span class="status-badge status-secondary">Inactive</span>`;

@@ -187,8 +187,8 @@
 
   &.is-locked,
   &.is-locked.is-current {
-    .switcher-row-name { color: #9ca3af; font-style: italic; }
-    .switcher-row-price { color: #9ca3af; }
+    .switcher-row-name { color: #9ca3af !important; font-style: italic; }
+    .switcher-row-price { color: #9ca3af !important; }
   }
 }
 
