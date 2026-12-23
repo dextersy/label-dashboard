@@ -371,24 +371,30 @@
                         <span class="tw-text-[var(--color-muted)]">Releases / artist</span>
                         <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_releases_per_artist) }}</span>
                       </div>
-                      @if (plan.feature_press_campaigns) {
-                        <div class="tw-flex tw-justify-between">
-                          <span class="tw-text-[var(--color-muted)]">Press campaigns / mo</span>
+                      <div class="tw-flex tw-justify-between">
+                        <span class="tw-text-[var(--color-muted)]">Press campaigns / mo</span>
+                        @if (plan.feature_press_campaigns) {
                           <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_press_campaigns_per_month) }}</span>
-                        </div>
-                      }
-                      @if (plan.feature_sync_licensing) {
-                        <div class="tw-flex tw-justify-between">
-                          <span class="tw-text-[var(--color-muted)]">Sync pitches / mo</span>
+                        } @else {
+                          <span class="tw-text-[var(--color-muted)] tw-italic">Not supported</span>
+                        }
+                      </div>
+                      <div class="tw-flex tw-justify-between">
+                        <span class="tw-text-[var(--color-muted)]">Sync pitches / mo</span>
+                        @if (plan.feature_sync_licensing) {
                           <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_sync_pitches_per_month) }}</span>
-                        </div>
-                      }
-                      @if (plan.feature_merch_workspace) {
-                        <div class="tw-flex tw-justify-between">
-                          <span class="tw-text-[var(--color-muted)]">Merch products</span>
+                        } @else {
+                          <span class="tw-text-[var(--color-muted)] tw-italic">Not supported</span>
+                        }
+                      </div>
+                      <div class="tw-flex tw-justify-between">
+                        <span class="tw-text-[var(--color-muted)]">Merch products</span>
+                        @if (plan.feature_merch_workspace) {
                           <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_merch_products) }}</span>
-                        </div>
-                      }
+                        } @else {
+                          <span class="tw-text-[var(--color-muted)] tw-italic">Not supported</span>
+                        }
+                      </div>
                       <div class="tw-flex tw-justify-between">
                         <span class="tw-text-[var(--color-muted)]">Storage</span>
                         <span class="tw-font-medium tw-text-[var(--color-body)]">
