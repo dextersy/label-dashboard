@@ -62,9 +62,10 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       formatter: (item: Product) => {
         const imgs = item.images;
         const img = imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : undefined;
+        const imgFilter = item.locked ? 'filter:grayscale(1);opacity:0.5;' : '';
         const imgHtml = img
-          ? `<img src="${img}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">`
-          : `<div style="width:40px;height:40px;border-radius:6px;background:#f3f4f6;flex-shrink:0;"></div>`;
+          ? `<img src="${img}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;${imgFilter}">`
+          : `<div style="width:40px;height:40px;border-radius:6px;background:#f3f4f6;flex-shrink:0;${imgFilter}"></div>`;
         const skuHtml = item.sku
           ? `<div style="font-size:11px;color:#9ca3af;margin-top:1px;font-family:monospace;">${item.sku}</div>`
           : '';
