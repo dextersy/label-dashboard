@@ -336,3 +336,23 @@
   color: #9ca3af !important;
   font-style: italic;
 }
+
+.product-mobile-row--locked {
+  .product-mobile-name { color: #9ca3af; font-style: italic; }
+  .product-mobile-sku  { color: #9ca3af; }
+  .product-mobile-linked { color: #9ca3af; }
+  .product-mobile-price { color: #9ca3af; }
+}
+
+.product-mobile-img--locked {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.product-mobile-lock-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 4px;
+  color: #d97706;
+  flex-shrink: 0;
+}
