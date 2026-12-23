@@ -32,6 +32,10 @@ export class ProductFormComponent implements OnInit, OnDestroy {
     status: 'active',
     release_id: null,
     artist_id: null,
+    weight: null,
+    package_length: null,
+    package_width: null,
+    package_height: null,
   };
   images: ProductImage[] = [];
   artistSplits: ProductArtistSplit[] = [];
@@ -119,6 +123,10 @@ export class ProductFormComponent implements OnInit, OnDestroy {
             status: product.status,
             release_id: product.release_id,
             artist_id: product.artist_id,
+            weight: (product as any).weight ?? null,
+            package_length: (product as any).package_length ?? null,
+            package_width: (product as any).package_width ?? null,
+            package_height: (product as any).package_height ?? null,
           };
           this.descriptionCharCount = product.description ? product.description.replace(/<[^>]*>/g, '').length : 0;
           this.images = product.images || [];

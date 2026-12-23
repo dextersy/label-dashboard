@@ -56,6 +56,15 @@ interface BrandAttributes {
   wordpress_url?: string;
   wordpress_username?: string;
   wordpress_app_password?: string;
+  shopee_enabled?: boolean;
+  shopee_partner_id?: number | null;
+  shopee_partner_key?: string | null;
+  shopee_shop_id?: number | null;
+  shopee_access_token?: string | null;
+  shopee_refresh_token?: string | null;
+  shopee_access_token_expires_at?: number | null;
+  shopee_refresh_token_expires_at?: number | null;
+  shopee_push_registered?: boolean;
 }
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
@@ -115,6 +124,15 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public wordpress_url?: string;
   public wordpress_username?: string;
   public wordpress_app_password?: string;
+  public shopee_enabled?: boolean;
+  public shopee_partner_id?: number | null;
+  public shopee_partner_key?: string | null;
+  public shopee_shop_id?: number | null;
+  public shopee_access_token?: string | null;
+  public shopee_refresh_token?: string | null;
+  public shopee_access_token_expires_at?: number | null;
+  public shopee_refresh_token_expires_at?: number | null;
+  public shopee_push_registered?: boolean;
 
   // Association properties
   public parentBrand?: Brand;
@@ -438,6 +456,44 @@ Brand.init(
     wordpress_app_password: {
       type: DataTypes.STRING(255),
       allowNull: true,
+    },
+    shopee_enabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    shopee_partner_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    shopee_partner_key: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    shopee_shop_id: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    shopee_access_token: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    shopee_refresh_token: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    shopee_access_token_expires_at: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    shopee_refresh_token_expires_at: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
+    },
+    shopee_push_registered: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
     },
   },
   {

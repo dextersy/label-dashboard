@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService, WcShippingClass } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
+import { ShopeeSyncService } from '../../../services/shopee-sync.service';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
 import { LocationService } from '../../../services/location.service';
 import { Location } from '../../../models/location.model';
@@ -61,6 +62,19 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   pendingLoyMatch: { loyverse_id: string; loyverse_name: string; loyverse_sku: string | null; match_type: string } | null = null;
   loyInventoryLocationId: number | null = null;
 
+  // Shopee sync state
+  shopeeSyncEnabled = false;
+  shopeeSyncToggleStep: SyncToggleStep = 'idle';
+  pendingShopeeMatch: { shopee_id: number; shopee_name: string; shopee_sku: string | null; match_type: string } | null = null;
+  shopeeInventoryLocationId: number | null = null;
+  shopeeIsPreorder = false;
+  shopeeDaysToShip: number | null = null;
+
+  get effectiveShopeeLocationId(): number | null {
+    if (this.shopeeInventoryLocationId != null) return this.shopeeInventoryLocationId;
+    return this.locations.find((l) => l.is_default)?.id ?? null;
+  }
+
   get effectiveLoyLocationId(): number | null {
     if (this.loyInventoryLocationId != null) return this.loyInventoryLocationId;
     return this.locations.find((l) => l.is_default)?.id ?? null;
@@ -81,6 +95,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     private productService: ProductService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private shopeeSyncService: ShopeeSyncService,
     private adminService: AdminService,
     private locationService: LocationService,
     private notificationService: NotificationService,
@@ -109,6 +124,10 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
           this.wcShippingClass = this.initialProduct.woocommerce_shipping_class ?? null;
           this.wcTags = this.parseTags(this.initialProduct.woocommerce_tags);
           this.wcOriginalPrice = this.initialProduct.woocommerce_original_price ?? null;
+          this.shopeeSyncEnabled = this.initialProduct.sync_to_shopee === true;
+          this.shopeeInventoryLocationId = (this.initialProduct as any).shopee_inventory_location_id ?? null;
+          this.shopeeIsPreorder = this.initialProduct.shopee_is_preorder === true;
+          this.shopeeDaysToShip = this.initialProduct.shopee_days_to_ship ?? null;
           this.loading = false;
         } else {
           this.loadProduct();
@@ -134,6 +153,10 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.wcShippingClass = p.woocommerce_shipping_class ?? null;
         this.wcTags = this.parseTags(p.woocommerce_tags);
         this.wcOriginalPrice = p.woocommerce_original_price ?? null;
+        this.shopeeSyncEnabled = p.sync_to_shopee === true;
+        this.shopeeInventoryLocationId = (p as any).shopee_inventory_location_id ?? null;
+        this.shopeeIsPreorder = p.shopee_is_preorder === true;
+        this.shopeeDaysToShip = p.shopee_days_to_ship ?? null;
         this.loading = false;
       },
       error: () => { this.loading = false; },
@@ -503,6 +526,71 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Shopee sync toggle
+  // ---------------------------------------------------------------------------
+
+  onShopeeSyncToggle(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (!this.productId) return;
+
+    if (!checked) {
+      this.shopeeSyncToggleStep = 'confirm-unsync';
+      return;
+    }
+
+    if (this.product?.shopee_id) {
+      this.shopeeSyncToggleStep = 'confirm-update';
+    } else {
+      this.shopeeSyncToggleStep = 'matching';
+      this.shopeeSyncService.matchProduct(this.productId).subscribe({
+        next: (data) => {
+          if (data.match) {
+            this.pendingShopeeMatch = data.match;
+            this.shopeeSyncToggleStep = 'confirm-match';
+          } else {
+            this.shopeeSyncToggleStep = 'confirm-push';
+          }
+        },
+        error: (err) => {
+          this.shopeeSyncToggleStep = 'idle';
+          this.shopeeSyncEnabled = false;
+          this.notificationService.showError(err?.error?.error ?? 'Failed to check Shopee for a match.');
+        },
+      });
+    }
+  }
+
+  cancelShopeeSyncToggle(): void {
+    this.shopeeSyncToggleStep = 'idle';
+    this.pendingShopeeMatch = null;
+    this.shopeeSyncEnabled = false;
+  }
+
+  confirmShopeeUnsync(deleteFromChannel: boolean): void {
+    if (!this.productId) return;
+    this.shopeeSyncToggleStep = 'saving';
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.disableSync(this.productId, deleteFromChannel).subscribe({
+      next: (data) => {
+        this.shopeeSyncEnabled = false;
+        if (deleteFromChannel && this.product) {
+          this.product = { ...this.product, shopee_id: data.shopee_id ?? null } as any;
+        }
+        this.shopeeSyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and product deleted from Shopee.' : 'Product excluded from Shopee syncs.');
+      },
+      error: () => {
+        this.shopeeSyncToggleStep = 'idle';
+        this.shopeeSyncEnabled = true;
+        this.saving = false;
+        this.notificationService.showError('Failed to update Shopee sync settings.');
+      },
+    });
+  }
+
   get wcAdvancedSummary(): string {
     const parts: string[] = [];
     if (this.wcShippingClass) {
@@ -512,6 +600,124 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (this.wcTags.length > 0) parts.push(`Tags: ${this.wcTags.join(', ')}`);
     if (this.wcOriginalPrice != null) parts.push(`Original price: ${this.wcOriginalPrice}`);
     return parts.join(' · ');
+  }
+
+  confirmShopeeLinkAndSync(): void {
+    if (!this.productId || !this.pendingShopeeMatch) return;
+    this.shopeeSyncToggleStep = 'saving';
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.pushProduct(this.productId, this.pendingShopeeMatch.shopee_id).subscribe({
+      next: (data) => {
+        this.shopeeSyncEnabled = data.sync_to_shopee;
+        if (this.product) {
+          this.product = { ...this.product, shopee_id: data.shopee_id } as any;
+        }
+        this.pendingShopeeMatch = null;
+        this.shopeeSyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product linked to Shopee and sync enabled.');
+      },
+      error: (err) => {
+        this.shopeeSyncToggleStep = 'idle';
+        this.pendingShopeeMatch = null;
+        this.shopeeSyncEnabled = false;
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to link product to Shopee.');
+      },
+    });
+  }
+
+  confirmCreateNewInShopee(): void {
+    this.pendingShopeeMatch = null;
+    this.confirmPushToShopee();
+  }
+
+  confirmPushToShopee(): void {
+    if (!this.productId) return;
+    this.shopeeSyncToggleStep = 'saving';
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.pushProduct(this.productId).subscribe({
+      next: (data) => {
+        this.shopeeSyncEnabled = data.sync_to_shopee;
+        if (this.product) {
+          this.product = { ...this.product, shopee_id: data.shopee_id } as any;
+        }
+        this.shopeeSyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product pushed to Shopee and sync enabled.');
+      },
+      error: (err) => {
+        this.shopeeSyncToggleStep = 'idle';
+        this.shopeeSyncEnabled = false;
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Shopee.');
+      },
+    });
+  }
+
+  confirmUpdateShopee(): void {
+    if (!this.productId) return;
+    this.shopeeSyncToggleStep = 'saving';
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.pushProduct(this.productId).subscribe({
+      next: (data) => {
+        this.shopeeSyncEnabled = data.sync_to_shopee;
+        this.shopeeSyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess('Product pushed to Shopee and sync enabled.');
+      },
+      error: (err) => {
+        this.shopeeSyncToggleStep = 'idle';
+        this.shopeeSyncEnabled = false;
+        this.saving = false;
+        if (err?.status === 404 && this.product) {
+          this.product = { ...this.product, shopee_id: null } as any;
+        }
+        this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Shopee.');
+      },
+    });
+  }
+
+  onShopeeInventoryLocationChange(locationId: number | null): void {
+    if (!this.productId) return;
+    const defaultLocationId = this.locations.find((l) => l.is_default)?.id ?? null;
+    const valueToSave = locationId === defaultLocationId ? null : locationId;
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.updateProductSyncSettings(this.productId, { shopee_inventory_location_id: valueToSave }).subscribe({
+      next: (data) => {
+        this.shopeeInventoryLocationId = data.shopee_inventory_location_id ?? null;
+        this.saving = false;
+        this.notificationService.showSuccess(locationId ? 'Inventory location saved.' : 'Reverted to brand default location.');
+      },
+      error: () => {
+        this.saving = false;
+        this.notificationService.showError('Failed to update Shopee inventory location.');
+      },
+    });
+  }
+
+  onShopeePreorderChange(): void {
+    if (!this.productId) return;
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.updateProductSyncSettings(this.productId, { shopee_is_preorder: this.shopeeIsPreorder }).subscribe({
+      next: () => { this.saving = false; this.notificationService.showSuccess('Pre-order setting saved.'); },
+      error: () => { this.saving = false; this.notificationService.showError('Failed to save pre-order setting.'); },
+    });
+  }
+
+  onShopeeDaysToShipChange(): void {
+    if (!this.productId) return;
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.shopeeSyncService.updateProductSyncSettings(this.productId, { shopee_days_to_ship: this.shopeeDaysToShip }).subscribe({
+      next: () => { this.saving = false; this.notificationService.showSuccess('Days to ship saved.'); },
+      error: () => { this.saving = false; this.notificationService.showError('Failed to save days to ship.'); },
+    });
   }
 
   goToInventoryTab(): void {

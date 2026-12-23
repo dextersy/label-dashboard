@@ -18,17 +18,20 @@ import {
   LoyverseSyncResults,
   LoyverseSyncIgnoreEntry,
 } from '../../../services/loyverse-sync.service';
+import { ShopeeSyncService, ShopeeSyncPreview, ShopeeSyncOptions, ShopeeSyncResults } from '../../../services/shopee-sync.service';
+import { FormsModule } from '@angular/forms';
 import { NotificationService } from '../../../services/notification.service';
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 type SyncStep = 'preview' | 'syncing' | 'results';
 
 @Component({
   selector: 'app-merch-integrations',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, RouterLink, FormsModule, IconComponent, BreadcrumbComponent, VinylSpinnerComponent],
   templateUrl: './merch-integrations.component.html',
 })
 export class MerchIntegrationsComponent implements OnInit {
@@ -101,17 +104,42 @@ export class MerchIntegrationsComponent implements OnInit {
   lsPendingIgnore = new Set<string>();
   lsPendingUnignore = new Set<string>();
 
+  // -------------------------------------------------------------------------
+  // Shopee sync state
+  // -------------------------------------------------------------------------
+
+  showShopeeSyncModal = false;
+  shopeeSyncStep: SyncStep = 'preview';
+  loadingShopeePreview = false;
+  shopeePreview: ShopeeSyncPreview | null = null;
+  shopeeSyncing = false;
+  shopeeSyncResults: ShopeeSyncResults | null = null;
+
+  selectedShopeeMatchedProducts = new Set<number>();
+  selectedDashProductsToPushToShopee = new Set<number>();
+
+  shopeeWebhookStatus: { registered: boolean } | null = null;
+  loadingShopeeWebhookStatus = false;
+  registeringShopeeWebhook = false;
+
   constructor(
     private adminService: AdminService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private shopeeSyncService: ShopeeSyncService,
     private notificationService: NotificationService,
     private confirmationService: ConfirmationService,
   ) {}
 
   ngOnInit(): void {
     this.adminService.getBrandSettings().subscribe({
-      next: (settings) => { this.brandSettings = settings; this.loading = false; },
+      next: (settings) => {
+        this.brandSettings = settings;
+        this.loading = false;
+        if (settings?.shopee_shop_id) {
+          this.loadShopeeWebhookStatus();
+        }
+      },
       error: () => { this.loading = false; },
     });
   }
@@ -498,8 +526,9 @@ export class MerchIntegrationsComponent implements OnInit {
     );
   }
 
-  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): boolean {
-    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? []).length;
+  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] } | undefined): boolean {
+    if (!fs) return true;
+    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_shopee ?? []).length;
     return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
   }
 
@@ -515,9 +544,12 @@ export class MerchIntegrationsComponent implements OnInit {
   get syncableMatchedLsProductsCount(): number {
     return this.loyversePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
   }
+  get syncableMatchedShopeeProductsCount(): number {
+    return this.shopeePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
+  }
 
-  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
-    const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? 0;
+  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] }): string {
+    const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? fs.fills_to_shopee?.length ?? 0;
     const total = fs.fills_to_dashboard.length + fillsOut;
     const parts: string[] = [];
     if (total > 0) parts.push(`${total} field${total > 1 ? 's' : ''} to fill`);
@@ -525,9 +557,9 @@ export class MerchIntegrationsComponent implements OnInit {
     return parts.length > 0 ? parts.join(' · ') : 'In sync';
   }
 
-  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
-    const outLabel = fs.fills_to_wc ? 'WooCommerce' : 'Loyverse';
-    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? [];
+  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_shopee?: string[] }): string {
+    const outLabel = fs.fills_to_wc ? 'WooCommerce' : fs.fills_to_loyverse ? 'Loyverse' : 'Shopee';
+    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_shopee ?? [];
     const parts: string[] = [
       ...fs.fills_to_dashboard.map((f) => `${f} → Dashboard`),
       ...fillsOut.map((f) => `${f} → ${outLabel}`),
@@ -921,5 +953,139 @@ export class MerchIntegrationsComponent implements OnInit {
       this.loyverseSyncResults.categories_imported +
       this.loyverseSyncResults.categories_pushed
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Shopee
+  // -------------------------------------------------------------------------
+
+  get shopeeConnected(): boolean {
+    return !!(this.brandSettings?.shopee_shop_id);
+  }
+
+  get shopeeEnabled(): boolean {
+    return this.brandSettings?.shopee_enabled === true;
+  }
+
+  loadShopeeWebhookStatus(): void {
+    this.loadingShopeeWebhookStatus = true;
+    this.shopeeSyncService.getWebhookStatus().subscribe({
+      next: (data) => {
+        this.shopeeWebhookStatus = data;
+        this.loadingShopeeWebhookStatus = false;
+      },
+      error: () => {
+        this.loadingShopeeWebhookStatus = false;
+      },
+    });
+  }
+
+  registerShopeeWebhook(): void {
+    this.registeringShopeeWebhook = true;
+    this.shopeeSyncService.registerWebhook().subscribe({
+      next: () => {
+        this.registeringShopeeWebhook = false;
+        this.shopeeWebhookStatus = { registered: true };
+        this.notificationService.showSuccess('Shopee webhook registered. Real-time inventory updates are now active.');
+      },
+      error: (err) => {
+        this.registeringShopeeWebhook = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to register Shopee webhook.');
+      },
+    });
+  }
+
+  async unregisterShopeeWebhook(): Promise<void> {
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Unregister Shopee Webhook',
+      message: 'This will disable real-time inventory updates from Shopee. You can re-register at any time.',
+      confirmText: 'Unregister',
+      type: 'warning',
+    });
+    if (!confirmed) return;
+
+    this.shopeeSyncService.unregisterWebhook().subscribe({
+      next: () => {
+        this.shopeeWebhookStatus = { registered: false };
+        this.notificationService.showSuccess('Shopee webhook unregistered.');
+      },
+      error: () => {
+        this.notificationService.showError('Failed to unregister Shopee webhook.');
+      },
+    });
+  }
+
+  openShopeeSyncModal(): void {
+    this.shopeeSyncStep = 'preview';
+    this.shopeePreview = null;
+    this.shopeeSyncResults = null;
+    this.selectedShopeeMatchedProducts.clear();
+    this.selectedDashProductsToPushToShopee.clear();
+    this.showShopeeSyncModal = true;
+    this.loadShopeePreview();
+  }
+
+  closeShopeeSyncModal(): void {
+    this.showShopeeSyncModal = false;
+  }
+
+  private loadShopeePreview(): void {
+    this.loadingShopeePreview = true;
+    this.shopeeSyncService.getSyncPreview().subscribe({
+      next: (data) => {
+        this.shopeePreview = data;
+        this.loadingShopeePreview = false;
+        data.products.matched.forEach((m) => this.selectedShopeeMatchedProducts.add(m.dashboard_product.id));
+        data.products.only_on_dashboard.forEach((p: any) => this.selectedDashProductsToPushToShopee.add(p.id));
+      },
+      error: (err) => {
+        this.loadingShopeePreview = false;
+        this.closeShopeeSyncModal();
+        this.notificationService.showError(err?.error?.error ?? 'Failed to load Shopee sync preview.');
+      },
+    });
+  }
+
+  toggleShopeeMatchedProduct(dashId: number): void {
+    if (this.selectedShopeeMatchedProducts.has(dashId)) this.selectedShopeeMatchedProducts.delete(dashId);
+    else this.selectedShopeeMatchedProducts.add(dashId);
+  }
+
+  toggleShopeeDashProduct(dashId: number): void {
+    if (this.selectedDashProductsToPushToShopee.has(dashId)) this.selectedDashProductsToPushToShopee.delete(dashId);
+    else this.selectedDashProductsToPushToShopee.add(dashId);
+  }
+
+  executeShopeeSync(): void {
+    if (!this.shopeePreview) return;
+    this.shopeeSyncing = true;
+    this.shopeeSyncStep = 'syncing';
+
+    const matchedProducts = this.shopeePreview.products.matched
+      .filter((m) => this.selectedShopeeMatchedProducts.has(m.dashboard_product.id))
+      .map((m) => ({ dashboard_product_id: m.dashboard_product.id, shopee_item_id: m.shopee_item.item_id }));
+
+    const dashProductsToPush = Array.from(this.selectedDashProductsToPushToShopee);
+
+    this.shopeeSyncService.executeSync({
+      matched_products: matchedProducts,
+      dashboard_products_to_push: dashProductsToPush,
+    }).subscribe({
+      next: (data) => {
+        this.shopeeSyncResults = data.results;
+        this.shopeeSyncStep = 'results';
+        this.shopeeSyncing = false;
+      },
+      error: (err) => {
+        this.shopeeSyncing = false;
+        this.shopeeSyncStep = 'preview';
+        this.notificationService.showError(err?.error?.error ?? 'Shopee sync failed. Please try again.');
+      },
+    });
+  }
+
+  get shopeeSyncResultsTotal(): number {
+    if (!this.shopeeSyncResults) return 0;
+    return this.shopeeSyncResults.products_synced + this.shopeeSyncResults.products_pushed;
   }
 }

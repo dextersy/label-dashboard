@@ -158,6 +158,15 @@ const startServer = async () => {
         req.rawBody = buf.toString('utf8');
       },
     }));
+
+    // Preserve raw body for Shopee webhooks (HMAC-SHA256 verification)
+    app.use('/api/public/webhook/shopee', express.json({
+      limit: '1mb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    }));
+
     app.use(express.json({ limit: '50mb' }));
     app.use(express.urlencoded({ extended: true, limit: '50mb' }));
     app.use(cookieParser());
@@ -209,6 +218,9 @@ const startServer = async () => {
       { name: 'woocommerceWebhook', path: './routes/woocommerceWebhook' },
       { name: 'loyverseSync', path: './routes/loyverseSync' },
       { name: 'loyverseWebhook', path: './routes/loyverseWebhook' },
+      { name: 'shopeeSync', path: './routes/shopeeSync' },
+      { name: 'shopeeAuth', path: './routes/shopeeAuth' },
+      { name: 'shopeeWebhook', path: './routes/shopeeWebhook' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -278,6 +290,8 @@ const startServer = async () => {
     const woocommerceWebhookRoutes = routes.woocommerceWebhook;
     const loyverseSyncRoutes = routes.loyverseSync;
     const loyverseWebhookRoutes = routes.loyverseWebhook;
+    const shopeeSyncRoutes = routes.shopeeSync;
+    const shopeeAuthRoutes = routes.shopeeAuth;
 
     console.log(`✅ Successfully loaded ${routeResults.length} route modules`);
 
@@ -309,12 +323,18 @@ const startServer = async () => {
     app.use('/api/locations', locationRoutes);
     app.use('/api/woocommerce-sync', woocommerceSyncRoutes);
     app.use('/api/loyverse-sync', loyverseSyncRoutes);
+    app.use('/api/shopee-sync', shopeeSyncRoutes);
+    app.use('/api/shopee-auth', shopeeAuthRoutes);
 
     // WooCommerce webhook receiver (public — no auth, verified by HMAC signature)
     app.use('/api/public/webhook/woocommerce', woocommerceWebhookRoutes);
 
     // Loyverse webhook receiver (public — no auth, verified by HMAC signature)
     app.use('/api/public/webhook/loyverse', loyverseWebhookRoutes);
+
+    // Shopee push webhook receiver (public — no auth, verified by HMAC-SHA256 Authorization header)
+    const shopeeWebhookRoutes = routes.shopeeWebhook;
+    app.use('/api/public/webhook/shopee', shopeeWebhookRoutes);
 
     // Public API Routes (no authentication required)
     app.use('/api/public', publicRoutes);

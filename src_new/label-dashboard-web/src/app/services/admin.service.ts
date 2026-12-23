@@ -34,6 +34,12 @@ export interface BrandSettings {
   wordpress_url?: string;
   wordpress_username?: string;
   wordpress_app_password?: string;
+  shopee_enabled?: boolean;
+  shopee_partner_id?: number | null;
+  shopee_partner_key?: string | null;
+  shopee_shop_id?: number | null;
+  shopee_access_token?: string | null;
+  shopee_access_token_expires_at?: number | null;
 }
 
 export interface ArtistCustomField {
