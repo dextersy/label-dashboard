@@ -77,12 +77,16 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         const loyHtml = item.loyverse_id
           ? `<span class="loy-badge" style="margin-left:6px;" title="Synced to Loyverse">✓ LV</span>`
           : '';
+        const lockHtml = item.locked
+          ? `<span title="This product is locked — your plan limit has been reached" style="margin-left:6px;cursor:default;color:#d97706;font-size:13px;">🔒</span>`
+          : '';
+        const nameStyle = item.locked ? 'font-weight:600;color:#9ca3af;font-style:italic;' : 'font-weight:600;color:#111827;';
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:10px;">
             ${imgHtml}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0;">
-                <span style="font-weight:600;color:#111827;">${item.name}</span>${chipsHtml}${wooHtml}${loyHtml}
+                <span style="${nameStyle}">${item.name}</span>${chipsHtml}${wooHtml}${loyHtml}${lockHtml}
               </div>
               ${skuHtml}
             </div>
@@ -122,10 +126,9 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       key: 'status',
       label: 'Status',
       formatter: (item: Product) => {
-        const lock = item.locked ? ` <span class="status-badge status-warning">Locked</span>` : '';
-        if (item.status === 'active') return `<span class="status-badge status-success">Active</span>${lock}`;
+        if (item.status === 'active') return `<span class="status-badge status-success">Active</span>`;
         if (item.status === 'archived') return `<span class="status-badge status-danger">Archived</span>`;
-        return `<span class="status-badge status-secondary">Inactive</span>${lock}`;
+        return `<span class="status-badge status-secondary">Inactive</span>`;
       },
       renderHtml: true,
     }
@@ -135,7 +138,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   headerActions: HeaderAction[] = [];
   isAdmin = false;
 
-  rowClassGetter = (item: Product): string => item.locked ? 'locked-overlay-host' : '';
+  rowClassGetter = (item: Product): string => item.locked ? 'product-row--locked' : '';
 
   // Sync-delete modal state
   showSyncDeleteModal = false;
