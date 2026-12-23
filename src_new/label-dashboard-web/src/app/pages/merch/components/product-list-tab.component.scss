@@ -329,3 +329,10 @@
   flex-shrink: 0;
   margin-left: 2px;
 }
+
+// ─── Locked product row ────────────────────────────────────────────────────────
+
+:host ::ng-deep tr.product-row--locked td {
+  color: #9ca3af !important;
+  font-style: italic;
+}
