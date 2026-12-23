@@ -646,6 +646,7 @@ export class EventFormComponent implements OnInit, OnDestroy, HasUnsavedChanges 
             this.originalEventDays = JSON.parse(JSON.stringify(this.eventDays));
             this.originalIsMultiDay = this.isMultiDay;
             this.selectedPosterFile = null;
+            this.listingDirty = false;
             // Save listing settings then navigate (wait so tags are in DB before loadEvent runs)
             const listingSavePublish$: Observable<Event | null> = capturedListingStatePublish
               ? this.eventService.updateEventListing(event.id, capturedListingStatePublish)
