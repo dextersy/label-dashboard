@@ -7,7 +7,6 @@ import { ProductService } from '../../../services/product.service';
 import { Product, ProductArtistSplit, ProductCategory } from '../../../models/product.model';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { AuthService } from '../../../services/auth.service';
-import { PlanLimitService } from '../../../services/plan-limit.service';
 import { forkJoin, Subscription } from 'rxjs';
 
 @Component({
@@ -35,7 +34,6 @@ export class ProductDetailTabComponent implements OnInit, OnDestroy {
     private router: Router,
     private authService: AuthService,
     private sanitizer: DomSanitizer,
-    public planLimitService: PlanLimitService,
   ) {}
 
   sanitizeHtml(content: string | null | undefined): SafeHtml | string {
