@@ -1192,7 +1192,7 @@ const verifyDomainAsync = async (
     
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred'
+      error: 'SSL provisioning failed'
     };
   }
 };
@@ -1933,7 +1933,7 @@ const createSublabelAsync = async (
     console.error(`[Async] Error creating sublabel "${brand_name}":`, error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred'
+      error: 'Sublabel creation failed'
     };
   }
 };
