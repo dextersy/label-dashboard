@@ -63,7 +63,7 @@ export class ProductService {
 
   deleteProduct(id: number): Observable<any> {
     return this.http.delete(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
-      tap(() => this.productCache.delete(id))
+      tap(() => this.productCache.clear())
     );
   }
 

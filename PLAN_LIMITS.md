@@ -106,7 +106,7 @@ When existing data exceeds a plan limit (e.g. after a plan downgrade), the syste
 
 ### Ordering for lock selection
 - **Artists**: alphabetical by name (first N within limit, rest locked).
-- **Products**: creation order by id ASC (oldest N within limit, newest beyond locked).
+- **Products**: newest-first by id DESC (newest N within limit, oldest beyond locked).
 
 ### When to implement this for a new limit
 Any limit on a *countable entity* (not a monthly quota like press campaigns) needs the locked pattern so existing data isn't silently broken after a plan change.

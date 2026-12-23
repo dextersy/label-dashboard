@@ -124,7 +124,6 @@ export class ProductFormComponent implements OnInit, OnDestroy {
             release_id: product.release_id,
             artist_id: product.artist_id,
           };
-          this.isLocked = !!product.locked;
           this.descriptionCharCount = product.description ? product.description.replace(/<[^>]*>/g, '').length : 0;
           this.images = product.images || [];
           this.selectedCategories = product.categories || [];
