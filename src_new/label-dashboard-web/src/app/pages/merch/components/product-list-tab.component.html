@@ -97,18 +97,21 @@
     </ng-template>
 
     <ng-template #mobileRowTemplate let-item let-toggleKebab="toggleKebab" let-visibleActions="visibleActions">
-      <div class="product-mobile-row" (click)="router.navigate(['/merch/products', item.id])">
+      <div class="product-mobile-row" [class.product-mobile-row--locked]="item.locked" (click)="router.navigate(['/merch/products', item.id])">
         <div class="product-mobile-img-wrap">
-          <img *ngIf="item.images?.length" [src]="getPrimaryImagePath(item.images)" [alt]="item.name" class="product-mobile-img" />
-          <div *ngIf="!item.images?.length" class="product-mobile-img-placeholder"></div>
+          <img *ngIf="item.images?.length" [src]="getPrimaryImagePath(item.images)" [alt]="item.name" class="product-mobile-img" [class.product-mobile-img--locked]="item.locked" />
+          <div *ngIf="!item.images?.length" class="product-mobile-img-placeholder" [class.product-mobile-img--locked]="item.locked"></div>
         </div>
         <div class="product-mobile-info">
-          <div class="product-mobile-name">{{ item.name }}</div>
+          <div class="product-mobile-name">
+            {{ item.name }}
+            <app-icon *ngIf="item.locked" name="lock" [size]="11" class="product-mobile-lock-icon" />
+          </div>
           <div *ngIf="item.sku" class="product-mobile-sku">{{ item.sku }}</div>
-          <div *ngIf="item.categories?.length || item.woocommerce_id || item.loyverse_id" class="category-chips-wrap tw-mt-1">
-            <span *ngFor="let cat of item.categories" class="category-chip">{{ cat.name }}</span>
-            <span *ngIf="item.woocommerce_id" class="woo-badge" title="Synced to WooCommerce">✓ WC</span>
-            <span *ngIf="item.loyverse_id" class="loy-badge" title="Synced to Loyverse">✓ LV</span>
+          <div *ngIf="item.categories?.length || (!item.locked && (item.woocommerce_id || item.loyverse_id))" class="category-chips-wrap tw-mt-1">
+            <span *ngFor="let cat of item.categories" class="category-chip" [style.filter]="item.locked ? 'grayscale(1)' : ''" [style.opacity]="item.locked ? '0.5' : ''">{{ cat.name }}</span>
+            <span *ngIf="!item.locked && item.woocommerce_id" class="woo-badge" title="Synced to WooCommerce">✓ WC</span>
+            <span *ngIf="!item.locked && item.loyverse_id" class="loy-badge" title="Synced to Loyverse">✓ LV</span>
           </div>
           <div class="product-mobile-linked" *ngIf="item.release?.title || item.artist?.name">
             <span *ngIf="item.release?.title">{{ item.release.title }}</span>
