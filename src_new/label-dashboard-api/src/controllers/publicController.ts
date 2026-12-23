@@ -1538,11 +1538,16 @@ export const generateEventSEOPage = async (req: Request, res: Response) => {
     }
     const frontendUrl = `${frontendHost}/${redirectPath}/${event.id}`;
 
+    // Free only if every active ticket type is ₱0. Don't use event.ticket_price: it is stored
+    // as 0 for events without in-house ticketing, where the real price is unknown.
+    const ticketTypes: TicketType[] = (event as any).ticketTypes || [];
+    const isFree = ticketTypes.length > 0 && ticketTypes.every(tt => Number(tt.price) === 0);
+
     // Generate meta tags for social sharing
     const siteName = event.brand?.brand_name || 'Melt Records';
     const title = isTicketingApp
       ? `${event.title}${siteName ? ' by ' + siteName : ''} | Your Scene`
-      : `Buy tickets to ${event.title}`;
+      : `${isFree ? 'Register for' : 'Buy tickets to'} ${event.title}`;
     // Strip HTML tags from description (event descriptions may contain HTML markup)
     const rawDescription = event.description || `Get your tickets for ${event.title} at ${event.venue || 'this amazing event'}.`;
     const description = rawDescription.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/gi, (e) => {
