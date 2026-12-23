@@ -4,9 +4,10 @@ import { Op } from 'sequelize';
 
 /**
  * Returns the Set of product IDs that are locked (over the plan's merch product limit)
- * for the given brand. Products are ordered by creation (id ASC); the oldest products
- * are within the limit and the newest beyond it are locked. Archived products are
- * excluded from the count (archiving is the escape hatch to free up slots).
+ * for the given brand. Products are ordered newest-first (id DESC) to match the table
+ * sort order; the newest products are within the limit and the oldest beyond it are
+ * locked. Archived products are excluded from the count (archiving is the escape hatch
+ * to free up slots).
  */
 export const getLockedProductIds = async (brandId: number): Promise<Set<number>> => {
   const limits = await getEffectiveLimitsForBrand(brandId);
@@ -16,7 +17,7 @@ export const getLockedProductIds = async (brandId: number): Promise<Set<number>>
   const products = await Product.findAll({
     where: { brand_id: brandId, status: { [Op.ne]: 'archived' } },
     attributes: ['id'],
-    order: [['id', 'ASC']], // oldest first = within limit; newest beyond = locked
+    order: [['id', 'DESC']], // newest first = within limit; oldest beyond = locked
     raw: true,
   });
 
