@@ -274,7 +274,9 @@ export const sendBrandedEmail = async (
       subject = `Thank you for contributing to ${templateData.FUNDRAISER_TITLE}!`;
       break;
     case 'ticket_admin_notification':
-      subject = `New ticket order for ${templateData.EVENT_TITLE} completed.`;
+      subject = templateData.IS_FREE
+        ? `New registration for ${templateData.EVENT_TITLE}`
+        : `New ticket order for ${templateData.EVENT_TITLE} completed.`;
       break;
     case 'donation_admin_notification':
       subject = `New Donation: ${templateData.FUNDRAISER_TITLE}`;
@@ -1979,7 +1981,8 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
   try {
     const brand = event.brand;
     const netAmount = totalPayment - platformFee;
-    const notificationTitle = `New ticket sold: ${event.title}`;
+    const isFree = totalPayment === 0;
+    const notificationTitle = isFree ? `New registration: ${event.title}` : `New ticket sold: ${event.title}`;
     const notificationBody = `${ticket.name} — ${ticketTypeName} x${ticket.number_of_entries}`;
     const ownerEventPath = `/campaigns/events/tickets?event=${event.id}`;
 
@@ -2065,6 +2068,7 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
       PLATFORM_FEE: `₱${platformFee.toFixed(2)}`,
       NET_AMOUNT: `₱${netAmount.toFixed(2)}`,
       DASHBOARD_URL: ownerDashboardUrl || '',
+      IS_FREE: isFree ? 'true' : '',
     };
 
     // ── Send emails ───────────────────────────────────────────────────────────
