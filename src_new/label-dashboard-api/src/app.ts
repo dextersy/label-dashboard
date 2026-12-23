@@ -158,6 +158,14 @@ const startServer = async () => {
         req.rawBody = buf.toString('utf8');
       },
     }));
+
+    // Preserve raw body for Lazada push messages (HMAC-SHA256 verification)
+    app.use('/api/public/webhook/lazada', express.json({
+      limit: '1mb',
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString('utf8');
+      },
+    }));
     app.use(express.json({ limit: '50mb' }));
     app.use(express.urlencoded({ extended: true, limit: '50mb' }));
     app.use(cookieParser());
@@ -209,6 +217,9 @@ const startServer = async () => {
       { name: 'woocommerceWebhook', path: './routes/woocommerceWebhook' },
       { name: 'loyverseSync', path: './routes/loyverseSync' },
       { name: 'loyverseWebhook', path: './routes/loyverseWebhook' },
+      { name: 'lazadaSync', path: './routes/lazadaSync' },
+      { name: 'lazadaAuth', path: './routes/lazadaAuth' },
+      { name: 'lazadaWebhook', path: './routes/lazadaWebhook' },
     ];
 
     // Load all route modules in parallel with detailed error reporting
@@ -309,12 +320,17 @@ const startServer = async () => {
     app.use('/api/locations', locationRoutes);
     app.use('/api/woocommerce-sync', woocommerceSyncRoutes);
     app.use('/api/loyverse-sync', loyverseSyncRoutes);
+    app.use('/api/lazada-sync', routes.lazadaSync);
+    app.use('/api/lazada-auth', routes.lazadaAuth);
 
     // WooCommerce webhook receiver (public — no auth, verified by HMAC signature)
     app.use('/api/public/webhook/woocommerce', woocommerceWebhookRoutes);
 
     // Loyverse webhook receiver (public — no auth, verified by HMAC signature)
     app.use('/api/public/webhook/loyverse', loyverseWebhookRoutes);
+
+    // Lazada push message receiver (public — no auth, verified by HMAC signature)
+    app.use('/api/public/webhook/lazada', routes.lazadaWebhook);
 
     // Public API Routes (no authentication required)
     app.use('/api/public', publicRoutes);

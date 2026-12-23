@@ -6,9 +6,9 @@
 
 | Controller | File | Purpose |
 |---|---|---|
-| Sync | `woocommerceSyncController.ts` / `loyverseSyncController.ts` | User-initiated preview + execute |
+| Sync | `woocommerceSyncController.ts` / `loyverseSyncController.ts` / `lazadaSyncController.ts` | User-initiated preview + execute |
 | Conflict checker | `productSyncCheckerController.ts` | Lambda job — monitors all brands, sends email alerts |
-| Webhooks | `woocommerceWebhookController.ts` / `loyverseWebhookController.ts` | Inbound events |
+| Webhooks | `woocommerceWebhookController.ts` / `loyverseWebhookController.ts` / `lazadaWebhookController.ts` | Inbound events |
 
 **Critical**: `productSyncCheckerController.ts` does NOT share `computeProductFieldSummary` with sync controllers. **Any new sync field must be added to both independently.**
 
@@ -74,6 +74,19 @@ In-sync = all three arrays empty. UI uses `isMatchInSync(fieldSummary)` in `merc
 - WC returns `sale_price: ""` for scheduled sales — causes persistent `fills_to_wc` on `original_price`. Expected WC behavior, no workaround.
 - WC tags: stored as JSON string in `product.woocommerce_tags`. Always call `parseTags()` when reading from `getProduct`.
 
+## Lazada
+
+Follows the same preview → execute flow, with these differences:
+
+- **Code layout**: `utils/lazadaClient.ts` (signing, tokens, HTTP) and `utils/lazadaSync.ts` (create/update/stock pushes) are shared by the sync controller, webhook, conflict checker and automatic pushes. Never call Lazada or refresh a token anywhere else: a refresh replaces the stored tokens, so copies would race.
+- **Errors arrive with HTTP 200**: check the body's `code` (`lazadaRequest` throws). `fetchAllLazadaItems` throws rather than returning a partial list, which would make listed products look unlisted.
+- **IDs are strings** (`lazada_id`, `lazada_sku_id`): they can exceed JS safe integers, and Postgres returns BIGINT as a string anyway.
+- **Auth**: OAuth per brand. The brand is carried in a signed `state`; never infer it in the callback. Connecting a different shop clears all product links. Register `${SERVER_URL}/api/lazada-auth/callback` in the Lazada app console.
+- **Webhook**: Lazada has no registration API. The seller pastes `${SERVER_URL}/api/public/webhook/lazada/:brandId` into the app console and enables Trade Order messages. The handler reconciles from the order's current items (one row per unit), so repeats and out-of-order messages are safe. Other message types are ignored.
+- **Pushes send the full current state** via `syncLazadaListing`. Automatic pushes pass `fillDashboard: false` so they can't refill a field the user just cleared.
+- **Creating a listing** needs a category, SKU, price, description, weight, package dimensions, a public photo and inventory tracking (`getLazadaListingBlockers`).
+- **Known limits**: products with variants can be linked by Seller SKU but not created; Lazada-only listings aren't imported; deleting a dashboard variant leaves its Lazada SKU live (remove it in Seller Center); photos are only sent on creation; no ignore list; categories aren't synced.
+
 ## Product Images in Sync
 
 - `ProductImage.is_primary` — partial unique index `UNIQUE (product_id) WHERE is_primary = true`.
@@ -91,18 +104,20 @@ All pushes are fire-and-forget, best-effort (errors don't fail main response).
 
 | Endpoint | Pushes to | What |
 |---|---|---|
-| PUT `/products/:id` | WC + Loyverse | name, sku, description, price, status |
-| POST `/products/:id/inventory/adjust` | WC + Loyverse | Quantity |
-| POST `/products/:id/inventory/transfer` | WC + Loyverse | Quantity (source + destination) |
+| PUT `/products/:id` | WC + Loyverse + Lazada | name, sku, description, price, status (Lazada: full state except SKU, plus weight/dimensions) |
+| POST `/products/:id/inventory/adjust` | WC + Loyverse + Lazada | Quantity |
+| POST `/products/:id/inventory/transfer` | WC + Loyverse + Lazada | Quantity (source + destination) |
 | PUT `/woocommerce-sync/products/:id/settings` | WooCommerce | Full push (sync enabled/advanced settings); inventory only (location/tracking) |
 | PUT `/loyverse-sync/products/:id/settings` | Loyverse | Full push (track_inventory/location); images when re-enabled |
-| POST `/products/:id/variants` | WC + Loyverse | Full structural push |
-| PUT `/products/:id/variants/:vid` | WC + Loyverse | Full structural (attrs changed); field-only (sku/price/status) otherwise |
+| PUT `/lazada-sync/products/:id/settings` | Lazada | Full push when linked and sync is on |
+| POST `/products/:id/variants` | WC + Loyverse + Lazada | Full structural push |
+| PUT `/products/:id/variants/:vid` | WC + Loyverse + Lazada | Full structural (attrs changed); field-only (sku/price/status) otherwise |
 | DELETE `/products/:id/variants/:vid` | WC + Loyverse | Full structural push |
-| POST `/webhooks/woocommerce/:brandId` | Loyverse only | Inventory decrement (skipWooCommerce prevents loop) |
-| POST `/webhooks/loyverse/:brandId` | WooCommerce only | Absolute inventory set (skipLoyverse prevents loop) |
+| POST `/webhooks/woocommerce/:brandId` | Loyverse + Lazada | Inventory decrement (skipWooCommerce prevents loop) |
+| POST `/webhooks/loyverse/:brandId` | WooCommerce + Lazada | Absolute inventory set (skipLoyverse prevents loop) |
+| POST `/public/webhook/lazada/:brandId` | WC + Loyverse | Order reconciliation (skipLazada prevents loop) |
 
-Push routing in `pushInventoryToChannels()` (`inventorySync.ts`). Guards: `track_inventory`, `sync_to_woocommerce`/`sync_to_loyverse`, `locationId` match, `skipWooCommerce`/`skipLoyverse` flags.
+Push routing in `pushInventoryToChannels()` (`inventorySync.ts`). Guards: `track_inventory`, `sync_to_woocommerce`/`sync_to_loyverse`/`sync_to_lazada`, `locationId` match, `skipWooCommerce`/`skipLoyverse`/`skipLazada` flags.
 
 Push helpers in `productController.ts` / `productVariantController.ts`:
 - `pushProductChangesToWooCommerce/Loyverse(productId, changes)` — field-level

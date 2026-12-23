@@ -6,11 +6,13 @@ import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService, WcShippingClass } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
+import { LazadaCategory, LazadaMatch, LazadaSyncService } from '../../../services/lazada-sync.service';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
 import { LocationService } from '../../../services/location.service';
 import { Location } from '../../../models/location.model';
 import { NotificationService } from '../../../services/notification.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { Product } from '../../../models/product.model';
 
 type SyncToggleStep =
@@ -25,7 +27,7 @@ type SyncToggleStep =
 @Component({
   selector: 'app-product-integrations-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, VinylSpinnerComponent],
   templateUrl: './product-integrations-tab.component.html',
   styleUrl: './product-integrations-tab.component.scss',
 })
@@ -61,6 +63,26 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   pendingLoyMatch: { loyverse_id: string; loyverse_name: string; loyverse_sku: string | null; match_type: string } | null = null;
   loyInventoryLocationId: number | null = null;
 
+  // Lazada sync state
+  lazadaSyncEnabled = false;
+  lazadaSyncToggleStep: SyncToggleStep = 'idle';
+  pendingLazadaMatch: LazadaMatch | null = null;
+  lazadaCategoryId: string | null = null;
+  lazadaCategories: LazadaCategory[] = [];
+  loadingLazadaCategories = false;
+  lazadaInventoryLocationId: number | null = null;
+  lazadaIsPreorder = false;
+  lazadaDaysToShip: number | null = null;
+
+  get lazadaCategoryListed(): boolean {
+    return this.lazadaCategories.some((c) => c.id === this.lazadaCategoryId);
+  }
+
+  get effectiveLazadaLocationId(): number | null {
+    if (this.lazadaInventoryLocationId != null) return this.lazadaInventoryLocationId;
+    return this.locations.find((l) => l.is_default)?.id ?? null;
+  }
+
   get effectiveLoyLocationId(): number | null {
     if (this.loyInventoryLocationId != null) return this.loyInventoryLocationId;
     return this.locations.find((l) => l.is_default)?.id ?? null;
@@ -81,6 +103,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     private productService: ProductService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private lazadaSyncService: LazadaSyncService,
     private adminService: AdminService,
     private locationService: LocationService,
     private notificationService: NotificationService,
@@ -109,6 +132,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
           this.wcShippingClass = this.initialProduct.woocommerce_shipping_class ?? null;
           this.wcTags = this.parseTags(this.initialProduct.woocommerce_tags);
           this.wcOriginalPrice = this.initialProduct.woocommerce_original_price ?? null;
+          this.lazadaCategoryId = this.initialProduct.lazada_category_id ?? null;
+          this.lazadaSyncEnabled = this.initialProduct.sync_to_lazada === true;
+          this.lazadaInventoryLocationId = this.initialProduct.lazada_inventory_location_id ?? null;
+          this.lazadaIsPreorder = this.initialProduct.lazada_is_preorder === true;
+          this.lazadaDaysToShip = this.initialProduct.lazada_days_to_ship ?? null;
           this.loading = false;
         } else {
           this.loadProduct();
@@ -134,6 +162,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.wcShippingClass = p.woocommerce_shipping_class ?? null;
         this.wcTags = this.parseTags(p.woocommerce_tags);
         this.wcOriginalPrice = p.woocommerce_original_price ?? null;
+        this.lazadaCategoryId = p.lazada_category_id ?? null;
+        this.lazadaSyncEnabled = p.sync_to_lazada === true;
+        this.lazadaInventoryLocationId = p.lazada_inventory_location_id ?? null;
+        this.lazadaIsPreorder = p.lazada_is_preorder === true;
+        this.lazadaDaysToShip = p.lazada_days_to_ship ?? null;
         this.loading = false;
       },
       error: () => { this.loading = false; },
@@ -503,6 +536,72 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Lazada sync toggle
+  // ---------------------------------------------------------------------------
+
+  onLazadaSyncToggle(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (!this.productId) return;
+
+    if (!checked) {
+      this.lazadaSyncToggleStep = 'confirm-unsync';
+      return;
+    }
+
+    if (this.product?.lazada_id) {
+      this.lazadaSyncToggleStep = 'confirm-update';
+    } else {
+      this.lazadaSyncToggleStep = 'matching';
+      this.lazadaSyncService.matchProduct(this.productId).subscribe({
+        next: (data) => {
+          if (data.match) {
+            this.pendingLazadaMatch = data.match;
+            this.lazadaSyncToggleStep = 'confirm-match';
+          } else {
+            this.lazadaSyncToggleStep = 'confirm-push';
+            this.loadLazadaCategories();
+          }
+        },
+        error: (err) => {
+          this.lazadaSyncToggleStep = 'idle';
+          this.lazadaSyncEnabled = false;
+          this.notificationService.showError(err?.error?.error ?? 'Failed to check Lazada for a match.');
+        },
+      });
+    }
+  }
+
+  cancelLazadaSyncToggle(): void {
+    this.lazadaSyncToggleStep = 'idle';
+    this.pendingLazadaMatch = null;
+    this.lazadaSyncEnabled = false;
+  }
+
+  confirmLazadaUnsync(deleteFromChannel: boolean): void {
+    if (!this.productId) return;
+    this.lazadaSyncToggleStep = 'saving';
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.lazadaSyncService.disableSync(this.productId, deleteFromChannel).subscribe({
+      next: (data) => {
+        this.lazadaSyncEnabled = false;
+        if (deleteFromChannel && this.product) {
+          this.product = { ...this.product, lazada_id: data.lazada_id ?? null } as any;
+        }
+        this.lazadaSyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and product deleted from Lazada.' : 'Product excluded from Lazada syncs.');
+      },
+      error: (err) => {
+        this.lazadaSyncToggleStep = 'idle';
+        this.lazadaSyncEnabled = true;
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to update Lazada sync settings.');
+      },
+    });
+  }
+
   get wcAdvancedSummary(): string {
     const parts: string[] = [];
     if (this.wcShippingClass) {
@@ -512,6 +611,109 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     if (this.wcTags.length > 0) parts.push(`Tags: ${this.wcTags.join(', ')}`);
     if (this.wcOriginalPrice != null) parts.push(`Original price: ${this.wcOriginalPrice}`);
     return parts.join(' · ');
+  }
+
+  confirmLazadaLinkAndSync(): void {
+    if (!this.pendingLazadaMatch) return;
+    this.pushToLazada({ lazada_item_id: this.pendingLazadaMatch.lazada_id }, 'Product linked to Lazada and sync enabled.');
+  }
+
+  /** The match was wrong: offer to list the product as a new item instead. */
+  declineLazadaMatch(): void {
+    this.pendingLazadaMatch = null;
+    this.lazadaSyncToggleStep = 'confirm-push';
+    this.loadLazadaCategories();
+  }
+
+  /** Save the chosen category, then create the listing. */
+  confirmPushToLazada(): void {
+    if (!this.productId || !this.lazadaCategoryId) return;
+    this.lazadaSyncToggleStep = 'saving';
+    this.saving = true;
+    this.lazadaSyncService.updateProductSyncSettings(this.productId, { lazada_category_id: this.lazadaCategoryId }).subscribe({
+      next: () => this.pushToLazada({ create_new: true }, 'Product listed on Lazada and sync enabled.'),
+      error: (err) => this.onLazadaPushFailed(err),
+    });
+  }
+
+  confirmUpdateLazada(): void {
+    this.pushToLazada({}, 'Lazada listing updated and sync enabled.');
+  }
+
+  private pushToLazada(target: { lazada_item_id?: string; create_new?: boolean }, successMessage: string): void {
+    if (!this.productId) return;
+    this.lazadaSyncToggleStep = 'saving';
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.lazadaSyncService.pushProduct(this.productId, target).subscribe({
+      next: (data) => {
+        this.lazadaSyncEnabled = data.sync_to_lazada;
+        if (this.product) this.product = { ...this.product, lazada_id: data.lazada_id };
+        this.pendingLazadaMatch = null;
+        this.lazadaSyncToggleStep = 'idle';
+        this.saving = false;
+        this.notificationService.showSuccess(successMessage);
+      },
+      error: (err) => this.onLazadaPushFailed(err),
+    });
+  }
+
+  private onLazadaPushFailed(err: any): void {
+    this.cancelLazadaSyncToggle();
+    this.saving = false;
+    this.notificationService.showError(err?.error?.error ?? 'Failed to push product to Lazada.');
+  }
+
+  private loadLazadaCategories(): void {
+    if (!this.productId || this.product?.has_variants) return;
+    this.loadingLazadaCategories = true;
+    this.lazadaSyncService.getCategorySuggestions(this.productId).subscribe({
+      next: ({ categories }) => {
+        this.lazadaCategories = categories;
+        this.loadingLazadaCategories = false;
+      },
+      error: (err) => {
+        this.loadingLazadaCategories = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to load Lazada categories.');
+      },
+    });
+  }
+
+  onLazadaInventoryLocationChange(locationId: number | null): void {
+    if (!this.productId) return;
+    const defaultLocationId = this.locations.find((l) => l.is_default)?.id ?? null;
+    const valueToSave = locationId === defaultLocationId ? null : locationId;
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.lazadaSyncService.updateProductSyncSettings(this.productId, { lazada_inventory_location_id: valueToSave }).subscribe({
+      next: (data) => {
+        this.lazadaInventoryLocationId = data.lazada_inventory_location_id ?? null;
+        this.saving = false;
+        this.notificationService.showSuccess(locationId ? 'Inventory location saved.' : 'Reverted to brand default location.');
+      },
+      error: () => {
+        this.saving = false;
+        this.notificationService.showError('Failed to update Lazada inventory location.');
+      },
+    });
+  }
+
+  /** Pre-order and days to ship are saved together: Lazada needs both. */
+  saveLazadaPreorder(): void {
+    if (!this.productId) return;
+    if (this.lazadaIsPreorder && !this.lazadaDaysToShip) return; // wait for the number of days
+    this.saving = true;
+    this.productService.invalidateProduct(this.productId);
+    this.lazadaSyncService.updateProductSyncSettings(this.productId, {
+      lazada_is_preorder: this.lazadaIsPreorder,
+      lazada_days_to_ship: this.lazadaDaysToShip,
+    }).subscribe({
+      next: () => { this.saving = false; this.notificationService.showSuccess('Pre-order settings saved.'); },
+      error: (err) => {
+        this.saving = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to save pre-order settings.');
+      },
+    });
   }
 
   goToInventoryTab(): void {

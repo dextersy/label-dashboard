@@ -15,6 +15,7 @@ import {
   pushFullProductToWooCommerce,
   pushFullProductToLoyverse,
 } from '../utils/inventorySync';
+import { pushProductToLinkedLazadaListing } from '../utils/lazadaSync';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -148,6 +149,7 @@ export const createProductVariant = async (req: AuthRequest, res: Response) => {
     // Push structural change (new variant) to synced channels (best-effort, non-blocking)
     pushFullProductToWooCommerce(productId);
     pushFullProductToLoyverse(productId);
+    pushProductToLinkedLazadaListing(productId);
 
     const full = await loadVariantWithAttributes(variant.id);
     res.status(201).json(full);
@@ -234,6 +236,7 @@ export const updateProductVariant = async (req: AuthRequest, res: Response) => {
       pushVariantChangesToWooCommerce(productId, variantId, variantChanges);
       pushVariantChangesToLoyverse(productId, variantId, variantChanges);
     }
+    pushProductToLinkedLazadaListing(productId);
 
     const full = await loadVariantWithAttributes(variantId);
     res.json(full);

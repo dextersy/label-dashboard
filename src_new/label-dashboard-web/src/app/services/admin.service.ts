@@ -34,6 +34,12 @@ export interface BrandSettings {
   wordpress_url?: string;
   wordpress_username?: string;
   wordpress_app_password?: string;
+  lazada_enabled?: boolean;
+  lazada_app_key?: string | null;
+  lazada_app_secret?: string | null;
+  lazada_connected?: boolean;
+  lazada_seller_id?: string | null;
+  lazada_country?: string | null;
 }
 
 export interface ArtistCustomField {

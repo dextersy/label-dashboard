@@ -130,6 +130,12 @@ export const getBrandSettings = async (req: Request, res: Response) => {
       wordpress_url: brand.wordpress_url,
       wordpress_username: brand.wordpress_username,
       wordpress_app_password: brand.wordpress_app_password,
+      lazada_enabled: brand.lazada_enabled || false,
+      lazada_app_key: brand.lazada_app_key ?? null,
+      lazada_app_secret: brand.lazada_app_secret ?? null,
+      lazada_connected: !!brand.lazada_access_token,
+      lazada_seller_id: brand.lazada_seller_id ?? null,
+      lazada_country: brand.lazada_country ?? null,
     });
 
   } catch (error) {
@@ -164,6 +170,9 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       wordpress_url,
       wordpress_username,
       wordpress_app_password,
+      lazada_enabled,
+      lazada_app_key,
+      lazada_app_secret,
     } = req.body;
 
     const brand = await Brand.findByPk(brandId as string);
@@ -197,6 +206,11 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
     const wasWoocommerceEnabled = brand.woocommerce_enabled;
     const wasLoyverseEnabled = brand.loyverse_enabled;
 
+    const newLazadaAppKey = lazada_app_key !== undefined ? (String(lazada_app_key ?? '').trim() || null) : brand.lazada_app_key;
+    const newLazadaAppSecret = lazada_app_secret !== undefined ? (String(lazada_app_secret ?? '').trim() || null) : brand.lazada_app_secret;
+    const lazadaAppChanged = (newLazadaAppKey ?? null) !== (brand.lazada_app_key ?? null)
+      || (newLazadaAppSecret ?? null) !== (brand.lazada_app_secret ?? null);
+
     // Update brand settings
     await brand.update({
       brand_name: name,
@@ -221,6 +235,16 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
       wordpress_url: wordpress_url !== undefined ? (wordpress_url || null) : brand.wordpress_url,
       wordpress_username: wordpress_username !== undefined ? (wordpress_username || null) : brand.wordpress_username,
       wordpress_app_password: wordpress_app_password !== undefined ? (wordpress_app_password || null) : brand.wordpress_app_password,
+      lazada_enabled: lazada_enabled !== undefined ? lazada_enabled : brand.lazada_enabled,
+      lazada_app_key: newLazadaAppKey,
+      lazada_app_secret: newLazadaAppSecret,
+      // Tokens are issued to a specific app, so they stop working when the app changes.
+      ...(lazadaAppChanged && {
+        lazada_access_token: null,
+        lazada_refresh_token: null,
+        lazada_access_token_expires_at: null,
+        lazada_refresh_token_expires_at: null,
+      }),
     });
 
     // Register (or re-register) the WooCommerce webhook when WooCommerce is
@@ -277,6 +301,12 @@ export const updateBrandSettings = async (req: Request, res: Response) => {
         wordpress_url: brand.wordpress_url,
         wordpress_username: brand.wordpress_username,
         wordpress_app_password: brand.wordpress_app_password,
+        lazada_enabled: brand.lazada_enabled || false,
+        lazada_app_key: brand.lazada_app_key ?? null,
+        lazada_app_secret: brand.lazada_app_secret ?? null,
+        lazada_connected: !!brand.lazada_access_token,
+        lazada_seller_id: brand.lazada_seller_id ?? null,
+        lazada_country: brand.lazada_country ?? null,
       }
     });
 

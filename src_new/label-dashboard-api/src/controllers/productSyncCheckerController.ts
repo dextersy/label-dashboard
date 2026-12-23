@@ -20,12 +20,14 @@ import { URL } from 'url';
 import { Op } from 'sequelize';
 import {
   Brand,
+  Location,
   Product,
   ProductVariant,
   ProductInventory,
   User,
 } from '../models/index';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { fetchAllLazadaItems, isLazadaConnected } from '../utils/lazadaClient';
 
 // ---------------------------------------------------------------------------
 // HTTP helpers
@@ -199,7 +201,7 @@ export interface InventoryConflict {
 }
 
 export interface PlatformCheckResult {
-  platform: 'woocommerce' | 'loyverse';
+  platform: 'woocommerce' | 'loyverse' | 'lazada';
   total_checked: number;
   error: string | null;
   product_conflicts: ProductConflict[];
@@ -658,6 +660,167 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
 }
 
 // ---------------------------------------------------------------------------
+// Lazada brand check
+// ---------------------------------------------------------------------------
+
+/** Visible text of an HTML description — both sides store HTML, formatted differently. */
+function lazadaPlainText(html: any): string {
+  return String(html ?? '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function positiveFixed(value: any, decimals: number): string | null {
+  const n = parseFloat(String(value ?? ''));
+  return n > 0 ? n.toFixed(decimals) : null;
+}
+
+async function checkBrandLazada(brand: any): Promise<PlatformCheckResult> {
+  const result: PlatformCheckResult = {
+    platform: 'lazada',
+    total_checked: 0,
+    error: null,
+    product_conflicts: [],
+    inventory_conflicts: [],
+  };
+
+  const products = await Product.findAll({
+    where: {
+      brand_id: brand.id,
+      sync_to_lazada: true,
+      lazada_id: { [Op.not]: null },
+      status: 'active',
+    },
+    include: [{
+      model: ProductVariant,
+      as: 'variants',
+      required: false,
+      where: { lazada_sku_id: { [Op.not]: null }, status: 'active' },
+      attributes: ['id', 'sku', 'price_override', 'lazada_sku_id'],
+    }],
+    attributes: [
+      'id', 'name', 'description', 'price', 'weight', 'has_variants', 'track_inventory',
+      'lazada_id', 'lazada_sku_id', 'lazada_inventory_location_id',
+    ],
+  });
+  if (products.length === 0) return result;
+
+  let lazadaById: Map<string, any>;
+  let truncated: boolean;
+  try {
+    const fetched = await fetchAllLazadaItems(brand.id);
+    lazadaById = new Map(fetched.items.map((i) => [String(i.item_id), i]));
+    truncated = fetched.truncated;
+  } catch (err: any) {
+    result.error = `Could not reach Lazada: ${err.message}`;
+    console.error(`[product-sync-checker] Lazada fetch failed for brand ${brand.id}:`, err.message);
+    return result;
+  }
+
+  const defaultLocation = await Location.findOne({
+    where: { brand_id: brand.id, is_default: true },
+    attributes: ['id'],
+  });
+
+  for (const dp of products) {
+    const item = lazadaById.get(dp.lazada_id!);
+    if (!item) {
+      if (!truncated) {
+        result.total_checked++;
+        result.product_conflicts.push({
+          product_id: dp.id,
+          product_name: dp.name,
+          external_id: dp.lazada_id!,
+          conflicting_fields: [{ field: 'listing', dashboard_value: 'exists', external_value: 'missing on Lazada' }],
+        });
+      }
+      continue;
+    }
+    result.total_checked++;
+
+    const skuById = new Map<string, any>((item.skus ?? []).map((s: any) => [String(s.SkuId), s]));
+    const conflicts: ConflictingField[] = [];
+
+    if (fieldConflict(dp.name, item.attributes?.name)) {
+      conflicts.push({ field: 'name', dashboard_value: dp.name, external_value: item.attributes?.name });
+    }
+    const dashDescription = lazadaPlainText(dp.description);
+    const lazadaDescription = lazadaPlainText(item.attributes?.description);
+    if (fieldConflict(dashDescription, lazadaDescription)) {
+      conflicts.push({
+        field: 'description',
+        dashboard_value: dashDescription.slice(0, 120),
+        external_value: lazadaDescription.slice(0, 120),
+      });
+    }
+
+    const pairs: Array<{ variant: any | null; skuId: string | null | undefined }> = dp.has_variants
+      ? ((dp as any).variants ?? []).map((v: any) => ({ variant: v, skuId: v.lazada_sku_id }))
+      : [{ variant: null, skuId: dp.lazada_sku_id }];
+
+    const firstSku = skuById.get(String(pairs[0]?.skuId));
+    const dashWeight = positiveFixed(dp.weight, 3);
+    const lazadaWeight = positiveFixed(firstSku?.package_weight, 3);
+    if (fieldConflict(dashWeight, lazadaWeight)) {
+      conflicts.push({ field: 'weight_kg', dashboard_value: dashWeight, external_value: lazadaWeight });
+    }
+    if (conflicts.length > 0) {
+      result.product_conflicts.push({
+        product_id: dp.id, product_name: dp.name, external_id: dp.lazada_id!, conflicting_fields: conflicts,
+      });
+    }
+
+    const locationId = dp.lazada_inventory_location_id ?? (defaultLocation as any)?.id ?? null;
+
+    for (const { variant, skuId } of pairs) {
+      if (!skuId) continue;
+      const variantLabel: string | null = variant ? (variant.sku ?? `Variant #${variant.id}`) : null;
+      const label = variantLabel ? `${dp.name} — ${variantLabel}` : dp.name;
+      const sku = skuById.get(skuId);
+      const skuConflicts: ConflictingField[] = [];
+
+      if (!sku) {
+        skuConflicts.push({ field: 'sku', dashboard_value: 'exists', external_value: 'missing on Lazada' });
+      } else {
+        const dashPrice = positiveFixed(variant?.price_override ?? dp.price, 2);
+        const lazadaPrice = positiveFixed(sku.price, 2);
+        if (fieldConflict(dashPrice, lazadaPrice)) {
+          skuConflicts.push({ field: 'price', dashboard_value: dashPrice, external_value: lazadaPrice });
+        }
+        // Only active dashboard products are checked, so an inactive SKU is unexpectedly unbuyable.
+        if (String(sku.Status ?? '').toLowerCase() === 'inactive') {
+          skuConflicts.push({ field: 'status', dashboard_value: 'active', external_value: 'inactive' });
+        }
+      }
+      if (skuConflicts.length > 0) {
+        result.product_conflicts.push({
+          product_id: dp.id, product_name: label, external_id: skuId, conflicting_fields: skuConflicts,
+        });
+      }
+
+      if (!sku || !dp.track_inventory || locationId == null || sku.quantity == null) continue;
+      const invRow = await ProductInventory.findOne({
+        where: { product_id: dp.id, location_id: locationId, variant_id: variant?.id ?? null } as any,
+        attributes: ['quantity'],
+      });
+      const dashQty = invRow?.quantity ?? 0;
+      const lazadaQty = Number(sku.quantity);
+      if (dashQty !== lazadaQty) {
+        result.inventory_conflicts.push({
+          product_id: dp.id, product_name: dp.name,
+          variant_id: variant?.id ?? null, variant_label: variantLabel,
+          dashboard_qty: dashQty, external_qty: lazadaQty,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // System endpoint handler — returns structured conflict data, no email sending
 // ---------------------------------------------------------------------------
 
@@ -670,6 +833,7 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
         [Op.or]: [
           { woocommerce_enabled: true },
           { loyverse_enabled: true },
+          { lazada_enabled: true },
         ],
       },
       attributes: [
@@ -677,6 +841,7 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
         'woocommerce_enabled', 'woocommerce_url',
         'woocommerce_consumer_key', 'woocommerce_consumer_secret',
         'loyverse_enabled', 'loyverse_api_key', 'loyverse_store_id',
+        'lazada_enabled', 'lazada_app_key', 'lazada_app_secret', 'lazada_access_token',
       ],
     });
 
@@ -699,6 +864,11 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
 
       if (brand.loyverse_enabled && brand.loyverse_api_key) {
         const r = await checkBrandLoyverse(brand);
+        platforms.push(r);
+      }
+
+      if (isLazadaConnected(brand)) {
+        const r = await checkBrandLazada(brand);
         platforms.push(r);
       }
 

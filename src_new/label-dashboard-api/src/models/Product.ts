@@ -27,6 +27,17 @@ interface ProductAttributes {
   woocommerce_shipping_class?: string | null;
   woocommerce_tags?: string | null;
   woocommerce_original_price?: number | null;
+  weight?: number | null;
+  package_length?: number | null;
+  package_width?: number | null;
+  package_height?: number | null;
+  lazada_id?: string | null;
+  lazada_sku_id?: string | null;
+  lazada_category_id?: string | null;
+  sync_to_lazada?: boolean;
+  lazada_inventory_location_id?: number | null;
+  lazada_is_preorder?: boolean;
+  lazada_days_to_ship?: number | null;
 }
 
 interface ProductCreationAttributes extends Optional<ProductAttributes, 'id' | 'status' | 'has_variants'> {}
@@ -55,6 +66,17 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public woocommerce_shipping_class?: string | null;
   public woocommerce_tags?: string | null;
   public woocommerce_original_price?: number | null;
+  public weight?: number | null;
+  public package_length?: number | null;
+  public package_width?: number | null;
+  public package_height?: number | null;
+  public lazada_id?: string | null;
+  public lazada_sku_id?: string | null;
+  public lazada_category_id?: string | null;
+  public sync_to_lazada?: boolean;
+  public lazada_inventory_location_id?: number | null;
+  public lazada_is_preorder?: boolean;
+  public lazada_days_to_ship?: number | null;
 
   // Association properties
   public brand?: any;
@@ -183,6 +205,52 @@ Product.init(
       set(value: any) {
         this.setDataValue('woocommerce_original_price', value !== null && value !== undefined ? parseFloat(value) : null);
       },
+    },
+    weight: {
+      type: DataTypes.DECIMAL(8, 3),
+      allowNull: true,
+    },
+    package_length: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: true,
+    },
+    package_width: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: true,
+    },
+    package_height: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: true,
+    },
+    lazada_id: {
+      type: DataTypes.STRING(32),
+      allowNull: true,
+    },
+    lazada_sku_id: {
+      type: DataTypes.STRING(32),
+      allowNull: true,
+    },
+    lazada_category_id: {
+      type: DataTypes.STRING(32),
+      allowNull: true,
+    },
+    sync_to_lazada: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    lazada_inventory_location_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    lazada_is_preorder: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    lazada_days_to_ship: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
     },
   },
   {
