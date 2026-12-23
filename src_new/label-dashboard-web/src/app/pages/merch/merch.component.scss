@@ -184,6 +184,11 @@
   &:hover { background: #f9fafb; }
 
   &.is-current { background: #f0f4ff; }
+
+  &.is-locked {
+    .switcher-row-name { color: #9ca3af; font-style: italic; }
+    .switcher-row-price { color: #9ca3af; }
+  }
 }
 
 .switcher-row-img,
@@ -197,6 +202,16 @@
 }
 
 .switcher-row-img-placeholder { background: #f3f4f6; }
+
+.switcher-row-img--locked { filter: grayscale(1); opacity: 0.5; }
+
+.switcher-lock-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 4px;
+  color: #d97706;
+  flex-shrink: 0;
+}
 
 .switcher-row-info {
   flex: 1;

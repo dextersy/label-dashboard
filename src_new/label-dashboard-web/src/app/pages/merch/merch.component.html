@@ -90,14 +90,20 @@
                   <div
                     class="product-switcher-row"
                     [class.is-current]="product.id === productId"
+                    [class.is-locked]="product.locked"
                     (click)="switchToProduct(product.id)">
                     @if (product.images?.[0]?.path) {
-                      <img [src]="product.images?.[0]?.path" [alt]="product.name" class="switcher-row-img" />
+                      <img [src]="product.images?.[0]?.path" [alt]="product.name" class="switcher-row-img" [class.switcher-row-img--locked]="product.locked" />
                     } @else {
                       <div class="switcher-row-img-placeholder"></div>
                     }
                     <div class="switcher-row-info">
-                      <div class="switcher-row-name">{{ product.name }}</div>
+                      <div class="switcher-row-name">
+                        {{ product.name }}
+                        @if (product.locked) {
+                          <app-icon name="lock" [size]="11" class="switcher-lock-icon" />
+                        }
+                      </div>
                       @if (product.sku) {
                         <div class="switcher-row-sku">{{ product.sku }}</div>
                       }
