@@ -147,7 +147,11 @@
         <button type="button" class="btn-close" (click)="cancelSyncDeleteModal()"></button>
       </div>
       <div class="modal-body">
-        <p class="tw-mb-4">
+        <div class="tw-flex tw-items-start tw-gap-2 tw-p-3 tw-mb-4 tw-rounded-lg tw-bg-amber-50 tw-border tw-border-amber-200 tw-text-amber-800 tw-text-sm">
+          <app-icon name="alert-triangle" class="tw-flex-shrink-0 tw-mt-0.5" />
+          <span>This cannot be undone. You won't lose any existing sales data.</span>
+        </div>
+        <p class="tw-mb-3">
           <strong>{{ syncDeleteProduct?.name }}</strong> is currently synced to <strong>{{ syncDeletePlatformNames }}</strong>.
           Do you want to delete the product from these platforms?
         </p>
