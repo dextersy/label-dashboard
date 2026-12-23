@@ -27,7 +27,7 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 | `limit_sync_pitches_per_month` | INT nullable | Monthly sync pitch cap |
 | `limit_storage_gb` | INT nullable | Storage quota in GB |
 | `limit_admin_users` | INT nullable | Max admin-role users |
-| `limit_merch_products` | INT nullable | Max active merch products |
+| `limit_merch_products` | INT nullable | Max merch products (deleted/archived ones excluded) |
 
 **Editable via admin**: `PLAN_EDITABLE_FIELDS` array in `subscriptionController.ts` controls which fields `PUT /subscription/plans/:id` accepts. Add new fields there.
 
@@ -99,8 +99,10 @@ When existing data exceeds a plan limit (e.g. after a plan downgrade), the syste
 ### How it works
 - A utility function `getLockedXIds(brandId)` computes which records are over-limit (see `artistUtils.ts`, `productUtils.ts`).
 - The API attaches a `locked: boolean` flag to list and detail responses (admin only).
-- **API enforcement**: `update` and `delete` return HTTP 403 on locked records. The "deactivate/archive" endpoint remains open as the escape hatch to free a slot.
-- **Frontend list**: Locked rows show a `Locked` status badge; Edit and Delete actions are hidden; Archive (or Deactivate for artists) remains visible.
+- **API enforcement**: every write to a locked record returns HTTP 403, including sub-resources (images, variants, stock, categories, splits). For products this is route middleware (`middleware/productLock.ts`) — add it to any new product write route. One action stays open as the escape hatch to free a slot: "deactivate" for artists, `DELETE` for products (which archives a locked product).
+- **Every creation path** must check the limit, not just the form's endpoint. For products that includes the WooCommerce/Loyverse imports (`getRemainingProductSlots`).
+- **Channel sync**: locked products are left out of sync previews, "Sync Now" and all automatic pushes (`getUnsyncableProductIds`, `isProductLocked`). Incoming order webhooks still adjust stock.
+- **Frontend list**: Locked rows show a `Locked` status badge; the Edit action is hidden; Delete (or Deactivate for artists) remains visible.
 - **Frontend detail/form**: An amber banner appears. The save button is blocked (`if (this.isLocked) return`).
 - **Subscription page**: `overLimitWarnings` getter builds an array of red warning banners for all over-limit metrics.
 
@@ -128,7 +130,7 @@ Any limit on a *countable entity* (not a monthly quota like press campaigns) nee
 11. **`plan-management.component`**: form state, blank/to/from form helpers, HTML input + read-only display.
 12. **`sublabels.component`**: override var, modal open/close/submit, HTML input row.
 13. **`spindly.app` Plan interface + landing card**: add field, add list item (always shown, `formatLimit` returns `'Unlimited'` text — not ∞).
-14. **Lock utility** (countable entity limits only): create `src/utils/xUtils.ts` with `getLockedXIds` / `isXLocked`. Add `locked` flag to API responses. Block `update` and `delete` with 403 on locked records; leave archive/deactivate open. Frontend: status badge, hide Edit+Delete, amber banner in detail/form.
+14. **Lock utility** (countable entity limits only): create `src/utils/xUtils.ts` with `getLockedXIds` / `isXLocked`. Add `locked` flag to API responses. Block all writes with 403 on locked records, including sub-resources, and leave one escape hatch open. Check the limit on every creation path, imports included. Frontend: status badge, hide Edit, amber banner in detail/form.
 
 ---
 

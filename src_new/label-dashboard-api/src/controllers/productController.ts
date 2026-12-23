@@ -3,8 +3,8 @@ import { Op, fn, col } from 'sequelize';
 import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory, Location } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { pushProductChangesToWooCommerce, pushProductChangesToLoyverse, pushProductImagesToWooCommerce, pushProductImagesToLoyverse } from '../utils/inventorySync';
-import { checkStorageLimitForBrand, getEffectiveLimitsForBrand } from '../services/subscriptionService';
-import { getLockedProductIds, isProductLocked } from '../utils/productUtils';
+import { checkStorageLimitForBrand } from '../services/subscriptionService';
+import { archiveProduct, getLockedProductIds, getRemainingProductSlots, isProductLocked } from '../utils/productUtils';
 import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
@@ -279,7 +279,7 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
 
     // Check SKU uniqueness within brand
     if (sku) {
-      const existing = await Product.findOne({ where: { brand_id: brandId, sku } });
+      const existing = await Product.findOne({ where: { brand_id: brandId, sku, status: { [Op.ne]: 'archived' } } });
       if (existing) {
         return res.status(409).json({ error: 'A product with this SKU already exists' });
       }
@@ -302,16 +302,9 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
     }
 
     // Check merch product count limit
-    const limits = await getEffectiveLimitsForBrand(brandId);
-    if (limits && limits.limit_merch_products !== null) {
-      const productCount = await Product.count({ where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } });
-      if (productCount >= limits.limit_merch_products) {
-        return res.status(402).json({
-          error: 'LIMIT_REACHED',
-          limit_type: 'merch_products',
-          limit: limits.limit_merch_products,
-        });
-      }
+    const slots = await getRemainingProductSlots(brandId);
+    if (slots && slots.remaining <= 0) {
+      return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'merch_products', limit: slots.limit });
     }
 
     const product = await Product.create({
@@ -353,18 +346,10 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Product not found' });
     }
 
-    if (product.status === 'archived') {
-      return res.status(400).json({ error: 'Archived products cannot be edited.' });
-    }
-
-    if (await isProductLocked(productId, brandId)) {
-      return res.status(403).json({ error: 'This product is locked due to plan limits and cannot be modified. Archive other products or upgrade your plan.' });
-    }
-
     const { name, sku, barcode, description, price, release_id, artist_id, status, has_variants } = req.body;
 
     if (status === 'archived') {
-      return res.status(400).json({ error: 'Use the archive endpoint to archive a product.' });
+      return res.status(400).json({ error: 'Products cannot be archived by editing them. Delete the product instead.' });
     }
 
     // Guard: cannot enable variants if product already has non-variant inventory
@@ -393,7 +378,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
 
     // Check SKU uniqueness if changing
     if (sku && sku !== product.sku) {
-      const existing = await Product.findOne({ where: { brand_id: brandId, sku, id: { [Op.ne]: productId } } });
+      const existing = await Product.findOne({ where: { brand_id: brandId, sku, id: { [Op.ne]: productId }, status: { [Op.ne]: 'archived' } } });
       if (existing) {
         return res.status(409).json({ error: 'A product with this SKU already exists' });
       }
@@ -490,7 +475,7 @@ export const deleteProduct = async (req: AuthRequest, res: Response) => {
 
     // Locked products cannot be hard-deleted; archive them as the escape hatch
     if (await isProductLocked(productId, brandId)) {
-      await product.update({ status: 'archived' });
+      await archiveProduct(product);
       return res.json({ message: 'Product archived', archived: true });
     }
 
@@ -502,7 +487,7 @@ export const deleteProduct = async (req: AuthRequest, res: Response) => {
 
     if (earningCount > 0 || expenseCount > 0) {
       // Archive instead of delete — preserves financial history
-      await product.update({ status: 'archived' });
+      await archiveProduct(product);
       res.json({ message: 'Product archived', archived: true });
     } else {
       // Hard delete — remove images from S3 first
@@ -1127,12 +1112,21 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     const productWhere: any = { brand_id: brandId };
     if (accessibleProductIds) productWhere.id = { [Op.in]: accessibleProductIds };
 
+    // Locked (over plan limit) products are hidden from the dashboard: no lists, sales rows or counts.
+    // Revenue totals and trends still use productWhere, so past sales are never dropped from the figures.
+    const lockedIds = await getLockedProductIds(brandId);
+    const unlockedWhere: any = lockedIds.size > 0
+      ? { ...productWhere, id: { ...(productWhere.id ?? {}), [Op.notIn]: [...lockedIds] } }
+      : productWhere;
+    // Deleted (archived) products keep their sales history but are not listed or counted
+    const listedWhere = { ...unlockedWhere, status: { [Op.ne]: 'archived' } };
+
     // ── Summary counts ───────────────────────────────────────────────────────
-    const totalProducts = await Product.count({ where: productWhere });
+    const totalProducts = await Product.count({ where: listedWhere });
 
     // Fetch active product IDs once — reused for inventory and out-of-stock detection
     // Include track_inventory so we never flag products that don't track stock
-    const activeProductRows = await Product.findAll({ where: { ...productWhere, status: 'active' }, attributes: ['id', 'track_inventory'], raw: true });
+    const activeProductRows = await Product.findAll({ where: { ...unlockedWhere, status: 'active' }, attributes: ['id', 'track_inventory'], raw: true });
     const activeProducts = activeProductRows.length;
     const allActiveProductIds = (activeProductRows as any[]).map((p: any) => p.id);
 
@@ -1154,7 +1148,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
 
     // Inventory: use the already-fetched active product IDs — no extra subquery needed
     const inventoryProductIds = allActiveProductIds.length > 0 ? allActiveProductIds
-      : (accessibleProductIds ?? (await Product.findAll({ where: productWhere, attributes: ['id'], raw: true }) as any[]).map((r: any) => r.id));
+      : (await Product.findAll({ where: listedWhere, attributes: ['id'], raw: true }) as any[]).map((r: any) => r.id);
 
     const inventoryTotals: any[] = inventoryProductIds.length > 0
       ? await (ProductInventory as any).findAll({
@@ -1186,7 +1180,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
 
     // ── Recent products ──────────────────────────────────────────────────────
     const recentProducts = await Product.findAll({
-      where: productWhere,
+      where: listedWhere,
       include: [
         { model: ProductImage, as: 'images', attributes: ['path', 'sort_order', 'is_primary'], separate: true, order: [['is_primary', 'DESC'], ['sort_order', 'ASC']], limit: 1 },
         { model: Release, as: 'release', attributes: ['id', 'title'] },
@@ -1201,7 +1195,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     const latestSales = await Earning.findAll({
       where: { type: 'Merch' },
       include: [{
-        model: Product, as: 'product', where: productWhere, attributes: ['id', 'name', 'sku'],
+        model: Product, as: 'product', where: unlockedWhere, attributes: ['id', 'name', 'sku'],
         include: [{ model: ProductImage, as: 'images', attributes: ['path'], order: [['sort_order', 'ASC']], limit: 1, separate: true } as any],
       }],
       order: [['date_recorded', 'DESC']],
@@ -1309,6 +1303,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
       if (pid) earningsByProduct[pid] = (earningsByProduct[pid] || 0) + parseFloat(e.amount || 0);
     }
     const topProductIds = Object.entries(earningsByProduct)
+      .filter(([id]) => !lockedIds.has(parseInt(id, 10)))
       .sort(([, a], [, b]) => b - a)
       .slice(0, 10)
       .map(([id]) => parseInt(id, 10));

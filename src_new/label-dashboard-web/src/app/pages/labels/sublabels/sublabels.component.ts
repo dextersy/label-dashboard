@@ -952,6 +952,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
           brand.plan_id = result.plan_id;
           brand.plan_name = result.plan_name;
           brand.has_active_paypal_subscription = false;
+          brand.override_limit_merch_products = this.assignOverrideMerchProducts;
         }
         this.applySorting();
         this.closeAssignPlanModal();

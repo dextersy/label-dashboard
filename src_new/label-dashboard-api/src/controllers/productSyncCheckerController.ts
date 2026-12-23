@@ -749,7 +749,11 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
       }
 
       const hasConflicts = platforms.some(
-        (p) => p.product_conflicts.length > 0 || p.inventory_conflicts.length > 0,
+        (p) =>
+          p.product_conflicts.length > 0 ||
+          p.inventory_conflicts.length > 0 ||
+          p.locked_product_conflicts.length > 0 ||
+          p.locked_inventory_conflicts.length > 0,
       );
 
       // Fetch admin emails

@@ -161,8 +161,8 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
           <p style="color:#78350f;font-size:13px;margin:6px 0 0;">
             These products are over your plan&rsquo;s merch product limit and are excluded from automatic syncing.
             Their data may be out of sync.
-            <a href="${brand.dashboard_url}/billing/subscription" style="color:#7c3aed;font-weight:600;">Upgrade your plan</a>
-            to unlock them, or archive existing products to free up slots.
+            <a href="${brand.dashboard_url}/admin/subscription" style="color:#7c3aed;font-weight:600;">Upgrade your plan</a>
+            to unlock them, or delete existing products to free up slots.
           </p>
         </div>
       `);
@@ -239,6 +239,7 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
 
   const totalProductConflicts = brand.platforms.reduce((s, p) => s + p.product_conflicts.length, 0);
   const totalInventoryConflicts = brand.platforms.reduce((s, p) => s + p.inventory_conflicts.length, 0);
+  const totalLockedConflicts = countLockedConflicts(brand);
 
   return `<!DOCTYPE html>
 <html>
@@ -265,7 +266,8 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
                 padding:12px 16px;margin-bottom:4px;font-size:14px;">
       <strong>Summary:</strong>
       ${totalProductConflicts} product info conflict${totalProductConflicts !== 1 ? 's' : ''},
-      ${totalInventoryConflicts} inventory conflict${totalInventoryConflicts !== 1 ? 's' : ''}
+      ${totalInventoryConflicts} inventory conflict${totalInventoryConflicts !== 1 ? 's' : ''}${totalLockedConflicts > 0 ? `,
+      ${totalLockedConflicts} on locked products` : ''}
     </div>
 
     ${sections.join('')}
@@ -291,6 +293,13 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
 </div>
 </body>
 </html>`;
+}
+
+function countLockedConflicts(brand: BrandConflictReport): number {
+  return brand.platforms.reduce(
+    (s, p) => s + (p.locked_product_conflicts?.length ?? 0) + (p.locked_inventory_conflicts?.length ?? 0),
+    0,
+  );
 }
 
 function truncate(str: string | null, max = 120): string {
@@ -360,7 +369,7 @@ export const handler: Handler<ScheduledEvent, LambdaResponse> = async (_event) =
   for (const brand of data.brands) {
     const productConflicts = brand.platforms.reduce((s, p) => s + p.product_conflicts.length, 0);
     const inventoryConflicts = brand.platforms.reduce((s, p) => s + p.inventory_conflicts.length, 0);
-    totalConflicts += productConflicts + inventoryConflicts;
+    totalConflicts += productConflicts + inventoryConflicts + countLockedConflicts(brand);
 
     if (!brand.has_conflicts) continue;
     if (brand.admin_emails.length === 0) {

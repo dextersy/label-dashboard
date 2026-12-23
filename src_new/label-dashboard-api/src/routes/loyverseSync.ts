@@ -12,6 +12,7 @@ import {
   getLoyverseWebhookStatus,
 } from '../controllers/loyverseWebhookController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
+import { requireEditableProduct, requireEditableProductOrSyncDisable } from '../middleware/productLock';
 
 const router = Router();
 
@@ -22,9 +23,9 @@ router.get('/preview', requireAdmin, getLoyverseSyncPreview as any);
 router.post('/sync', requireAdmin, executeLoyverseSync as any);
 
 // Per-product Loyverse settings (admin only); :id = product id
-router.put('/products/:id/settings', requireAdmin, updateProductLoyverseSettings as any);
+router.put('/products/:id/settings', requireAdmin, requireEditableProductOrSyncDisable, updateProductLoyverseSettings as any);
 router.get('/products/:id/match', requireAdmin, matchProductAgainstLoyverse as any);
-router.post('/products/:id/push', requireAdmin, pushProductToLoyverse as any);
+router.post('/products/:id/push', requireAdmin, requireEditableProduct, pushProductToLoyverse as any);
 
 // Webhook registration (admin only)
 router.get('/webhooks/status', requireAdmin, getLoyverseWebhookStatus as any);

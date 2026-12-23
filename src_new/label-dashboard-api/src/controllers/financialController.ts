@@ -707,7 +707,7 @@ const loadReleasesForAdmin = async (brandId: number) => {
     Release.findAll({ where: { brand_id: brandId } }),
     Brand.findAll({ where: { parent_brand: brandId } }),
     getLockedArtistIds(brandId),
-    Product.findAll({ where: { brand_id: brandId }, attributes: ['id', 'name', 'sku'] }),
+    Product.findAll({ where: { brand_id: brandId }, attributes: ['id', 'name', 'sku', 'status'] }),
   ]);
 
   const childBrandById: Map<number, any> = new Map();
@@ -855,8 +855,12 @@ const buildProductIndex = (products: any[]): ProductIndex => {
   const byNormName = new Map<string, any>();
   const indexedProducts: any[] = [];
 
+  // A deleted (archived) product may share its SKU or name with a live one — live products win.
+  products = [...products].sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived'));
+
   for (const product of products) {
-    if (product.sku) bySku.set(product.sku.toLowerCase().trim(), product);
+    const sku = product.sku?.toLowerCase().trim();
+    if (sku && !bySku.has(sku)) bySku.set(sku, product);
     const norm = normalizeForBM25(product.name || '');
     if (!byNormName.has(norm)) byNormName.set(norm, product);
   }

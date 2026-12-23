@@ -34,6 +34,7 @@ import {
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { sendWebhookErrorNotification } from '../utils/emailService';
+import { excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1004,7 +1005,7 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
       Product.findAll({
-        where: { brand_id: brandId } as any,
+        where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } as any,
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'loyverse_id'], through: { attributes: [] } },
@@ -1052,7 +1053,7 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
 
     return res.json({
       warnings,
-      products: matchProducts(filteredDashProducts, filteredLoyItems),
+      products: await excludeLockedFromPreview(brandId, matchProducts(filteredDashProducts, filteredLoyItems), warnings),
       categories: matchCategories(filteredDashCategories, filteredLoyCategories),
     });
   } catch (err: any) {
@@ -1222,8 +1223,22 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
       });
     };
 
+    // Locked (over plan limit) and archived products must not be synced or pushed
+    const unsyncable = await getUnsyncableProductIds(brandId);
+    const requestedIds: number[] = [
+      ...matched_products.map((m: any) => m.dashboard_product_id),
+      ...dashboard_products_to_push,
+    ].map(Number);
+    const lockedCount = requestedIds.filter((id) => unsyncable.locked.has(id)).length;
+    if (lockedCount > 0) {
+      results.errors.push(`Skipped ${lockedCount} locked product(s): your plan's merch product limit has been reached. Upgrade your plan or delete other products to unlock them.`);
+    }
+    const isSyncable = (id: any) => !unsyncable.locked.has(Number(id)) && !unsyncable.archived.has(Number(id));
+    const syncableMatches = matched_products.filter((m: any) => isSyncable(m.dashboard_product_id));
+    const syncablePushes = dashboard_products_to_push.filter(isSyncable);
+
     // Sync matched products (fill-only per field, skip conflicts)
-    for (const match of matched_products) {
+    for (const match of syncableMatches) {
       try {
         const loyItem = loyItemsMap.get(match.loyverse_item_id);
         if (!loyItem) {
@@ -1525,7 +1540,13 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     }
 
     // Import Loyverse-only items
-    for (const loyItemId of loyverse_products_to_import) {
+    // Imports create products, so they stop once the plan's merch product limit is reached
+    const slots = await getRemainingProductSlots(brandId);
+    for (const [index, loyItemId] of loyverse_products_to_import.entries()) {
+      if (slots && results.products_imported >= slots.remaining) {
+        results.errors.push(`Skipped importing ${loyverse_products_to_import.length - index} product(s): your plan's limit of ${slots.limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
+        break;
+      }
       try {
         const loyItem = loyItemsMap.get(loyItemId);
         if (!loyItem) {
@@ -1581,7 +1602,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     }
 
     // Push dashboard-only products to Loyverse
-    for (const productId of dashboard_products_to_push) {
+    for (const productId of syncablePushes) {
       try {
         const dp = await fetchProductWithDetails(productId);
         if (!dp) continue;

@@ -1703,6 +1703,11 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
       return;
     }
 
+    if (override_limit_merch_products != null && (!Number.isInteger(override_limit_merch_products) || override_limit_merch_products < 0)) {
+      res.status(400).json({ error: 'override_limit_merch_products must be a whole number of 0 or more, or null' });
+      return;
+    }
+
     // Verify the sublabel belongs to the parent brand
     const sublabel = await Brand.findOne({ where: { id: sublabelId, parent_brand: parentBrandId, is_active: true } });
     if (!sublabel) {

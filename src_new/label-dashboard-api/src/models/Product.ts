@@ -197,7 +197,7 @@ Product.init(
       {
         unique: true,
         fields: ['brand_id', 'sku'],
-        where: { sku: { [Op.ne]: null } },
+        where: { sku: { [Op.ne]: null }, status: { [Op.ne]: 'archived' } },
         name: 'product_brand_sku_unique',
       },
     ],
