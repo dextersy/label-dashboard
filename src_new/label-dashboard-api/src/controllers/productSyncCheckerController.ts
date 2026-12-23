@@ -26,6 +26,7 @@ import {
   User,
 } from '../models/index';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { getLockedProductIds } from '../utils/productUtils';
 
 // ---------------------------------------------------------------------------
 // HTTP helpers
@@ -204,6 +205,9 @@ export interface PlatformCheckResult {
   error: string | null;
   product_conflicts: ProductConflict[];
   inventory_conflicts: InventoryConflict[];
+  /** Out-of-sync conflicts for products that are locked (over plan limit). Detected but not synced. */
+  locked_product_conflicts: ProductConflict[];
+  locked_inventory_conflicts: InventoryConflict[];
 }
 
 export interface BrandConflictReport {
@@ -234,6 +238,8 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     error: null,
     product_conflicts: [],
     inventory_conflicts: [],
+    locked_product_conflicts: [],
+    locked_inventory_conflicts: [],
   };
 
   const products = await Product.findAll({
@@ -436,6 +442,25 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     }
   }
 
+  // Separate locked-product conflicts so callers can display them distinctly
+  const lockedIds = await getLockedProductIds(brand.id);
+  if (lockedIds.size > 0) {
+    const lockedPc: typeof result.product_conflicts = [];
+    const activePc: typeof result.product_conflicts = [];
+    for (const c of result.product_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedPc : activePc).push(c);
+    }
+    const lockedIc: typeof result.inventory_conflicts = [];
+    const activeIc: typeof result.inventory_conflicts = [];
+    for (const c of result.inventory_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedIc : activeIc).push(c);
+    }
+    result.product_conflicts = activePc;
+    result.inventory_conflicts = activeIc;
+    result.locked_product_conflicts = lockedPc;
+    result.locked_inventory_conflicts = lockedIc;
+  }
+
   return result;
 }
 
@@ -450,6 +475,8 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
     error: null,
     product_conflicts: [],
     inventory_conflicts: [],
+    locked_product_conflicts: [],
+    locked_inventory_conflicts: [],
   };
 
   const products = await Product.findAll({
@@ -652,6 +679,25 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
         }
       }
     }
+  }
+
+  // Separate locked-product conflicts
+  const lockedIds = await getLockedProductIds(brand.id);
+  if (lockedIds.size > 0) {
+    const lockedPc: typeof result.product_conflicts = [];
+    const activePc: typeof result.product_conflicts = [];
+    for (const c of result.product_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedPc : activePc).push(c);
+    }
+    const lockedIc: typeof result.inventory_conflicts = [];
+    const activeIc: typeof result.inventory_conflicts = [];
+    for (const c of result.inventory_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedIc : activeIc).push(c);
+    }
+    result.product_conflicts = activePc;
+    result.inventory_conflicts = activeIc;
+    result.locked_product_conflicts = lockedPc;
+    result.locked_inventory_conflicts = lockedIc;
   }
 
   return result;

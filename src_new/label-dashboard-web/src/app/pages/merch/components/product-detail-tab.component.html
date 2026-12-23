@@ -7,11 +7,15 @@
     @if (product.locked && isAdmin) {
       <div class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-mb-4 tw-border tw-rounded-lg tw-text-sm tw-border-amber-200 tw-bg-amber-50 tw-text-amber-800">
         <app-icon name="lock" class="tw-flex-shrink-0" />
-        <span><strong>This product is locked</strong> — your plan's merch product limit has been reached. Access is read-only. Archive other products or <a routerLink="/admin/subscription" class="tw-font-semibold tw-underline tw-text-amber-800">upgrade your plan</a> to unlock it.</span>
+        <span>
+          <strong>This product is locked</strong> — your plan's merch product limit has been reached.
+          Syncing to WooCommerce and Loyverse is paused for locked products.
+          <a [routerLink]="['/billing/subscription']" class="tw-underline tw-font-medium">Upgrade your plan</a> to unlock it, or archive an existing product to free up a slot.
+        </span>
       </div>
     }
     <!-- Product Info Card -->
-    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
+    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6" [class.locked-overlay-host]="product.locked">
       <div class="tw-flex tw-justify-between tw-items-start tw-mb-5">
         <div class="tw-flex tw-items-start tw-gap-4">
           @if (product.images?.length) {

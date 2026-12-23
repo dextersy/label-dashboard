@@ -135,6 +135,8 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   headerActions: HeaderAction[] = [];
   isAdmin = false;
 
+  rowClassGetter = (item: Product): string => item.locked ? 'locked-overlay-host' : '';
+
   // Sync-delete modal state
   showSyncDeleteModal = false;
   syncDeleteProduct: Product | null = null;
