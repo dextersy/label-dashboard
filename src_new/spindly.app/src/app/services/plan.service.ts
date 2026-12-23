@@ -16,6 +16,7 @@ export interface Plan {
   limit_admin_users: number | null;
   limit_merch_products: number | null;
   feature_music_workspace: boolean;
+  feature_merch_workspace: boolean;
   feature_campaigns_workspace: boolean;
   feature_sublabels: boolean;
   feature_artist_profiles: boolean;
