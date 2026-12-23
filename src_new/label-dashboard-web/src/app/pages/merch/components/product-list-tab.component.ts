@@ -136,7 +136,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       formatter: (item: Product) => {
         if (item.locked) return `<span class="status-badge status-warning">Locked</span>`;
         if (item.status === 'active') return `<span class="status-badge status-success">Active</span>`;
-        if (item.status === 'archived') return `<span class="status-badge status-danger">Archived</span>`;
+        if (item.status === 'archived') return `<span class="status-badge status-danger">Deleted</span>`;
         return `<span class="status-badge status-secondary">Inactive</span>`;
       },
       renderHtml: true,
@@ -185,18 +185,11 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         hidden: (item: Product) => !!item.locked,
       },
       {
-        icon: 'archive',
-        label: 'Archive',
-        type: 'danger',
-        handler: (item: Product) => this.archiveProduct(item),
-        hidden: (item: Product) => item.status === 'archived',
-      },
-      {
         icon: 'trash',
         label: 'Delete',
         type: 'danger',
         handler: (item: Product) => this.deleteProduct(item),
-        hidden: (item: Product) => !!item.locked,
+        hidden: (item: Product) => item.status === 'archived',
       }
     ] : [
       {
@@ -415,22 +408,6 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     if (!blocked) this.router.navigate(['/merch/products/new']);
   }
 
-  async archiveProduct(product: Product): Promise<void> {
-    const confirmed = await this.confirmationService.confirm({
-      title: 'Archive Product',
-      message: `Archive "${product.name}"?`,
-      warning: 'This cannot be undone. The product will be removed from the list and will not count toward your plan limit.',
-      confirmText: 'Archive',
-      cancelText: 'Cancel',
-      type: 'danger',
-    });
-    if (!confirmed) return;
-    this.productService.archiveProduct(product.id).subscribe({
-      next: () => this.loadProducts(),
-      error: () => this.notificationService.showError('Failed to archive product.'),
-    });
-  }
-
   async deleteProduct(product: Product): Promise<void> {
     const isSyncedToWoo = !!product.woocommerce_id;
     const isSyncedToLoyverse = !!product.loyverse_id;
@@ -446,7 +423,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     const confirmed = await this.confirmationService.confirm({
       title: 'Delete Product',
       message: `Delete "${product.name}"?`,
-      warning: 'This action cannot be undone.',
+      warning: "This cannot be undone. You won't lose any existing sales data.",
       confirmText: 'Delete',
       cancelText: 'Cancel',
       type: 'danger',

@@ -473,35 +473,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// PATCH /products/:id/archive — permanently archive a product (cannot be undone)
-export const archiveProduct = async (req: AuthRequest, res: Response) => {
-  try {
-    if (!req.user.is_admin) {
-      return res.status(403).json({ error: 'Admin access required' });
-    }
-
-    const brandId = req.user.brand_id;
-    const productId = parseInt(req.params.id as string, 10);
-
-    const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
-    if (!product) {
-      return res.status(404).json({ error: 'Product not found' });
-    }
-
-    if (product.status === 'archived') {
-      return res.status(400).json({ error: 'Product is already archived.' });
-    }
-
-    await product.update({ status: 'archived' });
-
-    res.json({ success: true });
-  } catch (error) {
-    console.error('Archive product error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-};
-
-// DELETE /products/:id — soft-delete (inactive) or hard-delete if no earnings
+// DELETE /products/:id — archive if product has related data, hard-delete otherwise
 export const deleteProduct = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user.is_admin) {
@@ -516,17 +488,22 @@ export const deleteProduct = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Product not found' });
     }
 
+    // Locked products cannot be hard-deleted; archive them as the escape hatch
     if (await isProductLocked(productId, brandId)) {
-      return res.status(403).json({ error: 'This product is locked due to plan limits and cannot be deleted. Archive other products or upgrade your plan.' });
+      await product.update({ status: 'archived' });
+      return res.json({ message: 'Product archived', archived: true });
     }
 
-    // Check if product has earnings
-    const earningCount = await Earning.count({ where: { product_id: productId } });
+    // Check if product has any related data that must be preserved
+    const [earningCount, expenseCount] = await Promise.all([
+      Earning.count({ where: { product_id: productId } }),
+      RecuperableExpense.count({ where: { product_id: productId } }),
+    ]);
 
-    if (earningCount > 0) {
-      // Soft delete — set to inactive
-      await product.update({ status: 'inactive' });
-      res.json({ message: 'Product deactivated (has earnings)' });
+    if (earningCount > 0 || expenseCount > 0) {
+      // Archive instead of delete — preserves financial history
+      await product.update({ status: 'archived' });
+      res.json({ message: 'Product archived', archived: true });
     } else {
       // Hard delete — remove images from S3 first
       const images = await ProductImage.findAll({ where: { product_id: productId } });
@@ -540,8 +517,9 @@ export const deleteProduct = async (req: AuthRequest, res: Response) => {
       }
       await ProductImage.destroy({ where: { product_id: productId } });
       await ProductArtist.destroy({ where: { product_id: productId } });
+      await ProductInventory.destroy({ where: { product_id: productId } });
       await product.destroy();
-      res.json({ message: 'Product deleted' });
+      res.json({ message: 'Product deleted', archived: false });
     }
   } catch (error) {
     console.error('Delete product error:', error);
