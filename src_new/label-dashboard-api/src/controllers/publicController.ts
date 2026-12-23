@@ -839,7 +839,8 @@ export const buyTicket = async (req: Request, res: Response) => {
             brand_name: event.brand?.brand_name
           },
           event.brand_id,
-          emailRecommendations
+          emailRecommendations,
+          true
         );
       } catch (emailError) {
         console.error('Failed to send free ticket email:', emailError);

@@ -2416,7 +2416,9 @@ export const resendTicket = async (req: AuthRequest, res: Response) => {
           {
             brand_name: ticket.event.brand?.brand_name
           },
-          req.user.brand_id
+          req.user.brand_id,
+          [],
+          !ticket.price_per_ticket || ticket.price_per_ticket <= 0
         );
 
         if (emailSent) {
