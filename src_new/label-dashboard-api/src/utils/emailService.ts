@@ -2069,6 +2069,8 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
       NET_AMOUNT: `₱${netAmount.toFixed(2)}`,
       DASHBOARD_URL: ownerDashboardUrl || '',
       IS_FREE: isFree ? 'true' : '',
+      HEADING: isFree ? 'New Registration' : 'New Ticket Order',
+      ORDER_NOUN: isFree ? 'registration' : 'order',
     };
 
     // ── Send emails ───────────────────────────────────────────────────────────
