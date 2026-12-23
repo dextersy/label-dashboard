@@ -131,7 +131,7 @@
       (tabChange)="onProductTabChange($event)">
 
       @if (activeTab === 'product-detail') {
-        <app-product-detail-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
+        <app-product-detail-tab [initialProduct]="currentProduct" />
       }
       @if (activeTab === 'product-gallery') {
         <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" [locked]="currentProduct?.locked ?? false" (imagesChanged)="onGalleryImagesChanged($event)" />
