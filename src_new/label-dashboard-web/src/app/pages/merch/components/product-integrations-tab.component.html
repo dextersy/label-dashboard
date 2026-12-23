@@ -394,5 +394,181 @@
       </div>
     }
 
+    <!-- Lazada -->
+    @if (brandSettings?.lazada_enabled && brandSettings?.lazada_connected) {
+      <div class="card tw-mb-4">
+        <div class="card-body tw-p-4">
+          <div class="tw-flex tw-items-center tw-gap-3 tw-mb-3">
+            <div class="tw-shrink-0 tw-rounded tw-bg-[#0F146D] tw-text-white tw-font-bold tw-flex tw-items-center tw-justify-center" style="width:32px;height:32px;" aria-hidden="true">L</div>
+            <div>
+              <div class="tw-font-medium tw-text-sm">Lazada</div>
+              @if (product?.lazada_id) {
+                <div class="tw-text-xs tw-text-gray-500">Linked to Lazada listing #{{ product!.lazada_id }}</div>
+              } @else {
+                <div class="tw-text-xs tw-text-gray-400">Not yet linked to a Lazada listing</div>
+              }
+            </div>
+          </div>
+
+          <div class="tw-flex tw-items-center tw-justify-between tw-py-2 tw-border-t tw-border-gray-100">
+            <div>
+              <div class="tw-text-sm tw-font-medium">Automatically push updates to Lazada</div>
+              <div class="tw-text-xs tw-text-gray-500">Product details and inventory changes will be pushed to Lazada automatically.</div>
+            </div>
+            @if (lazadaSyncToggleStep === 'matching') {
+              <div class="tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-gray-500">
+                <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
+                Checking Lazada…
+              </div>
+            } @else if (lazadaSyncToggleStep === 'saving') {
+              <div class="tw-flex tw-items-center tw-gap-2 tw-text-xs tw-text-gray-500">
+                <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner>
+                Saving…
+              </div>
+            } @else {
+              <label class="tw-relative tw-inline-flex tw-items-center tw-cursor-pointer">
+                <input
+                  type="checkbox"
+                  class="tw-sr-only tw-peer"
+                  [checked]="lazadaSyncEnabled"
+                  (change)="onLazadaSyncToggle($event)"
+                  [disabled]="saving || lazadaSyncToggleStep !== 'idle'"
+                />
+                <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
+                            after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
+              </label>
+            }
+          </div>
+
+          <!-- Confirmation: turning off Lazada sync -->
+          @if (lazadaSyncToggleStep === 'confirm-unsync') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-orange-200 tw-bg-orange-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-orange-800 tw-mb-1">Disable Lazada sync</p>
+              <p class="tw-text-sm tw-text-orange-700 tw-mb-3">
+                This product will no longer be included in Lazada syncs.
+                @if (product?.lazada_id) {
+                  Would you also like to delete it from Lazada?
+                }
+              </p>
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
+                @if (product?.lazada_id) {
+                  <button class="btn btn-sm btn-danger" (click)="confirmLazadaUnsync(true)">Disable &amp; Delete from Lazada</button>
+                }
+                <button class="btn btn-sm btn-secondary" (click)="confirmLazadaUnsync(false)">Disable Sync Only</button>
+                <button class="btn btn-sm btn-light" (click)="lazadaSyncEnabled = true; lazadaSyncToggleStep = 'idle'">Cancel</button>
+              </div>
+            </div>
+          }
+
+          <!-- Confirmation: match found -->
+          @if (lazadaSyncToggleStep === 'confirm-match' && pendingLazadaMatch) {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-purple-200 tw-bg-purple-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-purple-800 tw-mb-1">Match found in Lazada</p>
+              <p class="tw-text-sm tw-text-purple-700 tw-mb-3">
+                Found "{{ pendingLazadaMatch.lazada_name }}"{{ pendingLazadaMatch.lazada_sku ? ' (SKU: ' + pendingLazadaMatch.lazada_sku + ')' : '' }} via {{ pendingLazadaMatch.match_type }}.
+                Link this product and push current details to Lazada, or create a new listing instead? Linking replaces the listing's name, description, price and stock with the dashboard's.
+              </p>
+              <div class="tw-flex tw-gap-2 tw-flex-wrap">
+                <button class="btn btn-sm btn-primary" (click)="confirmLazadaLinkAndSync()">Link &amp; Enable Sync</button>
+                <button class="btn btn-sm btn-secondary" (click)="declineLazadaMatch()">Create New Listing</button>
+                <button class="btn btn-sm btn-light" (click)="cancelLazadaSyncToggle()">Cancel</button>
+              </div>
+            </div>
+          }
+
+          <!-- Confirmation: no match, offer to push -->
+          @if (lazadaSyncToggleStep === 'confirm-push') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-green-200 tw-bg-green-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-green-800 tw-mb-1">List on Lazada</p>
+              @if (product?.has_variants) {
+                <p class="tw-text-sm tw-text-green-700 tw-mb-3">
+                  Products with variants can't be created from here. Create the listing in Lazada Seller Center using the same SKUs as your variants, then turn this on again to link it.
+                </p>
+                <button class="btn btn-sm btn-secondary" (click)="cancelLazadaSyncToggle()">Close</button>
+              } @else {
+                <p class="tw-text-sm tw-text-green-700 tw-mb-3">Choose a category to create a new Lazada listing for this product.</p>
+                <div class="tw-mb-3">
+                  <label class="tw-label" for="lazadaCategory">Lazada category</label>
+                  <select id="lazadaCategory" class="form-select form-select-sm" [(ngModel)]="lazadaCategoryId" [disabled]="loadingLazadaCategories">
+                    <option [ngValue]="null">{{ loadingLazadaCategories ? 'Loading suggestions…' : 'Select a category' }}</option>
+                    @if (lazadaCategoryId && !lazadaCategoryListed) {
+                      <option [ngValue]="lazadaCategoryId">Current category (#{{ lazadaCategoryId }})</option>
+                    }
+                    @for (category of lazadaCategories; track category.id) {
+                      <option [ngValue]="category.id">{{ category.path }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="tw-flex tw-gap-2">
+                  <button class="btn btn-sm btn-primary" (click)="confirmPushToLazada()" [disabled]="!lazadaCategoryId">List on Lazada</button>
+                  <button class="btn btn-sm btn-secondary" (click)="cancelLazadaSyncToggle()">Cancel</button>
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Confirmation: has Lazada id, confirm update -->
+          @if (lazadaSyncToggleStep === 'confirm-update') {
+            <div class="tw-mt-3 tw-rounded-lg tw-border tw-border-blue-200 tw-bg-blue-50 tw-p-4">
+              <p class="tw-text-sm tw-font-medium tw-text-blue-800 tw-mb-1">Enable sync</p>
+              <p class="tw-text-sm tw-text-blue-700 tw-mb-3">
+                Enabling sync will push the current product details to Lazada listing #{{ product?.lazada_id }}. Continue?
+              </p>
+              <div class="tw-flex tw-gap-2">
+                <button class="btn btn-sm btn-primary" (click)="confirmUpdateLazada()">Push &amp; Enable Sync</button>
+                <button class="btn btn-sm btn-secondary" (click)="cancelLazadaSyncToggle()">Cancel</button>
+              </div>
+            </div>
+          }
+
+          @if (lazadaSyncEnabled) {
+            <div class="tw-pt-2 tw-border-t tw-border-gray-100">
+              <div class="tw-flex tw-items-center tw-gap-2 tw-mb-1">
+                <div class="tw-text-sm tw-font-medium">Inventory location</div>
+                @if (!product?.track_inventory) {
+                  <button
+                    type="button"
+                    class="tw-inline-flex tw-items-center tw-gap-1 tw-text-xs tw-text-amber-600 hover:tw-text-amber-800 tw-transition-colors tw-cursor-pointer"
+                    (click)="goToInventoryTab()"
+                    title="Inventory tracking is off — click to configure"
+                  >
+                    <app-icon name="warning" [size]="12"></app-icon>
+                    Not tracking
+                  </button>
+                }
+              </div>
+              <div class="tw-text-xs tw-text-gray-500 tw-mb-2">Select which location's stock to push to Lazada during sync.</div>
+              <select
+                class="form-select form-select-sm"
+                [ngModel]="effectiveLazadaLocationId"
+                (ngModelChange)="onLazadaInventoryLocationChange($event)"
+                [disabled]="saving || loadingLocations"
+              >
+                <option [ngValue]="null">Brand default location</option>
+                @for (loc of locations; track loc.id) {
+                  <option [ngValue]="loc.id">{{ loc.name }}{{ loc.is_default ? ' (default)' : '' }}</option>
+                }
+              </select>
+
+              <!-- Pre-order settings -->
+              <div class="tw-mt-4">
+                <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer">
+                  <input type="checkbox" [(ngModel)]="lazadaIsPreorder" (change)="saveLazadaPreorder()" [disabled]="saving">
+                  <span class="tw-text-sm tw-font-medium">Pre-order item</span>
+                </label>
+                @if (lazadaIsPreorder) {
+                  <div class="tw-mt-2">
+                    <label class="tw-label">Days to ship</label>
+                    <input type="number" class="tw-input" [(ngModel)]="lazadaDaysToShip" min="1" step="1" (change)="saveLazadaPreorder()" [disabled]="saving">
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+        </div>
+      </div>
+    }
+
   }
 </div>

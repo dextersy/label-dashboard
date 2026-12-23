@@ -56,6 +56,16 @@ interface BrandAttributes {
   wordpress_url?: string;
   wordpress_username?: string;
   wordpress_app_password?: string;
+  lazada_enabled?: boolean;
+  lazada_app_key?: string | null;
+  lazada_app_secret?: string | null;
+  lazada_seller_id?: string | null;
+  lazada_country?: string | null;
+  lazada_access_token?: string | null;
+  lazada_refresh_token?: string | null;
+  lazada_access_token_expires_at?: Date | null;
+  lazada_refresh_token_expires_at?: Date | null;
+  lazada_webhook_last_received_at?: Date | null;
 }
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
@@ -115,6 +125,16 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public wordpress_url?: string;
   public wordpress_username?: string;
   public wordpress_app_password?: string;
+  public lazada_enabled?: boolean;
+  public lazada_app_key?: string | null;
+  public lazada_app_secret?: string | null;
+  public lazada_seller_id?: string | null;
+  public lazada_country?: string | null;
+  public lazada_access_token?: string | null;
+  public lazada_refresh_token?: string | null;
+  public lazada_access_token_expires_at?: Date | null;
+  public lazada_refresh_token_expires_at?: Date | null;
+  public lazada_webhook_last_received_at?: Date | null;
 
   // Association properties
   public parentBrand?: Brand;
@@ -437,6 +457,47 @@ Brand.init(
     },
     wordpress_app_password: {
       type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    lazada_enabled: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    lazada_app_key: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+    },
+    lazada_app_secret: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    lazada_seller_id: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+    },
+    lazada_country: {
+      type: DataTypes.STRING(8),
+      allowNull: true,
+    },
+    lazada_access_token: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    lazada_refresh_token: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    lazada_access_token_expires_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    lazada_refresh_token_expires_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    lazada_webhook_last_received_at: {
+      type: DataTypes.DATE,
       allowNull: true,
     },
   },

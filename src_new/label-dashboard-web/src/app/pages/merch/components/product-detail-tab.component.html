@@ -89,6 +89,22 @@
           }
         </div>
       </div>
+      @if (product.weight || product.package_length || product.package_width || product.package_height) {
+        <div class="tw-mt-4 tw-pt-4 tw-border-t tw-border-gray-100 tw-grid tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-x-6 tw-gap-y-5">
+          @if (product.weight) {
+            <div>
+              <span class="pd-label">Weight</span>
+              <span class="pd-value">{{ product.weight }} kg</span>
+            </div>
+          }
+          @if (product.package_length || product.package_width || product.package_height) {
+            <div class="md:tw-col-span-2">
+              <span class="pd-label">Dimensions</span>
+              <span class="pd-value">{{ product.package_length || '—' }} × {{ product.package_width || '—' }} × {{ product.package_height || '—' }} cm</span>
+            </div>
+          }
+        </div>
+      }
     </div>
 
     <!-- Artist Splits -->

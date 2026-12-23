@@ -35,6 +35,16 @@ export interface Product {
   loyverse_id?: string | null;
   sync_to_loyverse?: boolean;
   barcode?: string | null;
+  weight?: number | null;
+  package_length?: number | null;
+  package_width?: number | null;
+  package_height?: number | null;
+  lazada_id?: string | null;
+  lazada_category_id?: string | null;
+  lazada_inventory_location_id?: number | null;
+  sync_to_lazada?: boolean;
+  lazada_is_preorder?: boolean;
+  lazada_days_to_ship?: number | null;
   release?: {
     id: number;
     title: string;

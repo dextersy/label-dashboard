@@ -87,8 +87,171 @@
       </div>
     </div>
 
+    <!-- Lazada card -->
+    <div class="card tw-mb-4">
+      <div class="card-body tw-p-5">
+        <div class="tw-flex tw-items-start tw-gap-4">
+          <div class="tw-shrink-0 tw-rounded tw-bg-[#0F146D] tw-text-white tw-font-bold tw-flex tw-items-center tw-justify-center" style="width:36px;height:36px;" aria-hidden="true">L</div>
+          <div class="tw-flex-1 tw-min-w-0">
+            <div class="tw-flex tw-items-center tw-gap-2 tw-mb-0.5">
+              <span class="tw-font-semibold">Lazada</span>
+              @if (lazadaConnected) {
+                <span class="status-badge status-success tw-text-xs">Connected</span>
+              } @else {
+                <span class="status-badge status-secondary tw-text-xs">Not connected</span>
+              }
+            </div>
+            <p class="tw-text-sm tw-text-gray-400 tw-mb-3">Sync products and inventory with your Lazada shop.</p>
+
+            @if (lazadaConnected) {
+              <div class="tw-flex tw-items-center tw-gap-3 tw-mb-3">
+                <button class="btn btn-sm btn-primary" (click)="openLazadaSyncModal()">
+                  <app-icon name="refresh-cw" class="tw-mr-1" />
+                  Sync Now
+                </button>
+              </div>
+              @if (lazadaWebhookStatus) {
+                <p class="tw-text-xs tw-text-muted tw-mb-0">
+                  @if (lazadaWebhookStatus.last_received_at) {
+                    Receiving order updates — last one around {{ lazadaWebhookStatus.last_received_at | date:'medium' }}.
+                  } @else {
+                    No order updates received yet. Finish the callback URL step in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Integrations</a> so Lazada sales update your stock.
+                  }
+                </p>
+              }
+            } @else {
+              <p class="tw-text-xs tw-text-gray-400">
+                Connect your shop in <a [routerLink]="['/admin/integrations']" class="tw-text-purple-600 tw-underline">Admin → Integrations</a> to use sync.
+              </p>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
   }
 </div>
+
+<!-- ============================================================
+     LAZADA SYNC MODAL
+     ============================================================ -->
+@if (showLazadaSyncModal) {
+  <div class="modal show d-block" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-xl" role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">Lazada Sync</h5>
+          <button type="button" class="btn-close" (click)="closeLazadaSyncModal()"></button>
+        </div>
+        <div class="modal-body">
+          @if (loadingLazadaPreview) {
+            <div class="tw-flex tw-justify-center tw-py-10">
+              <app-vinyl-spinner class="vinyl-spinner--sm"></app-vinyl-spinner>
+            </div>
+          } @else if (lazadaSyncStep === 'results' && lazadaSyncResults) {
+            <div class="tw-text-center tw-py-6">
+              <div class="tw-text-lg tw-font-semibold tw-mb-2">Sync Complete</div>
+              <div class="tw-text-sm tw-text-gray-500">
+                {{ lazadaSyncResults.products_synced }} synced, {{ lazadaSyncResults.products_pushed }} newly listed.
+              </div>
+              @if (lazadaSyncResults.errors.length > 0) {
+                <div class="tw-mt-4 tw-text-left">
+                  <div class="tw-text-sm tw-font-medium tw-text-red-600 tw-mb-1">Errors ({{ lazadaSyncResults.errors.length }}):</div>
+                  @for (err of lazadaSyncResults.errors; track $index) {
+                    <div class="tw-text-xs tw-text-red-500 tw-mb-1">{{ err }}</div>
+                  }
+                </div>
+              }
+            </div>
+          } @else if (lazadaPreview) {
+            @if (lazadaPreview.warnings.length > 0) {
+              @for (w of lazadaPreview.warnings; track $index) {
+                <div class="tw-mb-2 tw-rounded tw-bg-amber-50 tw-border tw-border-amber-200 tw-px-3 tw-py-2 tw-text-xs tw-text-amber-700">{{ w }}</div>
+              }
+            }
+
+            <!-- Matched products -->
+            @if (lazadaPreview.products.matched.length > 0) {
+              <div class="tw-mb-4">
+                <div class="tw-font-medium tw-text-sm">Matched products ({{ lazadaPreview.products.matched.length }})</div>
+                <p class="tw-text-xs tw-text-muted tw-mb-2">Syncing links the products and fills blank fields on either side. Where values conflict, the dashboard's replaces Lazada's.</p>
+                @for (m of lazadaPreview.products.matched; track m.dashboard_product.id) {
+                  <label class="tw-flex tw-items-start tw-gap-2 tw-px-3 tw-py-2 tw-rounded-lg tw-border tw-cursor-pointer tw-text-sm"
+                         [class.tw-border-purple-300]="selectedLazadaMatchedProducts.has(m.dashboard_product.id)"
+                         [class.tw-bg-purple-50]="selectedLazadaMatchedProducts.has(m.dashboard_product.id)"
+                         [class.tw-border-gray-100]="!selectedLazadaMatchedProducts.has(m.dashboard_product.id)">
+                    <input type="checkbox" class="tw-w-4 tw-h-4 tw-accent-purple-600 tw-shrink-0 tw-mt-0.5"
+                           [checked]="selectedLazadaMatchedProducts.has(m.dashboard_product.id)"
+                           [disabled]="isLazadaMatchDone(m)"
+                           (change)="toggleLazadaMatchedProduct(m.dashboard_product.id)">
+                    <div class="tw-min-w-0">
+                      <div class="tw-font-medium tw-truncate">{{ m.dashboard_product.name }}</div>
+                      <div class="tw-flex tw-flex-wrap tw-gap-1 tw-mt-1">
+                        <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-font-medium" [class]="matchTypeBadgeClass(m.match_type)">{{ matchTypeLabel(m.match_type) }}</span>
+                        <span class="tw-text-xs tw-text-gray-400">→ "{{ m.lazada_item.name }}"</span>
+                        @if (isLazadaMatchDone(m)) {
+                          <span class="tw-text-xs tw-text-gray-400">In sync</span>
+                        }
+                        @if (m.field_summary.conflicts.length > 0) {
+                          <span class="tw-text-xs tw-px-1.5 tw-py-0.5 tw-rounded-full tw-bg-orange-100 tw-text-orange-700 tw-font-medium" [title]="'Conflicting fields: ' + m.field_summary.conflicts.join(', ')">{{ m.field_summary.conflicts.length }} conflict{{ m.field_summary.conflicts.length > 1 ? 's' : '' }}</span>
+                        }
+                        @if (m.field_summary.fills_to_dashboard.length + m.field_summary.fills_to_lazada.length > 0) {
+                          <span class="tw-text-xs tw-text-gray-400" [title]="fieldFillTooltip(m.field_summary)">{{ fieldSummaryText(m.field_summary) }}</span>
+                        }
+                      </div>
+                    </div>
+                  </label>
+                }
+              </div>
+            }
+
+            <!-- Dashboard-only products -->
+            @if (lazadaPreview.products.only_on_dashboard.length > 0) {
+              <div class="tw-mb-4">
+                <div class="tw-font-medium tw-text-sm tw-mb-2">Only on dashboard — push to Lazada ({{ lazadaPreview.products.only_on_dashboard.length }})</div>
+                @for (p of lazadaPreview.products.only_on_dashboard; track p.id) {
+                  <label class="tw-flex tw-items-start tw-gap-2 tw-py-1 tw-text-sm" [class.tw-cursor-pointer]="!p.blockers.length">
+                    <input type="checkbox" class="tw-shrink-0 tw-mt-0.5" [disabled]="p.blockers.length > 0"
+                           [checked]="selectedDashProductsToPushToLazada.has(p.id)" (change)="toggleLazadaDashProduct(p.id)">
+                    <span>
+                      {{ p.name }}
+                      @if (p.blockers.length > 0) {
+                        <span class="tw-block tw-text-xs tw-text-muted">Can't be listed yet: {{ p.blockers.join('; ') }}</span>
+                      }
+                    </span>
+                  </label>
+                }
+              </div>
+            }
+
+            @if (lazadaPreview.products.only_on_lazada.length > 0) {
+              <div class="tw-mb-4">
+                <div class="tw-font-medium tw-text-sm">Only on Lazada ({{ lazadaPreview.products.only_on_lazada.length }})</div>
+                <p class="tw-text-xs tw-text-muted tw-mb-2">These aren't imported. To link one, create a dashboard product with the same SKU.</p>
+                @for (item of lazadaPreview.products.only_on_lazada; track item.item_id) {
+                  <div class="tw-text-sm tw-py-1">{{ item.name }}</div>
+                }
+              </div>
+            }
+
+            @if (!lazadaPreview.products.matched.length && !lazadaPreview.products.only_on_dashboard.length && !lazadaPreview.products.only_on_lazada.length) {
+              <div class="tw-text-sm tw-text-gray-400 tw-text-center tw-py-6">No products to sync.</div>
+            }
+          }
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" (click)="closeLazadaSyncModal()">Close</button>
+          @if (lazadaSyncStep === 'preview' && lazadaPreview && !loadingLazadaPreview) {
+            <button class="btn btn-primary" (click)="executeLazadaSync()" [disabled]="lazadaSyncing || lazadaSelectionCount === 0">
+              {{ lazadaSyncing ? 'Syncing…' : 'Run Sync' }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop show"></div>
+}
 
 <!-- ============================================================
      WOOCOMMERCE SYNC MODAL

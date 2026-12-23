@@ -29,7 +29,7 @@ interface InventoryConflict {
 }
 
 interface PlatformCheckResult {
-  platform: 'woocommerce' | 'loyverse';
+  platform: 'woocommerce' | 'loyverse' | 'lazada';
   total_checked: number;
   error: string | null;
   product_conflicts: ProductConflict[];
@@ -62,6 +62,12 @@ interface LambdaResponse {
 // Email builder
 // ---------------------------------------------------------------------------
 
+const PLATFORM_LABELS: Record<PlatformCheckResult['platform'], string> = {
+  woocommerce: 'WooCommerce',
+  loyverse: 'Loyverse',
+  lazada: 'Lazada',
+};
+
 function buildConflictEmailHtml(brand: BrandConflictReport): string {
   const primaryColor = brand.brand_color ?? '#7c3aed';
 
@@ -71,7 +77,7 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
     : `<span style="font-size:20px;font-weight:700;color:#fff;">${escapeHtml(brand.brand_name)}</span>`;
 
   const sections = brand.platforms.flatMap((p) => {
-    const platformLabel = p.platform === 'woocommerce' ? 'WooCommerce' : 'Loyverse';
+    const platformLabel = PLATFORM_LABELS[p.platform];
     const lines: string[] = [];
 
     if (p.error) {
