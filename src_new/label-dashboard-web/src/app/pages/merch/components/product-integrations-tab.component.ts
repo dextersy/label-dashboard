@@ -11,6 +11,7 @@ import { LocationService } from '../../../services/location.service';
 import { Location } from '../../../models/location.model';
 import { NotificationService } from '../../../services/notification.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
+import { PlanLimitService } from '../../../services/plan-limit.service';
 import { Product } from '../../../models/product.model';
 
 type SyncToggleStep =
@@ -85,6 +86,7 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
     private adminService: AdminService,
     private locationService: LocationService,
     private notificationService: NotificationService,
+    public planLimitService: PlanLimitService,
   ) {}
 
   ngOnInit(): void {

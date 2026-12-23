@@ -10,7 +10,7 @@
         <span>
           <strong>This product is locked</strong> — your plan's merch product limit has been reached.
           Syncing to WooCommerce and Loyverse is paused for locked products.
-          <a [routerLink]="['/admin/subscription']" class="tw-underline tw-font-medium">Upgrade your plan</a> to unlock it, or delete an existing product to free up a slot.
+          <button type="button" class="tw-underline tw-font-medium tw-bg-transparent tw-border-0 tw-p-0 tw-text-amber-800" (click)="planLimitService.showUpgradeModal({ limit_type: 'merch_products' })">Upgrade your plan</button> to unlock it, or delete an existing product to free up a slot.
         </span>
       </div>
     }
