@@ -78,7 +78,7 @@
                     </div>
                     <div style="font-size: 15px; color: #555555; margin-top: 12px; line-height: 1.5;">
                       A new %ORDER_NOUN% for <strong>%EVENT_TITLE%</strong> has been completed.<br>
-                      Below are the details of the ticket and payment.
+                      Below are the details of the %DETAILS_SUBJECT%.
                     </div>
                   </td>
                 </tr>
@@ -120,29 +120,7 @@
                 </tr>
               </table>
 
-              <!-- Payment Divider -->
-              <table width="100%" border="0" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td style="border-bottom: 1px solid #e5e5e5; padding: 15px 0;">
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Payment Details -->
-              <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 15px;">
-                <tr>
-                  <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Payment</td>
-                  <td class="detail-value" style="font-size: 15px; color: #333333; padding: 8px 0; font-weight: 600;">%PAYMENT_AMOUNT%</td>
-                </tr>
-                <tr>
-                  <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Platform Fee</td>
-                  <td class="detail-value" style="font-size: 15px; color: #999999; padding: 8px 0;">-%PLATFORM_FEE%</td>
-                </tr>
-                <tr>
-                  <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Amount You Receive</td>
-                  <td class="detail-value" style="font-size: 15px; color: #333333; padding: 8px 0; font-weight: 600;">%NET_AMOUNT%</td>
-                </tr>
-              </table>
+%PAYMENT_SECTION%
 
               <!-- Dashboard Button -->
               <table width="100%" border="0" cellspacing="0" cellpadding="0">
