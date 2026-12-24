@@ -630,21 +630,21 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
     // If close_time is set, use that; otherwise fall back to date_and_time.
     // Includes both owned events and accepted collab events.
     const now = new Date();
-    const activeTimeFilter = {
+    const activeEventsWhere = {
       status: 'published',
-      [Op.or]: [
-        { close_time: { [Op.gt]: now } },
-        { close_time: null, date_and_time: { [Op.gt]: now } }
+      [Op.and]: [
+        { [Op.or]: [
+          { close_time: { [Op.gt]: now } },
+          { close_time: null, date_and_time: { [Op.gt]: now } }
+        ] },
+        { [Op.or]: [
+          { brand_id: req.user.brand_id },
+          ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
+        ] }
       ]
     };
     const activeEventsCount = await Event.count({
-      where: {
-        ...activeTimeFilter,
-        [Op.or]: [
-          { brand_id: req.user.brand_id },
-          ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
-        ]
-      }
+      where: activeEventsWhere
     });
 
     // Get active fundraisers count
@@ -666,13 +666,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
     // Get active event IDs (published and not yet ended) for quick stats.
     // Includes collab events so activeEventsSales reflects all events the brand manages.
     const activeEventIds = (await Event.findAll({
-      where: {
-        ...activeTimeFilter,
-        [Op.or]: [
-          { brand_id: req.user.brand_id },
-          ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
-        ]
-      },
+      where: activeEventsWhere,
       attributes: ['id']
     })).map(e => e.id);
 
