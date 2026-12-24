@@ -30,7 +30,9 @@
     "webpack-dev-middleware": ">=7.4.5",
     "websocket-driver": "^0.8.3",
     "tar": "^8.1.7",
-    "launch-editor": "^2.14.2"
+    "launch-editor": "^2.14.2",
+    "vite": "7.3.8",
+    "http-proxy-middleware": "3.0.11"
   },
   "devDependencies": {
     "@angular-devkit/build-angular": "^20.3.37",
