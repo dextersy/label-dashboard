@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand } from '../models';
+import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand, TicketType } from '../models';
 import { sequelize } from '../config/database';
 
 interface AuthRequest extends Request {
@@ -469,6 +469,42 @@ async function getBalanceSummaryData(req: AuthRequest) {
   );
 }
 
+/**
+ * Returns the subset of the given events that are free-only: every active ticket type is ₱0
+ * (all types are considered if none are active) and no paid ticket has been confirmed.
+ * Events without ticket types are not treated as free, because event.ticket_price is stored
+ * as 0 when ticketing is handled elsewhere and the real price is unknown.
+ */
+async function getFreeEventIds(eventIds: number[]): Promise<Set<number>> {
+  if (eventIds.length === 0) return new Set();
+  const { Op } = require('sequelize');
+
+  const [ticketTypes, paidTickets] = await Promise.all([
+    TicketType.findAll({
+      where: { event_id: eventIds },
+      attributes: ['event_id', 'price', 'disabled']
+    }),
+    Ticket.findAll({
+      where: {
+        event_id: eventIds,
+        status: ['Payment Confirmed', 'Ticket sent.'],
+        price_per_ticket: { [Op.gt]: 0 }
+      },
+      attributes: ['event_id'],
+      group: ['event_id']
+    })
+  ]);
+  const paidEventIds = new Set(paidTickets.map(t => t.event_id));
+
+  return new Set(eventIds.filter(id => {
+    if (paidEventIds.has(id)) return false;
+    const types = ticketTypes.filter(tt => tt.event_id === id);
+    const activeTypes = types.filter(tt => !tt.disabled);
+    const relevantTypes = activeTypes.length > 0 ? activeTypes : types;
+    return relevantTypes.length > 0 && relevantTypes.every(tt => Number(tt.price) === 0);
+  }));
+}
+
 async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = []) {
   const { Op } = require('sequelize');
   const extraIdSet = new Set(extraEventIds);
@@ -480,6 +516,7 @@ async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = [])
     order: [['id', 'DESC']],
     limit: 5
   });
+  const freeEventIds = await getFreeEventIds(events.map(e => e.id));
 
   return await Promise.all(
     events.map(async (event) => {
@@ -526,6 +563,7 @@ async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = [])
         tickets_sold: isNaN(ticketsSold) ? 0 : ticketsSold,
         total_tickets: isNaN(totalTickets) ? 0 : totalTickets,
         total_checked_in: isNaN(totalCheckedIn) ? 0 : totalCheckedIn,
+        is_free: freeEventIds.has(event.id),
         is_collab: extraIdSet.has(event.id)
       };
     })
@@ -640,6 +678,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
 
     // Get total confirmed ticket sales for active events (all time)
     let activeEventsSales = 0;
+    let activeEventsAttendees = 0;
     if (activeEventIds.length > 0) {
       const tickets = await Ticket.findAll({
         where: {
@@ -654,7 +693,10 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
         const entries = parseInt(ticket.number_of_entries?.toString() || '1');
         return sum + (price * entries);
       }, 0);
+      activeEventsAttendees = tickets.reduce((sum, ticket) => sum + (ticket.number_of_entries || 0), 0);
     }
+    const activeEventsFreeOnly = activeEventIds.length > 0
+      && (await getFreeEventIds(activeEventIds)).size === activeEventIds.length;
 
     // Get total donations for active fundraisers
     const activeFundraisers = await Fundraiser.findAll({
@@ -745,6 +787,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
     });
 
     const paidStatuses = ['Payment Confirmed', 'Ticket sent.'];
+    const freeUpcomingEventIds = await getFreeEventIds(upcomingEventsRaw.map(e => e.id));
     const upcomingEvents = await Promise.all(
       upcomingEventsRaw.map(async (e) => {
         const isCollab = (e as any).brand_id !== req.user.brand_id;
@@ -768,6 +811,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
           poster_url: e.poster_url || null,
           tickets_sold: ticketsSold,
           net_earnings: netEarnings,
+          is_free: freeUpcomingEventIds.has(e.id),
           user_role: isCollab ? (collabRoleMap.get(e.id) || 'viewer') : 'owner',
           days,
         };
@@ -867,6 +911,8 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
         activeEvents: activeEventsCount,
         activeFundraisers: activeFundraisersCount,
         activeEventsSales: activeEventsSales,
+        activeEventsAttendees: activeEventsAttendees,
+        activeEventsFreeOnly: activeEventsFreeOnly,
         activeFundraisersDonations: activeFundraisersDonations,
         activePressCampaigns: publishedPressCampaignsCount,
         draftPressCampaigns: draftPressCampaignsCount,

@@ -235,14 +235,15 @@
             <div class="tw-flex tw-flex-col tw-gap-3 tw-flex-shrink-0 tw-w-full sm:tw-w-auto">
 
               <!-- Stat columns -->
-              <div class="tw-grid tw-grid-cols-2 tw-gap-2 sm:tw-flex sm:tw-gap-8 sm:tw-justify-end">
+              <div class="tw-grid tw-gap-2 sm:tw-flex sm:tw-gap-8 sm:tw-justify-end"
+                   [class.tw-grid-cols-2]="!dashboardData.upcomingEvents[0].is_free">
 
-                <!-- Tickets sold -->
+                <!-- Tickets sold (attendees for free-only events) -->
                 <div class="tw-text-center sm:tw-text-right">
                   <p class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-mb-1.5 tw-mt-0"
                      [class.tw-text-white]="dashboardData.upcomingEvents[0].poster_url"
                      [class.tw-opacity-70]="dashboardData.upcomingEvents[0].poster_url"
-                     [class.tw-text-gray-500]="!dashboardData.upcomingEvents[0].poster_url">Tickets sold</p>
+                     [class.tw-text-gray-500]="!dashboardData.upcomingEvents[0].poster_url">{{ dashboardData.upcomingEvents[0].is_free ? 'Attendees' : 'Tickets sold' }}</p>
                   <p class="tw-text-2xl tw-leading-none tw-mb-0 tw-text-white"
                      [class.tw-text-gray-900]="!dashboardData.upcomingEvents[0].poster_url"
                      [class.tw-opacity-40]="!dashboardData.upcomingEvents[0].poster_url && dashboardData.upcomingEvents[0].tickets_sold === 0">
@@ -251,11 +252,11 @@
                   <p *ngIf="dashboardData.upcomingEvents[0].tickets_sold === 0"
                      class="tw-text-[10px] tw-mt-1 tw-mb-0 tw-whitespace-nowrap"
                      [class.tw-text-white]="dashboardData.upcomingEvents[0].poster_url"
-                     style="opacity: 0.45;">No sales yet</p>
+                     style="opacity: 0.45;">{{ dashboardData.upcomingEvents[0].is_free ? 'No registrations yet' : 'No sales yet' }}</p>
                 </div>
 
-                <!-- Net revenue -->
-                <div class="tw-text-center sm:tw-text-right">
+                <!-- Net revenue (hidden for free-only events) -->
+                <div *ngIf="!dashboardData.upcomingEvents[0].is_free" class="tw-text-center sm:tw-text-right">
                   <p class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-mb-1.5 tw-mt-0"
                      [class.tw-text-white]="dashboardData.upcomingEvents[0].poster_url"
                      [class.tw-opacity-70]="dashboardData.upcomingEvents[0].poster_url"
@@ -333,8 +334,8 @@
            class="tw-no-underline tw-flex tw-flex-1 tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
           <div class="tw-text-lg tw-opacity-70 tw-text-warning tw-flex-shrink-0"><app-icon name="ticket" /></div>
           <div class="tw-min-w-0">
-            <div class="tw-text-base tw-font-semibold tw-leading-tight tw-truncate" style="color:#333;">{{ formatCurrency(dashboardData.stats.activeEventsSales || 0) }}</div>
-            <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">Ticket Sales</div>
+            <div class="tw-text-base tw-font-semibold tw-leading-tight tw-truncate" style="color:#333;">{{ dashboardData.stats.activeEventsFreeOnly ? (dashboardData.stats.activeEventsAttendees || 0) : formatCurrency(dashboardData.stats.activeEventsSales || 0) }}</div>
+            <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">{{ dashboardData.stats.activeEventsFreeOnly ? 'Attendees' : 'Ticket Sales' }}</div>
           </div>
         </a>
       </div>
@@ -421,7 +422,7 @@
         <div class="tw-absolute tw-bottom-0 tw-left-0 tw-right-0 tw-px-3.5 tw-pb-3 tw-text-white">
           <div class="tw-text-sm tw-font-semibold tw-leading-snug tw-truncate">{{ event.title }}</div>
           <div class="tw-text-[11px] tw-opacity-75 tw-mt-0.5 tw-truncate tw-font-mono">
-            {{ event.date_and_time | date:'MMM d' }}<span *ngIf="event.venue"> · {{ event.venue }}</span> · {{ event.tickets_sold }} sold
+            {{ event.date_and_time | date:'MMM d' }}<span *ngIf="event.venue"> · {{ event.venue }}</span> · {{ event.tickets_sold }} {{ event.is_free ? (event.tickets_sold === 1 ? 'attendee' : 'attendees') : 'sold' }}
           </div>
         </div>
       </div>
