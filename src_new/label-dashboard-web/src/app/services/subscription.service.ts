@@ -225,10 +225,10 @@ export class SubscriptionService {
     return this.http.put<{ plan: AdminPlan }>(`${this.apiUrl}/admin/plans/${id}`, data);
   }
 
-  assignSublabelPlan(parentBrandId: number, sublabelId: number, planId: number, billingCycle: 'monthly' | 'annual', limitOverrides: LimitOverrides): Observable<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }> {
-    return this.http.put<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }>(
+  assignSublabelPlan(parentBrandId: number, sublabelId: number, planId: number, billingCycle: 'monthly' | 'annual', limitOverrides: LimitOverrides, overridesOnly: boolean): Observable<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean; overrides_only: boolean }> {
+    return this.http.put<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean; overrides_only: boolean }>(
       `${environment.apiUrl}/brands/${parentBrandId}/sublabels/${sublabelId}/plan`,
-      { plan_id: planId, billing_cycle: billingCycle, limit_overrides: limitOverrides }
+      { plan_id: planId, billing_cycle: billingCycle, limit_overrides: limitOverrides, overrides_only: overridesOnly }
     );
   }
 }

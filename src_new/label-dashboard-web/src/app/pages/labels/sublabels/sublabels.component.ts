@@ -91,6 +91,12 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     return !!this.selectedSublabelForPlan?.has_active_paypal_subscription;
   }
 
+  /** Same plan and billing cycle selected: saving only changes the limit overrides and leaves PayPal alone. */
+  get assignPlanUnchanged(): boolean {
+    const current = this.selectedSublabelForPlan;
+    return !!current?.plan_id && current.plan_id === this.assignPlanId && current.billing_cycle === this.assignBillingCycle;
+  }
+
   get filteredPlans(): AdminPlan[] {
     const q = this.planSearchQuery.trim().toLowerCase();
     if (!q) return this.availablePlans;
@@ -921,7 +927,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   openAssignPlanModal(childBrand: ChildBrand): void {
     this.selectedSublabelForPlan = childBrand;
     this.assignPlanId = childBrand.plan_id ?? null;
-    this.assignBillingCycle = 'monthly';
+    this.assignBillingCycle = childBrand.billing_cycle ?? 'monthly';
     this.assignLimitOverrides = { ...this.emptyLimitOverrides(), ...childBrand.limit_overrides };
     this.showAssignPlanModal = true;
     if (this.availablePlans.length === 0) {
@@ -946,7 +952,8 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     const parentBrandId = this.authService.currentUserValue?.brand_id;
     if (!parentBrandId) return;
 
-    if (this.selectedSublabelHasActivePaidPlan) {
+    const overridesOnly = this.assignPlanUnchanged;
+    if (this.selectedSublabelHasActivePaidPlan && !overridesOnly) {
       const newPlan = this.availablePlans.find(p => p.id === this.assignPlanId);
       const confirmed = await this.confirmationService.confirm({
         title: 'Override existing paid plan',
@@ -960,16 +967,19 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     }
 
     this.assignPlanSubmitting = true;
-    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, this.assignLimitOverrides).subscribe({
+    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, this.assignLimitOverrides, overridesOnly).subscribe({
       next: (result) => {
         const suffix = result.paypal_cancelled ? ' (PayPal subscription cancelled)' : '';
-        this.notificationService.showSuccess(`Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);
+        this.notificationService.showSuccess(result.overrides_only
+          ? `Limit overrides saved for ${this.selectedSublabelForPlan!.brand_name}`
+          : `Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);
         // Update the local data so the table reflects immediately
         const brand = this.childBrands.find(b => b.brand_id === this.selectedSublabelForPlan!.brand_id);
         if (brand) {
           brand.plan_id = result.plan_id;
           brand.plan_name = result.plan_name;
-          brand.has_active_paypal_subscription = false;
+          brand.billing_cycle = this.assignBillingCycle;
+          if (!result.overrides_only) brand.has_active_paypal_subscription = false;
           brand.limit_overrides = { ...this.assignLimitOverrides };
         }
         this.applySorting();

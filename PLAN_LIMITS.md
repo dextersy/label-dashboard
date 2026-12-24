@@ -33,7 +33,7 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 
 ### `brand_plan` table (`src_new/label-dashboard-api/src/models/BrandPlan.ts`)
 
-Each plan field has a corresponding `override_limit_*` column. All of them are set per-sublabel in the Assign Plan modal, via `PUT /brands/:brandId/sublabels/:sublabelId/plan` (`assignSublabelPlan`) with a `limit_overrides` object. `null` clears an override; fields left out keep their value. The API reads and writes the columns listed in `LIMIT_OVERRIDE_FIELDS` (`BrandPlan.ts`).
+Each plan field has a corresponding `override_limit_*` column. All of them are set per-sublabel in the Assign Plan modal, via `PUT /brands/:brandId/sublabels/:sublabelId/plan` (`assignSublabelPlan`) with a `limit_overrides` object. `null` clears an override; fields left out keep their value. If the plan and billing cycle are unchanged, only the overrides are saved: PayPal, billing dates and scheduled changes are untouched. Send `overrides_only: true` when that is the intent, so a stale page gets a 409 instead of reassigning the plan. The API reads and writes the columns listed in `LIMIT_OVERRIDE_FIELDS` (`BrandPlan.ts`).
 
 ---
 
