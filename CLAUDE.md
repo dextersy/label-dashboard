@@ -197,3 +197,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Only `label-dashboard-jobs` needs the AWS CLI. In `deploy.yml` the AWS setup step has `continue-on-error`; if it fails, the run warns and passes `--skip-lambda` to `deploy.sh`.
 - Such a run is still **green** while the Lambda jobs keep their old code. Check for the "Lambda jobs skipped" warning when a release changes both the API and a job.
 - Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
+
+### Deploy — Server Path Validation (PR #114)
+- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. Add any new deploy path to that loop.
+- It can't detect a valid path to the wrong folder. "Creating directory" in the log for an existing site means its path is wrong.
