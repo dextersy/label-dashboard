@@ -185,3 +185,10 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `vite` and `http-proxy-middleware` are exact overrides in `label-dashboard-web` and `ticketing-app` because Angular 20 pins vulnerable versions. Remove them when upgrading Angular; the remaining Angular findings need Angular 22.
 - `deploy.sh` → `install_build_deps()` runs `npm ci` when a project's lockfile or `node_modules` changed since the last deploy install (marker: `node_modules/.deploy-lock-hash`). Stop local dev servers before deploying, since `npm ci` replaces `node_modules`.
 - `bestzip` 4 (jobs) declares Node >=22 but was verified on Node 20; expect an `EBADENGINE` warning there.
+
+### Campaigns Dashboard — Free Events + Active Stats (PR #107)
+- `getFreeEventIds()` in `dashboardController.ts` decides free-only: every active ticket type is ₱0 (all types if none are active) and no confirmed paid ticket. Events with no ticket types are **not** free. Don't use `event.ticket_price`: it is 0 when ticketing is handled elsewhere.
+- Called once per dashboard load for active, upcoming and event-sales IDs. The "last 5 events" query is duplicated in `getEventSalesData` and `getEventsDashboardData`; change both together or free events get labelled as paid in the charts.
+- Active = published, and either `close_time` is ahead or the event (or any `event_day`) is today or later. Shares `isTodayOrLater` with the upcoming events list. `close_time` is null for "Close at event start" events, so never rely on it alone.
+- **Sequelize gotcha**: spreading two objects that both have `[Op.or]` into one `where` silently drops the first. Combine them under `[Op.and]`.
+- "Today" uses the API server's clock, not Manila time.
