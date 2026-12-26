@@ -83,7 +83,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -110,8 +110,22 @@ fi
 print_status "Loading configuration from $CONFIG_FILE"
 source "$CONFIG_FILE"
 
+# Names a build as soon as it fails (fd 3 is the console; the build's own output goes to its log)
+report_build_failure() {
+    [ "$2" -eq 0 ] || print_error "$1 build failed — its log follows once the other builds finish" >&3
+}
+
+# Always say that the deploy stopped: "set -e" exits without printing anything
+on_exit() {
+    local code=$?
+    if [ "$DEPLOY_STATUS" != "success" ]; then
+        print_error "Deployment stopped before completing (exit code $code)"
+    fi
+    send_notification
+}
+
 DEPLOY_STATUS="failed"
-trap 'send_notification' EXIT
+trap on_exit EXIT
 
 print_status "Starting Lambda jobs deployment..."
 
@@ -131,12 +145,14 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Packaging all Lambda jobs in parallel..."
     BUILD_LOG_DIR=$(mktemp -d)
+    exec 3>&1
     declare -a JOB_PIDS=()
 
     for job_dir in "$SCRIPT_DIR"/*/; do
         job_name=$(basename "$job_dir")
         JOB_NAMES+=("$job_name")
         (
+            trap 'report_build_failure "Lambda job $job_name" $?' EXIT
             cd "$job_dir"
             echo "[INFO] Packaging Lambda job: $job_name..."
             if [ ! -d "node_modules" ]; then
@@ -152,24 +168,42 @@ else
     done
 
     print_status "Waiting for all jobs to finish packaging..."
-    declare -a JOB_EXIT_CODES=()
-    for pid in "${JOB_PIDS[@]}"; do
-        wait "$pid"; JOB_EXIT_CODES+=($?)
+    declare -a BUILD_NAMES=()
+    declare -a BUILD_LOGS=()
+    for job_name in "${JOB_NAMES[@]}"; do
+        BUILD_NAMES+=("Lambda job $job_name")
+        BUILD_LOGS+=("job-${job_name}")
+    done
+    declare -a BUILD_PIDS=("${JOB_PIDS[@]}")
+
+    # "wait" returns the build's exit code, so a bare "wait" would end the script here (set -e)
+    declare -a FAILED_BUILDS=()
+    for i in "${!BUILD_PIDS[@]}"; do
+        if wait "${BUILD_PIDS[$i]}"; then
+            echo ""
+            print_status "=== ${BUILD_NAMES[$i]} Package Log ==="
+            cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+        else
+            FAILED_BUILDS+=("$i")
+        fi
     done
 
-    echo ""
-    for job_name in "${JOB_NAMES[@]}"; do
-        print_status "=== Lambda Job: $job_name Package Log ==="
-        cat "$BUILD_LOG_DIR/job-${job_name}.log"
+    # Failed logs go last so the errors are at the end of the output
+    for i in "${FAILED_BUILDS[@]}"; do
         echo ""
+        print_error "=== ${BUILD_NAMES[$i]} Package Log (FAILED) ==="
+        cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
     done
     rm -rf "$BUILD_LOG_DIR"
+    echo ""
 
-    BUILD_ERRORS=0
-    for i in "${!JOB_NAMES[@]}"; do
-        [ "${JOB_EXIT_CODES[$i]}" -ne 0 ] && { print_error "Lambda job '${JOB_NAMES[$i]}' package failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    done
-    [ $BUILD_ERRORS -gt 0 ] && exit 1
+    if [ ${#FAILED_BUILDS[@]} -gt 0 ]; then
+        for i in "${FAILED_BUILDS[@]}"; do
+            print_error "${BUILD_NAMES[$i]} build failed"
+        done
+        print_error "No Lambda job was deployed."
+        exit 1
+    fi
 
     print_success "All Lambda jobs packaged successfully"
     end_phase "Package: Lambda jobs (parallel)"
@@ -192,7 +226,7 @@ for job_name in "${JOB_NAMES[@]}"; do
     print_status "Deploying Lambda job: $job_name..."
 
     deploy_script=$(cd "$job_dir" && node -e "const p=require('./package.json'); console.log(p.scripts.deploy || '')" 2>/dev/null)
-    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*')
+    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*' || true)
 
     if [ -z "$extra_flags" ]; then
         extra_flags="--function-name $job_name --zip-file fileb://${job_name}.zip"

@@ -201,3 +201,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Deploy — Server Path Validation (PR #114)
 - `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. Add any new deploy path to that loop.
 - It can't detect a valid path to the wrong folder. "Creating directory" in the log for an existing site means its path is wrong.
+
+### Deploy — Build Failures Reported
+- `deploy.sh` and `label-dashboard-jobs/deploy.sh` run under `set -e`, so `cmd; CODE=$?` never reaches `CODE=$?` when `cmd` fails: the script exits with no message. Use `if cmd; then` or `cmd || CODE=$?`, including for `wait "$pid"` and `x=$(... | grep ...)`.
+- A failed build is named immediately, but the script waits for the other builds before exiting so none are left running. Failed logs are printed last.
+- In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
