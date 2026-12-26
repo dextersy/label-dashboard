@@ -635,15 +635,20 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
     const collabEventIds = Array.from(collabRoleMap.keys());
 
     // Get active events count (published events that haven't ended yet).
-    // If close_time is set, use that; otherwise fall back to date_and_time.
+    // An event is active until its close_time, and while it or any of its days is today or later.
     // Includes both owned events and accepted collab events.
     const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const isTodayOrLater = sequelize.literal(
+      `("Event"."date_and_time" >= ${sequelize.escape(startOfToday)} OR EXISTS (SELECT 1 FROM event_day ed WHERE ed.event_id = "Event"."id" AND ed.date_and_time >= ${sequelize.escape(startOfToday)}))`
+    );
     const activeEventsWhere = {
       status: 'published',
       [Op.and]: [
         { [Op.or]: [
           { close_time: { [Op.gt]: now } },
-          { close_time: null, date_and_time: { [Op.gt]: now } }
+          isTodayOrLater
         ] },
         { [Op.or]: [
           { brand_id: req.user.brand_id },
@@ -771,17 +776,13 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
 
     // Get upcoming published events (nearest 3 — include events on today's date until end of day)
     // Includes both owned events and accepted collab events, sorted by date.
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
     const upcomingEventsWhere: any = {
       status: 'published',
       [Op.or]: [
         { brand_id: req.user.brand_id },
         ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
       ],
-      [Op.and]: sequelize.literal(
-        `("Event"."date_and_time" >= ${sequelize.escape(startOfToday)} OR EXISTS (SELECT 1 FROM event_day ed WHERE ed.event_id = "Event"."id" AND ed.date_and_time >= ${sequelize.escape(startOfToday)}))`
-      )
+      [Op.and]: isTodayOrLater
     };
     const upcomingEventsRaw = await Event.findAll({
       where: upcomingEventsWhere,
