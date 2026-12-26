@@ -111,7 +111,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 12. **Worktree & PR Workflow**: For changes touching >2 files OR >~10 lines, create a git worktree: `git worktree add -b feature/<name> ../<repo-name>-<name>`, do work there, commit, `gh pr create`.
 13. **No Hardcoded Brand Names**: Never hardcode brand names as string literals/identifiers. Always use `brand.name`, `brand.slug`, or the Brand model. **Exception**: "Your Scene" is the fixed ticketing platform brand name — may be hardcoded in `ticketing-app/` and audience-related UI in `label-dashboard-web`.
 14. **Terms Review**: After new feature, consider whether terms need updating (new data collected, payment flows, third-party integrations, comms tools, liability changes). Open separate PR if gap exists.
-15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details.
+15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details. Commit the notes to the original feature branch before merging, or directly to `master` after. Never open a separate PR for them.
 16. **Product Sync Work**: Before any product sync change (new field, new platform, webhook, conflict checker), read **`PRODUCT_SYNC.md`** in full.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
@@ -189,3 +189,31 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Recuperable expenses stay at release level, including for song earnings.
 - CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview says so.
 - Migration `20261226000001` adds the columns and backfills song splits from the first release each song was added to.
+
+### Dependency Security Patches (PR #109)
+- **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
+- **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.
+- `vite` and `http-proxy-middleware` are exact overrides in `label-dashboard-web` and `ticketing-app` because Angular 20 pins vulnerable versions. Remove them when upgrading Angular; the remaining Angular findings need Angular 22.
+- `deploy.sh` → `install_build_deps()` runs `npm ci` when a project's lockfile or `node_modules` changed since the last deploy install (marker: `node_modules/.deploy-lock-hash`). Stop local dev servers before deploying, since `npm ci` replaces `node_modules`.
+- `bestzip` 4 (jobs) declares Node >=22 but was verified on Node 20; expect an `EBADENGINE` warning there.
+
+### Campaigns Dashboard — Free Events + Active Stats (PR #107)
+- `getFreeEventIds()` in `dashboardController.ts` decides free-only: every active ticket type is ₱0 (all types if none are active) and no confirmed paid ticket. Events with no ticket types are **not** free. Don't use `event.ticket_price`: it is 0 when ticketing is handled elsewhere.
+- Called once per dashboard load for active, upcoming and event-sales IDs. The "last 5 events" query is duplicated in `getEventSalesData` and `getEventsDashboardData`; change both together or free events get labelled as paid in the charts.
+- Active = published, and either `close_time` is ahead or the event (or any `event_day`) is today or later. Shares `isTodayOrLater` with the upcoming events list. `close_time` is null for "Close at event start" events, so never rely on it alone.
+- **Sequelize gotcha**: spreading two objects that both have `[Op.or]` into one `where` silently drops the first. Combine them under `[Op.and]`.
+- "Today" uses the API server's clock, not Manila time.
+
+### Deploy — Lambda Jobs Skipped Without AWS (PR #113)
+- Only `label-dashboard-jobs` needs the AWS CLI. In `deploy.yml` the AWS setup step has `continue-on-error`; if it fails, the run warns and passes `--skip-lambda` to `deploy.sh`.
+- Such a run is still **green** while the Lambda jobs keep their old code. Check for the "Lambda jobs skipped" warning when a release changes both the API and a job.
+- Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
+
+### Deploy — Server Path Validation (PR #114)
+- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. Add any new deploy path to that loop.
+- It can't detect a valid path to the wrong folder. "Creating directory" in the log for an existing site means its path is wrong.
+
+### Deploy — Build Failures Reported (PR #115)
+- `deploy.sh` and `label-dashboard-jobs/deploy.sh` run under `set -e`, so `cmd; CODE=$?` never reaches `CODE=$?` when `cmd` fails: the script exits with no message. Use `if cmd; then` or `cmd || CODE=$?`, including for `wait "$pid"` and `x=$(... | grep ...)`.
+- A failed build is named immediately, but the script waits for the other builds before exiting so none are left running. Failed logs are printed last.
+- In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
