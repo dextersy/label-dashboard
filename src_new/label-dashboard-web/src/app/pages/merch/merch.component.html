@@ -13,14 +13,17 @@
         @if (currentProduct) {
           <div class="product-switcher-card tw-bg-white tw-rounded-card tw-shadow-card tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3" [class.is-open]="switcherOpen" (click)="toggleSwitcher($event)">
             @if (productFirstImage) {
-              <img [src]="productFirstImage" alt="" class="tw-w-10 tw-h-10 tw-rounded-lg tw-object-cover tw-flex-shrink-0" />
+              <img [src]="productFirstImage" alt="" class="tw-w-10 tw-h-10 tw-rounded-lg tw-object-cover tw-flex-shrink-0" [style.filter]="currentProduct.locked ? 'grayscale(1)' : ''" [style.opacity]="currentProduct.locked ? '0.5' : ''" />
             } @else {
               <div class="tw-w-10 tw-h-10 tw-rounded-lg tw-bg-gray-100 tw-flex tw-items-center tw-justify-center tw-flex-shrink-0">
                 <svg class="tw-w-5 tw-h-5 tw-text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
               </div>
             }
             <div class="tw-min-w-0 tw-flex-1">
-              <span class="tw-font-semibold tw-text-sm tw-text-gray-900 tw-truncate tw-block">{{ currentProduct.name }}</span>
+              <span class="tw-font-semibold tw-text-sm tw-truncate tw-block" [class.tw-text-gray-900]="!currentProduct.locked" [class.tw-text-gray-400]="currentProduct.locked" [class.tw-italic]="currentProduct.locked">
+                {{ currentProduct.name }}
+                <app-icon *ngIf="currentProduct.locked" name="lock" [size]="11" class="switcher-lock-icon" />
+              </span>
               @if (currentProduct.sku) {
                 <span class="tw-text-xs tw-text-muted">{{ currentProduct.sku }}</span>
               }
@@ -90,20 +93,26 @@
                   <div
                     class="product-switcher-row"
                     [class.is-current]="product.id === productId"
+                    [class.is-locked]="product.locked"
                     (click)="switchToProduct(product.id)">
                     @if (product.images?.[0]?.path) {
-                      <img [src]="product.images?.[0]?.path" [alt]="product.name" class="switcher-row-img" />
+                      <img [src]="product.images?.[0]?.path" [alt]="product.name" class="switcher-row-img" [class.switcher-row-img--locked]="product.locked" />
                     } @else {
                       <div class="switcher-row-img-placeholder"></div>
                     }
                     <div class="switcher-row-info">
-                      <div class="switcher-row-name">{{ product.name }}</div>
+                      <div class="switcher-row-name" [style.color]="product.locked ? '#9ca3af' : ''" [style.font-style]="product.locked ? 'italic' : ''">
+                        {{ product.name }}
+                        @if (product.locked) {
+                          <app-icon name="lock" [size]="11" class="switcher-lock-icon" />
+                        }
+                      </div>
                       @if (product.sku) {
                         <div class="switcher-row-sku">{{ product.sku }}</div>
                       }
                     </div>
                     @if (product.price != null) {
-                      <div class="switcher-row-price">₱{{ product.price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) }}</div>
+                      <div class="switcher-row-price" [style.color]="product.locked ? '#9ca3af' : ''">₱{{ product.price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) }}</div>
                     }
                   </div>
                 }
@@ -122,22 +131,22 @@
       (tabChange)="onProductTabChange($event)">
 
       @if (activeTab === 'product-detail') {
-        <app-product-detail-tab [initialProduct]="currentProduct" />
+        <app-product-detail-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
       }
       @if (activeTab === 'product-gallery') {
-        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" (imagesChanged)="onGalleryImagesChanged($event)" />
+        <app-product-gallery-tab [initialImages]="currentProduct?.images ?? null" [locked]="currentProduct?.locked ?? false" (imagesChanged)="onGalleryImagesChanged($event)" />
       }
       @if (activeTab === 'product-sales') {
         <app-product-sales-tab />
       }
       @if (activeTab === 'product-variants') {
-        <app-product-variants-tab [initialProduct]="currentProduct" [productImages]="currentProduct?.images ?? []" (imagesChanged)="onGalleryImagesChanged($event)" />
+        <app-product-variants-tab [initialProduct]="currentProduct" [productImages]="currentProduct?.images ?? []" [locked]="currentProduct?.locked ?? false" (imagesChanged)="onGalleryImagesChanged($event)" />
       }
       @if (activeTab === 'product-inventory') {
-        <app-product-inventory-tab [initialProduct]="currentProduct" />
+        <app-product-inventory-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
       }
       @if (activeTab === 'product-integrations') {
-        <app-product-integrations-tab [initialProduct]="currentProduct" />
+        <app-product-integrations-tab [initialProduct]="currentProduct" [locked]="currentProduct?.locked ?? false" />
       }
 
     </app-in-page-nav>

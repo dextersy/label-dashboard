@@ -75,7 +75,7 @@ export class PlanLimitService {
    * @param limitType  The quota to check.
    * @param artistId   Required when limitType is 'releases_per_artist'.
    */
-  async checkLimit(limitType: 'artists' | 'releases_per_artist' | 'admin_users' | 'press_campaigns' | 'sync_pitches', artistId?: number): Promise<boolean> {
+  async checkLimit(limitType: 'artists' | 'releases_per_artist' | 'admin_users' | 'press_campaigns' | 'sync_pitches' | 'merch_products', artistId?: number): Promise<boolean> {
     if (!this.authService.isAdmin()) return false;
     try {
       const data = await firstValueFrom(this.subscriptionService.getUsage());
@@ -119,6 +119,14 @@ export class PlanLimitService {
         const limit = data.limits.limit_sync_pitches_per_month;
         if (limit !== null && data.usage.sync_pitches_this_month >= limit) {
           this.showUpgradeModal({ limit_type: 'sync_pitches' });
+          return true;
+        }
+      }
+
+      if (limitType === 'merch_products') {
+        const limit = data.limits.limit_merch_products;
+        if (limit !== null && (data.usage.merch_products ?? 0) >= limit) {
+          this.showUpgradeModal({ limit_type: 'merch_products' });
           return true;
         }
       }

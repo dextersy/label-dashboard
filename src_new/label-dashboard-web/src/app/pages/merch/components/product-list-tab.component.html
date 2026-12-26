@@ -11,6 +11,7 @@
     [showSortableHeaders]="true"
     [actions]="actions"
     [headerActions]="headerActions"
+    [rowClassGetter]="rowClassGetter"
     (pageChange)="onPageChange($event)">
 
     <!-- Search bar + category chips — rendered inside the table card for alignment -->
@@ -96,18 +97,21 @@
     </ng-template>
 
     <ng-template #mobileRowTemplate let-item let-toggleKebab="toggleKebab" let-visibleActions="visibleActions">
-      <div class="product-mobile-row" (click)="router.navigate(['/merch/products', item.id])">
+      <div class="product-mobile-row" [class.product-mobile-row--locked]="item.locked" (click)="router.navigate(['/merch/products', item.id])">
         <div class="product-mobile-img-wrap">
-          <img *ngIf="item.images?.length" [src]="getPrimaryImagePath(item.images)" [alt]="item.name" class="product-mobile-img" />
-          <div *ngIf="!item.images?.length" class="product-mobile-img-placeholder"></div>
+          <img *ngIf="item.images?.length" [src]="getPrimaryImagePath(item.images)" [alt]="item.name" class="product-mobile-img" [class.product-mobile-img--locked]="item.locked" />
+          <div *ngIf="!item.images?.length" class="product-mobile-img-placeholder" [class.product-mobile-img--locked]="item.locked"></div>
         </div>
         <div class="product-mobile-info">
-          <div class="product-mobile-name">{{ item.name }}</div>
+          <div class="product-mobile-name">
+            {{ item.name }}
+            <app-icon *ngIf="item.locked" name="lock" [size]="11" class="product-mobile-lock-icon" />
+          </div>
           <div *ngIf="item.sku" class="product-mobile-sku">{{ item.sku }}</div>
-          <div *ngIf="item.categories?.length || item.woocommerce_id || item.loyverse_id" class="category-chips-wrap tw-mt-1">
-            <span *ngFor="let cat of item.categories" class="category-chip">{{ cat.name }}</span>
-            <span *ngIf="item.woocommerce_id" class="woo-badge" title="Synced to WooCommerce">✓ WC</span>
-            <span *ngIf="item.loyverse_id" class="loy-badge" title="Synced to Loyverse">✓ LV</span>
+          <div *ngIf="item.categories?.length || (!item.locked && (item.woocommerce_id || item.loyverse_id))" class="category-chips-wrap tw-mt-1">
+            <span *ngFor="let cat of item.categories" class="category-chip" [style.filter]="item.locked ? 'grayscale(1)' : ''" [style.opacity]="item.locked ? '0.5' : ''">{{ cat.name }}</span>
+            <span *ngIf="!item.locked && item.woocommerce_id" class="woo-badge" title="Synced to WooCommerce">✓ WC</span>
+            <span *ngIf="!item.locked && item.loyverse_id" class="loy-badge" title="Synced to Loyverse">✓ LV</span>
           </div>
           <div class="product-mobile-linked" *ngIf="item.release?.title || item.artist?.name">
             <span *ngIf="item.release?.title">{{ item.release.title }}</span>
@@ -117,8 +121,8 @@
         </div>
         <div class="product-mobile-right">
           <div class="product-mobile-price">{{ item.price != null ? ('₱' + item.price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})) : '—' }}</div>
-          <span [class]="item.status === 'active' ? 'status-badge status-success' : 'status-badge status-secondary'">
-            {{ item.status === 'active' ? 'Active' : 'Inactive' }}
+          <span [class]="item.locked ? 'status-badge status-warning' : item.status === 'active' ? 'status-badge status-success' : 'status-badge status-secondary'">
+            {{ item.locked ? 'Locked' : item.status === 'active' ? 'Active' : 'Inactive' }}
           </span>
         </div>
         <!-- Kebab for non-primary actions (Edit, Delete) -->
@@ -143,7 +147,11 @@
         <button type="button" class="btn-close" (click)="cancelSyncDeleteModal()"></button>
       </div>
       <div class="modal-body">
-        <p class="tw-mb-4">
+        <div class="tw-flex tw-items-start tw-gap-2 tw-p-3 tw-mb-4 tw-rounded-lg tw-bg-amber-50 tw-border tw-border-amber-200 tw-text-amber-800 tw-text-sm">
+          <app-icon name="alert-triangle" class="tw-flex-shrink-0 tw-mt-0.5" />
+          <span>This cannot be undone. You won't lose any existing sales data.</span>
+        </div>
+        <p class="tw-mb-3">
           <strong>{{ syncDeleteProduct?.name }}</strong> is currently synced to <strong>{{ syncDeletePlatformNames }}</strong>.
           Do you want to delete the product from these platforms?
         </p>
@@ -154,9 +162,12 @@
               <img src="assets/img/integrations/woocommerce.svg" alt="WooCommerce" style="height:20px;width:auto;">
               <span class="tw-font-medium">WooCommerce</span>
             </div>
-            <div class="form-check form-switch tw-mb-0">
-              <input class="form-check-input" type="checkbox" role="switch"
-                [(ngModel)]="deleteFromWoocommerce" id="deleteFromWoocommerceToggle">
+            <div class="tw-flex tw-items-center tw-gap-2">
+              <span class="tw-text-sm tw-text-[var(--color-muted)]">Delete?</span>
+              <div class="form-check form-switch tw-mb-0">
+                <input class="form-check-input" type="checkbox" role="switch"
+                  [(ngModel)]="deleteFromWoocommerce" id="deleteFromWoocommerceToggle">
+              </div>
             </div>
           </div>
 
@@ -165,9 +176,12 @@
               <img src="assets/img/integrations/loyverse.png" alt="Loyverse" style="height:20px;width:auto;">
               <span class="tw-font-medium">Loyverse</span>
             </div>
-            <div class="form-check form-switch tw-mb-0">
-              <input class="form-check-input" type="checkbox" role="switch"
-                [(ngModel)]="deleteFromLoyverse" id="deleteFromLoyverseToggle">
+            <div class="tw-flex tw-items-center tw-gap-2">
+              <span class="tw-text-sm tw-text-[var(--color-muted)]">Delete?</span>
+              <div class="form-check form-switch tw-mb-0">
+                <input class="form-check-input" type="checkbox" role="switch"
+                  [(ngModel)]="deleteFromLoyverse" id="deleteFromLoyverseToggle">
+              </div>
             </div>
           </div>
         </div>

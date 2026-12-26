@@ -21,7 +21,7 @@ import { SublabelAdminsModalComponent } from '../../admin/components/sublabel-ad
 import { FeeSettings } from '../../../services/admin.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { ConfirmationService } from '../../../services/confirmation.service';
-import { SubscriptionService, AdminPlan } from '../../../services/subscription.service';
+import { SubscriptionService, AdminPlan, EffectiveLimits, LimitOverrides } from '../../../services/subscription.service';
 
 @Component({
     selector: 'app-labels-sublabels',
@@ -58,8 +58,27 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   availablePlans: AdminPlan[] = [];
   assignPlanId: number | null = null;
   assignBillingCycle: 'monthly' | 'annual' = 'monthly';
+  readonly limitOverrideFields: { key: keyof LimitOverrides; planKey: keyof EffectiveLimits; label: string; step: string }[] = [
+    { key: 'override_limit_artists', planKey: 'limit_artists', label: 'Artists', step: '1' },
+    { key: 'override_limit_releases_per_artist', planKey: 'limit_releases_per_artist', label: 'Releases / artist', step: '1' },
+    { key: 'override_limit_press_campaigns_per_month', planKey: 'limit_press_campaigns_per_month', label: 'Press campaigns / month', step: '1' },
+    { key: 'override_limit_sync_pitches_per_month', planKey: 'limit_sync_pitches_per_month', label: 'Sync pitches / month', step: '1' },
+    { key: 'override_limit_storage_gb', planKey: 'limit_storage_gb', label: 'Storage (GB)', step: '0.01' },
+    { key: 'override_limit_admin_users', planKey: 'limit_admin_users', label: 'Admin users', step: '1' },
+    { key: 'override_limit_merch_products', planKey: 'limit_merch_products', label: 'Merch products', step: '1' },
+  ];
+  assignLimitOverrides: LimitOverrides = this.emptyLimitOverrides();
   assignPlanSubmitting: boolean = false;
   planSearchQuery: string = '';
+
+  private emptyLimitOverrides(): LimitOverrides {
+    return Object.fromEntries(this.limitOverrideFields.map(f => [f.key, null])) as LimitOverrides;
+  }
+
+  planLimitPlaceholder(planKey: keyof EffectiveLimits): string {
+    const plan = this.availablePlans.find(p => p.id === this.assignPlanId);
+    return plan ? `Plan: ${this.limitLabel(plan[planKey])}` : 'Plan default';
+  }
 
   selectedPlanIsPaid(): boolean {
     if (!this.assignPlanId) return false;
@@ -70,6 +89,12 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   /** True when the sublabel being assigned already has an active paid plan. */
   get selectedSublabelHasActivePaidPlan(): boolean {
     return !!this.selectedSublabelForPlan?.has_active_paypal_subscription;
+  }
+
+  /** Same plan and billing cycle selected: saving only changes the limit overrides and leaves PayPal alone. */
+  get assignPlanUnchanged(): boolean {
+    const current = this.selectedSublabelForPlan;
+    return !!current?.plan_id && current.plan_id === this.assignPlanId && current.billing_cycle === this.assignBillingCycle;
   }
 
   get filteredPlans(): AdminPlan[] {
@@ -902,7 +927,8 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   openAssignPlanModal(childBrand: ChildBrand): void {
     this.selectedSublabelForPlan = childBrand;
     this.assignPlanId = childBrand.plan_id ?? null;
-    this.assignBillingCycle = 'monthly';
+    this.assignBillingCycle = childBrand.billing_cycle ?? 'monthly';
+    this.assignLimitOverrides = { ...this.emptyLimitOverrides(), ...childBrand.limit_overrides };
     this.showAssignPlanModal = true;
     if (this.availablePlans.length === 0) {
       this.subscriptionService.getAdminPlans().subscribe({
@@ -916,6 +942,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     this.showAssignPlanModal = false;
     this.selectedSublabelForPlan = null;
     this.assignPlanId = null;
+    this.assignLimitOverrides = this.emptyLimitOverrides();
     this.assignPlanSubmitting = false;
     this.planSearchQuery = '';
   }
@@ -925,7 +952,8 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     const parentBrandId = this.authService.currentUserValue?.brand_id;
     if (!parentBrandId) return;
 
-    if (this.selectedSublabelHasActivePaidPlan) {
+    const overridesOnly = this.assignPlanUnchanged;
+    if (this.selectedSublabelHasActivePaidPlan && !overridesOnly) {
       const newPlan = this.availablePlans.find(p => p.id === this.assignPlanId);
       const confirmed = await this.confirmationService.confirm({
         title: 'Override existing paid plan',
@@ -939,16 +967,20 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     }
 
     this.assignPlanSubmitting = true;
-    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle).subscribe({
+    this.subscriptionService.assignSublabelPlan(parentBrandId, this.selectedSublabelForPlan.brand_id, this.assignPlanId, this.assignBillingCycle, this.assignLimitOverrides, overridesOnly).subscribe({
       next: (result) => {
         const suffix = result.paypal_cancelled ? ' (PayPal subscription cancelled)' : '';
-        this.notificationService.showSuccess(`Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);
+        this.notificationService.showSuccess(result.overrides_only
+          ? `Limit overrides saved for ${this.selectedSublabelForPlan!.brand_name}`
+          : `Plan "${result.plan_name}" assigned to ${this.selectedSublabelForPlan!.brand_name}${suffix}`);
         // Update the local data so the table reflects immediately
         const brand = this.childBrands.find(b => b.brand_id === this.selectedSublabelForPlan!.brand_id);
         if (brand) {
           brand.plan_id = result.plan_id;
           brand.plan_name = result.plan_name;
-          brand.has_active_paypal_subscription = false;
+          brand.billing_cycle = this.assignBillingCycle;
+          if (!result.overrides_only) brand.has_active_paypal_subscription = false;
+          brand.limit_overrides = { ...this.assignLimitOverrides };
         }
         this.applySorting();
         this.closeAssignPlanModal();

@@ -4,8 +4,18 @@
       <app-icon name="spinner" class="tw-animate-spin" /> Loading...
     </div>
   } @else if (product) {
+    @if (product.locked && isAdmin) {
+      <div class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-mb-4 tw-border tw-rounded-lg tw-text-sm tw-border-amber-200 tw-bg-amber-50 tw-text-amber-800">
+        <app-icon name="lock" class="tw-flex-shrink-0" />
+        <span>
+          <strong>This product is locked</strong> — your plan's merch product limit has been reached.
+          Syncing to WooCommerce and Loyverse is paused for locked products.
+          <a [routerLink]="['/admin/subscription']" class="tw-underline tw-font-medium">Upgrade your plan</a> to unlock it, or delete an existing product to free up a slot.
+        </span>
+      </div>
+    }
     <!-- Product Info Card -->
-    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
+    <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6" [class.locked-overlay-host]="product.locked">
       <div class="tw-flex tw-justify-between tw-items-start tw-mb-5">
         <div class="tw-flex tw-items-start tw-gap-4">
           @if (product.images?.length) {
@@ -25,7 +35,7 @@
             }
           </div>
         </div>
-        @if (isAdmin) {
+        @if (isAdmin && !locked) {
           <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
             <app-icon name="pencil" class="tw-mr-1" /> Edit
           </button>
@@ -95,7 +105,7 @@
     <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
       <div class="tw-flex tw-justify-between tw-items-center tw-mb-4">
         <p class="pd-section-label tw-mb-0">Artist Splits</p>
-        @if (isAdmin) {
+        @if (isAdmin && !locked) {
           <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
             <app-icon name="pencil" class="tw-mr-1" /> Edit splits
           </button>

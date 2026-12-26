@@ -33,6 +33,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   usagePressCampaignsThisMonth = 0;
   usageSyncPitchesThisMonth = 0;
   usageStorageBytes = 0;
+  usageMerchProducts = 0;
   storageBreakdown: StorageBreakdown | null = null;
   showStorageBreakdownModal = false;
   billingCycle: 'monthly' | 'annual' = 'monthly';
@@ -222,6 +223,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         this.usagePressCampaignsThisMonth = usage.usage.press_campaigns_this_month;
         this.usageSyncPitchesThisMonth = usage.usage.sync_pitches_this_month;
         this.usageStorageBytes = usage.usage.storage_used_bytes ?? 0;
+        this.usageMerchProducts = usage.usage.merch_products ?? 0;
         this.storageBreakdown = usage.usage.storage_breakdown ?? null;
         // Pre-select billing cycle on first load only — don't reset it during polling
         // (user may have switched the toggle while waiting for the webhook).
@@ -292,7 +294,8 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   private readonly CIRCLE_CIRCUMFERENCE = 2 * Math.PI * 15.9;
 
   usageCircleDash(used: number, limit: number): string {
-    const pct = Math.min(1, used / limit);
+    // A limit of 0 is always fully used (avoids 0/0 = NaN, which breaks the ring)
+    const pct = limit > 0 ? Math.min(1, used / limit) : 1;
     const filled = pct * this.CIRCLE_CIRCUMFERENCE;
     return `${filled} ${this.CIRCLE_CIRCUMFERENCE - filled}`;
   }
@@ -310,7 +313,8 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
       (this.usageLimits.limit_artists !== null && this.usageArtists > this.usageLimits.limit_artists) ||
       (this.usageLimits.limit_press_campaigns_per_month !== null && this.usagePressCampaignsThisMonth > this.usageLimits.limit_press_campaigns_per_month) ||
       (this.usageLimits.limit_sync_pitches_per_month !== null && this.usageSyncPitchesThisMonth > this.usageLimits.limit_sync_pitches_per_month) ||
-      (this.storageLimitBytes !== null && this.usageStorageBytes > this.storageLimitBytes)
+      (this.storageLimitBytes !== null && this.usageStorageBytes > this.storageLimitBytes) ||
+      (this.usageLimits.limit_merch_products !== null && this.usageMerchProducts > this.usageLimits.limit_merch_products)
     );
   }
 
@@ -347,6 +351,14 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         value: this.formatBytes(this.usageStorageBytes),
         max: this.usageLimits.limit_storage_gb + ' GB',
         over: this.formatBytes(this.usageStorageBytes - this.storageLimitBytes),
+      });
+    }
+    if (this.usageLimits.limit_merch_products !== null && this.usageMerchProducts > this.usageLimits.limit_merch_products) {
+      warnings.push({
+        metric: 'merch products',
+        value: String(this.usageMerchProducts),
+        max: String(this.usageLimits.limit_merch_products),
+        over: String(this.usageMerchProducts - this.usageLimits.limit_merch_products),
       });
     }
     return warnings;
@@ -462,7 +474,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   }
 
   limitLabel(value: number | null): string {
-    return value === null ? 'Unlimited' : value.toLocaleString();
+    return value === null ? '∞' : value.toLocaleString();
   }
 
   feeLabel(plan: Plan, type: 'event' | 'fundraiser'): string {

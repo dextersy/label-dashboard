@@ -169,6 +169,16 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **Fix**: After per-product transaction block, always fill `track_stock`, `category_id`, `description`, `reference_id` from `loyItem` when `=== undefined`.
 - **Rule**: Any new Loyverse sync field must include a fallback-from-loyItem block or it will silently clear on every sync that doesn't touch it.
 
+### Merch Product Limit (PR #99)
+- New plan limit field `limit_merch_products` / `override_limit_merch_products`. Full architecture in **`PLAN_LIMITS.md`**.
+- `product.status` ENUM extended to `'active' | 'inactive' | 'archived'`. Archived products are excluded from count and default listing (`Op.ne: 'archived'`). There is no archive endpoint: `DELETE /products/:id` archives products that are locked or have earnings/expenses, and hard-deletes the rest. The UI only says "delete". Archiving is irreversible.
+- **Always archive via `archiveProduct()`** (`productUtils.ts`): it also turns off sync and clears the WooCommerce/Loyverse IDs, so webhooks and syncs cannot match a hidden product. SKU uniqueness ignores archived products (partial index, migration `20261223000001`) — SKU lookups must exclude them too.
+- **PostgreSQL ENUM migration gotcha**: `changeColumn` runs inside a transaction; `ALTER TYPE ... ADD VALUE` cannot. Use raw SQL with `{ transaction: false }`. See `migrations/20261222000002` (corrected) and `20261222000003`.
+- **Locked product pattern** (`productUtils.ts`): products beyond the limit are locked by newest-first order (id DESC) — newest products stay within the limit; oldest products beyond the limit are locked. Locked = read-only: all product write routes go through `requireEditableProduct` (403); deleting is allowed (escape hatch), as are expenses and turning channel sync off. Frontend: Locked badge in list, amber banner in detail/form, Edit hidden, Delete visible.
+- **Locked products elsewhere**: the merch dashboard hides them entirely (lists, latest sales, counts), but revenue totals still include their past sales. The artist "Linked Products" list and category/location product modal show a lock icon, using the `locked` flag from `getProducts` (admins only). Deleted products stay in the dashboard's Top Products (sales history) but are not clickable.
+- **Imports respect the limit**: WooCommerce/Loyverse imports stop when slots run out. Otherwise the new imports would lock the brand's older products.
+- Limit shown in: usage meters (label-subscription), plan cards (label-subscription + upgrade-plan-modal + spindly.app landing).
+
 ### Event Recommendations (PR #97 + #98)
 - `venue_city` column on `event` table (migration `20261220000001`). Never sent by frontend — derived server-side by `parseCityFromAddress()` in `eventController.ts` (second-to-last comma segment, strips zip codes). Migration `20261221000001` backfills existing rows.
 - Recommendation logic: `src_new/label-dashboard-api/src/utils/eventRecommendations.ts` — same `venue_city` (case-insensitive), ≥2 overlapping tags, published, `listed_on_ticketing`, `ticketing_enabled`, not yet closed. Default limit: 2.

@@ -57,7 +57,12 @@
                           <div class="tw-w-16 tw-h-16 tw-rounded-md tw-bg-gray-100 tw-flex-shrink-0 tw-self-start"></div>
                         }
                         <div class="tw-min-w-0 tw-w-0 tw-flex-1 tw-overflow-hidden">
-                          <div class="tw-font-semibold tw-text-sm tw-truncate">{{ product.name }}</div>
+                          <div class="tw-font-semibold tw-text-sm tw-truncate" [class.tw-text-gray-400]="product.locked" [class.tw-italic]="product.locked">
+                            {{ product.name }}
+                            @if (product.locked) {
+                              <app-icon name="lock" [size]="11" class="tw-ml-1 tw-text-amber-600" title="Locked — your plan's merch product limit has been reached" />
+                            }
+                          </div>
                           @if (product.description) {
                             <div class="tw-text-xs tw-text-muted tw-truncate">{{ product.description }}</div>
                           }

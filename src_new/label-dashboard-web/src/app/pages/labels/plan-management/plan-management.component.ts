@@ -20,6 +20,7 @@ interface PlanFormState {
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
   limit_admin_users: number | null;
+  limit_merch_products: number | null;
   default_music_transaction_fixed_fee: number | '';
   default_music_revenue_percentage_fee: number | '';
   default_music_fee_revenue_type: 'net' | 'gross';
@@ -65,6 +66,7 @@ function blankForm(): PlanFormState {
     limit_sync_pitches_per_month: null,
     limit_storage_gb: null,
     limit_admin_users: null,
+    limit_merch_products: null,
     default_music_transaction_fixed_fee: 0,
     default_music_revenue_percentage_fee: 0,
     default_music_fee_revenue_type: 'net',
@@ -105,6 +107,7 @@ function planToForm(plan: AdminPlan): PlanFormState {
     limit_sync_pitches_per_month: plan.limit_sync_pitches_per_month ?? null,
     limit_storage_gb: plan.limit_storage_gb ?? null,
     limit_admin_users: plan.limit_admin_users ?? null,
+    limit_merch_products: plan.limit_merch_products ?? null,
     default_music_transaction_fixed_fee: plan.default_music_transaction_fixed_fee ?? 0,
     default_music_revenue_percentage_fee: plan.default_music_revenue_percentage_fee ?? 0,
     default_music_fee_revenue_type: plan.default_music_fee_revenue_type ?? 'net',
@@ -146,6 +149,7 @@ function formToInput(form: PlanFormState): PlanInput {
     limit_sync_pitches_per_month: nullableNum(form.limit_sync_pitches_per_month),
     limit_storage_gb: nullableNum(form.limit_storage_gb),
     limit_admin_users: nullableNum(form.limit_admin_users),
+    limit_merch_products: nullableNum(form.limit_merch_products),
     default_music_transaction_fixed_fee: form.default_music_transaction_fixed_fee === '' ? 0 : Number(form.default_music_transaction_fixed_fee),
     default_music_revenue_percentage_fee: form.default_music_revenue_percentage_fee === '' ? 0 : Number(form.default_music_revenue_percentage_fee),
     default_music_fee_revenue_type: form.default_music_fee_revenue_type,

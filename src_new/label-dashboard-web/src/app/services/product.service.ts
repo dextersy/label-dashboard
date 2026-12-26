@@ -63,9 +63,10 @@ export class ProductService {
 
   deleteProduct(id: number): Observable<any> {
     return this.http.delete(`${this.baseUrl}/products/${id}`, { headers: this.getAuthHeaders() }).pipe(
-      tap(() => this.productCache.delete(id))
+      tap(() => this.productCache.clear())
     );
   }
+
 
   getProductArtists(productId: number): Observable<ProductArtistSplit[]> {
     return this.http.get<ProductArtistSplit[]>(`${this.baseUrl}/products/${productId}/artists`, { headers: this.getAuthHeaders() });

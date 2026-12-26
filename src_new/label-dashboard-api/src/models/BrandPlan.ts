@@ -2,6 +2,20 @@ import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
 import Plan from './Plan';
 
+// Per-brand limit overrides (null = use the plan's limit). Add new override_limit_* columns here
+// so they can be read and set from the sublabels section.
+export const LIMIT_OVERRIDE_FIELDS = [
+  'override_limit_artists',
+  'override_limit_releases_per_artist',
+  'override_limit_press_campaigns_per_month',
+  'override_limit_sync_pitches_per_month',
+  'override_limit_storage_gb',
+  'override_limit_admin_users',
+  'override_limit_merch_products',
+] as const;
+
+export type LimitOverrides = Record<typeof LIMIT_OVERRIDE_FIELDS[number], number | null>;
+
 interface BrandPlanAttributes {
   id: number;
   brand_id: number;
@@ -17,6 +31,7 @@ interface BrandPlanAttributes {
   override_limit_sync_pitches_per_month?: number | null;
   override_limit_storage_gb?: number | null;
   override_limit_admin_users?: number | null;
+  override_limit_merch_products?: number | null;
 
   // PayPal subscription tracking
   status: 'active' | 'incomplete' | 'past_due' | 'unpaid' | 'cancelled';
@@ -48,6 +63,7 @@ class BrandPlan extends Model<BrandPlanAttributes, BrandPlanCreationAttributes> 
   public override_limit_sync_pitches_per_month?: number | null;
   public override_limit_storage_gb?: number | null;
   public override_limit_admin_users?: number | null;
+  public override_limit_merch_products?: number | null;
 
   public status!: 'active' | 'incomplete' | 'past_due' | 'unpaid' | 'cancelled';
   public paypal_subscription_id?: string | null;
@@ -128,6 +144,10 @@ BrandPlan.init(
       },
     },
     override_limit_admin_users: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    override_limit_merch_products: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },

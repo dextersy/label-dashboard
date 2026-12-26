@@ -3,6 +3,7 @@ import Brand from '../models/Brand';
 import Domain from '../models/Domain';
 import User from '../models/User';
 import { Earning, Royalty, Ticket, Event, Release, LabelPayment, Artist, Payment, Fundraiser, Donation, EventAddOnPayment, Plan, BrandPlan } from '../models';
+import { LIMIT_OVERRIDE_FIELDS, LimitOverrides } from '../models/BrandPlan';
 import { Op, literal, fn, col } from 'sequelize';
 import multer from 'multer';
 import path from 'path';
@@ -1312,8 +1313,13 @@ interface ChildBrandData {
   }>;
   plan_id: number | null;
   plan_name: string | null;
+  billing_cycle: string | null;
   has_active_paypal_subscription: boolean;
+  limit_overrides: LimitOverrides;
 }
+
+const getLimitOverrides = (brandPlan?: Partial<LimitOverrides>): LimitOverrides =>
+  Object.fromEntries(LIMIT_OVERRIDE_FIELDS.map((field) => [field, brandPlan?.[field] ?? null])) as LimitOverrides;
 
 export const getChildBrands = async (req: Request, res: Response) => {
   try {
@@ -1336,15 +1342,16 @@ export const getChildBrands = async (req: Request, res: Response) => {
     const brandPlans = await BrandPlan.findAll({
       where: { brand_id: { [Op.in]: childBrandIds } },
       include: [{ model: Plan, as: 'plan', attributes: ['id', 'name'] }],
-      attributes: ['brand_id', 'plan_id', 'billing_cycle', 'status', 'paypal_subscription_id']
+      attributes: ['brand_id', 'plan_id', 'billing_cycle', 'status', 'paypal_subscription_id', ...LIMIT_OVERRIDE_FIELDS]
     }) as any[];
-    const planByBrand = new Map<number, { plan_id: number; plan_name: string; billing_cycle: string; has_active_paypal_subscription: boolean }>();
+    const planByBrand = new Map<number, { plan_id: number; plan_name: string; billing_cycle: string; has_active_paypal_subscription: boolean; limit_overrides: LimitOverrides }>();
     for (const bp of brandPlans) {
       planByBrand.set(bp.brand_id, {
         plan_id: bp.plan_id,
         plan_name: bp.plan?.name ?? 'Unknown',
         billing_cycle: bp.billing_cycle,
         has_active_paypal_subscription: !!bp.paypal_subscription_id,
+        limit_overrides: getLimitOverrides(bp),
       });
     }
 
@@ -1669,7 +1676,9 @@ export const getChildBrands = async (req: Request, res: Response) => {
         domains: domainData,
         plan_id: planByBrand.get(bId)?.plan_id ?? null,
         plan_name: planByBrand.get(bId)?.plan_name ?? null,
+        billing_cycle: planByBrand.get(bId)?.billing_cycle ?? null,
         has_active_paypal_subscription: planByBrand.get(bId)?.has_active_paypal_subscription ?? false,
+        limit_overrides: planByBrand.get(bId)?.limit_overrides ?? getLimitOverrides(),
       };
     });
 
@@ -1685,27 +1694,41 @@ export const getChildBrands = async (req: Request, res: Response) => {
 // PUT /api/brands/:brandId/sublabels/:sublabelId/plan
 // Allows a parent brand admin to assign/override a plan for a sublabel brand.
 // ---------------------------------------------------------------------------
+const MAX_LIMIT_OVERRIDE = 10_000_000; // fits every override column
+
 export const assignSublabelPlan = async (req: Request, res: Response) => {
   try {
     const parentBrandId = parseInt(req.params.brandId as string, 10);
     const sublabelId = parseInt(req.params.sublabelId as string, 10);
-    const { plan_id, billing_cycle } = req.body as { plan_id: number; billing_cycle: 'monthly' | 'annual' };
+    const { plan_id, billing_cycle, limit_overrides, overrides_only } = req.body as {
+      plan_id: number;
+      billing_cycle: 'monthly' | 'annual';
+      limit_overrides?: Partial<LimitOverrides>;
+      overrides_only?: boolean;
+    };
 
     if (!plan_id || !billing_cycle) {
       res.status(400).json({ error: 'plan_id and billing_cycle are required' });
       return;
     }
 
+    // null clears an override; fields left out keep their current value
+    const overrides: Partial<LimitOverrides> = {};
+    for (const field of LIMIT_OVERRIDE_FIELDS) {
+      const value = limit_overrides?.[field];
+      if (value === undefined) continue;
+      const allowDecimals = field === 'override_limit_storage_gb';
+      if (value !== null && (!(allowDecimals ? Number.isFinite(value) : Number.isInteger(value)) || value < 0 || value > MAX_LIMIT_OVERRIDE)) {
+        res.status(400).json({ error: `${field} must be a ${allowDecimals ? '' : 'whole '}number from 0 to ${MAX_LIMIT_OVERRIDE}, or null` });
+        return;
+      }
+      overrides[field] = value;
+    }
+
     // Verify the sublabel belongs to the parent brand
     const sublabel = await Brand.findOne({ where: { id: sublabelId, parent_brand: parentBrandId, is_active: true } });
     if (!sublabel) {
       res.status(404).json({ error: 'Sublabel not found or does not belong to this brand' });
-      return;
-    }
-
-    const plan = await Plan.findOne({ where: { id: plan_id, is_active: true } });
-    if (!plan) {
-      res.status(404).json({ error: 'Plan not found' });
       return;
     }
 
@@ -1717,6 +1740,27 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
     }) as (BrandPlan & { plan?: Plan }) | null;
 
     const previousPlanName: string = (existingBrandPlan as any)?.plan?.name ?? 'None';
+
+    // Same plan and billing cycle: save the overrides only. PayPal, billing dates and any
+    // scheduled plan change stay as they are, and no email is sent.
+    if (existingBrandPlan && existingBrandPlan.plan_id === plan_id && existingBrandPlan.billing_cycle === billing_cycle) {
+      await existingBrandPlan.update(overrides);
+      res.json({ success: true, plan_id, plan_name: previousPlanName, billing_cycle, paypal_cancelled: false, overrides_only: true });
+      return;
+    }
+
+    // The caller expected an overrides-only save, but the sublabel's plan has changed since they
+    // loaded it. Never fall through to a reassignment, which would cancel PayPal unconfirmed.
+    if (overrides_only) {
+      res.status(409).json({ error: "This sublabel's plan has changed. Refresh the page and try again." });
+      return;
+    }
+
+    const plan = await Plan.findOne({ where: { id: plan_id, is_active: true } });
+    if (!plan) {
+      res.status(404).json({ error: 'Plan not found' });
+      return;
+    }
 
     // Cancel any live PayPal subscriptions before overriding the plan
     let wasPaypalCancelled = false;
@@ -1740,6 +1784,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         pending_plan_id: null,
         pending_billing_cycle: null,
         pending_paypal_subscription_id: null,
+        ...overrides,
       });
     } else {
       await BrandPlan.create({
@@ -1750,6 +1795,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
         ends_at: null,
         status: 'active',
         paypal_subscription_id: null,
+        ...overrides,
       } as any);
     }
 
@@ -1757,7 +1803,7 @@ export const assignSublabelPlan = async (req: Request, res: Response) => {
     sendSubscriptionPlanAssignedEmail(sublabelId, previousPlanName, plan.name, wasPaypalCancelled)
       .catch((err) => console.error('assignSublabelPlan: sendSubscriptionPlanAssignedEmail error:', err));
 
-    res.json({ success: true, plan_id: plan.id, plan_name: plan.name, billing_cycle, paypal_cancelled: wasPaypalCancelled });
+    res.json({ success: true, plan_id: plan.id, plan_name: plan.name, billing_cycle, paypal_cancelled: wasPaypalCancelled, overrides_only: false });
   } catch (error) {
     console.error('Error assigning sublabel plan:', error);
     res.status(500).json({ error: 'Internal server error' });

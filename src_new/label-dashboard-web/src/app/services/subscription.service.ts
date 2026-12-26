@@ -14,6 +14,7 @@ export interface Plan {
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
   limit_admin_users: number | null;
+  limit_merch_products: number | null;
   default_event_transaction_fixed_fee: number;
   default_event_revenue_percentage_fee: number;
   default_event_fee_revenue_type: 'net' | 'gross';
@@ -108,7 +109,11 @@ export interface EffectiveLimits {
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
   limit_admin_users: number | null;
+  limit_merch_products: number | null;
 }
+
+/** Per-brand limit overrides, keyed like brand_plan columns (null = use the plan's limit). */
+export type LimitOverrides = { [K in keyof EffectiveLimits as `override_${K}`]: number | null };
 
 export interface CurrentSubscription {
   plan_id: number;
@@ -148,6 +153,7 @@ export interface UsageResponse {
     sync_pitches_this_month: number;
     storage_used_bytes: number;
     storage_breakdown?: StorageBreakdown;
+    merch_products: number;
   };
 }
 
@@ -219,10 +225,10 @@ export class SubscriptionService {
     return this.http.put<{ plan: AdminPlan }>(`${this.apiUrl}/admin/plans/${id}`, data);
   }
 
-  assignSublabelPlan(parentBrandId: number, sublabelId: number, planId: number, billingCycle: 'monthly' | 'annual'): Observable<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }> {
-    return this.http.put<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean }>(
+  assignSublabelPlan(parentBrandId: number, sublabelId: number, planId: number, billingCycle: 'monthly' | 'annual', limitOverrides: LimitOverrides, overridesOnly: boolean): Observable<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean; overrides_only: boolean }> {
+    return this.http.put<{ success: boolean; plan_id: number; plan_name: string; billing_cycle: string; paypal_cancelled: boolean; overrides_only: boolean }>(
       `${environment.apiUrl}/brands/${parentBrandId}/sublabels/${sublabelId}/plan`,
-      { plan_id: planId, billing_cycle: billingCycle }
+      { plan_id: planId, billing_cycle: billingCycle, limit_overrides: limitOverrides, overrides_only: overridesOnly }
     );
   }
 }

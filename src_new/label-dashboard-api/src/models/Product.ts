@@ -1,7 +1,7 @@
 import { DataTypes, Model, Optional, Op } from 'sequelize';
 import { sequelize } from '../config/database';
 
-type ProductStatus = 'active' | 'inactive';
+type ProductStatus = 'active' | 'inactive' | 'archived';
 
 interface ProductAttributes {
   id: number;
@@ -111,7 +111,7 @@ Product.init(
       allowNull: true,
     },
     status: {
-      type: DataTypes.ENUM('active', 'inactive'),
+      type: DataTypes.ENUM('active', 'inactive', 'archived'),
       allowNull: false,
       defaultValue: 'active',
     },
@@ -197,7 +197,7 @@ Product.init(
       {
         unique: true,
         fields: ['brand_id', 'sku'],
-        where: { sku: { [Op.ne]: null } },
+        where: { sku: { [Op.ne]: null }, status: { [Op.ne]: 'archived' } },
         name: 'product_brand_sku_unique',
       },
     ],

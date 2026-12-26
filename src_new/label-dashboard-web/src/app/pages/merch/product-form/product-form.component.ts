@@ -12,6 +12,7 @@ import { ReleaseService, Release } from '../../../services/release.service';
 import { environment } from '../../../../environments/environment';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { NotificationService } from '../../../services/notification.service';
+import { PlanLimitService } from '../../../services/plan-limit.service';
 import { QuillModule } from 'ngx-quill';
 
 @Component({
@@ -36,6 +37,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
   images: ProductImage[] = [];
   artistSplits: ProductArtistSplit[] = [];
   saving = false;
+  isLocked = false;
 
   // Link to
   linkType: 'none' | 'artist' | 'release' = 'none';
@@ -93,6 +95,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
     private apiService: ApiService,
     private releaseService: ReleaseService,
     private notificationService: NotificationService,
+    private planLimitService: PlanLimitService,
   ) {}
 
   ngOnInit(): void {
@@ -110,6 +113,7 @@ export class ProductFormComponent implements OnInit, OnDestroy {
       this.productId = parseInt(id, 10);
       this.productService.getProduct(this.productId).subscribe({
         next: (product) => {
+          this.isLocked = !!product.locked;
           this.form = {
             name: product.name,
             sku: product.sku,
@@ -317,12 +321,17 @@ export class ProductFormComponent implements OnInit, OnDestroy {
     this.selectedCategories = this.selectedCategories.filter(c => c.id !== cat.id);
   }
 
-  save(): void {
-    if (this.saving) return;
+  async save(): Promise<void> {
+    if (this.saving || this.isLocked) return;
 
     if (this.descriptionCharCount > this.descriptionCharLimit) {
       this.notificationService.showError(`Description exceeds the ${this.descriptionCharLimit} character limit.`);
       return;
+    }
+
+    if (!this.isEdit) {
+      const blocked = await this.planLimitService.checkLimit('merch_products');
+      if (blocked) return;
     }
 
     this.saving = true;
@@ -357,8 +366,9 @@ export class ProductFormComponent implements OnInit, OnDestroy {
         this.productService.invalidateProduct(product.id);
         this.router.navigate(['/merch/products', product.id]);
       },
-      error: () => {
+      error: (error) => {
         this.saving = false;
+        if (this.planLimitService.handleLimitError(error)) return;
         this.notificationService.showError('Failed to save product. Please try again.');
       }
     });
