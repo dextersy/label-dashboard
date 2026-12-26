@@ -121,7 +121,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -249,8 +249,22 @@ SPINDLY_BUILD_COMMAND=${SPINDLY_BUILD_COMMAND:-"npm run build"}
 TICKETING_BUILD_COMMAND=${TICKETING_BUILD_COMMAND:-"npm run build"}
 PM2_APP_NAME=${PM2_APP_NAME:-"app"}
 
+# Names a build as soon as it fails (fd 3 is the console; the build's own output goes to its log)
+report_build_failure() {
+    [ "$2" -eq 0 ] || print_error "$1 build failed — its log follows once the other builds finish" >&3
+}
+
+# Always say that the deploy stopped: "set -e" exits without printing anything
+on_exit() {
+    local code=$?
+    if [ "$DEPLOY_STATUS" != "success" ]; then
+        print_error "Deployment stopped before completing (exit code $code)"
+    fi
+    send_notification
+}
+
 DEPLOY_STATUS="failed"
-trap 'send_notification' EXIT
+trap on_exit EXIT
 
 print_status "Starting deployment process..."
 print_status "Target server: $SFTP_USER@$PRODUCTION_HOST"
@@ -317,6 +331,7 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Building all applications in parallel..."
     BUILD_LOG_DIR=$(mktemp -d)
+    exec 3>&1
 
     # Resolve Maps key once so subshells inherit the final value
     [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \
@@ -324,6 +339,7 @@ else
 
     # --- API ---
     (
+        trap 'report_build_failure "API" $?' EXIT
         cd "$SCRIPT_DIR/src_new/label-dashboard-api"
         echo "[INFO] Building API..."
         install_build_deps "API"
@@ -335,6 +351,7 @@ else
 
     # --- Web ---
     (
+        trap 'report_build_failure "Web" $?' EXIT
         cd "$SCRIPT_DIR/src_new/label-dashboard-web"
         echo "[INFO] Building Web application..."
         install_build_deps "Web"
@@ -353,6 +370,7 @@ else
 
     # --- Spindly ---
     (
+        trap 'report_build_failure "Spindly" $?' EXIT
         cd "$SCRIPT_DIR/src_new/spindly.app"
         echo "[INFO] Building Spindly.app..."
         install_build_deps "Spindly"
@@ -367,6 +385,7 @@ else
 
     # --- Ticketing App ---
     (
+        trap 'report_build_failure "Ticketing App" $?' EXIT
         cd "$SCRIPT_DIR/src_new/ticketing-app"
         echo "[INFO] Building Ticketing App..."
         install_build_deps "Ticketing App"
@@ -395,6 +414,7 @@ else
         job_name=$(basename "$job_dir")
         JOB_NAMES+=("$job_name")
         (
+            trap 'report_build_failure "Lambda job $job_name" $?' EXIT
             cd "$job_dir"
             echo "[INFO] Packaging Lambda job: $job_name..."
             install_build_deps "$job_name"
@@ -408,48 +428,43 @@ else
 
     print_status "Waiting for all builds to complete..."
 
-    wait $PID_API;       EXIT_API=$?
-    wait $PID_WEB;       EXIT_WEB=$?
-    wait $PID_SPINDLY;   EXIT_SPINDLY=$?
-    wait $PID_TICKETING; EXIT_TICKETING=$?
-
-    declare -a JOB_EXIT_CODES=()
-    for pid in "${JOB_PIDS[@]}"; do
-        wait "$pid"; JOB_EXIT_CODES+=($?)
-    done
-
-    # Print all build logs
-    echo ""
-    print_status "=== API Build Log ==="
-    cat "$BUILD_LOG_DIR/api.log"
-    echo ""
-    print_status "=== Web Build Log ==="
-    cat "$BUILD_LOG_DIR/web.log"
-    echo ""
-    print_status "=== Spindly Build Log ==="
-    cat "$BUILD_LOG_DIR/spindly.log"
-    echo ""
-    print_status "=== Ticketing App Build Log ==="
-    cat "$BUILD_LOG_DIR/ticketing.log"
-    echo ""
-    for job_name in "${JOB_NAMES[@]}"; do
-        print_status "=== Lambda Job: $job_name Build Log ==="
-        cat "$BUILD_LOG_DIR/job-${job_name}.log"
-        echo ""
-    done
-
-    rm -rf "$BUILD_LOG_DIR"
-
-    # Check for failures
-    BUILD_ERRORS=0
-    [ $EXIT_API -ne 0 ]       && { print_error "API build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_WEB -ne 0 ]       && { print_error "Web build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_SPINDLY -ne 0 ]   && { print_error "Spindly build failed";      BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_TICKETING -ne 0 ] && { print_error "Ticketing App build failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    declare -a BUILD_NAMES=("API" "Web" "Spindly" "Ticketing App")
+    declare -a BUILD_LOGS=("api" "web" "spindly" "ticketing")
+    declare -a BUILD_PIDS=("$PID_API" "$PID_WEB" "$PID_SPINDLY" "$PID_TICKETING")
     for i in "${!JOB_NAMES[@]}"; do
-        [ "${JOB_EXIT_CODES[$i]}" -ne 0 ] && { print_error "Lambda job '${JOB_NAMES[$i]}' package failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+        BUILD_NAMES+=("Lambda job ${JOB_NAMES[$i]}")
+        BUILD_LOGS+=("job-${JOB_NAMES[$i]}")
+        BUILD_PIDS+=("${JOB_PIDS[$i]}")
     done
-    [ $BUILD_ERRORS -gt 0 ] && exit 1
+
+    # "wait" returns the build's exit code, so a bare "wait" would end the script here (set -e)
+    declare -a FAILED_BUILDS=()
+    for i in "${!BUILD_PIDS[@]}"; do
+        if wait "${BUILD_PIDS[$i]}"; then
+            echo ""
+            print_status "=== ${BUILD_NAMES[$i]} Build Log ==="
+            cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+        else
+            FAILED_BUILDS+=("$i")
+        fi
+    done
+
+    # Failed logs go last so the errors are at the end of the output
+    for i in "${FAILED_BUILDS[@]}"; do
+        echo ""
+        print_error "=== ${BUILD_NAMES[$i]} Build Log (FAILED) ==="
+        cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+    done
+    rm -rf "$BUILD_LOG_DIR"
+    echo ""
+
+    if [ ${#FAILED_BUILDS[@]} -gt 0 ]; then
+        for i in "${FAILED_BUILDS[@]}"; do
+            print_error "${BUILD_NAMES[$i]} build failed"
+        done
+        print_error "Nothing was changed on the server."
+        exit 1
+    fi
 
     print_success "All builds completed successfully"
     end_phase "Build: All apps (parallel)"
@@ -724,7 +739,7 @@ for job_name in "${JOB_NAMES[@]}"; do
     # The zip path is kept as a bare filename (fileb://name.zip) so the AWS CLI — which is a
     # native Windows process — receives a path it can resolve when run from inside the job dir.
     deploy_script=$(cd "$job_dir" && node -e "const p=require('./package.json'); console.log(p.scripts.deploy || '')" 2>/dev/null)
-    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*')
+    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*' || true)
 
     if [ -z "$extra_flags" ]; then
         # Fallback: standard command with just the function name and zip filename
