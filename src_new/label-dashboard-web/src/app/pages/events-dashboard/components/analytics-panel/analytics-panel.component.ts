@@ -46,8 +46,15 @@ export class AnalyticsPanelComponent {
     });
   }
 
+  /** True when every event in the current view is free-only, so revenue is not applicable. */
+  get freeEventsOnly(): boolean {
+    const events = this.filteredEventSales;
+    return events.length > 0 && events.every(e => e.is_free);
+  }
+
+  /** Revenue per event. Free-only events are left out. */
   get ticketSalesBars(): ChartBar[] {
-    return this.filteredEventSales.map(e => ({ name: e.name || 'Untitled', value: e.total_sales || 0, is_collab: e.is_collab }));
+    return this.filteredEventSales.filter(e => !e.is_free).map(e => ({ name: e.name || 'Untitled', value: e.total_sales || 0, is_collab: e.is_collab }));
   }
 
   get ticketsSoldBars(): ChartBar[] {

@@ -19,6 +19,8 @@ interface CampaignsDashboardStats {
   activeEvents: number;
   activeFundraisers: number;
   activeEventsSales: number;
+  activeEventsAttendees: number;
+  activeEventsFreeOnly: boolean;
   activeFundraisersDonations: number;
   activePressCampaigns: number;
   draftPressCampaigns: number;
@@ -59,6 +61,7 @@ export interface UpcomingEvent {
   poster_url: string | null;
   tickets_sold: number;
   net_earnings: number;
+  is_free?: boolean;
   user_role?: 'owner' | 'manager' | 'viewer';
   days?: { id: number; date_and_time: string; label?: string | null }[];
 }
