@@ -1,0 +1,88 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_build:
+        description: 'Skip build step (use existing dist artifacts)'
+        required: false
+        default: 'false'
+        type: boolean
+      migrations_mode:
+        description: 'Migrations mode'
+        required: false
+        default: 'auto'
+        type: choice
+        options: [auto, skip, force]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up AWS CLI
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Write SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key.pem
+          chmod 600 ~/.ssh/deploy_key.pem
+          ssh-keyscan -H "${{ secrets.PRODUCTION_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Generate deploy.config
+        run: |
+          cat > deploy.config << 'EOF'
+          SFTP_KEY_PATH="$HOME/.ssh/deploy_key.pem"
+          PRODUCTION_HOST="${{ secrets.PRODUCTION_HOST }}"
+          SFTP_USER="${{ secrets.SFTP_USER }}"
+          BACKEND_DEPLOY_PATH="${{ secrets.BACKEND_DEPLOY_PATH }}"
+          FRONTEND_DEPLOY_PATH="${{ secrets.FRONTEND_DEPLOY_PATH }}"
+          SPINDLY_DEPLOY_PATH="${{ secrets.SPINDLY_DEPLOY_PATH }}"
+          TICKETING_APP_DEPLOY_PATH="${{ secrets.TICKETING_APP_DEPLOY_PATH }}"
+          API_BUILD_COMMAND="npm run build"
+          WEB_BUILD_COMMAND="npm run build -- --configuration production"
+          SPINDLY_BUILD_COMMAND="npm run build"
+          TICKETING_BUILD_COMMAND="npm run build"
+          TICKETING_APP_PUBLIC_LISTING_DOMAIN="${{ secrets.TICKETING_APP_PUBLIC_LISTING_DOMAIN }}"
+          TICKETING_API_URL="${{ secrets.TICKETING_API_URL }}"
+          PM2_APP_NAME="${{ secrets.PM2_APP_NAME }}"
+          GOOGLE_MAPS_API_KEY_CONFIG="${{ secrets.GOOGLE_MAPS_API_KEY }}"
+          DEPLOY_NOTIFY_EMAIL="${{ secrets.DEPLOY_NOTIFY_EMAIL }}"
+          DEPLOY_SMTP_HOST="${{ secrets.DEPLOY_SMTP_HOST }}"
+          DEPLOY_SMTP_PORT="${{ secrets.DEPLOY_SMTP_PORT }}"
+          DEPLOY_SMTP_USER="${{ secrets.DEPLOY_SMTP_USER }}"
+          DEPLOY_SMTP_PASS="${{ secrets.DEPLOY_SMTP_PASS }}"
+          EOF
+          # Strip leading whitespace from heredoc
+          sed -i 's/^[[:space:]]*//' deploy.config
+
+      - name: Run deployment
+        run: |
+          ARGS=""
+          if [ "${{ github.event.inputs.skip_build }}" = "true" ]; then
+            ARGS="$ARGS --skip-build"
+          fi
+          if [ "${{ github.event.inputs.migrations_mode }}" = "skip" ]; then
+            ARGS="$ARGS --skip-migrations"
+          elif [ "${{ github.event.inputs.migrations_mode }}" = "force" ]; then
+            ARGS="$ARGS --force-migrations"
+          fi
+          bash deploy.sh $ARGS
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key.pem
