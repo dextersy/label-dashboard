@@ -111,7 +111,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 12. **Worktree & PR Workflow**: For changes touching >2 files OR >~10 lines, create a git worktree: `git worktree add -b feature/<name> ../<repo-name>-<name>`, do work there, commit, `gh pr create`.
 13. **No Hardcoded Brand Names**: Never hardcode brand names as string literals/identifiers. Always use `brand.name`, `brand.slug`, or the Brand model. **Exception**: "Your Scene" is the fixed ticketing platform brand name — may be hardcoded in `ticketing-app/` and audience-related UI in `label-dashboard-web`.
 14. **Terms Review**: After new feature, consider whether terms need updating (new data collected, payment flows, third-party integrations, comms tools, liability changes). Open separate PR if gap exists.
-15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details.
+15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details. Commit the notes to the original feature branch before merging, or directly to `master` after. Never open a separate PR for them.
 16. **Product Sync Work**: Before any product sync change (new field, new platform, webhook, conflict checker), read **`PRODUCT_SYNC.md`** in full.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
