@@ -33,9 +33,7 @@ Brand collab migrations: clean up ENUMs in `down()` with `DROP TYPE IF EXISTS`.
 
 **Invite email**: match users with `findBrandUserByEmail()` (case-insensitive). `sendBrandedEmail` returns `false` on failure instead of throwing; pass it on as `email_sent`.
 
-**Ticketing sub-brands** can't be invited to press campaigns or fundraisers: ticketing-app has no invite page for them.
-
-**Fundraiser invites are hidden in the UI**: `fundraiserController` and `campaignsAccessGuard` don't honor fundraiser access yet. Add role resolution (see press campaigns below) before putting `app-fundraiser-access-tab` back in `fundraiser-form`.
+**Ticketing sub-brands** are intentionally excluded from press campaign and fundraiser invites (search and invite endpoint). ticketing-app has no page for either.
 
 **`setupInviteProfile` stale JWT**: Call `await user.reload()` after `user.update(...)` before signing JWT — Sequelize `update` doesn't refresh the in-memory instance.
 
@@ -84,3 +82,12 @@ Access to a campaign does **not** grant access to its linked release, event or a
 - Every `/:id` route goes through `requirePressCampaignRole(minRole)` (`utils/pressCampaignAccess.ts`). Handlers use `req.campaignBrandId` (owning brand), never `req.user.brand_id`, for lookups, storage limits and S3 keys.
 - Non-admin users reach `/campaigns/press` via `press_campaign_access` on `/auth/me`; `campaignsAccessGuard`, sidebar, login redirect and `WorkspaceService` all read it.
 - A collaborator's writeup is sanitized on save (`sanitizeRichText`), because it is posted to the owner's WordPress site.
+
+## Fundraisers: What Collaborators Can See
+
+Same structure as press campaigns: `requireFundraiserRole(minRole)` (`utils/fundraiserAccess.ts`) guards every `/:id` route, handlers use `req.fundraiserBrandId`, and non-admins get in through `fundraiser_access` on `/auth/me`.
+
+- **Viewers** see the fundraiser, totals and donations. **Managers** can also edit title, description and poster. **Owner-only**: status, creating, collaborator management.
+- **Donor privacy**: collaborators never receive donor emails, phone numbers, payment references, or the names of anonymous donors (`COLLABORATOR_DONATION_FIELDS`). They also can't search or sort by those fields, which would leak them.
+- `/fundraisers/donations` without a `fundraiser_id` covers the caller's own brand only (admins). Shared fundraisers must be requested by ID.
+- The public donation page only works on the owning brand's domain. Collaborators must use `public_url` from the API, not `window.location.origin`.

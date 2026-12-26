@@ -90,9 +90,12 @@ export class WorkspaceService {
       case 'merch': return '/merch/products';
       case 'campaigns': 
         if (this.authService.isAdmin()) return '/campaigns/dashboard';
-        return !this.authService.hasEventAccess() && this.authService.hasPressCampaignAccess()
-          ? '/campaigns/press'
-          : '/campaigns/events/tickets';
+        // Collaborators land on the first section that was shared with them
+        if (!this.authService.hasEventAccess()) {
+          if (this.authService.hasPressCampaignAccess()) return '/campaigns/press';
+          if (this.authService.hasFundraiserAccess()) return '/campaigns/fundraisers/details';
+        }
+        return '/campaigns/events/tickets';
       case 'labels': {
         const settings = this.brandService.getCurrentBrandSettings();
         return settings?.feature_music_workspace !== false ? '/labels/dashboard' : '/labels/earnings';
@@ -104,7 +107,7 @@ export class WorkspaceService {
 
   /** Page to open after signing in (shared by password and Google login). May reset the stored workspace. */
   resolveDefaultPage(isAdmin: boolean = false): string {
-    // Non-admin users with event or press campaign access are allowed in the campaigns workspace
+    // Non-admin users with event, press campaign or fundraiser access are allowed in the campaigns workspace
     const hasCampaignsAccess = this.authService.hasCampaignsAccess();
 
     // If the stored workspace requires admin access but the user isn't admin (and has no campaigns access), reset to music

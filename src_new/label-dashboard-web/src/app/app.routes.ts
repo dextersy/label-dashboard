@@ -197,7 +197,7 @@ export const routes: Routes = [
       { path: 'events/wristband-order-review', component: WristbandOrderReviewComponent, canActivate: [adminGuard] },
       // Fundraisers
       { path: 'fundraisers', redirectTo: 'fundraisers/details', pathMatch: 'full' },
-      { path: 'fundraisers/new', component: FundraiserFormComponent, canDeactivate: [canDeactivateUnsavedChanges] },
+      { path: 'fundraisers/new', component: FundraiserFormComponent, canActivate: [adminGuard], canDeactivate: [canDeactivateUnsavedChanges] },
       { path: 'fundraisers/details', component: FundraiserFormComponent, canDeactivate: [canDeactivateUnsavedChanges] },
       { path: 'fundraisers/donations', component: FundraisersComponent, data: { tab: 'donations' } }
     ]

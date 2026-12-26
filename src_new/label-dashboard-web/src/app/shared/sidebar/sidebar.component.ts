@@ -23,6 +23,7 @@ interface MenuItem {
   eventAccessVisible?: boolean;
   /** If true, visible to any press campaign collaborator (non-admin viewer or manager) */
   pressAccessVisible?: boolean;
+  fundraiserAccessVisible?: boolean;
   children?: MenuItem[];
   /** Additional routes that should mark this item as active */
   activeRoutes?: string[];
@@ -51,6 +52,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
   isAdmin: boolean = false;
   hasEventAccess: boolean = false;
   hasPressCampaignAccess: boolean = false;
+  hasFundraiserAccess: boolean = false;
   currentRoute: string = '';
   isOpen: boolean = false;
   isCollapsed: boolean = false; // Start expanded on desktop
@@ -200,9 +202,10 @@ export class SidebarComponent implements OnInit, OnDestroy {
           icon: 'heart',
           title: 'Fundraisers',
           adminOnly: true,
+          fundraiserAccessVisible: true,
           children: [
-            { route: '/campaigns/fundraisers/details', title: 'Manage fundraisers', adminOnly: true },
-            { route: '/campaigns/fundraisers/donations', title: 'Donations', adminOnly: true }
+            { route: '/campaigns/fundraisers/details', title: 'Manage fundraisers', adminOnly: true, fundraiserAccessVisible: true },
+            { route: '/campaigns/fundraisers/donations', title: 'Donations', adminOnly: true, fundraiserAccessVisible: true }
           ]
         },
         { route: '/campaigns/sync-licensing', icon: 'film', title: 'Sync Licensing', adminOnly: true },
@@ -463,6 +466,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
         this.isAdmin = user ? user.is_admin : false;
         this.hasEventAccess = user ? this.authService.hasEventAccess() : false;
         this.hasPressCampaignAccess = user ? this.authService.hasPressCampaignAccess() : false;
+        this.hasFundraiserAccess = user ? this.authService.hasFundraiserAccess() : false;
         this.availableWorkspaceInfos = this.workspaceService.getAvailableWorkspaceInfos(this.isAdmin);
         this.updateVisibleSections();
       })
@@ -780,12 +784,13 @@ export class SidebarComponent implements OnInit, OnDestroy {
     // Non-admin event collaborators (any role) can see items flagged as eventAccessVisible
     if (item.eventAccessVisible && this.hasEventAccess) return true;
     if (item.pressAccessVisible && this.hasPressCampaignAccess) return true;
+    if (item.fundraiserAccessVisible && this.hasFundraiserAccess) return true;
     return false;
   }
 
   shouldShowSection(section: MenuSection): boolean {
-    // Don't show admin-only sections for non-admin users unless they have event or press campaign access
-    if (section.adminOnly && !this.isAdmin && !this.hasEventAccess && !this.hasPressCampaignAccess) {
+    // Don't show admin-only sections for non-admin users unless something in the campaigns workspace was shared with them
+    if (section.adminOnly && !this.isAdmin && !this.hasEventAccess && !this.hasPressCampaignAccess && !this.hasFundraiserAccess) {
       return false;
     }
 

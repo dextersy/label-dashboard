@@ -13,6 +13,10 @@ export interface Fundraiser {
   status: 'draft' | 'published' | 'closed';
   totalRaised?: number;
   donationCount?: number;
+  /** The current user's role: 'owner' for admins of the owning brand, otherwise the collaborator role */
+  user_role?: 'owner' | 'manager' | 'viewer';
+  /** Donation page on the owner's domain. Only sent to collaborators; null while in draft. */
+  public_url?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -28,7 +32,8 @@ export interface Donation {
   id: number;
   fundraiser_id: number;
   name: string;
-  email: string;
+  /** Not sent to collaborators */
+  email?: string;
   contact_number?: string;
   amount: number;
   payment_status: 'pending' | 'paid' | 'failed' | 'refunded';

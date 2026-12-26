@@ -4,6 +4,9 @@ import { Fundraiser, Donation, Brand } from '../models';
 import multer from 'multer';
 import path from 'path';
 import { uploadToS3 } from '../utils/s3Service';
+import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { sanitizeRichText } from '../utils/htmlUtils';
+import { FundraiserRole, getFundraiserCollaboratorRoles, resolveFundraiserRole } from '../utils/fundraiserAccess';
 
 // Configure multer for memory storage (we'll upload to S3)
 const storage = multer.memoryStorage();
@@ -42,8 +45,24 @@ async function uploadPosterToS3(file: Express.Multer.File, brandId: number): Pro
   return result.Location;
 }
 
+// What a collaborator sees of a donation. Donor contact details and payment references stay with the owner.
+const COLLABORATOR_DONATION_FIELDS = [
+  'id', 'fundraiser_id', 'name', 'amount', 'payment_status', 'processing_fee', 'platform_fee',
+  'anonymous', 'order_timestamp', 'date_paid', 'createdAt',
+];
+
+/** The public donation page only works on the owning brand's domain, so collaborators need the owner's URL. */
+const getPublicUrl = async (fundraiser: Fundraiser): Promise<string | null> => {
+  if (fundraiser.status === 'draft') return null;
+  try {
+    return `${await getBrandFrontendUrl(fundraiser.brand_id)}/public/fundraiser/${fundraiser.id}`;
+  } catch {
+    return null; // the owner has no domain set up
+  }
+};
+
 /**
- * Get all fundraisers for the current brand
+ * Get the current brand's fundraisers (admins) plus those shared with the caller
  */
 export const getFundraisers = async (req: Request, res: Response) => {
   try {
@@ -53,8 +72,15 @@ export const getFundraisers = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Brand ID is required' });
     }
 
+    // Admins see their brand's fundraisers plus shared ones; everyone else only what was shared with them
+    const user = (req as any).user;
+    const collaboratorRoles = await getFundraiserCollaboratorRoles(user);
+    const sharedIds = [...collaboratorRoles.keys()];
+
     const fundraisers = await Fundraiser.findAll({
-      where: { brand_id: brandId },
+      where: user.is_admin
+        ? { [Op.or]: [{ brand_id: brandId }, { id: { [Op.in]: sharedIds } }] }
+        : { id: { [Op.in]: sharedIds } },
       order: [['createdAt', 'DESC']],
       include: [
         {
@@ -75,6 +101,9 @@ export const getFundraisers = async (req: Request, res: Response) => {
 
       return {
         ...fundraiser.toJSON(),
+        user_role: user.is_admin && fundraiser.brand_id === brandId
+          ? 'owner'
+          : collaboratorRoles.get(fundraiser.id) ?? 'viewer',
         totalRaised,
         donationCount,
         donations: undefined // Don't send full donations array
@@ -93,7 +122,7 @@ export const getFundraisers = async (req: Request, res: Response) => {
  */
 export const getFundraiser = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const brandId = (req as any).fundraiserBrandId;
     const { id } = req.params;
     const fundraiserId = parseInt(id as string, 10);
 
@@ -122,6 +151,8 @@ export const getFundraiser = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Fundraiser not found' });
     }
 
+    const role: FundraiserRole = (req as any).fundraiserRole;
+
     // Calculate totals
     const donations = fundraiser.donations || [];
     const totalRaised = donations.reduce((sum: number, d: any) => sum + parseFloat(d.amount || 0), 0);
@@ -130,6 +161,8 @@ export const getFundraiser = async (req: Request, res: Response) => {
     res.json({
       fundraiser: {
         ...fundraiser.toJSON(),
+        user_role: role,
+        ...(role !== 'owner' && { public_url: await getPublicUrl(fundraiser) }),
         totalRaised,
         donationCount,
         donations: undefined
@@ -177,7 +210,7 @@ export const createFundraiser = async (req: Request, res: Response) => {
       status: status || 'draft'
     });
 
-    res.status(201).json({ fundraiser, message: 'Fundraiser created successfully' });
+    res.status(201).json({ fundraiser: { ...fundraiser.toJSON(), user_role: 'owner' }, message: 'Fundraiser created successfully' });
   } catch (error) {
     console.error('Error creating fundraiser:', error);
     res.status(500).json({ error: 'Failed to create fundraiser' });
@@ -189,10 +222,11 @@ export const createFundraiser = async (req: Request, res: Response) => {
  */
 export const updateFundraiser = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const brandId = (req as any).fundraiserBrandId;
     const { id } = req.params;
     const fundraiserId = parseInt(id as string, 10);
     const { title, description, status, poster_url } = req.body;
+    const role: FundraiserRole = (req as any).fundraiserRole;
 
     if (!fundraiserId || isNaN(fundraiserId) || fundraiserId <= 0) {
       return res.status(400).json({ error: 'Invalid fundraiser ID' });
@@ -210,6 +244,17 @@ export const updateFundraiser = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Fundraiser not found' });
     }
 
+    if (role !== 'owner') {
+      // Status is owner-only: publishing opens the page and starts taking donations for the owner
+      if (status !== undefined) {
+        return res.status(403).json({ error: 'Only the fundraiser owner can change its status' });
+      }
+      // Collaborators may upload or remove a poster, but not point it at an arbitrary URL
+      if (poster_url && poster_url !== fundraiser.poster_url) {
+        return res.status(400).json({ error: 'Invalid poster URL' });
+      }
+    }
+
     let newPosterUrl = poster_url;
 
     // Handle file upload if present
@@ -224,12 +269,14 @@ export const updateFundraiser = async (req: Request, res: Response) => {
 
     await fundraiser.update({
       title: title || fundraiser.title,
-      description: description !== undefined ? description : fundraiser.description,
+      description: description === undefined
+        ? fundraiser.description
+        : role === 'owner' ? description : sanitizeRichText(String(description || '')),
       poster_url: newPosterUrl !== undefined ? newPosterUrl : fundraiser.poster_url,
       status: status || fundraiser.status
     });
 
-    res.json({ fundraiser, message: 'Fundraiser updated successfully' });
+    res.json({ fundraiser: { ...fundraiser.toJSON(), user_role: role }, message: 'Fundraiser updated successfully' });
   } catch (error) {
     console.error('Error updating fundraiser:', error);
     res.status(500).json({ error: 'Failed to update fundraiser' });
@@ -241,7 +288,7 @@ export const updateFundraiser = async (req: Request, res: Response) => {
  */
 export const publishFundraiser = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const brandId = (req as any).fundraiserBrandId;
     const { id } = req.params;
     const fundraiserId = parseInt(id as string, 10);
 
@@ -263,7 +310,7 @@ export const publishFundraiser = async (req: Request, res: Response) => {
 
     await fundraiser.update({ status: 'published' });
 
-    res.json({ fundraiser, message: 'Fundraiser published successfully' });
+    res.json({ fundraiser: { ...fundraiser.toJSON(), user_role: 'owner' }, message: 'Fundraiser published successfully' });
   } catch (error) {
     console.error('Error publishing fundraiser:', error);
     res.status(500).json({ error: 'Failed to publish fundraiser' });
@@ -275,7 +322,7 @@ export const publishFundraiser = async (req: Request, res: Response) => {
  */
 export const unpublishFundraiser = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const brandId = (req as any).fundraiserBrandId;
     const { id } = req.params;
     const fundraiserId = parseInt(id as string, 10);
 
@@ -297,7 +344,7 @@ export const unpublishFundraiser = async (req: Request, res: Response) => {
 
     await fundraiser.update({ status: 'draft' });
 
-    res.json({ fundraiser, message: 'Fundraiser unpublished successfully' });
+    res.json({ fundraiser: { ...fundraiser.toJSON(), user_role: 'owner' }, message: 'Fundraiser unpublished successfully' });
   } catch (error) {
     console.error('Error unpublishing fundraiser:', error);
     res.status(500).json({ error: 'Failed to unpublish fundraiser' });
@@ -309,7 +356,7 @@ export const unpublishFundraiser = async (req: Request, res: Response) => {
  */
 export const closeFundraiser = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const brandId = (req as any).fundraiserBrandId;
     const { id } = req.params;
     const fundraiserId = parseInt(id as string, 10);
 
@@ -331,7 +378,7 @@ export const closeFundraiser = async (req: Request, res: Response) => {
 
     await fundraiser.update({ status: 'closed' });
 
-    res.json({ fundraiser, message: 'Fundraiser closed successfully' });
+    res.json({ fundraiser: { ...fundraiser.toJSON(), user_role: 'owner' }, message: 'Fundraiser closed successfully' });
   } catch (error) {
     console.error('Error closing fundraiser:', error);
     res.status(500).json({ error: 'Failed to close fundraiser' });
@@ -343,7 +390,7 @@ export const closeFundraiser = async (req: Request, res: Response) => {
  */
 export const reopenFundraiser = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const brandId = (req as any).fundraiserBrandId;
     const { id } = req.params;
     const fundraiserId = parseInt(id as string, 10);
 
@@ -369,7 +416,7 @@ export const reopenFundraiser = async (req: Request, res: Response) => {
 
     await fundraiser.update({ status: 'published' });
 
-    res.json({ fundraiser, message: 'Fundraiser reopened successfully' });
+    res.json({ fundraiser: { ...fundraiser.toJSON(), user_role: 'owner' }, message: 'Fundraiser reopened successfully' });
   } catch (error) {
     console.error('Error reopening fundraiser:', error);
     res.status(500).json({ error: 'Failed to reopen fundraiser' });
@@ -381,7 +428,8 @@ export const reopenFundraiser = async (req: Request, res: Response) => {
  */
 export const getDonations = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const user = (req as any).user;
+    const brandId = user?.brand_id;
     const { fundraiser_id } = req.query;
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 25;
@@ -392,7 +440,6 @@ export const getDonations = async (req: Request, res: Response) => {
     const allowedSortOrders = ['ASC', 'DESC'];
     const requestedSortField = req.query.sort_field as string;
     const requestedSortOrder = (req.query.sort_order as string)?.toUpperCase();
-    const sortField = allowedSortFields.includes(requestedSortField) ? requestedSortField : 'createdAt';
     const sortOrder = allowedSortOrders.includes(requestedSortOrder) ? requestedSortOrder : 'DESC';
     const startDate = req.query.start_date as string;
     const endDate = req.query.end_date as string;
@@ -403,22 +450,22 @@ export const getDonations = async (req: Request, res: Response) => {
 
     // Build where clause
     const whereClause: any = {};
+    let isOwner = true;
 
     if (fundraiser_id) {
       const parsedFundraiserId = parseInt(fundraiser_id as string, 10);
 
-      // Verify the fundraiser belongs to the brand
-      const fundraiser = await Fundraiser.findOne({
-        where: { id: parsedFundraiserId, brand_id: brandId }
-      });
-
-      if (!fundraiser) {
+      const access = parsedFundraiserId > 0 ? await resolveFundraiserRole(user, parsedFundraiserId) : null;
+      if (!access) {
         return res.status(404).json({ error: 'Fundraiser not found' });
       }
 
+      isOwner = access.role === 'owner';
       whereClause.fundraiser_id = parsedFundraiserId;
+    } else if (!user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
     } else {
-      // Get all fundraiser IDs for this brand
+      // Get all fundraiser IDs for this brand (shared ones must be requested by ID)
       const brandFundraisers = await Fundraiser.findAll({
         where: { brand_id: brandId },
         attributes: ['id']
@@ -451,16 +498,23 @@ export const getDonations = async (req: Request, res: Response) => {
     if (search) {
       const sanitizedSearch = search.trim().substring(0, 100);
       if (sanitizedSearch) {
+        // Collaborators can't see emails or anonymous names, so they can't search by them either
+        if (!isOwner) whereClause.anonymous = false;
         whereClause[Op.or] = [
           { name: { [Op.like]: `%${sanitizedSearch}%` } },
-          { email: { [Op.like]: `%${sanitizedSearch}%` } }
+          ...(isOwner ? [{ email: { [Op.like]: `%${sanitizedSearch}%` } }] : [])
         ];
       }
     }
 
+    // Sorting by a hidden field would reveal its order
+    const sortable = isOwner ? allowedSortFields : allowedSortFields.filter(f => f !== 'name' && f !== 'email');
+    const sortField = sortable.includes(requestedSortField) ? requestedSortField : 'createdAt';
+
     // Get donations with pagination
     const { count, rows: donations } = await Donation.findAndCountAll({
       where: whereClause,
+      ...(!isOwner && { attributes: COLLABORATOR_DONATION_FIELDS }),
       include: [
         {
           model: Fundraiser,
@@ -486,7 +540,9 @@ export const getDonations = async (req: Request, res: Response) => {
     const netAmount = totalRaised - totalProcessingFees;
 
     res.json({
-      donations,
+      donations: isOwner
+        ? donations
+        : donations.map(d => ({ ...d.toJSON(), name: d.anonymous ? 'Anonymous' : d.name })),
       pagination: {
         total: count,
         page,
@@ -512,17 +568,25 @@ export const getDonations = async (req: Request, res: Response) => {
  */
 export const getDonationSummary = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user?.brand_id;
+    const user = (req as any).user;
+    const brandId = user?.brand_id;
     const { fundraiser_id } = req.query;
 
     if (!brandId) {
       return res.status(400).json({ error: 'Brand ID is required' });
     }
 
-    // Build where clause for fundraiser
+    // One fundraiser the caller has access to, or all of the brand's own
     let fundraiserWhere: any = { brand_id: brandId };
     if (fundraiser_id) {
-      fundraiserWhere.id = fundraiser_id;
+      const parsedFundraiserId = parseInt(fundraiser_id as string, 10);
+      const access = parsedFundraiserId > 0 ? await resolveFundraiserRole(user, parsedFundraiserId) : null;
+      if (!access) {
+        return res.status(404).json({ error: 'Fundraiser not found' });
+      }
+      fundraiserWhere = { id: parsedFundraiserId };
+    } else if (!user.is_admin) {
+      return res.status(403).json({ error: 'Admin access required' });
     }
 
     const fundraisers = await Fundraiser.findAll({
