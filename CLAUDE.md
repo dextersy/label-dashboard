@@ -178,3 +178,10 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Ticketing app event page: up to 5 recommendations in poster-first grid (2→3→5 columns).
 - **Always use `[routerLink]="['/events', rec.id]"`** for recommendation links in ticketing-app. Do NOT mix `[href]` and `[routerLink]` on same element.
 - Timezone: `timeZone: 'Asia/Manila'` for all date formatting (consistent with `ticketEmailService.ts`).
+
+### Dependency Security Patches (PR #109)
+- **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
+- **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.
+- `vite` and `http-proxy-middleware` are exact overrides in `label-dashboard-web` and `ticketing-app` because Angular 20 pins vulnerable versions. Remove them when upgrading Angular; the remaining Angular findings need Angular 22.
+- `deploy.sh` → `install_build_deps()` runs `npm ci` when a project's lockfile or `node_modules` changed since the last deploy install (marker: `node_modules/.deploy-lock-hash`). Stop local dev servers before deploying, since `npm ci` replaces `node_modules`.
+- `bestzip` 4 (jobs) declares Node >=22 but was verified on Node 20; expect an `EBADENGINE` warning there.
