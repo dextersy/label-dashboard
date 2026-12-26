@@ -158,6 +158,26 @@ needs_npm_install() {
     fi
 }
 
+# Installs a project's build dependencies (run from the project directory) with npm ci
+# when node_modules is missing, package-lock.json has changed since the last install
+# here, or node_modules was modified by another npm command since then. Without this,
+# dependency patches never reach the builds or the Lambda zips on an existing checkout.
+install_build_deps() {
+    local marker="node_modules/.deploy-lock-hash"
+    local lock_hash
+    lock_hash=$(md5sum < package-lock.json | awk '{print $1}')
+
+    if [ -f "$marker" ] && [ "$(cat "$marker")" = "$lock_hash" ] && \
+        [ ! "node_modules/.package-lock.json" -nt "$marker" ]; then
+        echo "[INFO] $1 dependencies up to date"
+        return 0
+    fi
+
+    echo "[INFO] Installing $1 dependencies..."
+    npm ci || { echo "[ERROR] npm ci failed for $1"; exit 1; }
+    echo "$lock_hash" > "$marker"
+}
+
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/deploy.config"
@@ -262,10 +282,7 @@ else
     (
         cd "$SCRIPT_DIR/src_new/label-dashboard-api"
         echo "[INFO] Building API..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing API dependencies..."
-            npm install
-        fi
+        install_build_deps "API"
         eval "$API_BUILD_COMMAND"
         [ ! -d "dist" ] && { echo "[ERROR] API build failed - dist directory not found"; exit 1; }
         echo "[SUCCESS] API build completed"
@@ -276,10 +293,7 @@ else
     (
         cd "$SCRIPT_DIR/src_new/label-dashboard-web"
         echo "[INFO] Building Web application..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Web dependencies..."
-            npm install
-        fi
+        install_build_deps "Web"
         if [ -z "$GOOGLE_MAPS_API_KEY" ]; then
             echo "[WARNING] Google Maps API key not set — Google Places autocomplete may not work"
         elif [ -f "src/environments/environment.prod.example.ts" ]; then
@@ -297,10 +311,7 @@ else
     (
         cd "$SCRIPT_DIR/src_new/spindly.app"
         echo "[INFO] Building Spindly.app..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Spindly dependencies..."
-            npm install
-        fi
+        install_build_deps "Spindly"
         [ -f "src/environments/environment.prod.example.ts" ] && \
             cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
         eval "$SPINDLY_BUILD_COMMAND"
@@ -314,10 +325,7 @@ else
     (
         cd "$SCRIPT_DIR/src_new/ticketing-app"
         echo "[INFO] Building Ticketing App..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Ticketing App dependencies..."
-            npm install
-        fi
+        install_build_deps "Ticketing App"
         if [ -f "src/environments/environment.prod.example.ts" ]; then
             cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
             TICKETING_MAPS_KEY="${GOOGLE_MAPS_API_KEY:-$GOOGLE_MAPS_API_KEY_CONFIG}"
@@ -345,10 +353,7 @@ else
         (
             cd "$job_dir"
             echo "[INFO] Packaging Lambda job: $job_name..."
-            if [ ! -d "node_modules" ]; then
-                echo "[INFO] Installing $job_name dependencies..."
-                npm install
-            fi
+            install_build_deps "$job_name"
             npm run package
             zip_file="${job_name}.zip"
             [ ! -f "$zip_file" ] && { echo "[ERROR] $job_name package failed - $zip_file not found"; exit 1; }
