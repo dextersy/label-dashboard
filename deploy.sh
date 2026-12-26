@@ -8,11 +8,16 @@ set -e  # Exit on any error
 
 # Parse command line arguments
 SKIP_BUILD=false
+SKIP_LAMBDA=false
 MIGRATIONS_MODE="auto"  # auto | skip | force
 for arg in "$@"; do
     case $arg in
         --skip-build)
             SKIP_BUILD=true
+            shift
+            ;;
+        --skip-lambda)
+            SKIP_LAMBDA=true
             shift
             ;;
         --skip-migrations)
@@ -25,8 +30,9 @@ for arg in "$@"; do
             ;;
         *)
             # Unknown option
-            echo "Usage: $0 [--skip-build] [--skip-migrations] [--force-migrations]"
+            echo "Usage: $0 [--skip-build] [--skip-lambda] [--skip-migrations] [--force-migrations]"
             echo "  --skip-build        Skip the build step for both API and Web applications"
+            echo "  --skip-lambda       Do not build or deploy the Lambda jobs (no AWS CLI needed)"
             echo "  --skip-migrations   Always skip database migrations"
             echo "  --force-migrations  Always run database migrations"
             echo "  (default)           Auto-detect: run migrations only if new files exist"
@@ -82,14 +88,15 @@ end_phase() {
 
 send_notification() {
     [ -z "$DEPLOY_NOTIFY_EMAIL" ] && return 0
-    local total_time subject body
+    local total_time subject body lambda_label="Lambda jobs"
+    [ "$SKIP_LAMBDA" = true ] && lambda_label="Lambda jobs SKIPPED"
     total_time=$(format_duration $(( $(date +%s) - DEPLOY_START )))
     if [ "$DEPLOY_STATUS" = "success" ]; then
         subject="[Deploy SUCCESS] Full deployment — ${total_time}"
     else
         subject="[Deploy FAILED] Full deployment"
     fi
-    body="Deploy target : Full (API + Web + Spindly + Ticketing + Lambda jobs)
+    body="Deploy target : Full (API + Web + Spindly + Ticketing + ${lambda_label})
 Status        : ${DEPLOY_STATUS}
 Server        : ${SFTP_USER}@${PRODUCTION_HOST}
 Total time    : ${total_time}
@@ -247,6 +254,14 @@ check_directory "$SCRIPT_DIR/src_new/ticketing-app" "Ticketing App"
 check_directory "$SCRIPT_DIR/src_new/label-dashboard-jobs" "Jobs"
 JOBS_DIR="$SCRIPT_DIR/src_new/label-dashboard-jobs"
 
+# Lambda jobs to build and deploy (left empty with --skip-lambda)
+declare -a JOB_DIRS=()
+if [ "$SKIP_LAMBDA" = true ]; then
+    print_warning "Lambda jobs will not be built or deployed (--skip-lambda)"
+else
+    JOB_DIRS=("$JOBS_DIR"/*/)
+fi
+
 # Build all apps in parallel
 start_phase
 if [ "$SKIP_BUILD" = true ]; then
@@ -259,19 +274,19 @@ if [ "$SKIP_BUILD" = true ]; then
         { print_error "Spindly dist directory not found. Build first or run without --skip-build"; exit 1; }
     [ ! -d "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" ] && \
         { print_error "Ticketing App dist directory not found. Build first or run without --skip-build"; exit 1; }
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         [ ! -f "$job_dir/${job_name}.zip" ] && \
             { print_error "Lambda job '$job_name' zip not found. Run 'npm run package' in $job_dir first or run without --skip-build"; exit 1; }
     done
     # Populate JOB_NAMES so the deploy phase can reference them
     declare -a JOB_NAMES=()
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         JOB_NAMES+=("$(basename "$job_dir")")
     done
     end_phase "Build: All apps (skipped)"
 else
-    print_status "Building all 4 applications + Lambda jobs in parallel..."
+    print_status "Building all applications in parallel..."
     BUILD_LOG_DIR=$(mktemp -d)
 
     # Resolve Maps key once so subshells inherit the final value
@@ -347,7 +362,7 @@ else
     # --- Lambda Jobs ---
     declare -a JOB_NAMES=()
     declare -a JOB_PIDS=()
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         JOB_NAMES+=("$job_name")
         (
@@ -658,7 +673,11 @@ end_phase "Phase 8: Deploy Ticketing App"
 
 # Phase 9: Deploy Lambda jobs
 start_phase
-print_status "Phase 9: Deploying Lambda jobs..."
+if [ "$SKIP_LAMBDA" = true ]; then
+    print_warning "Phase 9: Skipping Lambda jobs (--skip-lambda)"
+else
+    print_status "Phase 9: Deploying Lambda jobs..."
+fi
 
 LAMBDA_ERRORS=0
 for job_name in "${JOB_NAMES[@]}"; do
@@ -693,8 +712,12 @@ done
 
 [ $LAMBDA_ERRORS -gt 0 ] && { print_error "$LAMBDA_ERRORS Lambda job(s) failed to deploy"; exit 1; }
 
-print_success "✅ Phase 9: All Lambda jobs deployed successfully"
-end_phase "Phase 9: Deploy Lambda jobs"
+if [ "$SKIP_LAMBDA" = true ]; then
+    end_phase "Phase 9: Lambda jobs skipped"
+else
+    print_success "✅ Phase 9: All Lambda jobs deployed successfully"
+    end_phase "Phase 9: Deploy Lambda jobs"
+fi
 
 # Phase 10: Final deployment tasks
 start_phase
