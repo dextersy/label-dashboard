@@ -29,12 +29,19 @@ jobs:
         with:
           node-version: '20'
 
+      # Only the Lambda jobs need AWS. If this fails, everything else still deploys.
       - name: Set up AWS CLI
+        id: aws
+        continue-on-error: true
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Warn that Lambda jobs will be skipped
+        if: steps.aws.outcome != 'success'
+        run: echo "::warning title=Lambda jobs skipped::AWS setup failed, so label-dashboard-jobs will not be deployed. Check the AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION secrets."
 
       - name: Write SSH key
         run: |
@@ -75,6 +82,9 @@ jobs:
           ARGS=""
           if [ "${{ github.event.inputs.skip_build }}" = "true" ]; then
             ARGS="$ARGS --skip-build"
+          fi
+          if [ "${{ steps.aws.outcome }}" != "success" ]; then
+            ARGS="$ARGS --skip-lambda"
           fi
           if [ "${{ github.event.inputs.migrations_mode }}" = "skip" ]; then
             ARGS="$ARGS --skip-migrations"

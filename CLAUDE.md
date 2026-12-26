@@ -192,3 +192,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Active = published, and either `close_time` is ahead or the event (or any `event_day`) is today or later. Shares `isTodayOrLater` with the upcoming events list. `close_time` is null for "Close at event start" events, so never rely on it alone.
 - **Sequelize gotcha**: spreading two objects that both have `[Op.or]` into one `where` silently drops the first. Combine them under `[Op.and]`.
 - "Today" uses the API server's clock, not Manila time.
+
+### Deploy — Lambda Jobs Skipped Without AWS (PR #113)
+- Only `label-dashboard-jobs` needs the AWS CLI. In `deploy.yml` the AWS setup step has `continue-on-error`; if it fails, the run warns and passes `--skip-lambda` to `deploy.sh`.
+- Such a run is still **green** while the Lambda jobs keep their old code. Check for the "Lambda jobs skipped" warning when a release changes both the API and a job.
+- Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
