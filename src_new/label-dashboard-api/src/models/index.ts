@@ -61,6 +61,10 @@ import AudiencePointTransaction from './AudiencePointTransaction';
 import AudienceEmailPreference from './AudienceEmailPreference';
 import EventAccess from './EventAccess';
 import EventBrandCollaboration from './EventBrandCollaboration';
+import PressCampaignAccess from './PressCampaignAccess';
+import PressCampaignBrandCollaboration from './PressCampaignBrandCollaboration';
+import FundraiserAccess from './FundraiserAccess';
+import FundraiserBrandCollaboration from './FundraiserBrandCollaboration';
 import AudienceConnection from './AudienceConnection';
 import AudienceNotification from './AudienceNotification';
 import AudiencePushNotifPreference from './AudiencePushNotifPreference';
@@ -424,6 +428,30 @@ EventBrandCollaboration.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' }
 Event.hasMany(EventBrandCollaboration, { foreignKey: 'event_id', as: 'brandCollaborators' });
 Brand.hasMany(EventBrandCollaboration, { foreignKey: 'brand_id', as: 'eventCollaborations' });
 
+// PressCampaignAccess relationships
+PressCampaignAccess.belongsTo(PressCampaign, { foreignKey: 'campaign_id', as: 'campaign' });
+PressCampaignAccess.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+PressCampaign.hasMany(PressCampaignAccess, { foreignKey: 'campaign_id', as: 'collaborators' });
+User.hasMany(PressCampaignAccess, { foreignKey: 'user_id', as: 'pressCampaignAccess' });
+
+// PressCampaignBrandCollaboration relationships
+PressCampaignBrandCollaboration.belongsTo(PressCampaign, { foreignKey: 'campaign_id', as: 'campaign' });
+PressCampaignBrandCollaboration.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
+PressCampaign.hasMany(PressCampaignBrandCollaboration, { foreignKey: 'campaign_id', as: 'brandCollaborators' });
+Brand.hasMany(PressCampaignBrandCollaboration, { foreignKey: 'brand_id', as: 'pressCampaignCollaborations' });
+
+// FundraiserAccess relationships
+FundraiserAccess.belongsTo(Fundraiser, { foreignKey: 'fundraiser_id', as: 'fundraiser' });
+FundraiserAccess.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+Fundraiser.hasMany(FundraiserAccess, { foreignKey: 'fundraiser_id', as: 'collaborators' });
+User.hasMany(FundraiserAccess, { foreignKey: 'user_id', as: 'fundraiserAccess' });
+
+// FundraiserBrandCollaboration relationships
+FundraiserBrandCollaboration.belongsTo(Fundraiser, { foreignKey: 'fundraiser_id', as: 'fundraiser' });
+FundraiserBrandCollaboration.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
+Fundraiser.hasMany(FundraiserBrandCollaboration, { foreignKey: 'fundraiser_id', as: 'brandCollaborators' });
+Brand.hasMany(FundraiserBrandCollaboration, { foreignKey: 'brand_id', as: 'fundraiserCollaborations' });
+
 // Domain relationships
 Domain.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
 
@@ -610,6 +638,10 @@ export {
   AudienceEmailPreference,
   EventAccess,
   EventBrandCollaboration,
+  PressCampaignAccess,
+  PressCampaignBrandCollaboration,
+  FundraiserAccess,
+  FundraiserBrandCollaboration,
   AudienceConnection,
   AudienceNotification,
   AudiencePushNotifPreference,

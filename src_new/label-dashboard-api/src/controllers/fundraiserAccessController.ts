@@ -1,0 +1,396 @@
+import { Request, Response } from 'express';
+import crypto from 'crypto';
+import { FundraiserAccess, PressCampaignAccess, EventAccess, Fundraiser, User, Brand } from '../models';
+import { sendBrandedEmail } from '../utils/emailService';
+import { createNotification } from '../utils/notificationService';
+import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { hasPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
+import jwt from 'jsonwebtoken';
+
+interface AuthRequest extends Request {
+  user?: any;
+}
+
+export const listCollaborators = async (req: AuthRequest, res: Response) => {
+  try {
+    const fundraiserId = parseInt(req.params.id as string, 10);
+
+    const fundraiser = await Fundraiser.findOne({ where: { id: fundraiserId, brand_id: req.user.brand_id } });
+    if (!fundraiser) return res.status(404).json({ error: 'Fundraiser not found' });
+
+    const collaborators = await FundraiserAccess.findAll({
+      where: { fundraiser_id: fundraiserId },
+      include: [{ model: User, as: 'user', attributes: ['id', 'first_name', 'last_name', 'email_address'] }],
+      order: [['createdAt', 'ASC']],
+    });
+
+    res.json({ collaborators });
+  } catch (error) {
+    console.error('fundraiserAccess.listCollaborators error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
+  try {
+    const fundraiserId = parseInt(req.params.id as string, 10);
+    const { email, role } = req.body;
+
+    if (!email || !role) {
+      return res.status(400).json({ error: 'Email and role are required' });
+    }
+    if (role !== 'viewer' && role !== 'manager') {
+      return res.status(400).json({ error: 'Role must be viewer or manager' });
+    }
+
+    const fundraiser = await Fundraiser.findOne({ where: { id: fundraiserId, brand_id: req.user.brand_id } });
+    if (!fundraiser) return res.status(404).json({ error: 'Fundraiser not found' });
+
+    const existing = await FundraiserAccess.findOne({ where: { fundraiser_id: fundraiserId, invite_email: email } });
+    if (existing) {
+      return res.status(409).json({ error: 'An invite already exists for this email and fundraiser' });
+    }
+
+    const inviteHash = crypto.randomBytes(32).toString('hex');
+
+    let user = await User.findOne({ where: { email_address: email, brand_id: req.user.brand_id } });
+    if (!user) {
+      user = await User.create({
+        email_address: email,
+        brand_id: req.user.brand_id,
+        is_admin: false,
+      });
+    }
+
+    const brand = await Brand.findByPk(req.user.brand_id);
+    const roleLabel = role === 'manager' ? 'Manager' : 'Viewer';
+
+    await FundraiserAccess.create({
+      fundraiser_id: fundraiserId,
+      user_id: user.id as number,
+      invite_email: email,
+      role,
+      status: 'Invited',
+      invite_hash: inviteHash,
+    });
+
+    createNotification(
+      user.id as number,
+      req.user.brand_id,
+      'fundraiser_invite',
+      `You've been invited to "${fundraiser.title}"`,
+      `You have been invited as a ${roleLabel}. Click to accept.`,
+      `/fundraiser-invite?hash=${inviteHash}`
+    ).catch(() => {});
+
+    const frontendUrl = await getBrandFrontendUrl(req.user.brand_id);
+    const inviteUrl = `${frontendUrl}/fundraiser-invite?hash=${inviteHash}`;
+
+    await sendBrandedEmail([email], 'event_invite_email', {
+      event_title: fundraiser.title,
+      role_label: roleLabel,
+      url: inviteUrl,
+      brand_color: brand?.brand_color || '#1595e7',
+      logo: brand?.logo_url || '',
+      brand_name: brand?.brand_name || '',
+    }, req.user.brand_id);
+
+    res.status(201).json({ message: 'Invitation sent successfully' });
+  } catch (error) {
+    console.error('fundraiserAccess.inviteCollaborator error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const revokeCollaborator = async (req: AuthRequest, res: Response) => {
+  try {
+    const fundraiserId = parseInt(req.params.id as string, 10);
+    const { user_id } = req.body;
+
+    if (!user_id) return res.status(400).json({ error: 'user_id is required' });
+
+    const fundraiser = await Fundraiser.findOne({ where: { id: fundraiserId, brand_id: req.user.brand_id } });
+    if (!fundraiser) return res.status(404).json({ error: 'Fundraiser not found' });
+
+    const access = await FundraiserAccess.findOne({
+      where: { fundraiser_id: fundraiserId, user_id },
+      include: [{ model: User, as: 'user' }],
+    });
+    if (!access) return res.status(404).json({ error: 'Collaborator not found' });
+
+    await access.destroy();
+
+    const linkedUser = (access as any).user;
+    if (linkedUser && !hasPassword(linkedUser)) {
+      const otherAccess = await Promise.all([
+        EventAccess.findOne({ where: { user_id: linkedUser.id } }),
+        PressCampaignAccess.findOne({ where: { user_id: linkedUser.id } }),
+        FundraiserAccess.findOne({ where: { user_id: linkedUser.id } }),
+      ]);
+      if (otherAccess.every(a => !a)) {
+        await linkedUser.destroy();
+      }
+    }
+
+    res.json({ message: 'Collaborator removed' });
+  } catch (error) {
+    console.error('fundraiserAccess.revokeCollaborator error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const acceptInvite = async (req: Request, res: Response) => {
+  try {
+    const { hash } = req.body;
+    if (!hash) return res.status(400).json({ error: 'Invite hash is required' });
+
+    const access = await FundraiserAccess.findOne({
+      where: { invite_hash: hash },
+      include: [
+        { model: Fundraiser, as: 'fundraiser', attributes: ['id', 'title', 'brand_id'] },
+        { model: User, as: 'user' },
+      ],
+    });
+
+    if (!access) return res.status(404).json({ error: 'Invalid or expired invitation' });
+    if (access.status === 'Accepted') return res.status(409).json({ error: 'Invitation already accepted' });
+
+    const user = (access as any).user;
+
+    if (!user || !hasPassword(user)) {
+      return res.json({
+        action: 'create_account',
+        fundraiser_title: (access as any).fundraiser?.title,
+        role: access.role,
+      });
+    }
+
+    await access.update({ status: 'Accepted', invite_hash: null });
+
+    if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is required');
+
+    const token = jwt.sign(
+      { userId: user.id, username: user.username, brandId: user.brand_id },
+      process.env.JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    return res.json({
+      action: 'accepted',
+      fundraiser_id: access.fundraiser_id,
+      role: access.role,
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        email_address: user.email_address,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        is_admin: user.is_admin,
+        brand_id: user.brand_id,
+      },
+    });
+  } catch (error) {
+    console.error('fundraiserAccess.acceptInvite error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const setupInviteProfile = async (req: Request, res: Response) => {
+  try {
+    const { invite_hash, first_name, last_name, username, password } = req.body;
+
+    if (!invite_hash || !first_name || !last_name || !password) {
+      return res.status(400).json({ error: 'invite_hash, first_name, last_name, and password are required' });
+    }
+
+    const access = await FundraiserAccess.findOne({
+      where: { invite_hash },
+      include: [
+        { model: Fundraiser, as: 'fundraiser', attributes: ['id', 'title', 'brand_id'] },
+        { model: User, as: 'user' },
+      ],
+    });
+
+    if (!access || !(access as any).user) {
+      return res.status(400).json({ error: 'Invalid or expired invitation' });
+    }
+    if (access.status === 'Accepted') {
+      return res.status(409).json({ error: 'Invitation already accepted' });
+    }
+
+    const user = (access as any).user;
+
+    if (username && username.trim() !== '') {
+      const usernamePattern = /^[a-zA-Z0-9_-]{3,30}$/;
+      if (!usernamePattern.test(username.trim())) {
+        return res.status(400).json({ errors: { username: 'Username must be 3-30 characters and contain only letters, numbers, underscores, and hyphens' } });
+      }
+      const takenBy = await User.findOne({ where: { username: username.trim(), brand_id: user.brand_id } });
+      if (takenBy && (takenBy as any).id !== user.id) {
+        return res.status(400).json({ errors: { username: 'Sorry, this username is already in use. Please choose another' } });
+      }
+    }
+
+    const validation = validatePassword(password);
+    if (!validation.isValid) {
+      return res.status(400).json({ error: 'Password does not meet security requirements', details: validation.errors });
+    }
+
+    const passwordHash = await hashPassword(password);
+
+    await user.update({
+      first_name: first_name.trim(),
+      last_name: last_name.trim(),
+      username: username?.trim() || user.username,
+      password_hash: passwordHash,
+    });
+    await user.reload();
+
+    await access.update({ status: 'Accepted', invite_hash: null });
+
+    if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is required');
+
+    const token = jwt.sign(
+      { userId: user.id, username: user.username, brandId: user.brand_id },
+      process.env.JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    return res.json({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        email_address: user.email_address,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        is_admin: user.is_admin,
+        brand_id: user.brand_id,
+      },
+    });
+  } catch (error) {
+    console.error('fundraiserAccess.setupInviteProfile error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const resendCollaboratorInvite = async (req: AuthRequest, res: Response) => {
+  try {
+    const fundraiserId = parseInt(req.params.id as string, 10);
+    const { user_id } = req.body;
+
+    if (!user_id) return res.status(400).json({ error: 'user_id is required' });
+
+    const fundraiser = await Fundraiser.findOne({ where: { id: fundraiserId, brand_id: req.user.brand_id } });
+    if (!fundraiser) return res.status(404).json({ error: 'Fundraiser not found' });
+
+    const access = await FundraiserAccess.findOne({
+      where: { fundraiser_id: fundraiserId, user_id },
+      include: [{ model: User, as: 'user' }],
+    });
+    if (!access) return res.status(404).json({ error: 'Collaborator not found' });
+    if (access.status === 'Accepted') return res.status(400).json({ error: 'Invite already accepted' });
+
+    const inviteHash = crypto.randomBytes(32).toString('hex');
+    await access.update({ invite_hash: inviteHash, status: 'Invited' });
+
+    const brand = await Brand.findByPk(req.user.brand_id);
+    const roleLabel = access.role === 'manager' ? 'Manager' : 'Viewer';
+    const frontendUrl = await getBrandFrontendUrl(req.user.brand_id);
+    const inviteUrl = `${frontendUrl}/fundraiser-invite?hash=${inviteHash}`;
+
+    await sendBrandedEmail([access.invite_email], 'event_invite_email', {
+      event_title: fundraiser.title,
+      role_label: roleLabel,
+      url: inviteUrl,
+      brand_color: brand?.brand_color || '#1595e7',
+      logo: brand?.logo_url || '',
+      brand_name: brand?.brand_name || '',
+    }, req.user.brand_id);
+
+    createNotification(
+      user_id,
+      req.user.brand_id,
+      'fundraiser_invite',
+      `You've been invited to "${fundraiser.title}"`,
+      `You have been invited as a ${roleLabel}. Click to accept.`,
+      `/fundraiser-invite?hash=${inviteHash}`
+    ).catch(() => {});
+
+    res.json({ message: 'Invite resent successfully' });
+  } catch (error) {
+    console.error('fundraiserAccess.resendCollaboratorInvite error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const updateCollaboratorRole = async (req: AuthRequest, res: Response) => {
+  try {
+    const fundraiserId = parseInt(req.params.id as string, 10);
+    const { user_id, role } = req.body;
+
+    if (!user_id || !role) return res.status(400).json({ error: 'user_id and role are required' });
+    if (role !== 'viewer' && role !== 'manager') return res.status(400).json({ error: 'Role must be viewer or manager' });
+
+    const fundraiser = await Fundraiser.findOne({ where: { id: fundraiserId, brand_id: req.user.brand_id } });
+    if (!fundraiser) return res.status(404).json({ error: 'Fundraiser not found' });
+
+    const access = await FundraiserAccess.findOne({ where: { fundraiser_id: fundraiserId, user_id } });
+    if (!access) return res.status(404).json({ error: 'Collaborator not found' });
+
+    await access.update({ role });
+
+    res.json({ message: 'Role updated successfully' });
+  } catch (error) {
+    console.error('fundraiserAccess.updateCollaboratorRole error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const leaveFundraiser = async (req: AuthRequest, res: Response) => {
+  try {
+    const fundraiserId = parseInt(req.params.id as string, 10);
+    if (isNaN(fundraiserId)) return res.status(400).json({ error: 'Invalid fundraiser ID' });
+
+    const access = await FundraiserAccess.findOne({ where: { fundraiser_id: fundraiserId, user_id: req.user.id, status: 'Accepted' } });
+    if (!access) return res.status(404).json({ error: 'No access record found for this fundraiser' });
+
+    await access.destroy();
+    res.json({ message: 'You have left the fundraiser.' });
+  } catch (error) {
+    console.error('fundraiserAccess.leaveFundraiser error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const getInviteInfo = async (req: Request, res: Response) => {
+  try {
+    const hash = req.query.hash as string;
+    if (!hash) return res.status(400).json({ error: 'Invite hash is required' });
+
+    const access = await FundraiserAccess.findOne({
+      where: { invite_hash: hash },
+      include: [
+        { model: Fundraiser, as: 'fundraiser', attributes: ['id', 'title', 'brand_id'] },
+      ],
+    });
+
+    if (!access) return res.status(404).json({ error: 'Invalid or expired invitation' });
+
+    const fundraiser = (access as any).fundraiser;
+    const brand = fundraiser ? await Brand.findByPk(fundraiser.brand_id, { attributes: ['brand_name', 'logo_url', 'brand_color'] }) : null;
+
+    res.json({
+      role: access.role,
+      status: access.status,
+      fundraiser_title: fundraiser?.title,
+      brand_name: brand?.brand_name,
+      brand_logo: brand?.logo_url,
+      brand_color: brand?.brand_color,
+    });
+  } catch (error) {
+    console.error('fundraiserAccess.getInviteInfo error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};

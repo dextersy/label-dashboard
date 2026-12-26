@@ -61,6 +61,8 @@ export class SetProfileComponent implements OnInit, OnDestroy {
   inviteHash: string = '';
   artistAccessId: number | null = null;
   eventInviteHash: string = '';
+  pressCampaignInviteHash: string = '';
+  fundraiserInviteHash: string = '';
 
   // Profile completion mode (when user has password but no username)
   isProfileCompletionMode: boolean = false;
@@ -88,7 +90,9 @@ export class SetProfileComponent implements OnInit, OnDestroy {
     this.route.queryParams.subscribe(params => {
       this.inviteHash = params['hash'];
       this.eventInviteHash = params['event_invite_hash'] || '';
-      hasInviteHash = !!this.inviteHash || !!this.eventInviteHash;
+      this.pressCampaignInviteHash = params['press_campaign_invite_hash'] || '';
+      this.fundraiserInviteHash = params['fundraiser_invite_hash'] || '';
+      hasInviteHash = !!this.inviteHash || !!this.eventInviteHash || !!this.pressCampaignInviteHash || !!this.fundraiserInviteHash;
     });
 
     // Check if user is already fully authenticated (has full auth token, not just temp)
@@ -126,13 +130,13 @@ export class SetProfileComponent implements OnInit, OnDestroy {
         this.authService.clearTempAuthData();
       }
 
-      if (!this.inviteHash && !this.eventInviteHash) {
+      if (!this.inviteHash && !this.eventInviteHash && !this.pressCampaignInviteHash && !this.fundraiserInviteHash) {
         this.showMessage('Invalid or expired invitation link', 'error');
         return;
       }
 
-      if (!this.inviteHash && this.eventInviteHash) {
-        // Event invite path: no artist invite data to load, show a blank account creation form
+      if (!this.inviteHash && (this.eventInviteHash || this.pressCampaignInviteHash || this.fundraiserInviteHash)) {
+        // Collaboration invite path: no artist invite data to load, show a blank account creation form
         this.profile = { id: 0, username: '', email_address: '', first_name: '', last_name: '', is_admin: false, brand_id: 0 };
         this.setupUsernameValidation();
         this.loadBrandSettings();
@@ -286,20 +290,30 @@ export class SetProfileComponent implements OnInit, OnDestroy {
           }
         }
       });
-    } else if (this.eventInviteHash) {
-      // Event invite flow — update the pre-created user and accept the invite in one call
-      this.apiService.setupEventInviteProfile({
-        event_invite_hash: this.eventInviteHash,
+    } else if (this.eventInviteHash || this.pressCampaignInviteHash || this.fundraiserInviteHash) {
+      // Collaboration invite flow — update the pre-created user and accept the invite in one call
+      const sharedProfileFields = {
         first_name: this.profile.first_name,
         last_name: this.profile.last_name,
         username: this.canChangeUsername ? this.profile.username : undefined,
         password: this.password,
-      }).subscribe({
+      };
+      const apiCall = this.eventInviteHash
+        ? this.apiService.setupEventInviteProfile({ event_invite_hash: this.eventInviteHash, ...sharedProfileFields })
+        : this.pressCampaignInviteHash
+          ? this.apiService.setupPressCampaignInviteProfile({ invite_hash: this.pressCampaignInviteHash, ...sharedProfileFields })
+          : this.apiService.setupFundraiserInviteProfile({ invite_hash: this.fundraiserInviteHash, ...sharedProfileFields });
+      const redirectPath = this.eventInviteHash
+        ? '/campaigns/events/tickets'
+        : this.pressCampaignInviteHash
+          ? '/campaigns/press'
+          : '/campaigns/fundraisers';
+      apiCall.subscribe({
         next: (response) => {
           if (response.token) {
             localStorage.setItem('auth_token', response.token);
             this.authService.updateUserData(response.user);
-            this.router.navigate(['/campaigns/events/tickets']);
+            this.router.navigate([redirectPath]);
           }
         },
         error: (error) => {
