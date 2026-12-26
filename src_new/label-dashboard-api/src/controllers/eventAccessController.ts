@@ -4,6 +4,7 @@ import { EventAccess, Event, User, Brand } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotification } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { removePlaceholderUser } from '../utils/collaboratorUtils';
 import { hasPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
 import jwt from 'jsonwebtoken';
 
@@ -20,6 +21,7 @@ export const listCollaborators = async (req: AuthRequest, res: Response) => {
 
     const collaborators = await EventAccess.findAll({
       where: { event_id: eventId },
+      attributes: { exclude: ['invite_hash'] }, // a live hash can be exchanged for the invitee's session
       include: [{ model: User, as: 'user', attributes: ['id', 'first_name', 'last_name', 'email_address'] }],
       order: [['createdAt', 'ASC']],
     });
@@ -128,12 +130,7 @@ export const revokeCollaborator = async (req: AuthRequest, res: Response) => {
 
     await access.destroy();
 
-    // If the linked user was a placeholder (no password set), delete them too.
-    // A placeholder user with a password has already completed account setup, so keep them.
-    const linkedUser = (access as any).user;
-    if (linkedUser && !hasPassword(linkedUser)) {
-      await linkedUser.destroy();
-    }
+    await removePlaceholderUser((access as any).user);
 
     res.json({ message: 'Collaborator removed' });
   } catch (error) {
@@ -227,6 +224,11 @@ export const setupEventInviteProfile = async (req: Request, res: Response) => {
     }
 
     const user = (access as any).user;
+
+    // This endpoint is only for placeholder accounts. Never let an invite link reset a real account's password.
+    if (hasPassword(user)) {
+      return res.status(400).json({ error: 'This account is already set up. Open the invitation link again to accept it.' });
+    }
 
     if (username && username.trim() !== '') {
       const usernamePattern = /^[a-zA-Z0-9_-]{3,30}$/;

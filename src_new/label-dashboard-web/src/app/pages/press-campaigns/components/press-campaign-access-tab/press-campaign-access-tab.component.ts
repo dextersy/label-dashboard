@@ -2,7 +2,7 @@ import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { debounceTime, distinctUntilChanged, Subject, switchMap, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, Subject, switchMap, of } from 'rxjs';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
 import { PaginatedTableComponent, TableAction, TableColumn } from '../../../../components/shared/paginated-table/paginated-table.component';
 import { ConfirmationService } from '../../../../services/confirmation.service';
@@ -92,7 +92,7 @@ export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
         return this.http.get<{ brands: BrandSearchResult[] }>(
           `${this.apiUrl}/press-campaign-brand-collab/${this.selectedCampaign.id}/search-brands?q=${encodeURIComponent(q)}`,
           { headers: this.getHeaders() }
-        );
+        ).pipe(catchError(() => of({ brands: [] as BrandSearchResult[] }))); // keep the stream alive after a failed request
       })
     ).subscribe({
       next: (res) => {
@@ -102,6 +102,15 @@ export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
       },
       error: () => { this.brandSearchLoading = false; },
     });
+  }
+
+  /** The invite is saved even when its email fails, so tell the admin to follow up */
+  private notifyInviteResult(res: any, successMessage: string): void {
+    if (res?.email_sent === false) {
+      this.notificationService.showWarning(res.message);
+    } else {
+      this.notificationService.showSuccess(successMessage);
+    }
   }
 
   ngOnDestroy(): void {
@@ -150,12 +159,12 @@ export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
       { email: this.inviteEmail.trim(), role: this.inviteRole },
       { headers: this.getHeaders() }
     ).subscribe({
-      next: () => {
+      next: (res) => {
         this.inviteEmail = '';
         this.inviteRole = 'viewer';
         this.sendingInvite = false;
         this.loadCollaborators();
-        this.notificationService.showSuccess('Invitation sent successfully.');
+        this.notifyInviteResult(res, 'Invitation sent successfully.');
       },
       error: (err) => {
         this.sendingInvite = false;
@@ -171,9 +180,9 @@ export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
       { user_id: c.user_id },
       { headers: this.getHeaders() }
     ).subscribe({
-      next: () => {
+      next: (res) => {
         this.resendingInviteUserId = null;
-        this.notificationService.showSuccess('Invite resent successfully.');
+        this.notifyInviteResult(res, 'Invite resent successfully.');
       },
       error: () => { this.resendingInviteUserId = null; },
     });
@@ -250,13 +259,13 @@ export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
       { brand_id: this.selectedBrand.id, role: this.brandInviteRole },
       { headers: this.getHeaders() }
     ).subscribe({
-      next: () => {
+      next: (res) => {
         this.selectedBrand = null;
         this.brandSearchQuery = '';
         this.brandInviteRole = 'viewer';
         this.sendingBrandInvite = false;
         this.loadBrandCollaborators();
-        this.notificationService.showSuccess('Brand invite sent successfully.');
+        this.notifyInviteResult(res, 'Brand invite sent successfully.');
       },
       error: (err) => {
         this.sendingBrandInvite = false;
@@ -272,9 +281,9 @@ export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
       { brand_id: c.brand_id },
       { headers: this.getHeaders() }
     ).subscribe({
-      next: () => {
+      next: (res) => {
         this.resendingBrandInviteId = null;
-        this.notificationService.showSuccess('Invite resent successfully.');
+        this.notifyInviteResult(res, 'Invite resent successfully.');
       },
       error: () => { this.resendingBrandInviteId = null; },
     });

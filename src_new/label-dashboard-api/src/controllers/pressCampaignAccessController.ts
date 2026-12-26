@@ -1,9 +1,11 @@
 import { Request, Response } from 'express';
+import { Op } from 'sequelize';
 import crypto from 'crypto';
-import { PressCampaignAccess, FundraiserAccess, EventAccess, PressCampaign, User, Brand } from '../models';
+import { PressCampaignAccess, PressCampaign, User, Brand } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotification } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { findBrandUserByEmail, removePlaceholderUser } from '../utils/collaboratorUtils';
 import { hasPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
 import jwt from 'jsonwebtoken';
 
@@ -20,6 +22,7 @@ export const listCollaborators = async (req: AuthRequest, res: Response) => {
 
     const collaborators = await PressCampaignAccess.findAll({
       where: { campaign_id: campaignId },
+      attributes: { exclude: ['invite_hash'] }, // a live hash can be exchanged for the invitee's session
       include: [{ model: User, as: 'user', attributes: ['id', 'first_name', 'last_name', 'email_address'] }],
       order: [['createdAt', 'ASC']],
     });
@@ -34,7 +37,8 @@ export const listCollaborators = async (req: AuthRequest, res: Response) => {
 export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
   try {
     const campaignId = parseInt(req.params.id as string, 10);
-    const { email, role } = req.body;
+    const { role } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
     if (!email || !role) {
       return res.status(400).json({ error: 'Email and role are required' });
@@ -46,14 +50,17 @@ export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
     const campaign = await PressCampaign.findOne({ where: { id: campaignId, brand_id: req.user.brand_id } });
     if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
 
-    const existing = await PressCampaignAccess.findOne({ where: { campaign_id: campaignId, invite_email: email } });
+    let user = await findBrandUserByEmail(email, req.user.brand_id);
+
+    const existing = await PressCampaignAccess.findOne({
+      where: { campaign_id: campaignId, [Op.or]: [{ invite_email: email }, ...(user ? [{ user_id: user.id }] : [])] },
+    });
     if (existing) {
       return res.status(409).json({ error: 'An invite already exists for this email and campaign' });
     }
 
     const inviteHash = crypto.randomBytes(32).toString('hex');
 
-    let user = await User.findOne({ where: { email_address: email, brand_id: req.user.brand_id } });
     if (!user) {
       user = await User.create({
         email_address: email,
@@ -86,7 +93,7 @@ export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
     const frontendUrl = await getBrandFrontendUrl(req.user.brand_id);
     const inviteUrl = `${frontendUrl}/press-campaign-invite?hash=${inviteHash}`;
 
-    await sendBrandedEmail([email], 'event_invite_email', {
+    const emailSent = await sendBrandedEmail([email], 'event_invite_email', {
       event_title: campaign.title,
       role_label: roleLabel,
       url: inviteUrl,
@@ -95,7 +102,7 @@ export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
       brand_name: brand?.brand_name || '',
     }, req.user.brand_id);
 
-    res.status(201).json({ message: 'Invitation sent successfully' });
+    res.status(201).json({ message: emailSent ? 'Invitation sent successfully' : 'Invitation saved, but the email could not be delivered', email_sent: emailSent });
   } catch (error) {
     console.error('pressCampaignAccess.inviteCollaborator error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -120,17 +127,7 @@ export const revokeCollaborator = async (req: AuthRequest, res: Response) => {
 
     await access.destroy();
 
-    const linkedUser = (access as any).user;
-    if (linkedUser && !hasPassword(linkedUser)) {
-      const otherAccess = await Promise.all([
-        EventAccess.findOne({ where: { user_id: linkedUser.id } }),
-        PressCampaignAccess.findOne({ where: { user_id: linkedUser.id } }),
-        FundraiserAccess.findOne({ where: { user_id: linkedUser.id } }),
-      ]);
-      if (otherAccess.every(a => !a)) {
-        await linkedUser.destroy();
-      }
-    }
+    await removePlaceholderUser((access as any).user);
 
     res.json({ message: 'Collaborator removed' });
   } catch (error) {
@@ -221,6 +218,11 @@ export const setupInviteProfile = async (req: Request, res: Response) => {
 
     const user = (access as any).user;
 
+    // This endpoint is only for placeholder accounts. Never let an invite link reset a real account's password.
+    if (hasPassword(user)) {
+      return res.status(400).json({ error: 'This account is already set up. Open the invitation link again to accept it.' });
+    }
+
     if (username && username.trim() !== '') {
       const usernamePattern = /^[a-zA-Z0-9_-]{3,30}$/;
       if (!usernamePattern.test(username.trim())) {
@@ -300,7 +302,7 @@ export const resendCollaboratorInvite = async (req: AuthRequest, res: Response) 
     const frontendUrl = await getBrandFrontendUrl(req.user.brand_id);
     const inviteUrl = `${frontendUrl}/press-campaign-invite?hash=${inviteHash}`;
 
-    await sendBrandedEmail([access.invite_email], 'event_invite_email', {
+    const emailSent = await sendBrandedEmail([access.invite_email], 'event_invite_email', {
       event_title: campaign.title,
       role_label: roleLabel,
       url: inviteUrl,
@@ -318,7 +320,7 @@ export const resendCollaboratorInvite = async (req: AuthRequest, res: Response) 
       `/press-campaign-invite?hash=${inviteHash}`
     ).catch(() => {});
 
-    res.json({ message: 'Invite resent successfully' });
+    res.json({ message: emailSent ? 'Invite resent successfully' : 'Invite renewed, but the email could not be delivered', email_sent: emailSent });
   } catch (error) {
     console.error('pressCampaignAccess.resendCollaboratorInvite error:', error);
     res.status(500).json({ error: 'Internal server error' });

@@ -75,7 +75,7 @@ export class FundraiserBrandCollabInviteComponent implements OnInit {
 
         if (!this.authService.isLoggedIn()) {
           this.router.navigate(['/login'], {
-            queryParams: { redirect: `/fundraiser-brand-collab-invite?hash=${this.hash}` }
+            queryParams: { url: `/fundraiser-brand-collab-invite?hash=${this.hash}` }
           });
           return;
         }

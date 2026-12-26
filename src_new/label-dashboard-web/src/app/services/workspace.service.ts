@@ -102,6 +102,56 @@ export class WorkspaceService {
     }
   }
 
+  /** Page to open after signing in (shared by password and Google login). May reset the stored workspace. */
+  resolveDefaultPage(isAdmin: boolean = false): string {
+    // Non-admin users with event or press campaign access are allowed in the campaigns workspace
+    const hasCampaignsAccess = this.authService.hasCampaignsAccess();
+
+    // If the stored workspace requires admin access but the user isn't admin (and has no campaigns access), reset to music
+    const strictlyAdminWorkspaces: WorkspaceType[] = ['labels', 'admin'];
+    const campaignsRequiresAdmin = !hasCampaignsAccess;
+    const blockedFromCampaigns = !isAdmin && campaignsRequiresAdmin && this.currentWorkspace === 'campaigns';
+    if (!isAdmin && (strictlyAdminWorkspaces.includes(this.currentWorkspace) || blockedFromCampaigns)) {
+      this.setWorkspace('music');
+    }
+
+    // If collaborator-only user (no music workspace needed), default them to campaigns
+    if (!isAdmin && hasCampaignsAccess) {
+      const settings = this.brandService.getCurrentBrandSettings();
+      if (settings?.feature_music_workspace === false || this.currentWorkspace === 'campaigns') {
+        return this.getWorkspaceLandingUrl('campaigns');
+      }
+    }
+
+    const settings = this.brandService.getCurrentBrandSettings();
+
+    // For non-admin users, check if the music workspace is enabled
+    if (!isAdmin && settings?.feature_music_workspace === false) {
+      return '/domain-not-found';
+    }
+
+    // If the current workspace is music but music is disabled, switch to the first available workspace
+    if (this.currentWorkspace === 'music' && settings?.feature_music_workspace === false) {
+      const availableWorkspaces = this.getAvailableWorkspaces(isAdmin);
+      if (availableWorkspaces.length > 0) {
+        this.setWorkspace(availableWorkspaces[0]);
+      }
+    }
+
+    switch (this.currentWorkspace) {
+      case 'music':
+        return '/dashboard';
+      case 'campaigns':
+        return '/campaigns/dashboard';
+      case 'labels':
+        return '/labels/dashboard';
+      case 'admin':
+        return '/admin/users';
+      default:
+        return '/dashboard';
+    }
+  }
+
   private loadWorkspaceFromStorage(): WorkspaceType {
     const stored = localStorage.getItem(this.STORAGE_KEY);
 

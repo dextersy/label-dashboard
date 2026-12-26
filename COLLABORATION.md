@@ -25,7 +25,17 @@ Brand collab migrations: clean up ENUMs in `down()` with `DROP TYPE IF EXISTS`.
 
 ## Key Gotchas
 
-**`revokeCollaborator` cross-entity cleanup**: For placeholder users (no password), check all three access tables (`EventAccess`, `PressCampaignAccess`, `FundraiserAccess`) before deleting. Only delete if zero remaining records across all entity types. Deleting without checking breaks access for other entities the user was invited to.
+**`revokeCollaborator` cross-entity cleanup**: Always use `removePlaceholderUser()` (`utils/collaboratorUtils.ts`). It only deletes users that were purely invite placeholders: no password, Google sign-in, admin role or other access. A new entity type's access table must be added to its check.
+
+**Invite hashes are credentials**: `/accept` swaps a hash for a login token. Never return `invite_hash` from list endpoints.
+
+**`setupInviteProfile` is public**: reject it when `hasPassword(user)`, or an invite link can reset a real account's password.
+
+**Invite email**: match users with `findBrandUserByEmail()` (case-insensitive). `sendBrandedEmail` returns `false` on failure instead of throwing; pass it on as `email_sent`.
+
+**Ticketing sub-brands** can't be invited to press campaigns or fundraisers: ticketing-app has no invite page for them.
+
+**Fundraiser invites are hidden in the UI**: `fundraiserController` and `campaignsAccessGuard` don't honor fundraiser access yet. Add role resolution (see press campaigns below) before putting `app-fundraiser-access-tab` back in `fundraiser-form`.
 
 **`setupInviteProfile` stale JWT**: Call `await user.reload()` after `user.update(...)` before signing JWT — Sequelize `update` doesn't refresh the in-memory instance.
 
@@ -39,7 +49,7 @@ Both registered in `app.routes.ts` with no auth guard.
    - On `accepted`: store token + navigate to entity list page
 
 2. **`[entity]-brand-collab-invite`** — brand collab landing
-   - Requires login; redirects to `/login?redirect=...` if not authenticated
+   - Requires login; redirects to `/login?url=...` if not authenticated
    - GET `/api/[entity]-brand-collab/invite-info` → POST `/api/[entity]-brand-collab/accept`
    - Redirect after success: entity list page (never a parameterless detail route)
 
@@ -73,3 +83,4 @@ Access to a campaign does **not** grant access to its linked release, event or a
 - **Managers** can edit title, writeup, photos, links and use AI drafting. **Viewers** are read-only.
 - Every `/:id` route goes through `requirePressCampaignRole(minRole)` (`utils/pressCampaignAccess.ts`). Handlers use `req.campaignBrandId` (owning brand), never `req.user.brand_id`, for lookups, storage limits and S3 keys.
 - Non-admin users reach `/campaigns/press` via `press_campaign_access` on `/auth/me`; `campaignsAccessGuard`, sidebar, login redirect and `WorkspaceService` all read it.
+- A collaborator's writeup is sanitized on save (`sanitizeRichText`), because it is posted to the owner's WordPress site.

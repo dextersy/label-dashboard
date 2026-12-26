@@ -75,7 +75,7 @@ export class PressCampaignBrandCollabInviteComponent implements OnInit {
 
         if (!this.authService.isLoggedIn()) {
           this.router.navigate(['/login'], {
-            queryParams: { redirect: `/press-campaign-brand-collab-invite?hash=${this.hash}` }
+            queryParams: { url: `/press-campaign-brand-collab-invite?hash=${this.hash}` }
           });
           return;
         }

@@ -76,7 +76,7 @@ export class EventBrandCollabInviteComponent implements OnInit {
         // Must be logged in to accept — redirect to login if not
         if (!this.authService.isLoggedIn()) {
           this.router.navigate(['/login'], {
-            queryParams: { redirect: `/event-brand-collab-invite?hash=${this.hash}` }
+            queryParams: { url: `/event-brand-collab-invite?hash=${this.hash}` }
           });
           return;
         }

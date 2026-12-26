@@ -6,6 +6,12 @@ import { sendBrandedEmail } from '../utils/emailService';
 import { createNotificationsForUsers } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
 
+// The ticketing organizer app has no invite page or section for this feature, so its brands can't be invited
+const isTicketingBrand = (brand: any): boolean => {
+  const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0', 10);
+  return ticketingParentId > 0 && brand.parent_brand === ticketingParentId;
+};
+
 interface AuthRequest extends Request {
   user?: any;
 }
@@ -19,6 +25,7 @@ export const listBrandCollaborators = async (req: AuthRequest, res: Response) =>
 
     const collabs = await PressCampaignBrandCollaboration.findAll({
       where: { campaign_id: campaignId },
+      attributes: { exclude: ['invite_hash'] },
       include: [{ model: Brand, as: 'brand', attributes: ['id', 'brand_name', 'logo_url', 'brand_color'] }],
       order: [['createdAt', 'ASC']],
     });
@@ -54,6 +61,9 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
 
     const targetBrand = await Brand.findByPk(brand_id);
     if (!targetBrand) return res.status(404).json({ error: 'Brand not found' });
+    if (isTicketingBrand(targetBrand)) {
+      return res.status(400).json({ error: 'This brand cannot be invited as a collaborator here' });
+    }
 
     const inviteHash = crypto.randomBytes(32).toString('hex');
 
@@ -69,22 +79,19 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
     const ownerBrand = await Brand.findByPk(req.user.brand_id);
     const roleLabel = role === 'manager' ? 'Manager' : 'Viewer';
 
+    let emailSent = false;
     const adminUsers = await User.findAll({
       where: { brand_id, is_admin: true },
       attributes: ['id', 'email_address'],
     });
 
     if (adminUsers.length > 0) {
-      const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0');
-      const isTicketingBrand = ticketingParentId > 0 && (targetBrand as any).parent_brand === ticketingParentId;
-      const frontendUrl = isTicketingBrand
-        ? (process.env.TICKETING_FRONTEND_URL || '').replace(/\/$/, '')
-        : await getBrandFrontendUrl(brand_id);
+      const frontendUrl = await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/press-campaign-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
-        await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+        emailSent = await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
           event_title: campaign.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',
@@ -106,7 +113,7 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
       ).catch(() => {});
     }
 
-    res.status(201).json({ message: 'Brand collaboration invite sent successfully' });
+    res.status(201).json({ message: emailSent ? 'Brand collaboration invite sent successfully' : 'Invite saved, but the email could not be delivered', email_sent: emailSent });
   } catch (error) {
     console.error('pressCampaignBrandCollab.inviteBrandCollaborator error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -241,10 +248,14 @@ export const searchBrands = async (req: AuthRequest, res: Response) => {
       ...existingCollabs.map((c: any) => c.brand_id),
     ];
 
+    const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0', 10);
     const brands = await Brand.findAll({
       where: {
         id: { [Op.notIn]: excludedIds },
         brand_name: { [Op.iLike]: `%${q}%` },
+        ...(ticketingParentId > 0 && {
+          parent_brand: { [Op.or]: [{ [Op.is]: null }, { [Op.ne]: ticketingParentId }] },
+        }),
       },
       attributes: ['id', 'brand_name', 'logo_url'],
       limit: 10,
@@ -276,26 +287,22 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     const inviteHash = crypto.randomBytes(32).toString('hex');
     await collab.update({ invite_hash: inviteHash, status: 'Pending' });
 
-    const targetBrand = await Brand.findByPk(brand_id);
     const ownerBrand = await Brand.findByPk(req.user.brand_id);
     const roleLabel = collab.role === 'manager' ? 'Manager' : 'Viewer';
 
+    let emailSent = false;
     const adminUsers = await User.findAll({
       where: { brand_id, is_admin: true },
       attributes: ['id', 'email_address'],
     });
 
     if (adminUsers.length > 0) {
-      const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0');
-      const isTicketingBrand = ticketingParentId > 0 && (targetBrand as any).parent_brand === ticketingParentId;
-      const frontendUrl = isTicketingBrand
-        ? (process.env.TICKETING_FRONTEND_URL || '').replace(/\/$/, '')
-        : await getBrandFrontendUrl(brand_id);
+      const frontendUrl = await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/press-campaign-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
-        await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+        emailSent = await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
           event_title: campaign.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',
@@ -317,7 +324,7 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
       ).catch(() => {});
     }
 
-    res.json({ message: 'Brand invite resent successfully' });
+    res.json({ message: emailSent ? 'Brand invite resent successfully' : 'Invite renewed, but the email could not be delivered', email_sent: emailSent });
   } catch (error) {
     console.error('pressCampaignBrandCollab.resendBrandCollabInvite error:', error);
     res.status(500).json({ error: 'Internal server error' });

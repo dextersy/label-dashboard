@@ -968,6 +968,7 @@
                 <app-file-upload
                   accept="image/*"
                   label="Add Photo"
+                  [enforceStorageLimit]="isOwner"
                   [disabled]="uploadingPhoto"
                   (fileSelected)="onArtistPhotoSelected($event)">
                 </app-file-upload>

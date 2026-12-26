@@ -5,7 +5,7 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { BrandService } from '../../services/brand.service';
 import { AuthService } from '../../services/auth.service';
-import { WorkspaceService, WorkspaceType } from '../../services/workspace.service';
+import { WorkspaceService } from '../../services/workspace.service';
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { environment } from '../../../environments/environment';
 
@@ -220,60 +220,11 @@ export class LoginComponent implements OnInit {
   }
 
   private navigateToDefaultPage(isAdmin: boolean): void {
-    const page = this.getDefaultPageForWorkspace(isAdmin);
+    const page = this.workspaceService.resolveDefaultPage(isAdmin);
     if (page === '/domain-not-found') {
       this.router.navigate([page], { queryParams: { reason: 'no-workspace' } });
     } else {
       this.router.navigate([page]);
-    }
-  }
-
-  private getDefaultPageForWorkspace(isAdmin: boolean = false): string {
-    // Non-admin users with event or press campaign access are allowed in the campaigns workspace
-    const hasCampaignsAccess = this.authService.hasCampaignsAccess();
-
-    // If the stored workspace requires admin access but the user isn't admin (and has no campaigns access), reset to music
-    const strictlyAdminWorkspaces: WorkspaceType[] = ['labels', 'admin'];
-    const campaignsRequiresAdmin = !hasCampaignsAccess;
-    const blockedFromCampaigns = !isAdmin && campaignsRequiresAdmin && this.workspaceService.currentWorkspace === 'campaigns';
-    if (!isAdmin && (strictlyAdminWorkspaces.includes(this.workspaceService.currentWorkspace) || blockedFromCampaigns)) {
-      this.workspaceService.setWorkspace('music');
-    }
-
-    // If collaborator-only user (no music workspace needed), default them to campaigns
-    if (!isAdmin && hasCampaignsAccess) {
-      const settings = this.brandService.getCurrentBrandSettings();
-      if (settings?.feature_music_workspace === false || this.workspaceService.currentWorkspace === 'campaigns') {
-        return this.workspaceService.getWorkspaceLandingUrl('campaigns');
-      }
-    }
-
-    const settings = this.brandService.getCurrentBrandSettings();
-
-    // For non-admin users, check if the music workspace is enabled
-    if (!isAdmin && settings?.feature_music_workspace === false) {
-      return '/domain-not-found';
-    }
-
-    // If the current workspace is music but music is disabled, switch to the first available workspace
-    if (this.workspaceService.currentWorkspace === 'music' && settings?.feature_music_workspace === false) {
-      const availableWorkspaces = this.workspaceService.getAvailableWorkspaces(isAdmin);
-      if (availableWorkspaces.length > 0) {
-        this.workspaceService.setWorkspace(availableWorkspaces[0]);
-      }
-    }
-
-    switch (this.workspaceService.currentWorkspace) {
-      case 'music':
-        return '/dashboard';
-      case 'campaigns':
-        return '/campaigns/dashboard';
-      case 'labels':
-        return '/labels/dashboard';
-      case 'admin':
-        return '/admin/users';
-      default:
-        return '/dashboard';
     }
   }
 }

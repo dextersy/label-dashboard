@@ -14,7 +14,6 @@ import { downloadQRCode } from '../../utils/qr-utils';
 import { FloatingActionBarComponent } from '../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { HasUnsavedChanges } from '../../guards/unsaved-changes.guard';
-import { FundraiserAccessTabComponent } from './components/fundraiser-access-tab/fundraiser-access-tab.component';
 
 @Component({
   selector: 'app-fundraiser-form',
@@ -27,7 +26,6 @@ import { FundraiserAccessTabComponent } from './components/fundraiser-access-tab
     QuillModule,
     FloatingActionBarComponent,
     IconComponent,
-    FundraiserAccessTabComponent,
   ],
   templateUrl: './fundraiser-form.component.html',
   styleUrl: './fundraiser-form.component.scss'

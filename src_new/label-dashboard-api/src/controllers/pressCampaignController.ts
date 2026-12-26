@@ -20,6 +20,7 @@ import {
 } from '../models';
 import { uploadToS3, deleteFromS3, getS3ObjectStream, headS3Object } from '../utils/s3Service';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { escapeHtml, sanitizeRichText } from '../utils/htmlUtils';
 import { getCollaboratorRoles, PressCampaignRole, PUBLIC_CAMPAIGN_STATUSES } from '../utils/pressCampaignAccess';
 import {
   Document,
@@ -505,7 +506,10 @@ export const updatePressCampaign = async (req: Request, res: Response) => {
     }
 
     if (title !== undefined) campaign.title = title.trim();
-    if (writeup !== undefined) campaign.writeup = writeup || null;
+    if (writeup !== undefined) {
+      // Collaborators may belong to another brand, and the writeup ends up on the owner's WordPress site
+      campaign.writeup = (role === 'owner' ? writeup : sanitizeRichText(String(writeup || ''))) || null;
+    }
     if (campaign_type !== undefined && (campaign_type === 'release' || campaign_type === 'event')) {
       campaign.campaign_type = campaign_type;
     }
@@ -1677,8 +1681,9 @@ export const generateWriteup = async (req: Request, res: Response) => {
       parts.push(`\nAdditional instructions from the user: ${additionalInstructions}`);
     }
 
-    // Determine if the release/event is upcoming or already out
-    let isUpcoming = false;
+    // Determine if the release/event is upcoming or already out. Unknown when no date is linked,
+    // or when linked data is withheld from a collaborator on a Draft.
+    let isUpcoming: boolean | null = null;
     if (enriched.release?.release_date) {
       isUpcoming = new Date(enriched.release.release_date) > new Date();
     } else if (enriched.event?.date_and_time) {
@@ -1694,7 +1699,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 - Mention song titles naturally within prose paragraphs — never as a bullet list.
 - Treat the liner notes/description as a direct quote from the artist or band. Use it (or a meaningful excerpt from it) as an inline quote in the press release, formatted as a natural paragraph (e.g. <p>"Quote here," says <strong>Artist Name</strong>. "Continued quote."</p>). Do NOT fabricate or invent quotes beyond what is provided in the liner notes/description or additional instructions.
 - Do not include a subject line, "FOR IMMEDIATE RELEASE" header, catalog numbers, or any markdown — just the formatted HTML body paragraphs.
-- Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
+- Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming === null ? 'The release or event date is unknown, so the CTA must NOT claim that anything is already out, upcoming or available for pre-save. Invite readers to follow the artist for updates instead.' : isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
 
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) return res.status(500).json({ error: 'AI generation is not configured. Set GROQ_API_KEY.' });
@@ -1791,13 +1796,13 @@ export const publishToWordPress = async (req: Request, res: Response) => {
 
     // Build article content
     const photoHtml = photoUrl
-      ? `<figure class="wp-block-image"><img src="${photoUrl}" alt="${enriched.title}" /></figure>\n`
+      ? `<figure class="wp-block-image"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(enriched.title)}" /></figure>\n`
       : '';
     const content = `${photoHtml}${enriched.writeup || ''}${spotifyBlock}`;
 
     // Create draft post
     const postBody: any = {
-      title: enriched.title,
+      title: enriched.title.replace(/</g, '&lt;'), // titles can contain HTML in WordPress
       content,
       status: 'draft',
     };

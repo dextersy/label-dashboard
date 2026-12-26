@@ -1779,6 +1779,8 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
         is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed,
+        event_access: user.is_admin ? [] : await getEventAccessForUser(user.id),
+        press_campaign_access: user.is_admin ? [] : await getPressCampaignAccessForUser(user.id),
       }
     });
   } catch (error) {
