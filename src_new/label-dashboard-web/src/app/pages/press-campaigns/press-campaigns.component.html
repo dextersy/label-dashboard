@@ -73,6 +73,7 @@
             <span class="status-badge" [class.status-success]="c.status === 'Published'" [class.status-info]="c.status === 'Sent'" [class.status-warning]="c.status === 'Draft'">
               {{ c.status }}
             </span>
+            <span *ngIf="!isOwnerOf(c)" class="status-badge status-secondary">Shared with you</span>
             <span *ngIf="c.createdAt" class="campaign-row__date">{{ c.createdAt | date:'mediumDate' }}</span>
           </div>
 
@@ -382,7 +383,7 @@
 
       <div class="modal-header">
         <div class="modal-title">
-          <div class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-muted tw-mb-0.5">Manage Campaign</div>
+          <div class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-muted tw-mb-0.5">{{ !detailCampaign || canEditDetail ? 'Manage Campaign' : 'View Campaign' }}</div>
           <h5 class="tw-mb-0">{{ detailCampaign?.title || '&nbsp;' }}</h5>
         </div>
         <button type="button" class="btn-close" (click)="closeDetailModal()"></button>
@@ -397,8 +398,34 @@
 
         <ng-container *ngIf="!loadingDetail && detailCampaign">
 
+          <!-- Modal tab navigation -->
+          <div *ngIf="isOwner" class="tw-mb-4 tw-flex tw-justify-center">
+            <div class="sub-tab-toggle" role="group" aria-label="Campaign detail tabs">
+              <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="detailActiveTab === 'details'" (click)="detailActiveTab = 'details'">
+                <app-icon name="file-text" />Details
+              </button>
+              <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="detailActiveTab === 'collaborators'" (click)="detailActiveTab = 'collaborators'">
+                <app-icon name="users" />Collaborators
+              </button>
+            </div>
+          </div>
+
+          <!-- Collaborators tab -->
+          <div *ngIf="isOwner && detailActiveTab === 'collaborators'">
+            <app-press-campaign-access-tab
+              [selectedCampaign]="detailCampaign"
+              [isAdmin]="true">
+            </app-press-campaign-access-tab>
+          </div>
+
+          <ng-container *ngIf="detailActiveTab === 'details'">
+
           <!-- Draft info box -->
-          <div *ngIf="detailCampaign.status === 'Draft'" class="alert alert-warning tw-mb-4">
+          <div *ngIf="isWithheldDraft(detailCampaign)" class="alert alert-info tw-flex tw-items-start tw-gap-2 tw-mb-4 tw-text-sm">
+            <app-icon name="info" class="tw-flex-shrink-0 tw-mt-0.5" />
+            <span>This campaign is still in <strong>Draft</strong> mode. Details of the linked {{ isEventCampaign ? 'event' : 'release' }}, the public page and the .docx download will be available once the owner publishes it.</span>
+          </div>
+          <div *ngIf="isOwner && detailCampaign.status === 'Draft'" class="alert alert-warning tw-mb-4">
             <div class="tw-flex tw-items-start tw-gap-2">
               <app-icon name="info" class="tw-flex-shrink-0 tw-mt-0.5" />
               <div class="tw-flex-1">
@@ -432,7 +459,7 @@
               <app-icon *ngIf="downloadingWord" name="spinner" class="tw-animate-spin" />
               <span class="tw-hidden sm:tw-inline">Download .docx</span>
             </button>
-            <button type="button" class="btn-sm btn-ghost tw-flex-shrink-0"
+            <button *ngIf="isOwner" type="button" class="btn-sm btn-ghost tw-flex-shrink-0"
                     [disabled]="!wordpressEnabled || publishingToWordPress"
                     (click)="publishToWordPress()"
                     [title]="wordpressEnabled ? 'Create a draft post on WordPress' : 'Connect WordPress in Integrations Settings'">
@@ -440,7 +467,7 @@
               <app-icon *ngIf="publishingToWordPress" name="spinner" class="tw-animate-spin" />
               <span class="tw-hidden sm:tw-inline">Publish to WordPress</span>
             </button>
-            <a *ngIf="!wordpressEnabled" routerLink="/admin/integrations" class="tw-text-xs tw-text-muted tw-underline tw-flex-shrink-0 tw-self-center">Connect</a>
+            <a *ngIf="isOwner && !wordpressEnabled" routerLink="/admin/integrations" class="tw-text-xs tw-text-muted tw-underline tw-flex-shrink-0 tw-self-center">Connect</a>
           </div>
 
           <!-- ===== CAMPAIGN DETAILS SECTION ===== -->
@@ -448,8 +475,8 @@
 
             <h6 class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-3">Campaign Details</h6>
 
-            <!-- Static view with per-field edit icons (Published / Sent) -->
-            <ng-container *ngIf="!isDraftCampaign">
+            <!-- Static view with per-field edit icons (Published / Sent, and always for collaborators) -->
+            <ng-container *ngIf="!isDraftCampaign || !isOwner">
               <div class="tw-space-y-4">
 
                 <!-- Title -->
@@ -457,7 +484,7 @@
                   <p class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-400 tw-mb-1">Title</p>
                   <div *ngIf="editingField !== 'title'" class="tw-flex tw-items-center tw-gap-1">
                     <span class="tw-text-[13px] tw-text-gray-800">{{ detailCampaign.title }}</span>
-                    <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('title')" title="Edit">
+                    <button *ngIf="canEditDetail" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('title')" title="Edit">
                       <app-icon name="edit" iconOnly />
                     </button>
                   </div>
@@ -477,7 +504,7 @@
                   <p class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-400 tw-mb-1">Status</p>
                   <div *ngIf="editingField !== 'status'" class="tw-flex tw-items-center tw-gap-1">
                     <span class="status-badge" [class.status-success]="detailCampaign.status === 'Published'" [class.status-info]="detailCampaign.status === 'Sent'" [class.status-warning]="detailCampaign.status === 'Draft'">{{ detailCampaign.status }}</span>
-                    <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('status')" title="Edit">
+                    <button *ngIf="isOwner" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('status')" title="Edit">
                       <app-icon name="edit" iconOnly />
                     </button>
                   </div>
@@ -496,14 +523,14 @@
                   </div>
                 </div>
 
-                <!-- Linked Release / Event -->
-                <div>
+                <!-- Linked Release / Event (withheld from collaborators while Draft) -->
+                <div *ngIf="!isWithheldDraft(detailCampaign)">
                   <p class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-400 tw-mb-1">
                     Linked {{ detailCampaign.campaign_type === 'event' ? 'Event' : 'Release' }}
                   </p>
                   <div *ngIf="editingField !== 'linked'" class="tw-flex tw-items-center tw-gap-1">
                     <span class="tw-text-[13px] tw-text-gray-800">{{ detailCampaign.release?.title || detailCampaign.event?.title || '—' }}</span>
-                    <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('linked')" title="Edit">
+                    <button *ngIf="isOwner" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('linked')" title="Edit">
                       <app-icon name="edit" iconOnly />
                     </button>
                   </div>
@@ -566,15 +593,16 @@
                 </div>
 
                 <!-- Press Release Writeup -->
-                <div *ngIf="detailCampaign.writeup || editingField === 'writeup'">
+                <div *ngIf="detailCampaign.writeup || editingField === 'writeup' || (!isOwner && canEditDetail)">
                   <p class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-400 tw-mb-1">Press Release Writeup</p>
                   <ng-container *ngIf="editingField !== 'writeup'">
-                    <div [class.tw-line-clamp-3]="!writeupExpanded" class="tw-text-gray-700 writeup-content" [innerHTML]="detailCampaign.writeup"></div>
+                    <p *ngIf="!detailCampaign.writeup" class="tw-text-sm tw-text-muted tw-mb-0">No writeup yet.</p>
+                    <div *ngIf="detailCampaign.writeup" [class.tw-line-clamp-3]="!writeupExpanded" class="tw-text-gray-700 writeup-content" [innerHTML]="detailCampaign.writeup"></div>
                     <div class="tw-flex tw-items-center tw-gap-3 tw-mt-1">
-                      <button type="button" class="tw-text-xs tw-text-blue-500 hover:tw-text-blue-700" (click)="writeupExpanded = !writeupExpanded">
+                      <button *ngIf="detailCampaign.writeup" type="button" class="tw-text-xs tw-text-blue-500 hover:tw-text-blue-700" (click)="writeupExpanded = !writeupExpanded">
                         {{ writeupExpanded ? 'View less' : 'View more' }}
                       </button>
-                      <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('writeup')" title="Edit">
+                      <button *ngIf="canEditDetail" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditingField('writeup')" title="Edit">
                         <app-icon name="edit" iconOnly />
                       </button>
                     </div>
@@ -631,8 +659,8 @@
               </div>
             </ng-container>
 
-            <!-- Editable form (Draft always) -->
-            <ng-container *ngIf="isDraftCampaign">
+            <!-- Editable form (Draft, owner only) -->
+            <ng-container *ngIf="isDraftCampaign && isOwner">
 
               <div class="tw-mb-3">
                 <label for="detailTitle" class="tw-label">Title <span class="tw-text-danger">*</span></label>
@@ -829,6 +857,8 @@
 
           </div><!-- /Campaign Details section -->
 
+          <!-- Collaborators only see these sections when the public press kit has something in them -->
+          <ng-container *ngIf="isOwner || effectiveCoverArt">
           <hr class="tw-my-4" />
 
           <!-- Cover Art -->
@@ -844,6 +874,9 @@
             </p>
           </div>
 
+          </ng-container>
+
+          <ng-container *ngIf="isOwner || releaseSongsWithAudio.length > 0">
           <hr class="tw-my-4" />
 
           <!-- Audio Files -->
@@ -855,7 +888,7 @@
                 <div class="tw-flex-1 tw-min-w-0">
                   <p class="tw-mb-0 tw-text-sm tw-font-medium tw-truncate">{{ song.title }}</p>
                   <audio controls class="tw-w-full tw-mt-1" style="height:32px;">
-                    <source [src]="song.audio_file_mp3" type="audio/mpeg" />
+                    <source [src]="getSongSrc(song)" type="audio/mpeg" />
                   </audio>
                 </div>
               </div>
@@ -864,6 +897,8 @@
               <p class="tw-text-sm tw-text-muted tw-mb-0">No audio files found on the linked release's tracks.</p>
             </ng-template>
           </div>
+
+          </ng-container>
 
           <!-- Release artist profile photos (release campaigns only) -->
           <ng-container *ngIf="!isEventCampaign && getReleaseArtistPhotos(detailCampaign).length > 0">
@@ -909,7 +944,7 @@
               <div *ngFor="let photo of detailCampaign.artistPhotos" class="tw-relative tw-group">
                 <img [src]="photo.path" class="rounded tw-w-full tw-object-cover" style="height:100px;" />
                 <div class="tw-absolute tw-inset-0 tw-bg-black tw-bg-opacity-40 tw-opacity-0 group-hover:tw-opacity-100 tw-transition-opacity tw-rounded tw-flex tw-items-center tw-justify-center">
-                  <button type="button" class="btn-sm btn-danger" (click)="deleteArtistPhoto(photo.id)">
+                  <button *ngIf="canEditDetail" type="button" class="btn-sm btn-danger" (click)="deleteArtistPhoto(photo.id)">
                     <app-icon name="trash" [iconOnly]="true" />
                   </button>
                 </div>
@@ -923,7 +958,7 @@
             </div>
 
             <!-- Upload photo -->
-            <div class="tw-flex tw-gap-2 tw-items-end">
+            <div *ngIf="canEditDetail" class="tw-flex tw-gap-2 tw-items-end">
               <div class="tw-flex-1">
                 <label class="tw-label">Photo caption (optional)</label>
                 <input type="text" class="tw-input" [(ngModel)]="photoLabelInput" placeholder="e.g. Live at the studio" />
@@ -971,7 +1006,7 @@
                 <span class="tw-text-sm tw-font-medium">{{ link.label }}</span>
                 <a [href]="link.url" target="_blank" class="tw-block tw-text-xs tw-text-muted tw-truncate">{{ link.url }}</a>
               </div>
-              <button type="button" class="btn-sm btn-ghost tw-text-danger tw-flex-shrink-0" (click)="deleteLink(link.id)">
+              <button *ngIf="canEditDetail" type="button" class="btn-sm btn-ghost tw-text-danger tw-flex-shrink-0" (click)="deleteLink(link.id)">
                 <app-icon name="trash" [iconOnly]="true" />
               </button>
             </div>
@@ -983,7 +1018,7 @@
           </div>
 
           <!-- Add link -->
-          <div class="tw-flex tw-gap-2 tw-items-end">
+          <div *ngIf="canEditDetail" class="tw-flex tw-gap-2 tw-items-end">
             <div class="tw-flex-1">
               <label class="tw-label">Label</label>
               <input type="text" class="tw-input" [(ngModel)]="newLinkLabel" placeholder="e.g. Spotify" />
@@ -1004,12 +1039,13 @@
             </div>
           </div>
 
-        </ng-container>
+        </ng-container><!-- /detailActiveTab === 'details' -->
+        </ng-container><!-- /!loadingDetail && detailCampaign -->
       </div><!-- /modal-body -->
 
       <div class="modal-footer">
         <button type="button" class="btn-secondary" (click)="closeDetailModal()">Close</button>
-        <button *ngIf="isDraftCampaign" type="button" class="btn-primary"
+        <button *ngIf="isDraftCampaign && isOwner" type="button" class="btn-primary"
           (click)="saveCampaignDetails()" [disabled]="saving || !campaignForm.title.trim()">
           <app-icon name="spinner" class="tw-mr-2 tw-animate-spin" *ngIf="saving" />
           Save Changes

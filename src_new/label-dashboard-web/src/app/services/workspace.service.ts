@@ -72,8 +72,8 @@ export class WorkspaceService {
         workspaces.push('campaigns');
       }
       workspaces.push('labels');
-    } else if (this.authService.hasEventAccess()) {
-      // Non-admin users with event access get the campaigns workspace (events only)
+    } else if (this.authService.hasCampaignsAccess()) {
+      // Non-admin collaborators get the campaigns workspace (limited to the sections shared with them)
       workspaces.push('campaigns');
     }
 
@@ -88,7 +88,11 @@ export class WorkspaceService {
     switch (workspace) {
       case 'music': return '/dashboard';
       case 'merch': return '/merch/products';
-      case 'campaigns': return this.authService.isAdmin() ? '/campaigns/dashboard' : '/campaigns/events/tickets';
+      case 'campaigns': 
+        if (this.authService.isAdmin()) return '/campaigns/dashboard';
+        return !this.authService.hasEventAccess() && this.authService.hasPressCampaignAccess()
+          ? '/campaigns/press'
+          : '/campaigns/events/tickets';
       case 'labels': {
         const settings = this.brandService.getCurrentBrandSettings();
         return settings?.feature_music_workspace !== false ? '/labels/dashboard' : '/labels/earnings';
@@ -111,8 +115,8 @@ export class WorkspaceService {
       return stored as WorkspaceType;
     }
 
-    // Default to campaigns for event-only collaborators (no stored preference yet)
-    if (this.authService.hasEventAccess() && !this.authService.isAdmin()) {
+    // Default to campaigns for campaign collaborators (no stored preference yet)
+    if (this.authService.hasCampaignsAccess() && !this.authService.isAdmin()) {
       return 'campaigns';
     }
 

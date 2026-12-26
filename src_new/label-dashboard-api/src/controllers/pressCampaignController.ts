@@ -20,6 +20,7 @@ import {
 } from '../models';
 import { uploadToS3, deleteFromS3, getS3ObjectStream, headS3Object } from '../utils/s3Service';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { getCollaboratorRoles, PressCampaignRole, PUBLIC_CAMPAIGN_STATUSES } from '../utils/pressCampaignAccess';
 import {
   Document,
   Packer,
@@ -290,11 +291,40 @@ async function enrichCampaign(campaign: any): Promise<any> {
   return plain;
 }
 
+/** The public press kit payload: an enriched campaign minus internal fields. */
+function toPublicCampaign(enriched: any): any {
+  const { brand_id, created_by, creator, ...publicFields } = enriched;
+  return publicFields;
+}
+
+/**
+ * What a collaborator may see of a campaign (plain or enriched object).
+ *
+ * Collaborators have access to the campaign, NOT to the release/event/artist linked to it, so
+ * linked data is limited to what the public press kit exposes. While the campaign is a Draft
+ * there is no public press kit, so all linked data is withheld.
+ */
+function toCollaboratorCampaign(plain: any, role: PressCampaignRole): any {
+  const view = { ...toPublicCampaign(plain), user_role: role };
+  if (!PUBLIC_CAMPAIGN_STATUSES.includes(plain.status)) {
+    for (const key of ['release', 'event', 'artist', 'release_id', 'event_id', 'artist_id']) delete view[key];
+  }
+  return view;
+}
+
+/** Enrich a campaign with only the linked data the given role is allowed to see. */
+async function enrichCampaignForRole(campaign: any, role: PressCampaignRole): Promise<any> {
+  if (role === 'owner') return { ...(await enrichCampaign(campaign)), user_role: role };
+  const isPublic = PUBLIC_CAMPAIGN_STATUSES.includes(campaign.status);
+  return toCollaboratorCampaign(isPublic ? await enrichCampaign(campaign) : campaign.toJSON(), role);
+}
+
 // --- CRUD Endpoints ---
 
 export const getPressCampaigns = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const user = (req as any).user;
+    const brandId = user.brand_id;
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
     const offset = (page - 1) * limit;
@@ -307,7 +337,12 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
     const sortField = allowedSortFields[req.query.sort_field as string] || 'createdAt';
     const sortOrder = req.query.sort_order === 'ASC' ? 'ASC' : 'DESC';
 
-    const where: any = { brand_id: brandId };
+    // Admins see their brand's campaigns plus shared ones; everyone else only what was shared with them
+    const collaboratorRoles = await getCollaboratorRoles(user);
+    const sharedIds = [...collaboratorRoles.keys()];
+    const where: any = user.is_admin
+      ? { [Op.or]: [{ brand_id: brandId }, { id: { [Op.in]: sharedIds } }] }
+      : { id: { [Op.in]: sharedIds } };
 
     if (req.query.title) {
       where.title = { [Op.like]: `%${escapeLikeWildcards(req.query.title as string)}%` };
@@ -319,7 +354,7 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
     const { count, rows } = await PressCampaign.findAndCountAll({
       where,
       include: [
-        { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo'] },
+        { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo', 'epk_template'] },
         { model: Release, as: 'release', attributes: ['id', 'title', 'cover_art'] },
         { model: Event, as: 'event', attributes: ['id', 'title', 'date_and_time', 'venue', 'poster_url'] },
         { model: User, as: 'creator', attributes: ['id', 'first_name', 'last_name', 'username'] },
@@ -332,8 +367,16 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
       distinct: true,
     });
 
+    const campaigns = rows.map(row => {
+      const plain: any = row.toJSON();
+      if (user.is_admin && plain.brand_id === brandId) return { ...plain, user_role: 'owner' };
+      // The public press kit omits artists whose EPK is disabled (see enrichCampaign)
+      if (!plain.artist?.epk_template) plain.artist = null;
+      return toCollaboratorCampaign(plain, collaboratorRoles.get(plain.id) ?? 'viewer');
+    });
+
     res.json({
-      campaigns: rows,
+      campaigns,
       pagination: {
         page,
         totalPages: Math.ceil(count / limit),
@@ -349,7 +392,7 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
 
 export const getPressCampaign = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({
@@ -365,7 +408,7 @@ export const getPressCampaign = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Press campaign not found' });
     }
 
-    const enriched = await enrichCampaign(campaign);
+    const enriched = await enrichCampaignForRole(campaign, (req as any).campaignRole);
     res.json({ campaign: enriched });
   } catch (error: any) {
     console.error('Error fetching press campaign:', error);
@@ -445,9 +488,16 @@ export const createPressCampaign = async (req: Request, res: Response) => {
 
 export const updatePressCampaign = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
     const { title, writeup, campaign_type, release_id, artist_id, event_id, status } = req.body;
+    const role: PressCampaignRole = (req as any).campaignRole;
+
+    // Collaborators may edit the write-up, but not what the campaign is linked to. Status is also
+    // owner-only: publishing exposes the linked release/event on the public press kit.
+    if (role !== 'owner' && [campaign_type, release_id, artist_id, event_id, status].some(v => v !== undefined)) {
+      return res.status(403).json({ error: 'Only the campaign owner can change its status or linked items' });
+    }
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
     if (!campaign) {
@@ -493,7 +543,7 @@ export const updatePressCampaign = async (req: Request, res: Response) => {
 
     await campaign.save();
 
-    const enriched = await enrichCampaign(campaign);
+    const enriched = await enrichCampaignForRole(campaign, role);
     res.json({ campaign: enriched });
   } catch (error: any) {
     console.error('Error updating press campaign:', error);
@@ -503,7 +553,7 @@ export const updatePressCampaign = async (req: Request, res: Response) => {
 
 export const deletePressCampaign = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({
@@ -556,7 +606,7 @@ export const deletePressCampaign = async (req: Request, res: Response) => {
 
 export const uploadCoverArt = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -609,7 +659,7 @@ export const uploadCoverArt = async (req: Request, res: Response) => {
 
 export const uploadMp3 = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -666,7 +716,7 @@ export const uploadMp3 = async (req: Request, res: Response) => {
 
 export const uploadArtistPhoto = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -720,7 +770,7 @@ export const uploadArtistPhoto = async (req: Request, res: Response) => {
 
 export const deleteArtistPhoto = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, photoId } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -752,7 +802,7 @@ export const deleteArtistPhoto = async (req: Request, res: Response) => {
 
 export const updateArtistPhotoLabel = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, photoId } = req.params;
     const { label } = req.body;
 
@@ -780,7 +830,7 @@ export const updateArtistPhotoLabel = async (req: Request, res: Response) => {
 
 export const reorderArtistPhotos = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
     const { order } = req.body; // Array of photo IDs in desired order
 
@@ -818,7 +868,7 @@ export const reorderArtistPhotos = async (req: Request, res: Response) => {
 
 export const addCampaignLink = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
     const { label, url } = req.body;
 
@@ -850,7 +900,7 @@ export const addCampaignLink = async (req: Request, res: Response) => {
 
 export const updateCampaignLink = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, linkId } = req.params;
     const { label, url } = req.body;
 
@@ -874,7 +924,7 @@ export const updateCampaignLink = async (req: Request, res: Response) => {
 
 export const deleteCampaignLink = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, linkId } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -898,7 +948,7 @@ export const getPublicCampaign = async (req: Request, res: Response) => {
     const { slug } = req.params;
 
     const campaign = await PressCampaign.findOne({
-      where: { public_slug: slug, status: ['Published', 'Sent'] },
+      where: { public_slug: slug, status: PUBLIC_CAMPAIGN_STATUSES },
       include: [
         { model: PressCampaignArtistPhoto, as: 'artistPhotos', order: [['sort_order', 'ASC']] as any },
         { model: PressCampaignLink, as: 'links', attributes: ['id', 'label', 'url', 'sort_order'], order: [['sort_order', 'ASC']] as any },
@@ -911,12 +961,7 @@ export const getPublicCampaign = async (req: Request, res: Response) => {
 
     const enriched = await enrichCampaign(campaign);
 
-    // Remove internal fields for public response
-    delete enriched.brand_id;
-    delete enriched.created_by;
-    delete enriched.creator;
-
-    res.json({ campaign: enriched });
+    res.json({ campaign: toPublicCampaign(enriched) });
   } catch (error: any) {
     console.error('Error fetching public press campaign:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -968,7 +1013,7 @@ export const proxyDownload = async (req: Request, res: Response) => {
 
     // Validate the campaign exists and is published or sent
     const campaign = await PressCampaign.findOne({
-      where: { public_slug: slug, status: ['Published', 'Sent'] },
+      where: { public_slug: slug, status: PUBLIC_CAMPAIGN_STATUSES },
       include: [{ model: PressCampaignArtistPhoto, as: 'artistPhotos' }],
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
@@ -1051,7 +1096,7 @@ export const downloadArtistPhotosZip = async (req: Request, res: Response) => {
     const { slug } = req.params;
 
     const campaign = await PressCampaign.findOne({
-      where: { public_slug: slug, status: ['Published', 'Sent'] },
+      where: { public_slug: slug, status: PUBLIC_CAMPAIGN_STATUSES },
       include: [{ model: PressCampaignArtistPhoto, as: 'artistPhotos', order: [['sort_order', 'ASC']] as any }],
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
@@ -1150,7 +1195,7 @@ async function fetchImageBuffer(url: string): Promise<{ data: Buffer; type: 'png
 
 export const downloadWordDoc = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const [campaign, brand] = await Promise.all([
@@ -1169,7 +1214,12 @@ export const downloadWordDoc = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Press campaign not found' });
     }
 
-    const enriched = await enrichCampaign(campaign);
+    const role: PressCampaignRole = (req as any).campaignRole;
+    if (role !== 'owner' && !PUBLIC_CAMPAIGN_STATUSES.includes(campaign.status)) {
+      return res.status(403).json({ error: 'The press release can be downloaded once the campaign is published' });
+    }
+
+    const enriched = await enrichCampaignForRole(campaign, role);
 
     const coverArtUrl = enriched.release?.cover_art || enriched.event?.poster_url || null;
     const releaseSongs: any[] = (enriched.release?.songs || [])
@@ -1567,14 +1617,14 @@ const TONE_INSTRUCTIONS: Record<string, string> = {
 
 export const generateWriteup = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const id = parseInt(req.params.id as string);
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid campaign ID' });
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
     if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
 
-    const enriched = await enrichCampaign(campaign);
+    const enriched = await enrichCampaignForRole(campaign, (req as any).campaignRole);
 
     const tone = (req.body.tone || '').toString().toLowerCase();
     const toneInstruction = TONE_INSTRUCTIONS[tone] || '';
@@ -1666,7 +1716,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
 export const publishToWordPress = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const id = parseInt(req.params.id as string, 10);
 
     // Load campaign with photos and release
