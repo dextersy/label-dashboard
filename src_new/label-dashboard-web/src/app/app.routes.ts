@@ -127,8 +127,8 @@ export const routes: Routes = [
   // Sync Licensing (admin only, not artist-specific)
   { path: 'campaigns/sync-licensing', component: SyncLicensingComponent, canActivate: [adminGuard] },
 
-  // Press Campaigns (admin only)
-  { path: 'campaigns/press', component: PressCampaignsComponent, canActivate: [adminGuard] },
+  // Press Campaigns (admins + invited collaborators)
+  { path: 'campaigns/press', component: PressCampaignsComponent, canActivate: [campaignsAccessGuard] },
   { path: 'team', component: ArtistComponent, canActivate: [authGuard, artistSelectedGuard], data: { tab: 'team' } },
   { 
     path: 'financial', 

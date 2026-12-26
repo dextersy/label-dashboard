@@ -229,22 +229,22 @@ export class LoginComponent implements OnInit {
   }
 
   private getDefaultPageForWorkspace(isAdmin: boolean = false): string {
-    // Non-admin users with event access are allowed in the campaigns workspace
-    const hasEventAccess = this.authService.hasEventAccess();
+    // Non-admin users with event or press campaign access are allowed in the campaigns workspace
+    const hasCampaignsAccess = this.authService.hasCampaignsAccess();
 
-    // If the stored workspace requires admin access but the user isn't admin (and has no event access), reset to music
+    // If the stored workspace requires admin access but the user isn't admin (and has no campaigns access), reset to music
     const strictlyAdminWorkspaces: WorkspaceType[] = ['labels', 'admin'];
-    const campaignsRequiresAdmin = !hasEventAccess;
+    const campaignsRequiresAdmin = !hasCampaignsAccess;
     const blockedFromCampaigns = !isAdmin && campaignsRequiresAdmin && this.workspaceService.currentWorkspace === 'campaigns';
     if (!isAdmin && (strictlyAdminWorkspaces.includes(this.workspaceService.currentWorkspace) || blockedFromCampaigns)) {
       this.workspaceService.setWorkspace('music');
     }
 
-    // If event-only user (no music workspace needed), default them to campaigns
-    if (!isAdmin && hasEventAccess) {
+    // If collaborator-only user (no music workspace needed), default them to campaigns
+    if (!isAdmin && hasCampaignsAccess) {
       const settings = this.brandService.getCurrentBrandSettings();
       if (settings?.feature_music_workspace === false || this.workspaceService.currentWorkspace === 'campaigns') {
-        return '/campaigns/events/tickets';
+        return this.workspaceService.getWorkspaceLandingUrl('campaigns');
       }
     }
 

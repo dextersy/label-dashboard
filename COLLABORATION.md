@@ -62,3 +62,14 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 
 - User invite: `/[entity]-invite?hash=...`
 - Brand collab invite: `/[entity]-brand-collab-invite?hash=...`
+
+## Press Campaigns: What Collaborators Can See
+
+Access to a campaign does **not** grant access to its linked release, event or artist.
+
+- **Rule**: linked data shown to a collaborator = what the public press kit (`GET /press-campaigns/public/:slug`) exposes. `toPublicCampaign()` in `pressCampaignController.ts` builds both payloads. Anything not public is hidden; do not add new public endpoints for this.
+- **Drafts** have no public press kit, so all linked data (including IDs, and the AI writeup prompt) is withheld. Collaborators still see the campaign's own title, writeup, photos and links.
+- **Owner-only**: status, linked items, delete, WordPress, collaborator management. Status must stay owner-only: publishing a draft would expose the withheld data on the public page.
+- **Managers** can edit title, writeup, photos, links and use AI drafting. **Viewers** are read-only.
+- Every `/:id` route goes through `requirePressCampaignRole(minRole)` (`utils/pressCampaignAccess.ts`). Handlers use `req.campaignBrandId` (owning brand), never `req.user.brand_id`, for lookups, storage limits and S3 keys.
+- Non-admin users reach `/campaigns/press` via `press_campaign_access` on `/auth/me`; `campaignsAccessGuard`, sidebar, login redirect and `WorkspaceService` all read it.

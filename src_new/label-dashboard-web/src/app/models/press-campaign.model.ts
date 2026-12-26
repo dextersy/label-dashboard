@@ -71,7 +71,9 @@ export interface PressCampaignEvent {
 
 export interface PressCampaign {
   id: number;
-  brand_id: number;
+  /** Caller's role. Omitted fields below are withheld from non-owners. */
+  user_role?: 'owner' | 'manager' | 'viewer';
+  brand_id?: number;
   title: string;
   writeup?: string;
   campaign_type: 'release' | 'event';
@@ -82,7 +84,7 @@ export interface PressCampaign {
   mp3_file?: string;
   public_slug: string;
   status: 'Draft' | 'Published' | 'Sent';
-  created_by: number;
+  created_by?: number;
   createdAt?: string;
   updatedAt?: string;
   artist?: PressCampaignArtist;

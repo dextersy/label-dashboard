@@ -13,6 +13,7 @@ import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.componen
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-page-nav/in-page-nav.component';
 import { BrandService, BrandSettings } from '../../services/brand.service';
+import { AuthService } from '../../services/auth.service';
 import { AdminService } from '../../services/admin.service';
 import { NotificationService } from '../../services/notification.service';
 import { PlanLimitService } from '../../services/plan-limit.service';
@@ -128,7 +129,10 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
         const typeBadge = c.campaign_type === 'event'
           ? `<span class="status-badge status-info tw-mr-1">Event</span>`
           : `<span class="status-badge status-secondary tw-mr-1">Release</span>`;
-        return this.sanitizer.bypassSecurityTrustHtml(`<span style="display:inline-flex;align-items:center;gap:10px;">${avatar}<span><strong>${this.escapeHtml(c.title)}</strong> ${typeBadge}</span></span>`);
+        const sharedBadge = this.isOwnerOf(c)
+          ? ''
+          : `<span class="status-badge status-secondary">Shared with you</span>`;
+        return this.sanitizer.bypassSecurityTrustHtml(`<span style="display:inline-flex;align-items:center;gap:10px;">${avatar}<span><strong>${this.escapeHtml(c.title)}</strong> ${typeBadge}${sharedBadge}</span></span>`);
       },
     },
     {
@@ -184,30 +188,31 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
 
   readonly actions: TableAction[] = [
     { icon: 'edit', label: 'Manage Campaign', primary: true, handler: (c: PressCampaign) => this.openDetailModal(c) },
-    { icon: 'file', label: 'Download Press Release (.docx)', handler: (c: PressCampaign) => this.downloadWord(c) },
-    { icon: 'link', label: 'View Public Page', handler: (c: PressCampaign) => this.openPublicPage(c) },
+    { icon: 'file', label: 'Download Press Release (.docx)', hidden: (c: PressCampaign) => this.isWithheldDraft(c), handler: (c: PressCampaign) => this.downloadWord(c) },
+    { icon: 'link', label: 'View Public Page', hidden: (c: PressCampaign) => this.isWithheldDraft(c), handler: (c: PressCampaign) => this.openPublicPage(c) },
     {
       icon: 'check',
       label: 'Publish',
-      hidden: (c: PressCampaign) => c.status !== 'Draft',
+      hidden: (c: PressCampaign) => !this.isOwnerOf(c) || c.status !== 'Draft',
       handler: (c: PressCampaign) => this.updateCampaignStatus(c, 'Published'),
     },
     {
       icon: 'paper-plane',
       label: 'Mark as sent',
-      hidden: (c: PressCampaign) => c.status !== 'Published',
+      hidden: (c: PressCampaign) => !this.isOwnerOf(c) || c.status !== 'Published',
       handler: (c: PressCampaign) => this.updateCampaignStatus(c, 'Sent'),
     },
-    { icon: 'trash', label: 'Delete', type: 'danger', handler: (c: PressCampaign) => this.deleteCampaign(c) },
+    { icon: 'trash', label: 'Delete', type: 'danger', hidden: (c: PressCampaign) => !this.isOwnerOf(c), handler: (c: PressCampaign) => this.deleteCampaign(c) },
   ];
 
   readonly headerActions: HeaderAction[] = [
-    { icon: 'plus', label: 'New Campaign', type: 'primary', handler: () => this.openCreateModal() },
+    { icon: 'plus', label: 'New Campaign', type: 'primary', hidden: () => !this.authService.isAdmin(), handler: () => this.openCreateModal() },
   ];
 
   constructor(
     private pressCampaignService: PressCampaignService,
     private brandService: BrandService,
+    private authService: AuthService,
     private adminService: AdminService,
     private notification: NotificationService,
     private planLimitService: PlanLimitService,
@@ -219,7 +224,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     this.loadCampaigns();
     this.setupSearch();
     this.loadBrandFeatures();
-    this.loadWordPressStatus();
+    if (this.authService.isAdmin()) this.loadWordPressStatus();
     const openId = this.route.snapshot.queryParamMap.get('open');
     if (openId) {
       this.openDetailModal({ id: +openId } as PressCampaign);
@@ -540,6 +545,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
 
   openDetailModal(campaign: PressCampaign): void {
     this.detailCampaign = null;
+    this.detailActiveTab = 'details';
     this.showDetailModal = true;
     this.loadingDetail = true;
     this.editingField = null;
@@ -574,6 +580,32 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     this.detailCampaign = null;
     this.editingField = null;
     this.writeupExpanded = false;
+  }
+
+  // --- Role helpers ---
+  // Collaborators only receive the linked release/event/artist data that the public press kit
+  // exposes, and none of it while the campaign is a Draft. The API enforces all of this.
+
+  isOwnerOf(campaign: PressCampaign): boolean {
+    return campaign.user_role === 'owner';
+  }
+
+  /** A Draft shared with the user: no public press kit yet, so its linked data is withheld */
+  isWithheldDraft(campaign: PressCampaign): boolean {
+    return !this.isOwnerOf(campaign) && campaign.status === 'Draft';
+  }
+
+  get isOwner(): boolean {
+    return this.detailCampaign?.user_role === 'owner';
+  }
+
+  get canEditDetail(): boolean {
+    return this.isOwner || this.detailCampaign?.user_role === 'manager';
+  }
+
+  /** Song files are not directly accessible to collaborators; use the public press kit proxy */
+  getSongSrc(song: any): string {
+    return this.isOwner ? song.audio_file_mp3 : this.pressCampaignService.publicSongUrl(this.detailCampaign!, song);
   }
 
   get isDraftCampaign(): boolean {
@@ -622,9 +654,13 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     if (!this.detailCampaign || !this.campaignForm.title.trim()) return;
     this.saving = true;
     const isEvent = this.campaignForm.campaign_type === 'event';
-    const data = {
+    const content = {
       title: this.campaignForm.title.trim(),
       writeup: this.campaignForm.writeup || undefined,
+    };
+    // Status and linked items are owner-only; the API rejects them from collaborators
+    const data = !this.isOwner ? content : {
+      ...content,
       status: this.campaignForm.status,
       campaign_type: this.campaignForm.campaign_type,
       release_id: isEvent ? null : (this.campaignForm.release_id || null),
@@ -692,7 +728,15 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
         this.loadCampaigns();
         this.planLimitService.refreshStorageInfo();
       },
-      error: (err) => { this.uploadingPhoto = false; if (!this.planLimitService.handleLimitError(err)) this.notification.showError('Failed to upload photo.'); },
+      error: (err) => {
+        this.uploadingPhoto = false;
+        // Storage counts against the owning brand, so an upgrade prompt would be wrong for collaborators
+        if (!this.isOwner) {
+          this.notification.showError(err?.status === 402 ? 'The campaign owner has run out of storage.' : 'Failed to upload photo.');
+          return;
+        }
+        if (!this.planLimitService.handleLimitError(err)) this.notification.showError('Failed to upload photo.');
+      },
     });
   }
 
