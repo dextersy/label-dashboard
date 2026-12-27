@@ -6,7 +6,7 @@
   } @else if (product) {
     <!-- Product Info Card -->
     <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
-      <div class="tw-flex tw-justify-between tw-items-start tw-mb-5">
+      <div class="tw-flex tw-flex-wrap tw-justify-between tw-items-start tw-gap-4 tw-mb-5">
         <div class="tw-flex tw-items-start tw-gap-4">
           @if (product.images?.length) {
             <a [routerLink]="['/merch/products', product.id, 'gallery']" class="tw-flex-shrink-0" title="View gallery">
@@ -26,9 +26,17 @@
           </div>
         </div>
         @if (isAdmin) {
-          <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
-            <app-icon name="pencil" class="tw-mr-1" /> Edit
-          </button>
+          <div class="tw-flex tw-flex-wrap tw-gap-2">
+            <button class="btn btn-sm btn-outline-secondary" routerLink="/merch/sales" [queryParams]="{ add: 'earning', product_id: product.id }">
+              <app-icon name="coins" class="tw-mr-1" /> Add Earning
+            </button>
+            <button class="btn btn-sm btn-outline-secondary" routerLink="/merch/sales" [queryParams]="{ add: 'expense', product_id: product.id }">
+              <app-icon name="receipt" class="tw-mr-1" /> Add Expense
+            </button>
+            <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
+              <app-icon name="pencil" class="tw-mr-1" /> Edit
+            </button>
+          </div>
         }
       </div>
 

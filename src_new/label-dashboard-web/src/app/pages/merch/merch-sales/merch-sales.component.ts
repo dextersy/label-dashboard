@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { forkJoin } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
@@ -13,11 +14,13 @@ import { InPageNavComponent, InPageNavTab } from '../../../components/shared/in-
 import { PaginatedTableComponent, TableColumn, PaginationInfo, SortInfo, HeaderAction } from '../../../components/shared/paginated-table/paginated-table.component';
 import { DateRangeFilterComponent, DateRangeSelection } from '../../../components/shared/date-range-filter/date-range-filter.component';
 import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
+import { ProductAutocompleteComponent } from '../components/product-autocomplete.component';
+import { escapeHtml } from '../../../utils/escape-html';
 
 @Component({
   selector: 'app-merch-sales',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent, InPageNavComponent, PaginatedTableComponent, DateRangeFilterComponent, VinylSpinnerComponent],
+  imports: [CommonModule, FormsModule, IconComponent, BreadcrumbComponent, InPageNavComponent, PaginatedTableComponent, DateRangeFilterComponent, VinylSpinnerComponent, ProductAutocompleteComponent],
   templateUrl: './merch-sales.component.html',
 })
 export class MerchSalesComponent implements OnInit {
@@ -48,7 +51,6 @@ export class MerchSalesComponent implements OnInit {
     calculate_royalties: true,
   };
   selectedProductId: number | null = null;
-  products: any[] = [];
 
   // Expenses
   expenses: any[] = [];
@@ -83,14 +85,41 @@ export class MerchSalesComponent implements OnInit {
     private notificationService: NotificationService,
     private authService: AuthService,
     private sanitizer: DomSanitizer,
+    private route: ActivatedRoute,
+    private router: Router,
   ) {}
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
     this.buildColumns();
     this.buildHeaderActions();
+    this.openFormFromUrl();
     this.loadData();
-    if (this.isAdmin) this.loadProducts();
+  }
+
+  /** `?add=earning|expense&product_id=123` opens that form with the product preselected. */
+  private openFormFromUrl(): void {
+    if (!this.isAdmin) return;
+    const params = this.route.snapshot.queryParamMap;
+    const productId = parseInt(params.get('product_id') ?? '', 10) || null;
+    if (params.get('add') === 'earning') {
+      this.activeSubTab = 'earnings';
+      this.selectedProductId = productId;
+      this.showEarningForm = true;
+    } else if (params.get('add') === 'expense') {
+      this.activeSubTab = 'expenses';
+      this.selectedExpenseProductId = productId;
+      this.showExpenseForm = true;
+    } else {
+      return;
+    }
+    // Drop the params, so a refresh after saving or cancelling doesn't reopen the form
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { add: null, product_id: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   private buildHeaderActions(): void {
@@ -168,7 +197,7 @@ export class MerchSalesComponent implements OnInit {
     const imgs = product.images;
     const src = (imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : null) || this.productPlaceholder;
     return this.sanitizer.bypassSecurityTrustHtml(
-      `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${src}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0">${name}</span>`
+      `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${escapeHtml(src)}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0">${escapeHtml(name)}</span>`
     );
   }
 
@@ -190,12 +219,6 @@ export class MerchSalesComponent implements OnInit {
         this.loading = false;
         this.notificationService.showError('Failed to load sales data');
       },
-    });
-  }
-
-  loadProducts(): void {
-    this.productService.getProducts({ limit: 100 }).subscribe({
-      next: (result) => { this.products = result.products; },
     });
   }
 
@@ -406,9 +429,5 @@ export class MerchSalesComponent implements OnInit {
 
   formatDate(dateString: string): string {
     return new Date(dateString).toLocaleDateString('en-PH');
-  }
-
-  productLabel(p: any): string {
-    return p.sku ? `${p.sku} : ${p.name}` : p.name;
   }
 }
