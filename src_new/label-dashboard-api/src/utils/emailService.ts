@@ -1248,15 +1248,37 @@ export const sendDashboardLinksEmail = async (
     return false;
   }
 
-  const rows = dashboards.map(({ brandName, loginUrl }) => `
+  const font = "font-family: 'DM Sans', Arial, Helvetica, sans-serif;";
+  const rows = dashboards.map(({ brandName, loginUrl }) => {
+    const url = escapeHtml(loginUrl);
+    return `
     <tr>
-      <td style="padding: 16px 0; border-bottom: 1px solid #e5e7eb;">
-        <div style="font-size: 16px; font-weight: bold; color: #0C1F1D;">${escapeHtml(brandName)}</div>
-        <a href="${escapeHtml(loginUrl)}" style="font-size: 14px; color: #017A72; word-break: break-all;">${escapeHtml(loginUrl)}</a>
+      <td style="padding-bottom: 12px;">
+        <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background-color: #0C1F1D; border: 1px solid #2B3B39; border-radius: 12px; border-collapse: separate;" bgcolor="#0C1F1D">
+          <tr>
+            <td style="padding: 18px 12px 18px 18px;">
+              <div style="${font} font-size: 16px; line-height: 22px; font-weight: 700; color: #ffffff; word-break: break-word;">${escapeHtml(brandName)}</div>
+              <a href="${url}" style="${font} font-size: 13px; line-height: 20px; color: #4DBDB6; text-decoration: none; word-break: break-all;">${escapeHtml(new URL(loginUrl).host)}</a>
+            </td>
+            <td width="88" align="right" style="padding: 18px 18px 18px 0;">
+              <table border="0" cellpadding="0" cellspacing="0" role="presentation">
+                <tr>
+                  <td align="center" style="background-color: #017A72; border-radius: 8px;" bgcolor="#017A72">
+                    <a href="${url}" style="display: inline-block; padding: 10px 18px; ${font} font-size: 14px; line-height: 20px; font-weight: 700; color: #ffffff; text-decoration: none; white-space: nowrap;">Open</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
       </td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
 
-  return sendBrandedEmail(email, 'dashboard_links_email', { DASHBOARD_ROWS: rows }, spindlyBrandId);
+  // The logo must load from a public address, so there is no localhost default here
+  const siteUrl = (process.env.SPINDLY_APP_URL || 'https://spindly.app').replace(/\/$/, '');
+
+  return sendBrandedEmail(email, 'dashboard_links_email', { DASHBOARD_ROWS: rows, SITE_URL: siteUrl }, spindlyBrandId);
 };
 
 export const sendWristbandOrderStatusEmail = async (
