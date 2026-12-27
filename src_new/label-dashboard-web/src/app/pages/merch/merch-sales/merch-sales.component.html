@@ -17,13 +17,8 @@
             <form (ngSubmit)="onSubmitEarning()">
               <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 tw-gap-4 tw-mb-4">
                 <div class="sm:tw-col-span-2">
-                  <label class="tw-label">Product</label>
-                  <select class="tw-input" [(ngModel)]="selectedProductId" name="e_product_id" required>
-                    <option [ngValue]="null" disabled>Select a product…</option>
-                    @for (p of products; track p.id) {
-                      <option [ngValue]="p.id">{{ productLabel(p) }}</option>
-                    }
-                  </select>
+                  <label class="tw-label" for="earning-product">Product</label>
+                  <app-product-autocomplete inputId="earning-product" [(productId)]="selectedProductId" />
                 </div>
                 <div>
                   <label class="tw-label">Date Recorded</label>
@@ -98,13 +93,8 @@
             <form (ngSubmit)="onSubmitExpense()">
               <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 tw-gap-4 tw-mb-4">
                 <div class="sm:tw-col-span-2">
-                  <label class="tw-label">Product</label>
-                  <select class="tw-input" [(ngModel)]="selectedExpenseProductId" name="x_product_id" required>
-                    <option [ngValue]="null" disabled>Select a product…</option>
-                    @for (p of products; track p.id) {
-                      <option [ngValue]="p.id">{{ productLabel(p) }}</option>
-                    }
-                  </select>
+                  <label class="tw-label" for="expense-product">Product</label>
+                  <app-product-autocomplete inputId="expense-product" [(productId)]="selectedExpenseProductId" />
                 </div>
                 <div>
                   <label class="tw-label">Date Recorded</label>

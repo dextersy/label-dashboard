@@ -165,6 +165,16 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         handler: (item: Product) => this.router.navigate(['/merch/products', item.id, 'edit']),
       },
       {
+        icon: 'coins',
+        label: 'Add Earning',
+        handler: (item: Product) => this.router.navigate(['/merch/sales'], { queryParams: { add: 'earning', product_id: item.id } }),
+      },
+      {
+        icon: 'receipt',
+        label: 'Add Expense',
+        handler: (item: Product) => this.router.navigate(['/merch/sales'], { queryParams: { add: 'expense', product_id: item.id } }),
+      },
+      {
         icon: 'trash',
         label: 'Delete',
         type: 'danger',
