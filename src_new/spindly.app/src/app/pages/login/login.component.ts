@@ -1,112 +1,173 @@
-import { Component } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 
 interface BrandChoice {
   id: number;
   name: string;
   logo_url: string | null;
-  brand_color: string | null;
 }
 
+const VERIFIER_KEY = 'google_sign_in_verifier';
+
+const GOOGLE_ERRORS: Record<string, string> = {
+  google_account_not_found: 'No dashboard found for that Google account. Try the email your label invited.',
+  google_cancelled: 'Google sign-in was cancelled.',
+  google_unverified_email: 'Your Google account email is not verified.',
+};
+
+const base64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+
+/**
+ * Helps people reach their label's dashboard, either through emailed sign-in links or Google.
+ * Passwords are only ever entered on the dashboard itself.
+ *
+ * Google sign-in returns here with ?code=. The code only works together with the verifier this
+ * browser saved before leaving, so a link sent by someone else can't sign the visitor in.
+ *
+ * Emailed links arrive as #link=. They wait for a click, because mail scanners open links too.
+ */
 @Component({
   selector: 'app-login',
   imports: [FormsModule, RouterLink],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss'
 })
-export class LoginComponent {
-  loginField = '';
-  password = '';
-  loading = false;
-  errorMessage = '';
-  showPassword = false;
+export class LoginComponent implements OnInit {
+  email = '';
 
-  loginState: 'login' | 'brand_selection' = 'login';
-  brandChoices: BrandChoice[] = [];
-  selectionToken = '';
+  state = signal<'form' | 'email_sent' | 'confirm_link' | 'signing_in' | 'pick_label'>('form');
+  loading = signal(false);
+  errorMessage = signal('');
+  brands = signal<BrandChoice[]>([]);
 
-  constructor(private http: HttpClient) {}
+  linkAccount = signal<{ brand_name: string; email: string } | null>(null);
 
-  onSubmit(): void {
-    if (!this.loginField || !this.password) {
-      this.errorMessage = 'Please fill in all fields';
+  private linkToken = '';
+  private code = '';
+  private verifier = '';
+
+  constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router) {}
+
+  ngOnInit(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const code = params.get('code');
+    const error = params.get('error');
+    const link = new URLSearchParams(this.route.snapshot.fragment || '').get('link');
+    if (!code && !error && !link) return;
+
+    // Drop the code or link token from the address bar and browser history
+    this.router.navigate([], { queryParams: {}, replaceUrl: true });
+
+    if (error) {
+      this.errorMessage.set(GOOGLE_ERRORS[error] || 'Google sign-in failed. Please try again.');
       return;
     }
 
-    this.loading = true;
-    this.errorMessage = '';
+    if (link) {
+      this.linkToken = link;
+      this.previewLink();
+      return;
+    }
 
-    this.http.post<any>(`${environment.apiUrl}/auth/login-unified`, {
-      email: this.loginField,
-      password: this.password,
-    }).subscribe({
-      next: (response) => {
-        this.loading = false;
+    this.code = code!;
+    this.verifier = sessionStorage.getItem(VERIFIER_KEY) || '';
+    sessionStorage.removeItem(VERIFIER_KEY);
+    this.loadBrands();
+  }
 
-        if (response.status === 'brand_selection') {
-          this.brandChoices = response.brands;
-          this.selectionToken = response.selection_token;
-          this.loginState = 'brand_selection';
-          return;
-        }
+  findDashboard(): void {
+    this.loading.set(true);
+    this.errorMessage.set('');
 
-        this.redirectAfterLogin(response);
+    this.http.post(`${environment.apiUrl}/auth/spindly/find-dashboard`, { email: this.email }).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.state.set('email_sent');
       },
-      error: (error) => {
-        this.loading = false;
-        if (error.status === 423) {
-          const m = error.error?.error?.match(/(\d+)\s+minutes?/);
-          this.errorMessage = `Account temporarily locked. Please try again in ${m ? m[1] : '2'} minutes.`;
-        } else {
-          this.errorMessage = error.error?.error || 'Invalid username or password';
-          this.password = '';
-        }
+      error: (err) => {
+        this.loading.set(false);
+        this.errorMessage.set(err.error?.error || 'Something went wrong. Please try again.');
       }
     });
+  }
+
+  async googleSignIn(): Promise<void> {
+    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    sessionStorage.setItem(VERIFIER_KEY, verifier);
+    window.location.href = `${environment.apiUrl}/auth/spindly/google?challenge=${base64Url(new Uint8Array(hash))}`;
   }
 
   selectBrand(brandId: number): void {
-    this.loading = true;
-    this.errorMessage = '';
+    this.loading.set(true);
+    this.errorMessage.set('');
 
-    this.http.post<any>(`${environment.apiUrl}/auth/select-brand`, {
-      selection_token: this.selectionToken,
+    this.http.post<{ redirect_url: string }>(`${environment.apiUrl}/auth/spindly/google/select`, {
+      code: this.code,
+      verifier: this.verifier,
       brand_id: brandId,
     }).subscribe({
-      next: (response) => {
-        this.loading = false;
-        this.redirectAfterLogin(response);
-      },
-      error: (error) => {
-        this.loading = false;
-        this.errorMessage = error.error?.error || 'Login failed. Please try again.';
-        this.loginState = 'login';
-      }
+      next: ({ redirect_url }) => window.location.replace(redirect_url),
+      error: (err) => this.failSignIn(err)
     });
   }
 
-  backToLogin(): void {
-    this.loginState = 'login';
-    this.brandChoices = [];
-    this.selectionToken = '';
-    this.errorMessage = '';
-    this.password = '';
+  useLink(): void {
+    this.loading.set(true);
+
+    this.http.post<{ redirect_url: string }>(`${environment.apiUrl}/auth/spindly/email-link/use`, {
+      token: this.linkToken,
+    }).subscribe({
+      next: ({ redirect_url }) => window.location.replace(redirect_url),
+      error: (err) => this.failSignIn(err)
+    });
   }
 
-  togglePassword(): void {
-    this.showPassword = !this.showPassword;
+  backToForm(): void {
+    this.state.set('form');
+    this.errorMessage.set('');
   }
 
-  private redirectAfterLogin(response: any): void {
-    if (response.frontend_url && response.token) {
-      window.location.href = `${response.frontend_url}?auth_token=${encodeURIComponent(response.token)}`;
-    } else if (response.status === 'profile_incomplete' && response.frontend_url) {
-      window.location.href = `${response.frontend_url}/set-profile?auth_token=${encodeURIComponent(response.token)}`;
-    } else {
-      this.errorMessage = 'Login succeeded but no dashboard URL is configured for your account. Please contact your label admin.';
-    }
+  private previewLink(): void {
+    this.state.set('signing_in');
+
+    this.http.post<{ brand_name: string; email: string }>(`${environment.apiUrl}/auth/spindly/email-link/preview`, {
+      token: this.linkToken,
+    }).subscribe({
+      next: (account) => {
+        this.linkAccount.set(account);
+        this.state.set('confirm_link');
+      },
+      error: (err) => this.failSignIn(err)
+    });
+  }
+
+  private loadBrands(): void {
+    this.state.set('signing_in');
+
+    this.http.post<{ brands: BrandChoice[] }>(`${environment.apiUrl}/auth/spindly/google/accounts`, {
+      code: this.code,
+      verifier: this.verifier,
+    }).subscribe({
+      next: ({ brands }) => {
+        if (brands.length === 1) {
+          this.selectBrand(brands[0].id);
+          return;
+        }
+        this.brands.set(brands);
+        this.state.set('pick_label');
+      },
+      error: (err) => this.failSignIn(err)
+    });
+  }
+
+  private failSignIn(err: any): void {
+    this.loading.set(false);
+    this.state.set('form');
+    this.errorMessage.set(err.error?.error || 'Sign-in failed. Please try again.');
   }
 }
