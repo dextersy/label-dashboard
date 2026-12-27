@@ -2,7 +2,6 @@ import { Router } from 'express';
 import {
   checkUsernameExists,
   sendResetLink,
-  initUser,
   inviteUser,
   toggleAdmin,
   removeTeamMember,
@@ -15,14 +14,13 @@ import {
   getAudienceUsers
 } from '../controllers/userController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
-import { emailRateLimit, authRateLimit, adminRateLimit } from '../middleware/rateLimiting';
+import { emailRateLimit, adminRateLimit } from '../middleware/rateLimiting';
 
 const router = Router();
 
 // Public routes
 router.post('/check-username', checkUsernameExists);
 router.post('/send-reset-link', emailRateLimit, sendResetLink);
-router.post('/init', authRateLimit, initUser);
 
 // Protected routes (require authentication)
 router.post('/complete-onboarding', authenticateToken, completeOnboarding);

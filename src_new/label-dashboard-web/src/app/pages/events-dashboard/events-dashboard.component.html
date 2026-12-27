@@ -280,14 +280,14 @@
               <!-- Action buttons -->
               <div class="tw-flex tw-flex-row sm:tw-flex-col tw-gap-2">
 
-                <!-- Primary CTA: View tickets -->
+                <!-- Primary CTA: View tickets (or attendees, for free events) -->
                 <button class="btn btn-sm tw-whitespace-nowrap tw-flex-[1.4] sm:tw-flex-none tw-font-semibold"
                         [style.background]="dashboardData.upcomingEvents[0].poster_url ? '#fff' : null"
                         [style.color]="dashboardData.upcomingEvents[0].poster_url ? '#111' : null"
                         [style.border]="dashboardData.upcomingEvents[0].poster_url ? 'none' : null"
                         [class.btn-primary]="!dashboardData.upcomingEvents[0].poster_url"
                         (click)="navigateToEvent(dashboardData.upcomingEvents[0], 'tickets')">
-                  View tickets
+                  {{ dashboardData.upcomingEvents[0].is_free ? 'View attendees' : 'View tickets' }}
                 </button>
 
                 <!-- Secondary CTA: Manage -->
