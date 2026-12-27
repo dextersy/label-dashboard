@@ -148,6 +148,14 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **`distinctUntilChanged` + `skip(1)` gotcha**: workspace wizard after welcome completes is triggered by explicit `setTimeout(() => maybeStartWorkspaceWizard(currentWorkspace), 1500)`, not a workspace change event.
 - **Tooltip flash**: `tooltipReady` flag + `visibility: hidden` on `.tooltip-hidden` suppresses until positioned. `slideIn` animation removed — conflicted with absolute positioning.
 
+### Spindly.app Sign-In — Find Your Dashboard + Google
+- spindly.app never takes passwords. It emails dashboard links or signs in with Google, then hands over a one-time code to the dashboard's own `google-callback` page. Never put a JWT in a URL.
+- Google returns to the shared `/auth/dashboard/google/callback`, which checks `flow: 'spindly'` in the signed state. This avoids a second redirect URI in Google Cloud Console.
+- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. Organizer sub-brands go to `TICKETING_FRONTEND_URL/app`.
+- `find-dashboard` responds before looking anything up so it can't reveal accounts. Failures (such as a missing `SPINDLY_BRAND_ID`) only show in the API log.
+- Pending sign-ins are held in API memory, so they need a single API process.
+- spindly.app is zoneless: component state that changes after an HTTP call must be a signal or the page won't update.
+
 ### Release Splits — Admin Edit on Non-Draft (PR #93)
 - Edit icon in `release-view` calls `onEnableEditMode('credits')` on `release-submission` — no new form.
 - `onEnableEditMode()` takes optional `section: ReleaseSubmissionSection = 'info'`. Also calls `initAlbumCreditsFromRelease` to populate credits tab.

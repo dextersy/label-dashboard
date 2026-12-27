@@ -342,6 +342,9 @@ export const sendBrandedEmail = async (
     case 'webhook_error_email':
       subject = `Integration error: ${templateData.SOURCE} failed for ${templateData.BRAND_NAME}`;
       break;
+    case 'dashboard_links_email':
+      subject = 'Your dashboard links';
+      break;
     default:
       subject = 'Notification';
   }
@@ -1233,6 +1236,28 @@ function escapeHtml(value: unknown): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+/** Sent from spindly.app's "Find your dashboard" form. Contains links only, no sign-in tokens. */
+export const sendDashboardLinksEmail = async (
+  email: string,
+  dashboards: Array<{ brandName: string; loginUrl: string }>
+): Promise<boolean> => {
+  const spindlyBrandId = parseInt(process.env.SPINDLY_BRAND_ID || '0', 10);
+  if (!spindlyBrandId) {
+    console.error('SPINDLY_BRAND_ID not configured — dashboard links email cannot be sent');
+    return false;
+  }
+
+  const rows = dashboards.map(({ brandName, loginUrl }) => `
+    <tr>
+      <td style="padding: 16px 0; border-bottom: 1px solid #e5e7eb;">
+        <div style="font-size: 16px; font-weight: bold; color: #0C1F1D;">${escapeHtml(brandName)}</div>
+        <a href="${escapeHtml(loginUrl)}" style="font-size: 14px; color: #017A72; word-break: break-all;">${escapeHtml(loginUrl)}</a>
+      </td>
+    </tr>`).join('');
+
+  return sendBrandedEmail(email, 'dashboard_links_email', { DASHBOARD_ROWS: rows }, spindlyBrandId);
+};
 
 export const sendWristbandOrderStatusEmail = async (
   order: any,
