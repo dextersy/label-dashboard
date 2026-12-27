@@ -187,7 +187,7 @@ export class MerchSalesComponent implements OnInit {
       dateCol,
       productCol,
       expDescCol,
-      { key: 'expense_amount', label: 'Amount', type: 'number', sortable: true, align: 'right', mobileClass: 'mobile-narrow mobile-number' },
+      { key: 'expense_amount', label: 'Amount', type: 'number', sortable: true, align: 'right', formatter: (item: any) => this.formatCurrency(item.expense_amount), mobileClass: 'mobile-narrow mobile-number' },
     ];
   }
 
