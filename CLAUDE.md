@@ -202,10 +202,14 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
 
 ### Deploy — Server Path Validation (PR #114)
-- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. Add any new deploy path to that loop.
+- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. The function lives in `deploy-common.sh`, shared with each project's own `deploy.sh`. Pass any new deploy path to `require_valid_deploy_paths` in both the root and project scripts.
 - It can't detect a valid path to the wrong folder. "Creating directory" in the log for an existing site means its path is wrong.
 
 ### Deploy — Build Failures Reported (PR #115)
 - `deploy.sh` and `label-dashboard-jobs/deploy.sh` run under `set -e`, so `cmd; CODE=$?` never reaches `CODE=$?` when `cmd` fails: the script exits with no message. Use `if cmd; then` or `cmd || CODE=$?`, including for `wait "$pid"` and `x=$(... | grep ...)`.
 - A failed build is named immediately, but the script waits for the other builds before exiting so none are left running. Failed logs are printed last.
 - In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
+
+### Deploy — Selecting Projects
+- `deploy.yml` runs the root `deploy.sh` only when every project is ticked. Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
+- Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
