@@ -1,7 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { forkJoin } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
@@ -86,6 +86,7 @@ export class MerchSalesComponent implements OnInit {
     private authService: AuthService,
     private sanitizer: DomSanitizer,
     private route: ActivatedRoute,
+    private router: Router,
   ) {}
 
   ngOnInit(): void {
@@ -109,7 +110,16 @@ export class MerchSalesComponent implements OnInit {
       this.activeSubTab = 'expenses';
       this.selectedExpenseProductId = productId;
       this.showExpenseForm = true;
+    } else {
+      return;
     }
+    // Drop the params, so a refresh after saving or cancelling doesn't reopen the form
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { add: null, product_id: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   private buildHeaderActions(): void {

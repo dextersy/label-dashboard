@@ -1,4 +1,5 @@
 import { Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subject, Subscription, catchError, map, of, switchMap, takeUntil, timer } from 'rxjs';
@@ -31,9 +32,12 @@ export class ProductAutocompleteComponent implements OnChanges, OnDestroy {
   failed = false;
   activeIndex = -1;
   preselecting = false;
+  /** Why the preselected product couldn't be shown: it no longer exists, or the request failed. */
+  preselectError: 'missing' | 'failed' | null = null;
 
   private selected: Product | null = null;
   private readonly search$ = new Subject<string>();
+  private replacingAll = false;
   private preselectSub?: Subscription;
   private readonly destroy$ = new Subject<void>();
 
@@ -46,19 +50,24 @@ export class ProductAutocompleteComponent implements OnChanges, OnDestroy {
       )),
       takeUntil(this.destroy$),
     ).subscribe(({ products, total, failed }) => {
-      this.results = products;
+      const exact = this.findExactMatch(products);
+      this.results = exact ? [exact, ...products.filter(p => p !== exact)] : products;
       this.hasMore = total > products.length;
       this.failed = failed;
       this.loading = false;
-      this.activeIndex = this.query.trim() && products.length ? 0 : -1;
+      // Only an exact match is highlighted, so Enter can't pick a merely similar product
+      this.activeIndex = exact ? 0 : -1;
     });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!changes['productId'] || this.productId === (this.selected?.id ?? null)) return;
+    if (!changes['productId']) return;
+    if (this.productId === null) this.cancelPreselect();
+    // The user's own changes are already in `selected`. Anything else came from the parent.
+    if (this.productId === (this.selected?.id ?? null)) return;
 
-    // The parent changed the value. The user's own changes are already in `selected`.
     this.cancelPreselect();
+    this.preselectError = null;
     this.selected = null;
     this.query = '';
     if (this.productId !== null) this.preselect(this.productId);
@@ -86,7 +95,15 @@ export class ProductAutocompleteComponent implements OnChanges, OnDestroy {
     }
   }
 
+  onBeforeInput(input: HTMLInputElement): void {
+    this.replacingAll = input.selectionStart === 0 && input.selectionEnd === input.value.length;
+  }
+
   onQueryChange(): void {
+    // Part of a chosen product's label is not a useful search, so keep only what was typed
+    if (this.selected && !this.replacingAll) {
+      this.query = this.insertedText(this.label(this.selected), this.query);
+    }
     this.deselect();
     this.openList();
   }
@@ -138,19 +155,30 @@ export class ProductAutocompleteComponent implements OnChanges, OnDestroy {
     this.selected = product;
     this.query = this.label(product);
     this.open = false;
+    this.preselectError = null;
+  }
+
+  retryPreselect(): void {
+    if (this.productId !== null) this.preselect(this.productId);
   }
 
   private preselect(id: number): void {
+    this.preselectError = null;
     this.preselecting = true;
     this.preselectSub = this.productService.getProduct(id).subscribe({
       next: product => {
         this.preselecting = false;
         this.setSelected(product);
       },
-      error: () => {
-        // Leave the field empty so the user can search instead
+      error: (error: HttpErrorResponse) => {
         this.preselecting = false;
-        this.productIdChange.emit(null);
+        if (error.status === 403 || error.status === 404) {
+          this.preselectError = 'missing';
+          this.productIdChange.emit(null);
+        } else {
+          // The product is still valid, only its name couldn't be loaded
+          this.preselectError = 'failed';
+        }
       },
     });
   }
@@ -160,8 +188,30 @@ export class ProductAutocompleteComponent implements OnChanges, OnDestroy {
     this.preselecting = false;
   }
 
+  /** The one product whose SKU, barcode or name is exactly the search text, if any. */
+  private findExactMatch(products: Product[]): Product | null {
+    const search = this.query.trim().toLowerCase();
+    if (!search) return null;
+    for (const key of ['sku', 'barcode', 'name'] as const) {
+      const matches = products.filter(p => p[key]?.trim().toLowerCase() === search);
+      if (matches.length) return matches.length === 1 ? matches[0] : null;
+    }
+    return null;
+  }
+
+  /** What an edit added to `before` to make `after`. Empty for a deletion. */
+  private insertedText(before: string, after: string): string {
+    const max = Math.min(before.length, after.length);
+    let start = 0;
+    while (start < max && before[start] === after[start]) start++;
+    let end = 0;
+    while (end < max - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+    return after.slice(start, after.length - end);
+  }
+
   private deselect(): void {
     this.cancelPreselect();
+    this.preselectError = null;
     if (!this.selected && this.productId === null) return;
     this.selected = null;
     this.productIdChange.emit(null);

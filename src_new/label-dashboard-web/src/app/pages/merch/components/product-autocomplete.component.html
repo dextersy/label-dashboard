@@ -6,6 +6,7 @@
     [id]="inputId"
     [(ngModel)]="query"
     [ngModelOptions]="{ standalone: true }"
+    (beforeinput)="onBeforeInput(input)"
     (ngModelChange)="onQueryChange()"
     (focus)="onFocus(input)"
     (blur)="onBlur()"
@@ -67,3 +68,11 @@
     </div>
   }
 </div>
+@if (preselectError === 'missing') {
+  <div class="tw-mt-1 tw-text-xs tw-text-danger" role="alert">This product is no longer available. Please choose another.</div>
+} @else if (preselectError === 'failed') {
+  <div class="tw-mt-1 tw-text-xs tw-text-danger" role="alert">
+    Your product is still selected, but its name couldn't be loaded.
+    <button type="button" class="tw-p-0 tw-border-0 tw-bg-transparent tw-text-danger tw-underline" (click)="retryPreselect()">Try again</button>
+  </div>
+}
