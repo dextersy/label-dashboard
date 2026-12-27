@@ -8,12 +8,12 @@ import { createNotification, createNotificationsForUsers, getBrandAdminUserIds }
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
 import { verifyPassword, migrateUserPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
 import { generateSecureToken } from '../utils/tokenUtils';
-import { consumeExchangeCode, createExchangeCode } from '../utils/oauthExchangeCodes';
-import { buildDashboardGoogleUrl, fetchDashboardGoogleProfile, getDashboardGoogleConfig } from '../utils/dashboardGoogleOAuth';
-import { completeSpindlyGoogleCallback } from './spindlyAuthController';
 import fs from 'fs';
 import path from 'path';
 import { Op } from 'sequelize';
+import { consumeExchangeCode, createExchangeCode } from '../utils/oauthExchangeCodes';
+import { buildDashboardGoogleUrl, fetchDashboardGoogleProfile, getDashboardGoogleConfig } from '../utils/dashboardGoogleOAuth';
+import { completeSpindlyGoogleCallback } from './spindlyAuthController';
 
 async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: number; role: 'viewer' | 'manager' }>> {
   const rows = await EventAccess.findAll({
