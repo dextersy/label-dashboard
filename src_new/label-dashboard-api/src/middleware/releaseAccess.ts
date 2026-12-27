@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ReleaseSong } from '../models';
 import { getManagedReleaseIds, getViewableSongIds } from '../utils/releaseAccess';
+import { getAccessibleArtistIds } from '../utils/songSplits';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -17,6 +18,14 @@ const limitNonAdmins = (check: (req: AuthRequest, res: Response) => Promise<bool
       res.status(500).json({ error: 'Internal server error' });
     }
   };
+
+/** The user must manage the artist. */
+export const requireArtistAccess = (getArtistId: (req: Request) => any = req => req.params.id) =>
+  limitNonAdmins(async (req, res) => {
+    if ((await getAccessibleArtistIds(req.user)).includes(Number(getArtistId(req)))) return true;
+    res.status(404).json({ error: 'Artist not found' });
+    return false;
+  });
 
 /** The release must have an artist the user manages. */
 export const requireReleaseAccess = (getReleaseId: (req: Request) => any = req => req.params.id) =>

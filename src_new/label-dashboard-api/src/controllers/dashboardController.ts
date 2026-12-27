@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand, TicketType } from '../models';
 import { sequelize } from '../config/database';
 import { getManagedReleaseIds } from '../utils/releaseAccess';
+import { getAccessibleArtistIds } from '../utils/songSplits';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -1066,6 +1067,7 @@ async function getChecklistData(req: AuthRequest, artistId: number | null = null
     if (access) resolvedId = access.artist_id;
   }
   if (!resolvedId) return empty;
+  if (!req.user.is_admin && !(await getAccessibleArtistIds(req.user)).includes(resolvedId)) return empty;
 
   const artist = await Artist.findOne({
     where: { id: resolvedId, brand_id: req.user.brand_id },

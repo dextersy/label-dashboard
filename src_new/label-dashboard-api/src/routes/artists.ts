@@ -34,11 +34,16 @@ import {
   documentUpload
 } from '../controllers/artistController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
+import { requireArtistAccess } from '../middleware/releaseAccess';
 
 const router = Router();
 
 // All routes require authentication
 router.use(authenticateToken);
+
+// Runs before every /:id route below, so non-admins only reach artists they manage
+const checkArtistAccess = requireArtistAccess();
+router.param('id', (req, res, next) => checkArtistAccess(req, res, next));
 
 // Artist CRUD operations
 router.get('/', getArtists);
@@ -48,7 +53,7 @@ router.put('/:id', upload.single('profile_photo'), updateArtist);
 router.delete('/:id', requireAdmin, deleteArtist);
 
 // Artist management operations
-router.post('/set-selected', setSelectedArtist);
+router.post('/set-selected', requireArtistAccess(req => req.body?.artist_id), setSelectedArtist);
 router.get('/:id/payout-settings', getPayoutSettings);
 router.put('/:id/payout-settings', updatePayoutSettings);
 router.get('/:id/balance', getArtistBalance);

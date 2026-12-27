@@ -194,7 +194,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview says so.
 - Migration `20261226000001` adds the columns, removes duplicate collaborators (now unique per song) and backfills song splits from the first release each song was added to.
 
-### Release and Song Access for Non-Admins
+### Artist, Release and Song Access for Non-Admins
+- `router.param('id')` in `routes/artists.ts` checks artist access for every `/artists/:id` route. A route that names the parameter anything other than `:id` is **not** covered; add `requireArtistAccess()` to it.
 - Non-admins only reach releases with an artist they manage (accepted `ArtistAccess`). Every new `/releases/:id` or `/songs/...` route needs a check from `middleware/releaseAccess.ts` or `requireAdmin`; the brand check in the controller is not enough. Lists filter with `getManagedReleaseIds()` / `getViewableSongIds()` from `utils/releaseAccess.ts`.
 - Songs: viewing also works for songs their artists collaborate on. Editing needs an artist on **every** release the song is on, because edits show on all of them.
 - A non-admin's release must always include at least one artist they manage, or they would lock themselves out.
