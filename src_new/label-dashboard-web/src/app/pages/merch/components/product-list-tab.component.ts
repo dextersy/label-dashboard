@@ -13,6 +13,7 @@ import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { forkJoin, of } from 'rxjs';
+import { escapeHtml } from '../../../utils/escape-html';
 
 const VISIBLE_CHIP_COUNT = 4;
 
@@ -62,13 +63,13 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         const imgs = item.images;
         const img = imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : undefined;
         const imgHtml = img
-          ? `<img src="${img}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">`
+          ? `<img src="${escapeHtml(img)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">`
           : `<div style="width:40px;height:40px;border-radius:6px;background:#f3f4f6;flex-shrink:0;"></div>`;
         const skuHtml = item.sku
-          ? `<div style="font-size:11px;color:#9ca3af;margin-top:1px;font-family:monospace;">${item.sku}</div>`
+          ? `<div style="font-size:11px;color:#9ca3af;margin-top:1px;font-family:monospace;">${escapeHtml(item.sku)}</div>`
           : '';
         const chipsHtml = item.categories?.length
-          ? item.categories.map(c => `<span class="category-chip" style="margin-left:6px;">${c.name}</span>`).join('')
+          ? item.categories.map(c => `<span class="category-chip" style="margin-left:6px;">${escapeHtml(c.name)}</span>`).join('')
           : '';
         const wooHtml = item.woocommerce_id
           ? `<span class="woo-badge" style="margin-left:6px;" title="Synced to WooCommerce">✓ WC</span>`
@@ -81,7 +82,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
             ${imgHtml}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0;">
-                <span style="font-weight:600;color:#111827;">${item.name}</span>${chipsHtml}${wooHtml}${loyHtml}
+                <span style="font-weight:600;color:#111827;">${escapeHtml(item.name)}</span>${chipsHtml}${wooHtml}${loyHtml}
               </div>
               ${skuHtml}
             </div>
@@ -97,11 +98,11 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       formatter: (item: Product) => {
         const thumbUrl = item.release?.cover_art || item.artist?.profile_photo || null;
         const thumbHtml = thumbUrl
-          ? `<img src="${thumbUrl}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:4px;flex-shrink:0;">`
+          ? `<img src="${escapeHtml(thumbUrl)}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:4px;flex-shrink:0;">`
           : '';
         const parts: string[] = [];
-        if (item.release?.title) parts.push(item.release.title);
-        if (item.artist?.name) parts.push(item.artist.name);
+        if (item.release?.title) parts.push(escapeHtml(item.release.title));
+        if (item.artist?.name) parts.push(escapeHtml(item.artist.name));
         if (!parts.length) return '—';
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:8px;">

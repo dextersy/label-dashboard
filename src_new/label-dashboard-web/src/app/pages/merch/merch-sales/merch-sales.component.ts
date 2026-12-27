@@ -15,6 +15,7 @@ import { PaginatedTableComponent, TableColumn, PaginationInfo, SortInfo, HeaderA
 import { DateRangeFilterComponent, DateRangeSelection } from '../../../components/shared/date-range-filter/date-range-filter.component';
 import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { ProductAutocompleteComponent } from '../components/product-autocomplete.component';
+import { escapeHtml } from '../../../utils/escape-html';
 
 @Component({
   selector: 'app-merch-sales',
@@ -186,7 +187,7 @@ export class MerchSalesComponent implements OnInit {
     const imgs = product.images;
     const src = (imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : null) || this.productPlaceholder;
     return this.sanitizer.bypassSecurityTrustHtml(
-      `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${src}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0">${name}</span>`
+      `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${escapeHtml(src)}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0">${escapeHtml(name)}</span>`
     );
   }
 
