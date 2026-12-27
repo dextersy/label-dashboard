@@ -92,7 +92,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     { key: 'billing_reason', label: 'Type', formatter: (item) => this.billingReasonLabel(item.billing_reason) },
     {
       key: 'amount', label: 'Amount', align: 'right',
-      formatter: (item) => `${item.currency} ${Number(item.amount).toFixed(2)}`,
+      formatter: (item) => `${item.currency} ${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     },
     {
       key: 'status', label: 'Status', renderHtml: true,
@@ -132,7 +132,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     { key: 'payment_method', label: 'Method', formatter: (item) => item.payment_method.charAt(0).toUpperCase() + item.payment_method.slice(1) },
     {
       key: 'amount', label: 'Amount', align: 'right',
-      formatter: (item) => `${item.currency} ${Number(item.amount).toFixed(2)}`,
+      formatter: (item) => `${item.currency} ${Number(item.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     },
     {
       key: 'status', label: 'Status', renderHtml: true,

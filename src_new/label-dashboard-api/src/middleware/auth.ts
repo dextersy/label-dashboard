@@ -1,7 +1,7 @@
-import crypto from 'crypto';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { User, AudienceUser, EventAccess, EventBrandCollaboration } from '../models';
+import { isSuperAdmin } from '../utils/superadmin';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -120,20 +120,17 @@ export const requireEventAccess = (minRole: 'viewer' | 'manager') => {
 };
 
 export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (!adminEmail || !req.user) {
+  if (!isSuperAdmin(req.user)) {
     return res.status(403).json({ error: 'Superadmin access required' });
   }
+  next();
+};
 
-  // Use timing-safe comparison to prevent email enumeration via timing attacks
-  const userEmail = req.user.email_address || '';
-  const adminBuf = Buffer.from(adminEmail.toLowerCase());
-  const userBuf = Buffer.from(userEmail.toLowerCase().padEnd(adminEmail.length, '\0').slice(0, adminEmail.length));
-  const lengthMatch = adminEmail.length === userEmail.length;
-  const contentMatch = crypto.timingSafeEqual(adminBuf, userBuf);
-
-  if (!lengthMatch || !contentMatch) {
-    return res.status(403).json({ error: 'Superadmin access required' });
+/** Requires :brandId to be the brand the caller is signed in to. Superadmins may use any brand. */
+export const requireOwnBrand = (req: AuthRequest, res: Response, next: NextFunction) => {
+  const brandId = parseInt(req.params.brandId as string, 10);
+  if (req.user?.brand_id !== brandId && !isSuperAdmin(req.user)) {
+    return res.status(403).json({ error: 'Access denied: You can only access data for your own brand' });
   }
   next();
 };

@@ -341,7 +341,7 @@ class ArtistPayoutService {
     });
 
     const logoHtml = brand.logo_url
-      ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
       : `<div style="font-size: 22px; font-weight: bold; color: #ffffff;">${brand.brand_name}</div>`;
 
     const isError = brand.status === 'error';

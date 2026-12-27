@@ -10,6 +10,7 @@ import { initializeDatabase } from './models';
 import * as https from 'https';
 import * as http from 'http';
 import { globalRateLimit } from './middleware/rateLimiting';
+import { warnIfNoSuperadmins } from './utils/superadmin';
 import {
   getAllowedOrigins,
   getAllowedOriginsSync,
@@ -83,6 +84,8 @@ app.use(morgan('combined'));
 // Initialize database and start server
 const startServer = async () => {
   try {
+    warnIfNoSuperadmins();
+
     // Initialize database connection and sync models
     const isConnected = await initializeDatabase();
 
@@ -392,7 +395,6 @@ const startServer = async () => {
       console.log(`\n👥 User Management:`);
       console.log(`   Check Username: POST http://localhost:${port}/api/users/check-username`);
       console.log(`   Send Reset Link: POST http://localhost:${port}/api/users/send-reset-link`);
-      console.log(`   Initialize User: POST http://localhost:${port}/api/users/init`);
       console.log(`\n🎤 Artist Management:`);
       console.log(`   Get Artists: GET http://localhost:${port}/api/artists`);
       console.log(`   Create Artist: POST http://localhost:${port}/api/artists`);

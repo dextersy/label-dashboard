@@ -29,12 +29,12 @@
       <!-- Workspace info -->
       <p class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-6 tw-flex tw-items-center tw-gap-2 tw-flex-wrap">
         <span class="tw-hidden sm:tw-inline">Labels<span *ngIf="brandName"> · {{ brandName }}</span> ·</span>
-        <span class="tw-flex tw-items-center tw-gap-1"><app-icon name="user" class="tw-opacity-60" /> {{ dashboardData.stats?.totalArtists || 0 }} artists</span>
+        <a routerLink="/artist" class="tw-flex tw-items-center tw-gap-1 tw-font-semibold tw-text-gray-500 tw-no-underline hover:tw-text-gray-900 tw-transition-colors"><app-icon name="user" class="tw-opacity-60" /> {{ dashboardData.stats?.totalArtists || 0 }} artists</a>
         <span class="tw-text-gray-300">·</span>
-        <span class="tw-flex tw-items-center tw-gap-1"><app-icon name="music" class="tw-opacity-60" /> {{ dashboardData.stats?.totalReleases || 0 }} releases</span>
+        <a routerLink="/labels/discography" class="tw-flex tw-items-center tw-gap-1 tw-font-semibold tw-text-gray-500 tw-no-underline hover:tw-text-gray-900 tw-transition-colors"><app-icon name="music" class="tw-opacity-60" /> {{ dashboardData.stats?.totalReleases || 0 }} releases</a>
         <ng-container *ngIf="featureSublabels && (dashboardData.stats?.totalSublabels ?? 0) >= 0">
           <span class="tw-text-gray-300">·</span>
-          <span class="tw-flex tw-items-center tw-gap-1"><app-icon name="layers" class="tw-opacity-60" /> {{ dashboardData.stats?.totalSublabels || 0 }} sublabels</span>
+          <a routerLink="/labels/sublabels" class="tw-flex tw-items-center tw-gap-1 tw-font-semibold tw-text-gray-500 tw-no-underline hover:tw-text-gray-900 tw-transition-colors"><app-icon name="layers" class="tw-opacity-60" /> {{ dashboardData.stats?.totalSublabels || 0 }} sublabels</a>
         </ng-container>
       </p>
 
