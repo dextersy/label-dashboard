@@ -91,20 +91,6 @@ POST /api/users/send-reset-link
 }
 ```
 
-#### Initialize New User
-```http
-POST /api/users/init
-
-{
-  "username": "new_user",
-  "email_address": "user@example.com",
-  "first_name": "New",
-  "last_name": "User",
-  "password": "secure_password",
-  "brand_id": 1
-}
-```
-
 #### Invite User (Admin Only)
 ```http
 POST /api/users/invite

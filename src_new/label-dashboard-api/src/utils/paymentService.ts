@@ -855,7 +855,7 @@ export class PaymentService {
 
       // Generate logo HTML - either an image or text fallback
       const brandLogoHtml = brand.logo_url
-        ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+        ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
         : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brand.brand_name}</div>`;
 
       const templateData = {
@@ -913,7 +913,7 @@ export class PaymentService {
 
       // Generate logo HTML - either an image or text fallback
       const brandLogoHtml = brand.logo_url
-        ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+        ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
         : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brand.brand_name}</div>`;
 
       const templateData = {
