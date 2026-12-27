@@ -114,7 +114,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 12. **Worktree & PR Workflow**: For changes touching >2 files OR >~10 lines, create a git worktree: `git worktree add -b feature/<name> ../<repo-name>-<name>`, do work there, commit, `gh pr create`.
 13. **No Hardcoded Brand Names**: Never hardcode brand names as string literals/identifiers. Always use `brand.name`, `brand.slug`, or the Brand model. **Exception**: "Your Scene" is the fixed ticketing platform brand name — may be hardcoded in `ticketing-app/` and audience-related UI in `label-dashboard-web`.
 14. **Terms Review**: After new feature, consider whether terms need updating (new data collected, payment flows, third-party integrations, comms tools, liability changes). Open separate PR if gap exists.
-15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details. Commit the notes to the original feature branch before merging, or directly to `master` after. Never open a separate PR for them.
+15. **Post-Merge Documentation**: Add to `## Feature Notes` only when a PR leaves something a future agent would likely get wrong and couldn't easily see in the code (architectural decisions, gotchas). Skip it for simple changes such as links, copy or styling; most small PRs need no note. When a note is needed, commit it to the original feature branch before merging, or directly to `master` after. Never open a separate PR for it.
 16. **Product Sync Work**: Before any product sync change (new field, new platform, webhook, conflict checker), read **`PRODUCT_SYNC.md`** in full.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
@@ -209,7 +209,3 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `deploy.sh` and `label-dashboard-jobs/deploy.sh` run under `set -e`, so `cmd; CODE=$?` never reaches `CODE=$?` when `cmd` fails: the script exits with no message. Use `if cmd; then` or `cmd || CODE=$?`, including for `wait "$pid"` and `x=$(... | grep ...)`.
 - A failed build is named immediately, but the script waits for the other builds before exiting so none are left running. Failed logs are printed last.
 - In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
-
-### Labels Dashboard — Linked Counts (PR #119)
-- The artists count links to `/artist`, which clears the selected artist on load. The workspace switches to Music through `getWorkspaceFromUrl()` in `app.component.ts`, so the link needs no click handler.
-- Global `a` styles in `styles.scss` set color and `font-weight: 400`. Inline text links must set both (`tw-text-*`, `tw-font-*`) to match the surrounding text.
