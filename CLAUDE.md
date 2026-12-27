@@ -89,6 +89,9 @@ Domain-based brand detection via `BrandService.loadBrandByDomain()`. Brand hiera
 
 JWT, role-based (Admin, Artist, Team Member). `ArtistAccess` model for per-artist controls.
 
+### Brand access on `/brands/:brandId` routes
+Every authenticated `/:brandId` route needs a brand check as well as `requireAdmin`. Use `requireOwnBrand` (`middleware/auth.ts`) by default, or `requireOwnOrChildBrand` (`middleware/brandAccess.ts`) for things a parent label manages from its Sublabels page (feature toggles, fee settings, domain verification). Superadmins pass both. Payout and payment routes check access in their controllers.
+
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
 - `POST /auth/ticketing/login` — authenticates only users belonging to ticketing parent or its sub-brands
