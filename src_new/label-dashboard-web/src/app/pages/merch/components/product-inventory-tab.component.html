@@ -120,12 +120,13 @@
           <!-- Card header -->
           <div class="tw-flex tw-items-start tw-justify-between tw-mb-3">
             <div>
-              <div class="tw-flex tw-items-center tw-gap-1.5 tw-flex-wrap">
-                <span class="tw-font-semibold tw-text-sm">{{ item.location.name }}</span>
+              <!-- Fixed-height tag row, kept on every card so location names line up -->
+              <div class="tw-flex tw-items-center tw-h-5 tw-mb-1">
                 @if (item.location.is_default) {
                   <span class="tw-inline-flex tw-items-center tw-px-1.5 tw-py-0.5 tw-rounded tw-text-xs tw-font-medium tw-bg-gray-100 tw-text-gray-600">Default</span>
                 }
               </div>
+              <div class="tw-font-semibold tw-text-sm">{{ item.location.name }}</div>
             </div>
             @if (isDestCard(item.location.id)) {
               <span class="tw-text-xs tw-font-medium tw-text-green-600">Destination</span>
