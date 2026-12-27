@@ -18,6 +18,7 @@ import { getLockedArtistIds } from '../utils/artistUtils';
 
 import { hideRestrictedSplits } from '../utils/songSplits';
 import { getDefaultReleaseSplits, planReleaseArtists } from '../utils/releaseSplits';
+import { getManagedReleaseIds, includesManagedArtist } from '../utils/releaseAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -47,9 +48,12 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
       brandId = (childBrand as any).id;
     }
 
+    // Non-admins only see releases by artists they manage
+    const managedIds = req.user.is_admin ? null : await getManagedReleaseIds(req.user);
+
     const [rawReleases, lockedIds] = await Promise.all([
       Release.findAll({
-        where: { brand_id: brandId },
+        where: { brand_id: brandId, ...(managedIds && { id: { [Op.in]: managedIds } }) },
         include: [
           { model: Brand, as: 'brand' },
           {
@@ -210,6 +214,11 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
     let artists = req.body.artists;
     if (typeof artists === 'string') {
       try { artists = JSON.parse(artists); } catch { artists = null; }
+    }
+
+    // Otherwise they could not open the release they just created
+    if (!(await includesManagedArtist(req.user, artists))) {
+      return res.status(400).json({ error: 'The release must include at least one artist you manage' });
     }
 
     // Auto-generate catalog number for non-admins if not provided
@@ -487,6 +496,9 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
     const artistPlan = canChangeArtists && Array.isArray(parsedArtistsForLockCheck)
       ? await planReleaseArtists(releaseId, parsedArtistsForLockCheck, req.user.is_admin)
       : null;
+    if (artistPlan && !(await includesManagedArtist(req.user, parsedArtistsForLockCheck))) {
+      return res.status(400).json({ error: 'The release must include at least one artist you manage' });
+    }
     if (artistPlan?.error) {
       return res.status(400).json({ error: artistPlan.error });
     }

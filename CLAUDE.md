@@ -194,6 +194,11 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview says so.
 - Migration `20261226000001` adds the columns, removes duplicate collaborators (now unique per song) and backfills song splits from the first release each song was added to.
 
+### Release and Song Access for Non-Admins
+- Non-admins only reach releases with an artist they manage (accepted `ArtistAccess`). Every new `/releases/:id` or `/songs/...` route needs a check from `middleware/releaseAccess.ts` or `requireAdmin`; the brand check in the controller is not enough. Lists filter with `getManagedReleaseIds()` / `getViewableSongIds()` from `utils/releaseAccess.ts`.
+- Songs: viewing also works for songs their artists collaborate on. Editing needs an artist on **every** release the song is on, because edits show on all of them.
+- A non-admin's release must always include at least one artist they manage, or they would lock themselves out.
+
 ### Dependency Security Patches (PR #109)
 - **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
 - **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.

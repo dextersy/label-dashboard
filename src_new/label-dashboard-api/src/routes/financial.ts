@@ -61,7 +61,7 @@ const router = Router();
 router.use(authenticateToken);
 
 // Earning targets (releases + products autocomplete)
-router.get('/earning-targets', searchEarningTargets);
+router.get('/earning-targets', requireAdmin, searchEarningTargets);
 
 // Earnings management
 router.post('/earnings', requireAdmin, addEarning);

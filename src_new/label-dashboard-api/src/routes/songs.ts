@@ -16,6 +16,7 @@ import {
   searchSongsInBrand
 } from '../controllers/songController';
 import { authenticateToken } from '../middleware/auth';
+import { requireReleaseAccess, requireSongAccess, requireSongEditAccess } from '../middleware/releaseAccess';
 
 // Configure multer for audio file uploads (masters)
 const storage = multer.memoryStorage();
@@ -43,6 +44,8 @@ const upload = multer({
 
 const router = Router();
 
+const requireParamRelease = requireReleaseAccess(req => req.params.releaseId);
+
 // All routes require authentication
 router.use(authenticateToken);
 
@@ -50,29 +53,29 @@ router.use(authenticateToken);
 router.get('/search', searchSongsInBrand);
 
 // Song CRUD operations
-router.get('/release/:releaseId', getSongsByRelease);
-router.get('/:id', getSong);
-router.post('/', createSong);
-router.put('/:id', updateSong);
+router.get('/release/:releaseId', requireParamRelease, getSongsByRelease);
+router.get('/:id', requireSongAccess, getSong);
+router.post('/', requireReleaseAccess(req => req.body?.release_id), createSong);
+router.put('/:id', requireSongEditAccess, updateSong);
 router.delete('/:id', deleteSong);
 
 // Remove song from a specific release (unlink, delete if orphaned)
-router.delete('/:id/release/:releaseId', deleteSongFromRelease);
+router.delete('/:id/release/:releaseId', requireParamRelease, deleteSongFromRelease);
 
 // Add existing song to a release
-router.post('/release/:releaseId/add-existing', addExistingSongToRelease);
+router.post('/release/:releaseId/add-existing', requireParamRelease, addExistingSongToRelease);
 
 // Reorder songs
-router.put('/release/:releaseId/reorder', reorderSongs);
+router.put('/release/:releaseId/reorder', requireParamRelease, reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', upload.single('audio'), uploadAudio);
+router.post('/:id/audio', requireSongEditAccess, upload.single('audio'), uploadAudio);
 
 // Stream audio file
-router.get('/:id/audio', streamAudio);
+router.get('/:id/audio', requireSongAccess, streamAudio);
 
 // Download individual song files
-router.get('/:id/download-master', downloadSongMaster);
-router.get('/:id/download-mp3', downloadSongMp3);
+router.get('/:id/download-master', requireSongAccess, downloadSongMaster);
+router.get('/:id/download-mp3', requireSongAccess, downloadSongMp3);
 
 export default router;

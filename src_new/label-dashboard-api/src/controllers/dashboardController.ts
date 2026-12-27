@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand, TicketType } from '../models';
 import { sequelize } from '../config/database';
+import { getManagedReleaseIds } from '../utils/releaseAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -89,8 +90,12 @@ export const getTopEarningReleases = async (req: AuthRequest, res: Response) => 
     }
 
     // Get all releases with their earnings (no initial limit to ensure proper sorting)
+    // Non-admins only see releases by artists they manage
     const releases = await Release.findAll({
-      where: { brand_id: req.user.brand_id },
+      where: {
+        brand_id: req.user.brand_id,
+        ...(!req.user.is_admin && { id: await getManagedReleaseIds(req.user) })
+      },
       include: [
         {
           model: ReleaseArtist,

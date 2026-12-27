@@ -220,7 +220,7 @@ export class TrackListSectionComponent implements OnInit, OnChanges {
         console.error('Error uploading audio:', error);
         this.alertMessage.emit({
           type: 'error',
-          message: 'Failed to upload audio file'
+          message: error.error?.error || 'Failed to upload audio file'
         });
       }
     });
@@ -246,7 +246,7 @@ export class TrackListSectionComponent implements OnInit, OnChanges {
           this.submittingSong = false;
           this.alertMessage.emit({
             type: 'error',
-            message: 'Failed to update song'
+            message: error.error?.error || 'Failed to update song'
           });
         }
       });
@@ -267,7 +267,7 @@ export class TrackListSectionComponent implements OnInit, OnChanges {
           this.submittingSong = false;
           this.alertMessage.emit({
             type: 'error',
-            message: 'Failed to create song'
+            message: error.error?.error || 'Failed to create song'
           });
         }
       });

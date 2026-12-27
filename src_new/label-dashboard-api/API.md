@@ -215,6 +215,7 @@ Authorization: Bearer <token>
 
 #### Get All Releases
 ```http
+# Users who are not admins only get releases (and songs) by artists they manage; others return 404
 GET /api/releases
 Authorization: Bearer <token>
 ```

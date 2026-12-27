@@ -4,7 +4,7 @@ import { Artist, Brand, Release, Payment, Royalty, ArtistImage, ArtistDocument, 
 import { sendTeamInviteEmail, sendArtistUpdateNotifications, sendBrandedEmail, sendPaymentMethodNotification, sendPayoutPointNotification } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getArtistTeamAndAdminUserIds, getArtistTeamUserIds } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
-import { hideRestrictedSplits } from '../utils/songSplits';
+import { getAccessibleArtistIds, hideRestrictedSplits } from '../utils/songSplits';
 import { generateSecureToken } from '../utils/tokenUtils';
 import multer from 'multer';
 import path from 'path';
@@ -1484,6 +1484,11 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
     });
 
     if (!artist) {
+      return res.status(404).json({ error: 'Artist not found' });
+    }
+
+    // Non-admins can only see artists they manage
+    if (!req.user.is_admin && !(await getAccessibleArtistIds(req.user)).includes(artistId)) {
       return res.status(404).json({ error: 'Artist not found' });
     }
 
