@@ -32,8 +32,8 @@ export interface Donation {
   id: number;
   fundraiser_id: number;
   name: string;
-  /** Not sent to collaborators */
-  email?: string;
+  /** Null for collaborators when the donor is anonymous */
+  email: string | null;
   contact_number?: string;
   amount: number;
   payment_status: 'pending' | 'paid' | 'failed' | 'refunded';

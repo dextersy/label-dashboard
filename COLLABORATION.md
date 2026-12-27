@@ -88,6 +88,6 @@ Access to a campaign does **not** grant access to its linked release, event or a
 Same structure as press campaigns: `requireFundraiserRole(minRole)` (`utils/fundraiserAccess.ts`) guards every `/:id` route, handlers use `req.fundraiserBrandId`, and non-admins get in through `fundraiser_access` on `/auth/me`.
 
 - **Viewers** see the fundraiser, totals and donations. **Managers** can also edit title, description and poster. **Owner-only**: status, creating, collaborator management.
-- **Donor privacy**: collaborators never receive donor emails, phone numbers, payment references, or the names of anonymous donors (`COLLABORATOR_DONATION_FIELDS`). They also can't search or sort by those fields, which would leak them.
+- **Donor privacy**: collaborators see the same donor details as the owner's admins, except for anonymous donors, whose name, contact details and payment references are removed by the API (`toCollaboratorDonation`). Searching and sorting must not reveal them either.
 - `/fundraisers/donations` without a `fundraiser_id` covers the caller's own brand only (admins). Shared fundraisers must be requested by ID.
 - The public donation page only works on the owning brand's domain. Collaborators must use `public_url` from the API, not `window.location.origin`.

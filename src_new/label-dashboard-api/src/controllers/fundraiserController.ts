@@ -45,11 +45,20 @@ async function uploadPosterToS3(file: Express.Multer.File, brandId: number): Pro
   return result.Location;
 }
 
-// What a collaborator sees of a donation. Donor contact details and payment references stay with the owner.
-const COLLABORATOR_DONATION_FIELDS = [
-  'id', 'fundraiser_id', 'name', 'amount', 'payment_status', 'processing_fee', 'platform_fee',
-  'anonymous', 'order_timestamp', 'date_paid', 'createdAt',
-];
+/** Collaborators see donations like the owner does, except for anything that could identify an anonymous donor. */
+const toCollaboratorDonation = (donation: Donation) => {
+  const plain = donation.toJSON() as any;
+  if (!plain.anonymous) return plain;
+  return {
+    ...plain,
+    name: 'Anonymous',
+    email: null,
+    contact_number: null,
+    payment_reference: null,
+    checkout_key: null,
+    payment_id: null,
+  };
+};
 
 /** The public donation page only works on the owning brand's domain, so collaborators need the owner's URL. */
 const getPublicUrl = async (fundraiser: Fundraiser): Promise<string | null> => {
@@ -498,23 +507,25 @@ export const getDonations = async (req: Request, res: Response) => {
     if (search) {
       const sanitizedSearch = search.trim().substring(0, 100);
       if (sanitizedSearch) {
-        // Collaborators can't see emails or anonymous names, so they can't search by them either
+        // Collaborators can't see who anonymous donors are, so a search must not reveal them either
         if (!isOwner) whereClause.anonymous = false;
         whereClause[Op.or] = [
           { name: { [Op.like]: `%${sanitizedSearch}%` } },
-          ...(isOwner ? [{ email: { [Op.like]: `%${sanitizedSearch}%` } }] : [])
+          { email: { [Op.like]: `%${sanitizedSearch}%` } }
         ];
       }
     }
 
-    // Sorting by a hidden field would reveal its order
-    const sortable = isOwner ? allowedSortFields : allowedSortFields.filter(f => f !== 'name' && f !== 'email');
-    const sortField = sortable.includes(requestedSortField) ? requestedSortField : 'createdAt';
+    const sortField = allowedSortFields.includes(requestedSortField) ? requestedSortField : 'createdAt';
+    const order: any[] = [[sortField, sortOrder]];
+    // Keep anonymous donors last for collaborators: their place in the list would hint at the hidden name
+    if (!isOwner && (sortField === 'name' || sortField === 'email')) {
+      order.splice(0, 1, ['anonymous', 'ASC'], [sortField, sortOrder]);
+    }
 
     // Get donations with pagination
     const { count, rows: donations } = await Donation.findAndCountAll({
       where: whereClause,
-      ...(!isOwner && { attributes: COLLABORATOR_DONATION_FIELDS }),
       include: [
         {
           model: Fundraiser,
@@ -522,7 +533,7 @@ export const getDonations = async (req: Request, res: Response) => {
           attributes: ['id', 'title']
         }
       ],
-      order: [[sortField, sortOrder]],
+      order,
       limit,
       offset
     });
@@ -540,9 +551,7 @@ export const getDonations = async (req: Request, res: Response) => {
     const netAmount = totalRaised - totalProcessingFees;
 
     res.json({
-      donations: isOwner
-        ? donations
-        : donations.map(d => ({ ...d.toJSON(), name: d.anonymous ? 'Anonymous' : d.name })),
+      donations: isOwner ? donations : donations.map(toCollaboratorDonation),
       pagination: {
         total: count,
         page,

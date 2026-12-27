@@ -90,7 +90,7 @@
           </div>
           <div class="donation-card__info">
             <div class="donation-card__name">{{ donation.anonymous ? 'Anonymous' : donation.name }}</div>
-            <div class="donation-card__email" *ngIf="isOwner">{{ donation.anonymous ? 'Hidden' : donation.email }}</div>
+            <div class="donation-card__email">{{ donation.anonymous ? 'Hidden' : donation.email }}</div>
           </div>
           <div class="donation-card__meta">
             <span class="donation-card__amount">{{ formatCurrency(donation.amount) }}</span>

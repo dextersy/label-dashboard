@@ -53,15 +53,14 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
     this.initializeTableColumns();
   }
 
-  /** Donor emails are not sent to collaborators */
   get isOwner(): boolean {
     return this.selectedFundraiser?.user_role === 'owner';
   }
 
   private initializeTableColumns(): void {
-    const columns: TableColumn[] = [
-      { key: 'name', label: 'Donor', searchable: true, sortable: this.isOwner, renderHtml: true, formatter: (item) => this.getDisplayName(item), cardHeader: true },
-      { key: 'email', label: 'Email', searchable: true, sortable: true, formatter: (item) => item.anonymous ? 'Hidden' : item.email },
+    this.tableColumns = [
+      { key: 'name', label: 'Donor', searchable: true, sortable: true, renderHtml: true, formatter: (item) => this.getDisplayName(item), cardHeader: true },
+      { key: 'email', label: 'Email', searchable: true, sortable: true, formatter: (item) => item.anonymous ? 'Hidden' : item.email || '' },
       { key: 'amount', label: 'Amount', searchable: false, sortable: true, type: 'number', align: 'right' },
       {
         key: 'fee',
@@ -80,7 +79,6 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
       ], formatter: (item) => this.getStatusHtml(item.payment_status) },
       { key: 'createdAt', label: 'Date', searchable: false, sortable: true, type: 'date' }
     ];
-    this.tableColumns = this.isOwner ? columns : columns.filter(c => c.key !== 'email');
   }
 
   ngOnInit(): void {
