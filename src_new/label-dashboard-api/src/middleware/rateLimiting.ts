@@ -356,6 +356,29 @@ export const connectionActionRateLimit = rateLimit({
   },
 });
 
+// Rate limiting for the "Find your dashboard" form on spindly.app (unauthenticated, sends email)
+export const findDashboardRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: createRateLimitErrorHandler({
+    error: 'Too many requests. Please wait a few minutes and try again.',
+  }),
+});
+
+// Rate limiting for Google and email link sign-in on spindly.app. Separate from authRateLimit
+// because each sign-in makes 2-3 requests. Codes are 256-bit, so they can't be guessed at this rate.
+export const spindlySignInRateLimit = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: createRateLimitErrorHandler({
+    error: 'Too many requests. Please wait a few minutes and try again.',
+  }),
+});
+
 // Rate limiting for public wristband order creation (unauthenticated, sends email)
 export const wristbandOrderCreateRateLimit = rateLimit({
   windowMs: parseInt(process.env.WRISTBAND_ORDER_CREATE_RATE_WINDOW_MS || '3600000'), // 1 hour

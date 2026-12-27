@@ -2,7 +2,7 @@ import { DataTypes, Model, Optional } from 'sequelize';
 import { sequelize } from '../config/database';
 
 type LoginStatus = 'Successful' | 'Failed';
-type AuthMethod = 'password' | 'google' | 'admin_impersonation';
+type AuthMethod = 'password' | 'google' | 'admin_impersonation' | 'email_link';
 
 interface LoginAttemptAttributes {
   id: number;
@@ -63,7 +63,7 @@ LoginAttempt.init(
       allowNull: true,
     },
     auth_method: {
-      type: DataTypes.ENUM('password', 'google', 'admin_impersonation'),
+      type: DataTypes.ENUM('password', 'google', 'admin_impersonation', 'email_link'),
       allowNull: true,
     },
   },

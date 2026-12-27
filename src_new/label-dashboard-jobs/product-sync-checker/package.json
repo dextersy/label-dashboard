@@ -9,7 +9,14 @@
     "package": "npm run build && bestzip product-sync-checker.zip dist node_modules package.json",
     "deploy": "npm run package && aws lambda update-function-code --function-name product-sync-checker --zip-file fileb://product-sync-checker.zip"
   },
-  "keywords": ["aws", "lambda", "product", "sync", "woocommerce", "loyverse"],
+  "keywords": [
+    "aws",
+    "lambda",
+    "product",
+    "sync",
+    "woocommerce",
+    "loyverse"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {
@@ -19,8 +26,11 @@
   "devDependencies": {
     "@types/aws-lambda": "^8.10.140",
     "@types/node": "^22.0.0",
-    "bestzip": "^2.2.1",
+    "bestzip": "^4.0.5",
     "dotenv": "^16.4.5",
     "typescript": "^5.5.3"
+  },
+  "overrides": {
+    "readdir-glob": "^4.0.1"
   }
 }

@@ -96,7 +96,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -127,6 +127,10 @@ if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] |
     print_error "Missing required configuration. Please check deploy.config"
     exit 1
 fi
+
+# Reject unsafe server paths before building or connecting
+source "$ROOT_DIR/deploy-common.sh"
+require_valid_deploy_paths BACKEND_DEPLOY_PATH
 
 if [ ! -f "$SFTP_KEY_PATH" ]; then
     print_error "SSH key file not found: $SFTP_KEY_PATH"
