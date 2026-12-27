@@ -1,6 +1,6 @@
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database';
-import { Artist, ArtistAccess, ReleaseArtist, ReleaseSong, SongCollaborator } from '../models';
+import { Artist, ArtistAccess, ReleaseArtist, ReleaseSong, Song, SongCollaborator } from '../models';
 
 /**
  * Per-song royalty splits live on SongCollaborator, the song-level counterpart of
@@ -25,6 +25,9 @@ export function pickSplitFields(...sources: any[]): SongSplitFields {
   return fields;
 }
 
+// 100%. Percentages are stored to three decimals, so anything smaller is floating point noise
+const MAX_TOTAL = 1.0005;
+
 /** Returns an error message when any percentage is invalid or a royalty type totals over 100%, else null. */
 export function validateSongSplits(splits: any[]): string | null {
   const exceeded: string[] = [];
@@ -38,8 +41,7 @@ export function validateSongSplits(splits: any[]): string | null {
       }
       total += pct;
     }
-    // Percentages are stored to three decimals, so anything smaller is floating point noise
-    if (total > 1.0005) exceeded.push(type);
+    if (total > MAX_TOTAL) exceeded.push(type);
   }
   return exceeded.length > 0 ? `Royalty percentages exceed 100% for: ${exceeded.join(', ')}` : null;
 }
@@ -96,14 +98,28 @@ export async function planSongCollaborators(options: {
     ),
   }));
 
-  // Re-check the final list: release artists the admin did not submit also count towards the total
-  const error = isAdmin ? validateSongSplits(rows) : null;
-  return error ? { error, rows: [] } : { rows };
+  // Re-check the final list: release artists that were not submitted also count towards the total
+  const error = validateSongSplits(rows);
+  if (error && isAdmin) return { error, rows: [] };
+  if (error) {
+    // Non-admins cannot fix splits, so do not block them. Leave the newly added artists at 0%
+    // for the types that no longer fit, until an admin sets their share.
+    for (const type of SONG_SPLIT_TYPES) {
+      const key = `${type}_royalty_percentage` as const;
+      if (rows.reduce((sum, row) => sum + row[key], 0) <= MAX_TOTAL) continue;
+      for (const row of rows) {
+        if (!existingMap.has(row.artist_id)) row[key] = 0;
+      }
+    }
+  }
+  return { rows };
 }
 
 /** Replace all of a song's collaborators with the planned rows. */
 export async function saveSongCollaborators(songId: number, rows: SongCollaboratorPlan['rows']): Promise<void> {
   await sequelize.transaction(async (transaction) => {
+    // Lock the song so overlapping saves run one after the other
+    await Song.findByPk(songId, { attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE });
     await SongCollaborator.destroy({ where: { song_id: songId }, transaction });
     for (const row of rows) {
       await SongCollaborator.create({ song_id: songId, ...row }, { transaction });
@@ -115,12 +131,23 @@ export async function saveSongCollaborators(songId: number, rows: SongCollaborat
  * Reset the splits of the given songs to the release's splits (the song version of merch's
  * "re-inherit from release"). Missing release artists are added. Other collaborators keep
  * their credit but go to 0%, because the release gives them no share.
+ * Returns an error message, and changes nothing, when the release's splits exceed 100%.
  */
-export async function inheritSongSplitsFromRelease(releaseId: number, songIds: number[]): Promise<void> {
+export async function inheritSongSplitsFromRelease(releaseId: number, songIds: number[]): Promise<string | null> {
   const releaseArtists = await ReleaseArtist.findAll({ where: { release_id: releaseId } });
+  const error = validateSongSplits(releaseArtists.map(ra => pickSplitFields(ra)));
+  if (error) return error;
   const releaseMap = new Map(releaseArtists.map(ra => [Number(ra.artist_id), ra]));
 
   await sequelize.transaction(async (transaction) => {
+    // Lock the songs, in a fixed order, so overlapping saves run one after the other
+    await Song.findAll({
+      where: { id: { [Op.in]: songIds } },
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
     for (const songId of songIds) {
       const existing = await SongCollaborator.findAll({ where: { song_id: songId }, transaction });
       const existingIds = new Set(existing.map(c => Number(c.artist_id)));
@@ -135,6 +162,38 @@ export async function inheritSongSplitsFromRelease(releaseId: number, songIds: n
       }
     }
   });
+  return null;
+}
+
+/** IDs of the artists a non-admin user manages. */
+export async function getAccessibleArtistIds(user: any): Promise<number[]> {
+  const rows = await ArtistAccess.findAll({
+    where: { user_id: user.id, status: 'Accepted' },
+    attributes: ['artist_id'],
+    raw: true,
+  });
+  return rows.map((a: any) => a.artist_id);
+}
+
+/**
+ * Remove royalty splits from song JSON unless the user may see them: admins see all, others only
+ * see songs that one of their artists collaborates on. Being on a release with the song is not
+ * enough, because anyone can add an existing song to their own draft release.
+ */
+export async function hideRestrictedSplits(user: any, songs: any[]): Promise<any[]> {
+  if (user.is_admin) return songs;
+  const artistIds = new Set(await getAccessibleArtistIds(user));
+  for (const song of songs) {
+    const collaborators: any[] = song.collaborators ?? [];
+    if (collaborators.some(c => artistIds.has(c.artist_id))) continue;
+    for (const collaborator of collaborators) {
+      for (const type of SONG_SPLIT_TYPES) {
+        delete collaborator[`${type}_royalty_percentage`];
+        delete collaborator[`${type}_royalty_type`];
+      }
+    }
+  }
+  return songs;
 }
 
 /**
@@ -149,11 +208,7 @@ export async function getReleaseSongAccess(user: any, releaseId: number): Promis
   })).map((rs: any) => rs.song_id);
   if (user.is_admin) return { songIds, fullAccess: true };
 
-  const artistIds = (await ArtistAccess.findAll({
-    where: { user_id: user.id, status: 'Accepted' },
-    attributes: ['artist_id'],
-    raw: true,
-  })).map((a: any) => a.artist_id);
+  const artistIds = await getAccessibleArtistIds(user);
   if (artistIds.length === 0) return { songIds: [], fullAccess: false };
 
   const onRelease = await ReleaseArtist.count({

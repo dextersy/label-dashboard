@@ -217,10 +217,10 @@ export class AlbumCreditsSectionComponent implements OnInit, OnChanges {
 
     const artistGroup = this.fb.group({
       artist_id: [artist.id, Validators.required],
-      streaming_royalty_percentage: [(royaltyData?.streaming_royalty_percentage || defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]],
-      sync_royalty_percentage: [(royaltyData?.sync_royalty_percentage || defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]],
-      download_royalty_percentage: [(royaltyData?.download_royalty_percentage || defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]],
-      physical_royalty_percentage: [(royaltyData?.physical_royalty_percentage || defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]]
+      streaming_royalty_percentage: [(royaltyData?.streaming_royalty_percentage ?? defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]],
+      sync_royalty_percentage: [(royaltyData?.sync_royalty_percentage ?? defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]],
+      download_royalty_percentage: [(royaltyData?.download_royalty_percentage ?? defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]],
+      physical_royalty_percentage: [(royaltyData?.physical_royalty_percentage ?? defaultPercentage) * 100, [Validators.min(0), Validators.max(100)]]
     });
 
     // Disable percentage controls for non-admins
@@ -405,7 +405,10 @@ export class AlbumCreditsSectionComponent implements OnInit, OnChanges {
           physical_royalty_percentage: (artist.physical_royalty_percentage || 0) / 100
         }))
       };
-      await this.releaseService.updateRelease(this.editingRelease.id, updateData).toPromise();
+      const response = await this.releaseService.updateRelease(this.editingRelease.id, updateData).toPromise();
+      // The API decides the splits when a non-admin saves, so show what was stored
+      const storedSplits = (artistId: any) =>
+        response?.release.artists?.find(a => Number(a.id) === Number(artistId))?.ReleaseArtist;
 
       this.alertMessage.emit({
         type: 'success',
@@ -418,10 +421,10 @@ export class AlbumCreditsSectionComponent implements OnInit, OnChanges {
         artists: validArtists.map((artist: any) => ({
           artist_id: artist.artist_id,
           artist_name: this.getArtistName(artist.artist_id),
-          streaming_royalty_percentage: (artist.streaming_royalty_percentage || 0) / 100,
-          sync_royalty_percentage: (artist.sync_royalty_percentage || 0) / 100,
-          download_royalty_percentage: (artist.download_royalty_percentage || 0) / 100,
-          physical_royalty_percentage: (artist.physical_royalty_percentage || 0) / 100
+          streaming_royalty_percentage: Number(storedSplits(artist.artist_id)?.streaming_royalty_percentage ?? (artist.streaming_royalty_percentage || 0) / 100),
+          sync_royalty_percentage: Number(storedSplits(artist.artist_id)?.sync_royalty_percentage ?? (artist.sync_royalty_percentage || 0) / 100),
+          download_royalty_percentage: Number(storedSplits(artist.artist_id)?.download_royalty_percentage ?? (artist.download_royalty_percentage || 0) / 100),
+          physical_royalty_percentage: Number(storedSplits(artist.artist_id)?.physical_royalty_percentage ?? (artist.physical_royalty_percentage || 0) / 100)
         }))
       };
       this.creditsSaved.emit(savedData);

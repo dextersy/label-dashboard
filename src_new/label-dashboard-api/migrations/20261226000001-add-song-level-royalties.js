@@ -4,10 +4,13 @@
  * Per-song earnings, royalties and splits:
  * - earning.song_id and royalty.song_id (NULL = release- or product-level)
  * - per-type royalty splits on song_collaborator, mirroring release_artist
+ * - unique (song_id, artist_id) on song_collaborator, after removing duplicates
  * - royalty.percentage_of_earning widened to NUMERIC(4,3): NUMERIC(3,3) cannot store a 100% split
  */
 
 const TYPES = ['streaming', 'sync', 'download', 'physical'];
+// Name used by the original MySQL schema, in case the index was carried over
+const UNIQUE_INDEX = 'unique_song_artist_collaborator';
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
@@ -23,6 +26,17 @@ module.exports = {
         }, { transaction });
         await queryInterface.addIndex(table, ['song_id'], { name: `idx_${table}_song_id`, transaction });
       }
+
+      // An artist listed twice on a song would be paid twice
+      await queryInterface.sequelize.query(`
+        DELETE FROM song_collaborator a
+        USING song_collaborator b
+        WHERE a.song_id = b.song_id AND a.artist_id = b.artist_id AND a.id > b.id
+      `, { transaction });
+      await queryInterface.sequelize.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS ${UNIQUE_INDEX} ON song_collaborator (song_id, artist_id)`,
+        { transaction }
+      );
 
       for (const type of TYPES) {
         await queryInterface.addColumn('song_collaborator', `${type}_royalty_percentage`, {
@@ -82,7 +96,8 @@ module.exports = {
   async down(queryInterface) {
     await queryInterface.sequelize.transaction(async (transaction) => {
       // percentage_of_earning stays NUMERIC(4,3): narrowing it would fail on 100% royalties.
-      // Collaborators added by the backfill are kept, as they are valid credits.
+      // Collaborators added by the backfill are kept, as they are valid credits. So is the unique
+      // index, which may have existed before this migration.
       for (const type of TYPES) {
         await queryInterface.removeColumn('song_collaborator', `${type}_royalty_percentage`, { transaction });
         await queryInterface.removeColumn('song_collaborator', `${type}_royalty_type`, { transaction });

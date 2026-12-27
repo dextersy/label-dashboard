@@ -386,7 +386,7 @@ Authorization: Bearer <admin-token>
 ```
 
 #### Per-Song Earnings and Splits
-Percentages are decimals from 0 to 1, and each type may total at most 1 per song. Users who are not admins only see songs their artists can access.
+Percentages are decimals from 0 to 1, and each type may total at most 1 per song. Users who are not admins only see splits of songs their artists collaborate on.
 
 ```http
 GET /api/financial/releases/:release_id/song-earnings

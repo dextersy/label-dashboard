@@ -128,18 +128,6 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
       });
     }
 
-    if (this.csvDetectedSongColumn) {
-      cols.push({
-        key: 'matched_song',
-        label: 'Song',
-        searchable: true,
-        sortable: true,
-        // Unmatched songs are still imported, but as release-level earnings
-        formatter: (item) => item.matched_song?.title
-          || (item.song_title || item.isrc ? 'No match (whole release)' : 'Whole release')
-      });
-    }
-
     if (this.csvDetectedDateColumn) {
       cols.push({
         key: 'original_data',
@@ -403,6 +391,7 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
         this.csvDataAll = result.data.filter(r => r.matched_release !== null || r.matched_product != null);
         this.csvDetectedDateColumn = this.integrationConsolidate ? '' : 'date';
         this.csvDetectedLabelColumn = false;
+        this.csvDetectedSongColumn = false;
         this.updateCsvSummary();
         this.updatePaginatedData();
         this.integrationLoading = false;
@@ -434,6 +423,7 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
         this.csvDataAll = result.data.filter(r => r.matched_release !== null || r.matched_product != null);
         this.csvDetectedDateColumn = this.integrationConsolidate ? '' : 'date';
         this.csvDetectedLabelColumn = false;
+        this.csvDetectedSongColumn = false;
         this.updateCsvSummary();
         this.updatePaginatedData();
         this.integrationLoading = false;
@@ -601,6 +591,17 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
   private csvRowSongId(row: ProcessedEarningRow): number | null {
     const type = row.row_type !== undefined ? row.row_type : this.csvEarningType;
     return !row.matched_product && type !== 'Merch' ? row.matched_song?.id ?? null : null;
+  }
+
+  /** What the preview shows in the Song column. Unmatched songs are imported as release-level earnings. */
+  getRowSongLabel(row: ProcessedEarningRow): string {
+    if (row.matched_product) return '—';
+    if (this.csvRowSongId(row)) return row.matched_song!.title;
+    return this.isSongUnmatched(row) ? 'No match (whole release)' : 'Whole release';
+  }
+
+  isSongUnmatched(row: ProcessedEarningRow): boolean {
+    return !row.matched_product && !row.matched_song && !!(row.song_title || row.isrc);
   }
 
   async saveCsvEarnings(): Promise<void> {
@@ -774,6 +775,8 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
       const rel = this.editFilteredReleases.find(r => r.id === this.editDraft.release_id);
       if (rel) {
         this.editingRow.matched_release = { id: rel.id, catalog_no: rel.catalog_no, title: rel.title };
+        // The song belonged to the previous release
+        this.editingRow.matched_song = null;
       }
     }
     this.editingRow = null;

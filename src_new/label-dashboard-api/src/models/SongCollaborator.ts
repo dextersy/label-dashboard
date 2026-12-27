@@ -125,6 +125,9 @@ SongCollaborator.init(
     sequelize,
     tableName: 'song_collaborator',
     timestamps: true,
+    indexes: [
+      { unique: true, fields: ['song_id', 'artist_id'], name: 'unique_song_artist_collaborator' },
+    ],
   }
 );
 

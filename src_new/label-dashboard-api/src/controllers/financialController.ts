@@ -8,7 +8,7 @@ import { PaymentService } from '../utils/paymentService';
 import { calculatePlatformFeeForMusicEarnings, calculatePlatformFeeForMerchEarnings } from '../utils/platformFeeCalculator';
 import { getLockedArtistIds, isArtistLocked } from '../utils/artistUtils';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
-import { getReleaseSongAccess, getSongIdsByArtist, inheritSongSplitsFromRelease, pickSplitFields, validateSongSplits } from '../utils/songSplits';
+import { getAccessibleArtistIds, getReleaseSongAccess, hideRestrictedSplits, getSongIdsByArtist, inheritSongSplitsFromRelease, pickSplitFields, validateSongSplits } from '../utils/songSplits';
 import csv from 'csv-parser';
 import * as fuzz from 'fuzzball';
 import { Readable } from 'stream';
@@ -20,6 +20,10 @@ interface AuthRequest extends Request {
 }
 
 // EARNINGS MANAGEMENT
+// Admins can access every artist in their brand; other users only the artists they manage
+const canAccessArtist = async (user: any, artistId: number): Promise<boolean> =>
+  user.is_admin || (await getAccessibleArtistIds(user)).includes(artistId);
+
 export const addEarning = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user.is_admin) {
@@ -463,36 +467,42 @@ const fuzzyMatchColumns = (headers: string[]): { [key: string]: string } => {
     isrc: ['isrc', 'isrc_code']
   };
 
+  const findBestHeader = (field: string, excluded: string[] = []): { header: string; score: number } => {
+    let best = { header: '', score: 0 };
+    headers.filter(header => !excluded.includes(header)).forEach(header => {
+      expectedFields[field].forEach((candidate: string) => {
+        const score = fuzz.ratio(header.toLowerCase().trim(), candidate.toLowerCase());
+        if (score > best.score && score >= 60) { // 60% similarity threshold
+          best = { header, score };
+        }
+      });
+    });
+    return best;
+  };
+
   const columnMapping: { [key: string]: string } = {};
   const scores: { [key: string]: number } = {};
 
   Object.keys(expectedFields).forEach(field => {
-    const candidates = expectedFields[field];
-    let bestMatch = '';
-    let bestScore = 0;
-
-    headers.forEach(header => {
-      candidates.forEach(candidate => {
-        const score = fuzz.ratio(header.toLowerCase().trim(), candidate.toLowerCase());
-        if (score > bestScore && score >= 60) { // 60% similarity threshold
-          bestScore = score;
-          bestMatch = header;
-        }
-      });
-    });
-
-    if (bestMatch) {
-      columnMapping[field] = bestMatch;
-      scores[field] = bestScore;
+    const { header, score } = findBestHeader(field);
+    if (header) {
+      columnMapping[field] = header;
+      scores[field] = score;
     }
   });
 
   // Release and song title headers look alike ("title", "release_title", "song_title"), so one
-  // header can match both fields. Keep the closer match: otherwise a release-level file would
-  // have its earnings assigned to a title track.
+  // header can match both fields. The closer match keeps it: otherwise a release-level file would
+  // have its earnings assigned to a title track. The other field takes its next best free header.
   const { release_title: releaseHeader, song_title: songHeader } = columnMapping;
   if (songHeader && songHeader === releaseHeader) {
-    delete columnMapping[scores.song_title > scores.release_title ? 'release_title' : 'song_title'];
+    const loser = scores.song_title > scores.release_title ? 'release_title' : 'song_title';
+    const { header } = findBestHeader(loser, Object.values(columnMapping));
+    if (header) {
+      columnMapping[loser] = header;
+    } else {
+      delete columnMapping[loser];
+    }
   }
 
   // A song title is the only identifier in some files (e.g. singles): match it to the release title
@@ -1516,6 +1526,17 @@ export const getRoyalties = async (req: AuthRequest, res: Response) => {
       where.artist_id = artistIdNum;
     }
 
+    // Non-admins only see royalties of the artists they manage
+    if (!req.user.is_admin) {
+      if (artist_id) {
+        if (!(await canAccessArtist(req.user, artistIdNum))) {
+          return res.status(403).json({ error: 'Access denied to this artist' });
+        }
+      } else {
+        where.artist_id = { [Op.in]: await getAccessibleArtistIds(req.user) };
+      }
+    }
+
     if (release_id) {
       where.release_id = releaseIdNum;
     }
@@ -1729,6 +1750,10 @@ export const getEarningsByArtist = async (req: AuthRequest, res: Response) => {
 
     if (!artist) {
       return res.status(404).json({ error: 'Artist not found' });
+    }
+
+    if (!(await canAccessArtist(req.user, artistIdNum))) {
+      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     // Build where clause for earnings
@@ -2084,6 +2109,17 @@ export const getPayments = async (req: AuthRequest, res: Response) => {
       where.artist_id = artistIdNum;
     }
 
+    // Non-admins only see payments of the artists they manage
+    if (!req.user.is_admin) {
+      if (artist_id) {
+        if (!(await canAccessArtist(req.user, artistIdNum))) {
+          return res.status(403).json({ error: 'Access denied to this artist' });
+        }
+      } else {
+        where.artist_id = { [Op.in]: await getAccessibleArtistIds(req.user) };
+      }
+    }
+
     // Include payments to own artists OR payments made by this brand to child-brand artists
     const payments = await Payment.findAll({
       where: {
@@ -2179,6 +2215,10 @@ export const getPaymentById = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Payment not found' });
     }
 
+    if (!(await canAccessArtist(req.user, payment.artist_id))) {
+      return res.status(403).json({ error: 'Access denied to this artist' });
+    }
+
     res.json({ payment });
   } catch (error) {
     console.error('Get payment by ID error:', error);
@@ -2209,6 +2249,10 @@ export const getPaymentsByArtist = async (req: AuthRequest, res: Response) => {
 
     if (!artist) {
       return res.status(404).json({ error: 'Artist not found' });
+    }
+
+    if (!(await canAccessArtist(req.user, artist.id))) {
+      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     const pageNum = parseInt(page as string);
@@ -2333,6 +2377,10 @@ export const getFinancialSummary = async (req: AuthRequest, res: Response) => {
 
       if (!artist) {
         return res.status(404).json({ error: 'Artist not found' });
+      }
+
+      if (!(await canAccessArtist(req.user, artistIdNum))) {
+        return res.status(403).json({ error: 'Access denied to this artist' });
       }
 
       // Fetch totals and release/product IDs in parallel
@@ -2465,6 +2513,10 @@ export const getFinancialSummary = async (req: AuthRequest, res: Response) => {
         };
       }
     } else {
+      if (!req.user.is_admin) {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
       // Brand-wide summary — run all three aggregate queries in parallel
       // Use raw SQL to include both release-based and product-based earnings
       const brandId = req.user.brand_id;
@@ -4252,17 +4304,8 @@ export const downloadEarningsCSV = async (req: AuthRequest, res: Response) => {
     }
 
     // Verify artist access
-    if (!req.user.is_admin) {
-      const artistAccess = await ArtistAccess.findOne({
-        where: {
-          artist_id: artistIdNum,
-          user_id: req.user.id,
-          status: 'Accepted' // SECURITY: Only accepted users can access financial data
-        }
-      });
-      if (!artistAccess) {
-        return res.status(403).json({ error: 'Access denied to this artist' });
-      }
+    if (!(await canAccessArtist(req.user, artistIdNum))) {
+      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     const { sortBy, sortDirection, start_date, end_date, ...filters } = req.query;
@@ -4399,17 +4442,8 @@ export const downloadRoyaltiesCSV = async (req: AuthRequest, res: Response) => {
     }
 
     // Verify artist access
-    if (!req.user.is_admin) {
-      const artistAccess = await ArtistAccess.findOne({
-        where: {
-          artist_id: artistIdNum,
-          user_id: req.user.id,
-          status: 'Accepted' // SECURITY: Only accepted users can access financial data
-        }
-      });
-      if (!artistAccess) {
-        return res.status(403).json({ error: 'Access denied to this artist' });
-      }
+    if (!(await canAccessArtist(req.user, artistIdNum))) {
+      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     const { sortBy, sortDirection, start_date, end_date, ...filters } = req.query;
@@ -4580,16 +4614,22 @@ const buildSongSplitsResponse = async (user: any, release: Release, songIds: num
     order: [['track_number', 'ASC']]
   });
 
+  const songs = await hideRestrictedSplits(user, releaseSongs.map((rs: any) => rs.toJSON().song).filter(Boolean));
+  const trackNumbers = new Map(releaseSongs.map((rs: any) => [rs.song_id, rs.track_number]));
+
   return {
     release_id: release.id,
     release_title: release.title,
     // Sub-label releases are read-only for the parent label, like release splits
     can_edit: !!user.is_admin && release.brand_id === user.brand_id,
-    songs: releaseSongs.filter((rs: any) => rs.song).map((rs: any) => ({
-      song_id: rs.song.id,
-      title: rs.song.title,
-      track_number: rs.track_number,
-      collaborators: (rs.song.collaborators || [])
+    songs: songs
+      // Leave out songs whose splits this user may not see
+      .filter((song: any) => (song.collaborators || []).every((c: any) => c.streaming_royalty_type !== undefined))
+      .map((song: any) => ({
+      song_id: song.id,
+      title: song.title,
+      track_number: trackNumbers.get(song.id),
+      collaborators: (song.collaborators || [])
         .map((c: any) => ({
           artist_id: c.artist_id,
           artist_name: c.artist?.name || '',
@@ -4704,7 +4744,10 @@ export const inheritSongCollaboratorRoyalties = async (req: AuthRequest, res: Re
       return res.status(400).json({ error: 'Song is not part of the specified release' });
     }
 
-    await inheritSongSplitsFromRelease(releaseId, songId !== undefined ? [Number(songId)] : songIds);
+    const invalid = await inheritSongSplitsFromRelease(releaseId, songId !== undefined ? [Number(songId)] : songIds);
+    if (invalid) {
+      return res.status(400).json({ error: `Fix the release's splits first. ${invalid}` });
+    }
     res.json(await buildSongSplitsResponse(req.user, release, songIds));
   } catch (error) {
     console.error('Inherit song splits error:', error);

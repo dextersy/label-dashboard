@@ -384,7 +384,9 @@ export class SongFormComponent implements OnChanges, OnInit, OnDestroy {
   }
 
   private getReleaseSplits(artistId: number): any {
-    return this.albumCreditsArtists.find(a => Number(a.artist_id) === Number(artistId));
+    // Fall back to the splits on the release itself where no credits form is loaded (release view)
+    return this.albumCreditsArtists.find(a => Number(a.artist_id) === Number(artistId))
+      ?? this.releaseArtists.find(a => Number(a.id) === Number(artistId))?.ReleaseArtist;
   }
 
   /** Build a form row, converting splits from decimals (0-1) to display percentages (0-100). */

@@ -12,7 +12,7 @@ import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import { extractDSPFeatures, extractMoodScores, enqueueAudioExtraction, extractDurationFromWav } from '../utils/audioFeatures';
 import { generateSongSummaryBackground } from '../utils/songAI';
 import { Readable } from 'stream';
-import { planSongCollaborators, saveSongCollaborators } from '../utils/songSplits';
+import { hideRestrictedSplits, planSongCollaborators, saveSongCollaborators } from '../utils/songSplits';
 
 const ffmpeg = require('fluent-ffmpeg');
 const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path;
@@ -103,7 +103,7 @@ export const getSongsByRelease = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Release not found' });
     }
 
-    const songs = await fetchSongsForRelease(releaseId as string);
+    const songs = await hideRestrictedSplits(req.user, await fetchSongsForRelease(releaseId as string));
 
     res.json({ songs });
   } catch (error) {
@@ -133,7 +133,8 @@ export const getSong = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Song not found' });
     }
 
-    res.json({ song });
+    const [songJson] = await hideRestrictedSplits(req.user, [song.toJSON()]);
+    res.json({ song: songJson });
   } catch (error) {
     console.error('Get song error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -271,6 +272,7 @@ export const createSong = async (req: AuthRequest, res: Response) => {
       track_number: nextTrackNumber
     };
 
+    await hideRestrictedSplits(req.user, [result]);
     res.status(201).json({ song: result });
     generateSongSummaryBackground(song.id);
   } catch (error) {
@@ -307,25 +309,29 @@ export const updateSong = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Song not found' });
     }
 
-    // Determine release context for permission checks
-    let release: any = null;
-    if (release_id) {
-      release = await Release.findOne({
-        where: { id: release_id, brand_id: req.user.brand_id }
-      });
-    } else {
-      // Fall back to the first associated release
-      const firstReleaseSong = await ReleaseSong.findOne({
-        where: { song_id: id },
-        include: [{ model: Release, as: 'release' }]
-      });
-      release = firstReleaseSong?.release;
+    // Determine release context for permission checks: the given release, which the song must be
+    // on, or else the first associated release
+    const releaseLinks = await ReleaseSong.findAll({
+      where: { song_id: song.id },
+      include: [{ model: Release, as: 'release' }],
+      order: [['id', 'ASC']]
+    });
+    const releaseLink = release_id
+      ? releaseLinks.find((rs: any) => rs.release_id === Number(release_id))
+      : releaseLinks[0];
+    if (release_id && !releaseLink) {
+      return res.status(400).json({ error: 'Song is not part of the specified release' });
     }
+    const release: any = releaseLink?.release;
 
     const isRestrictedMode = !req.user.is_admin && release?.status !== 'Draft';
 
+    // A song's collaborators and splits apply to every release it is on, so only admins can
+    // change them once the song is shared between releases.
+    const canChangeCollaborators = req.user.is_admin || (!isRestrictedMode && releaseLinks.length === 1);
+
     // Resolve collaborators and their splits before writing so invalid input changes nothing
-    const collaboratorPlan = !isRestrictedMode && collaborators !== undefined
+    const collaboratorPlan = canChangeCollaborators && collaborators !== undefined
       ? await planSongCollaborators({
           songId: song.id!,
           releaseId: release?.id,
@@ -385,7 +391,8 @@ export const updateSong = async (req: AuthRequest, res: Response) => {
         ]
       });
 
-      return res.json({ song: updatedSong });
+      const [restrictedSong] = await hideRestrictedSplits(req.user, [updatedSong!.toJSON()]);
+      return res.json({ song: restrictedSong });
     }
 
     // Update collaborators if provided
@@ -444,7 +451,8 @@ export const updateSong = async (req: AuthRequest, res: Response) => {
       include: songAssociationIncludes
     });
 
-    res.json({ song: updatedSong });
+    const [updatedSongJson] = await hideRestrictedSplits(req.user, [updatedSong!.toJSON()]);
+    res.json({ song: updatedSongJson });
 
     // Regenerate AI summary if title/lyrics changed or the song has no summary yet
     const summaryTrigger = updateData.title !== undefined
@@ -638,7 +646,7 @@ export const reorderSongs = async (req: AuthRequest, res: Response) => {
     }
 
     // Fetch updated songs
-    const songs = await fetchSongsForRelease(releaseId as string);
+    const songs = await hideRestrictedSplits(req.user, await fetchSongsForRelease(releaseId as string));
 
     res.json({ songs });
   } catch (error) {
@@ -1113,6 +1121,7 @@ export const addExistingSongToRelease = async (req: AuthRequest, res: Response) 
       track_number: nextTrackNumber
     };
 
+    await hideRestrictedSplits(req.user, [result]);
     res.status(201).json({ song: result });
   } catch (error) {
     console.error('Add existing song to release error:', error);

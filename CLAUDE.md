@@ -187,11 +187,12 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `resolveArtistSplits()` in `financialController.ts` is the only place that picks splits: product → `ProductArtist` (else release merch splits); song → `SongCollaborator` (else `ReleaseArtist`); otherwise `ReleaseArtist`.
 - Split validation, saving, inheriting and access checks live in `utils/songSplits.ts`. The API uses decimals (0–1); the UI converts to and from percentages. A type may not total more than 100% per song.
 - Splits belong to the song, so a song on several releases shares them. Changing release splits does **not** update songs; use "Re-inherit from release" on `/financial/release/:id` (same idea as merch).
-- Non-admin song edits never change percentages: existing splits are kept, new release artists take the release's splits, and other new collaborators start at 0%.
-- Song collaborators who are not on the release only see that song's earnings and splits.
+- **Non-admins can never set splits**, on songs or releases; the API ignores any percentages they send. Their song edits keep existing splits, new release artists take the release's splits (0% if that would pass 100%), and other new collaborators start at 0%. They can't change collaborators once a song is on more than one release.
+- Release splits (`utils/releaseSplits.ts`): when a non-admin changes a draft's artists, default splits (50% divided equally) are divided again. If an admin set the splits, they are kept and new artists start at 0%.
+- Song splits are only returned to admins and to users whose artist collaborates on that song. Pass song JSON through `hideRestrictedSplits()` in any new endpoint that returns collaborators.
 - Recuperable expenses stay at release level, including for song earnings.
 - CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview says so.
-- Migration `20261226000001` adds the columns and backfills song splits from the first release each song was added to.
+- Migration `20261226000001` adds the columns, removes duplicate collaborators (now unique per song) and backfills song splits from the first release each song was added to.
 
 ### Dependency Security Patches (PR #109)
 - **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
