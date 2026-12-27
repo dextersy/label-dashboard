@@ -89,6 +89,9 @@ Domain-based brand detection via `BrandService.loadBrandByDomain()`. Brand hiera
 
 JWT, role-based (Admin, Artist, Team Member). `ArtistAccess` model for per-artist controls.
 
+### Brand access on `/brands/:brandId` routes
+Every authenticated `/:brandId` route needs a brand check as well as `requireAdmin`. Use `requireOwnBrand` (`middleware/auth.ts`) by default, or `requireOwnOrChildBrand` (`middleware/brandAccess.ts`) for things a parent label manages from its Sublabels page (feature toggles, fee settings, domain verification). Superadmins pass both. Payout and payment routes check access in their controllers.
+
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
 - `POST /auth/ticketing/login` — authenticates only users belonging to ticketing parent or its sub-brands
@@ -111,7 +114,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 12. **Worktree & PR Workflow**: For changes touching >2 files OR >~10 lines, create a git worktree: `git worktree add -b feature/<name> ../<repo-name>-<name>`, do work there, commit, `gh pr create`.
 13. **No Hardcoded Brand Names**: Never hardcode brand names as string literals/identifiers. Always use `brand.name`, `brand.slug`, or the Brand model. **Exception**: "Your Scene" is the fixed ticketing platform brand name — may be hardcoded in `ticketing-app/` and audience-related UI in `label-dashboard-web`.
 14. **Terms Review**: After new feature, consider whether terms need updating (new data collected, payment flows, third-party integrations, comms tools, liability changes). Open separate PR if gap exists.
-15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details. Commit the notes to the original feature branch before merging, or directly to `master` after. Never open a separate PR for them.
+15. **Post-Merge Documentation**: Add to `## Feature Notes` only when a PR leaves something a future agent would likely get wrong and couldn't easily see in the code (architectural decisions, gotchas). Skip it for simple changes such as links, copy or styling; most small PRs need no note. When a note is needed, commit it to the original feature branch before merging, or directly to `master` after. Never open a separate PR for it.
 16. **Product Sync Work**: Before any product sync change (new field, new platform, webhook, conflict checker), read **`PRODUCT_SYNC.md`** in full.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
@@ -210,10 +213,14 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
 
 ### Deploy — Server Path Validation (PR #114)
-- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. Add any new deploy path to that loop.
+- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. The function lives in `deploy-common.sh`, shared with each project's own `deploy.sh`. Pass any new deploy path to `require_valid_deploy_paths` in both the root and project scripts.
 - It can't detect a valid path to the wrong folder. "Creating directory" in the log for an existing site means its path is wrong.
 
 ### Deploy — Build Failures Reported (PR #115)
 - `deploy.sh` and `label-dashboard-jobs/deploy.sh` run under `set -e`, so `cmd; CODE=$?` never reaches `CODE=$?` when `cmd` fails: the script exits with no message. Use `if cmd; then` or `cmd || CODE=$?`, including for `wait "$pid"` and `x=$(... | grep ...)`.
 - A failed build is named immediately, but the script waits for the other builds before exiting so none are left running. Failed logs are printed last.
 - In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
+
+### Deploy — Selecting Projects
+- `deploy.yml` runs the root `deploy.sh` only when every project is ticked. Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
+- Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.

@@ -1,0 +1,78 @@
+<div class="tw-relative">
+  <input
+    #input
+    type="text"
+    class="tw-input tw-pr-10"
+    [id]="inputId"
+    [(ngModel)]="query"
+    [ngModelOptions]="{ standalone: true }"
+    (beforeinput)="onBeforeInput(input)"
+    (ngModelChange)="onQueryChange()"
+    (focus)="onFocus(input)"
+    (blur)="onBlur()"
+    (keydown)="onKeydown($event)"
+    [placeholder]="preselecting ? 'Loading product...' : 'Search products by name or SKU...'"
+    autocomplete="off"
+    role="combobox"
+    aria-autocomplete="list"
+    aria-required="true"
+    [attr.aria-expanded]="open"
+    [attr.aria-controls]="open ? inputId + '-list' : null"
+    [attr.aria-activedescendant]="open && !loading && activeIndex >= 0 ? inputId + '-option-' + activeIndex : null"
+  >
+  @if (hasSelection) {
+    <button
+      type="button"
+      class="tw-absolute tw-right-3 tw-top-1/2 tw--translate-y-1/2 tw-p-1 tw-border-0 tw-bg-transparent tw-text-muted hover:tw-text-body"
+      aria-label="Clear product"
+      (click)="clear(input)"
+    >
+      <app-icon name="x" iconOnly />
+    </button>
+  }
+
+  @if (open) {
+    <!-- preventDefault keeps focus in the input, so blur doesn't close the list before the click lands -->
+    <div
+      #listbox
+      role="listbox"
+      aria-label="Products"
+      [id]="inputId + '-list'"
+      class="tw-absolute tw-z-dropdown tw-w-full tw-mt-1 tw-bg-surface tw-border tw-border-solid tw-border-border-subtle tw-rounded-input tw-shadow-dropdown tw-max-h-60 tw-overflow-y-auto"
+      (mousedown)="$event.preventDefault()"
+    >
+      @if (loading) {
+        <div class="tw-flex tw-items-center tw-gap-2 tw-px-3 tw-py-2 tw-text-sm tw-text-muted">
+          <app-vinyl-spinner class="vinyl-spinner--xs"></app-vinyl-spinner> Searching...
+        </div>
+      } @else if (failed) {
+        <div class="tw-px-3 tw-py-2 tw-text-sm tw-text-danger">Couldn't load products. Please try again.</div>
+      } @else {
+        @for (p of results; track p.id; let i = $index) {
+          <div
+            role="option"
+            [id]="inputId + '-option-' + i"
+            [attr.aria-selected]="i === activeIndex"
+            class="tw-px-3 tw-py-2 tw-text-sm tw-text-body tw-cursor-pointer"
+            [class.tw-bg-gray-100]="i === activeIndex"
+            (mouseenter)="activeIndex = i"
+            (click)="select(p)"
+          >{{ label(p) }}</div>
+        } @empty {
+          <div class="tw-px-3 tw-py-2 tw-text-sm tw-text-muted">No products found</div>
+        }
+        @if (hasMore) {
+          <div class="tw-px-3 tw-py-2 tw-text-xs tw-text-muted">Type to narrow down more products</div>
+        }
+      }
+    </div>
+  }
+</div>
+@if (preselectError === 'missing') {
+  <div class="tw-mt-1 tw-text-xs tw-text-danger" role="alert">This product is no longer available. Please choose another.</div>
+} @else if (preselectError === 'failed') {
+  <div class="tw-mt-1 tw-text-xs tw-text-danger" role="alert">
+    Your product is still selected, but its name couldn't be loaded.
+    <button type="button" class="tw-p-0 tw-border-0 tw-bg-transparent tw-text-danger tw-underline" (click)="retryPreselect()">Try again</button>
+  </div>
+}

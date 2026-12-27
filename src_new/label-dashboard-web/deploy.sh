@@ -116,6 +116,10 @@ if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] |
     exit 1
 fi
 
+# Reject unsafe server paths before building or connecting
+source "$ROOT_DIR/deploy-common.sh"
+require_valid_deploy_paths FRONTEND_DEPLOY_PATH
+
 if [ ! -f "$SFTP_KEY_PATH" ]; then
     print_error "SSH key file not found: $SFTP_KEY_PATH"
     exit 1
@@ -139,10 +143,8 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Building Web application..."
     cd "$SCRIPT_DIR"
-    if [ ! -d "node_modules" ]; then
-        print_status "Installing dependencies..."
-        npm install
-    fi
+    print_status "Installing dependencies..."
+    npm ci
     [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \
         GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY_CONFIG"
     if [ -z "$GOOGLE_MAPS_API_KEY" ]; then

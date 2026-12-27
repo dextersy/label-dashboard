@@ -3,13 +3,39 @@ name: Deploy to Production
 on:
   workflow_dispatch:
     inputs:
+      # All ticked runs the full deploy.sh; otherwise each ticked project's own deploy.sh runs.
+      deploy_api:
+        description: 'Deploy API'
+        required: false
+        default: true
+        type: boolean
+      deploy_web:
+        description: 'Deploy Dashboard (web)'
+        required: false
+        default: true
+        type: boolean
+      deploy_spindly:
+        description: 'Deploy Spindly.app'
+        required: false
+        default: true
+        type: boolean
+      deploy_ticketing:
+        description: 'Deploy Ticketing App'
+        required: false
+        default: true
+        type: boolean
+      deploy_jobs:
+        description: 'Deploy Lambda jobs'
+        required: false
+        default: true
+        type: boolean
       skip_build:
         description: 'Skip build step (use existing dist artifacts)'
         required: false
         default: 'false'
         type: boolean
       migrations_mode:
-        description: 'Migrations mode'
+        description: 'Migrations mode (only applies when the API is deployed)'
         required: false
         default: 'auto'
         type: choice
@@ -20,7 +46,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
+    env:
+      DEPLOY_API: ${{ inputs.deploy_api }}
+      DEPLOY_WEB: ${{ inputs.deploy_web }}
+      DEPLOY_SPINDLY: ${{ inputs.deploy_spindly }}
+      DEPLOY_TICKETING: ${{ inputs.deploy_ticketing }}
+      DEPLOY_JOBS: ${{ inputs.deploy_jobs }}
+
     steps:
+      - name: Check that a project is selected
+        run: |
+          case "$DEPLOY_API $DEPLOY_WEB $DEPLOY_SPINDLY $DEPLOY_TICKETING $DEPLOY_JOBS" in
+            *true*) ;;
+            *) echo "::error::No project selected. Tick at least one project to deploy."; exit 1 ;;
+          esac
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -32,6 +72,7 @@ jobs:
       # Only the Lambda jobs need AWS. If this fails, everything else still deploys.
       - name: Set up AWS CLI
         id: aws
+        if: inputs.deploy_jobs
         continue-on-error: true
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -40,7 +81,7 @@ jobs:
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Warn that Lambda jobs will be skipped
-        if: steps.aws.outcome != 'success'
+        if: inputs.deploy_jobs && steps.aws.outcome != 'success'
         run: echo "::warning title=Lambda jobs skipped::AWS setup failed, so label-dashboard-jobs will not be deployed. Check the AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION secrets."
 
       - name: Write SSH key
@@ -78,20 +119,56 @@ jobs:
           sed -i 's/^[[:space:]]*//' deploy.config
 
       - name: Run deployment
+        env:
+          SKIP_BUILD: ${{ inputs.skip_build }}
+          MIGRATIONS_MODE: ${{ inputs.migrations_mode }}
+          AWS_OUTCOME: ${{ steps.aws.outcome }}
         run: |
-          ARGS=""
-          if [ "${{ github.event.inputs.skip_build }}" = "true" ]; then
-            ARGS="$ARGS --skip-build"
+          BUILD_ARGS=""
+          [ "$SKIP_BUILD" = "true" ] && BUILD_ARGS="--skip-build"
+          MIGRATION_ARGS=""
+          case "$MIGRATIONS_MODE" in
+            skip)  MIGRATION_ARGS="--skip-migrations" ;;
+            force) MIGRATION_ARGS="--force-migrations" ;;
+          esac
+
+          # Everything selected: full deployment (parallel builds)
+          if [ "$DEPLOY_API $DEPLOY_WEB $DEPLOY_SPINDLY $DEPLOY_TICKETING $DEPLOY_JOBS" = "true true true true true" ]; then
+            LAMBDA_ARGS=""
+            [ "$AWS_OUTCOME" != "success" ] && LAMBDA_ARGS="--skip-lambda"
+            bash deploy.sh $BUILD_ARGS $MIGRATION_ARGS $LAMBDA_ARGS
+            exit
           fi
-          if [ "${{ steps.aws.outcome }}" != "success" ]; then
-            ARGS="$ARGS --skip-lambda"
+
+          # Otherwise run each selected project's own script, one at a time. The API goes first
+          # because the other apps depend on it. A failure stops the projects after it.
+          PROJECTS=()
+          [ "$DEPLOY_API" = "true" ]       && PROJECTS+=("label-dashboard-api")
+          [ "$DEPLOY_WEB" = "true" ]       && PROJECTS+=("label-dashboard-web")
+          [ "$DEPLOY_SPINDLY" = "true" ]   && PROJECTS+=("spindly.app")
+          [ "$DEPLOY_TICKETING" = "true" ] && PROJECTS+=("ticketing-app")
+          if [ "$DEPLOY_JOBS" = "true" ] && [ "$AWS_OUTCOME" = "success" ]; then
+            PROJECTS+=("label-dashboard-jobs")
           fi
-          if [ "${{ github.event.inputs.migrations_mode }}" = "skip" ]; then
-            ARGS="$ARGS --skip-migrations"
-          elif [ "${{ github.event.inputs.migrations_mode }}" = "force" ]; then
-            ARGS="$ARGS --force-migrations"
+          if [ ${#PROJECTS[@]} -eq 0 ]; then
+            echo "::error::Only the Lambda jobs were selected and AWS setup failed, so nothing was deployed."
+            exit 1
           fi
-          bash deploy.sh $ARGS
+
+          echo "Deploying: ${PROJECTS[*]}"
+          DEPLOYED=()
+          for project in "${PROJECTS[@]}"; do
+            ARGS="$BUILD_ARGS"
+            [ "$project" = "label-dashboard-api" ] && ARGS="$ARGS $MIGRATION_ARGS"
+            echo ""
+            echo "===== $project ====="
+            if ! bash "src_new/$project/deploy.sh" $ARGS; then
+              echo "::error title=Deployment failed::$project failed. Already deployed: ${DEPLOYED[*]:-none}. Selected: ${PROJECTS[*]}."
+              exit 1
+            fi
+            DEPLOYED+=("$project")
+          done
+          echo "Deployed: ${DEPLOYED[*]}"
 
       - name: Clean up SSH key
         if: always()

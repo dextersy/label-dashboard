@@ -119,21 +119,32 @@ export const requireEventAccess = (minRole: 'viewer' | 'manager') => {
   };
 };
 
-export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
+const isSuperAdmin = (user: any): boolean => {
   const adminEmail = process.env.ADMIN_EMAIL;
-  if (!adminEmail || !req.user) {
-    return res.status(403).json({ error: 'Superadmin access required' });
-  }
+  if (!adminEmail || !user) return false;
 
   // Use timing-safe comparison to prevent email enumeration via timing attacks
-  const userEmail = req.user.email_address || '';
+  const userEmail = user.email_address || '';
   const adminBuf = Buffer.from(adminEmail.toLowerCase());
   const userBuf = Buffer.from(userEmail.toLowerCase().padEnd(adminEmail.length, '\0').slice(0, adminEmail.length));
   const lengthMatch = adminEmail.length === userEmail.length;
   const contentMatch = crypto.timingSafeEqual(adminBuf, userBuf);
 
-  if (!lengthMatch || !contentMatch) {
+  return lengthMatch && contentMatch;
+};
+
+export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!isSuperAdmin(req.user)) {
     return res.status(403).json({ error: 'Superadmin access required' });
+  }
+  next();
+};
+
+/** Requires :brandId to be the brand the caller is signed in to. Superadmins may use any brand. */
+export const requireOwnBrand = (req: AuthRequest, res: Response, next: NextFunction) => {
+  const brandId = parseInt(req.params.brandId as string, 10);
+  if (req.user?.brand_id !== brandId && !isSuperAdmin(req.user)) {
+    return res.status(403).json({ error: 'Access denied: You can only access data for your own brand' });
   }
   next();
 };
