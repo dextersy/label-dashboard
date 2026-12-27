@@ -20,7 +20,7 @@
         @switch (state()) {
         @case ('form') {
           <h1 class="font-display font-black text-white text-2xl mb-1">Sign in</h1>
-          <p class="text-white/50 text-sm leading-relaxed mb-7">Each label has its own dashboard. Sign in with Google, or we'll email you the links to yours.</p>
+          <p class="text-white/60 text-sm leading-relaxed mb-7">Each label has its own dashboard. Sign in with Google, or we'll email you the links to yours.</p>
 
           @if (errorMessage()) {
             <div role="alert" class="mb-5 px-4 py-3 bg-accent-pink/10 border border-accent-pink/20 rounded-lg text-accent-pink text-sm">
@@ -44,7 +44,7 @@
 
           <div class="flex items-center gap-3 my-6">
             <div class="flex-1 h-px bg-white/10"></div>
-            <span class="text-white/40 text-xs">or</span>
+            <span class="text-white/60 text-xs">or</span>
             <div class="flex-1 h-px bg-white/10"></div>
           </div>
 
@@ -79,7 +79,7 @@
         @case ('email_sent') {
           <h1 class="font-display font-black text-white text-2xl mb-3">Check your email</h1>
           <p class="text-white/60 text-sm leading-relaxed mb-3">If <span class="text-white break-all">{{ email }}</span> has an account, your dashboard links are on their way.</p>
-          <p class="text-white/40 text-sm leading-relaxed">Nothing after a few minutes? Check your spam folder, or try the email your label invited.</p>
+          <p class="text-white/60 text-sm leading-relaxed">Nothing after a few minutes? Check your spam folder, or try the email your label invited.</p>
           <button
             type="button"
             (click)="backToForm()"
@@ -100,7 +100,7 @@
 
         @case ('pick_label') {
           <h1 class="font-display font-black text-white text-2xl mb-1">Choose a label</h1>
-          <p class="text-white/50 text-sm mb-7">You have accounts on more than one.</p>
+          <p class="text-white/60 text-sm mb-7">You have accounts on more than one.</p>
 
           <div class="space-y-2">
             @for (brand of brands(); track brand.id) {
@@ -132,7 +132,7 @@
       </div>
 
       @if (state() === 'form') {
-        <p class="text-center mt-5 text-white/40 text-xs">
+        <p class="text-center mt-5 text-white/60 text-xs">
           New to Spindly? <a routerLink="/contact" class="text-primary hover:text-primary-dark transition-colors">Get started →</a>
         </p>
       }
