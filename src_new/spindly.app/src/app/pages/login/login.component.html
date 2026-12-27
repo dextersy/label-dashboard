@@ -17,137 +17,134 @@
     <div class="w-full max-w-sm">
       <div class="bg-dark-surface border border-white/[0.08] rounded-2xl p-8">
 
-        <!-- Login form -->
-        @if (loginState === 'login') {
+        @switch (state()) {
+        @case ('form') {
           <h1 class="font-display font-black text-white text-2xl mb-1">Sign in</h1>
-          <p class="text-white/40 text-sm mb-4">Welcome back to Spindly.</p>
-          <p class="text-white/25 text-xs leading-relaxed mb-7">You'll be redirected to your label dashboard automatically, or asked to choose a label if you have accounts on multiple.</p>
+          <p class="text-white/60 text-sm leading-relaxed mb-7">Each label has its own dashboard. Sign in with Google, or we'll email you a link that signs you in.</p>
 
-          @if (errorMessage) {
-            <div class="mb-5 px-4 py-3 bg-accent-pink/10 border border-accent-pink/20 rounded-lg text-accent-pink text-sm">
-              {{ errorMessage }}
+          @if (errorMessage()) {
+            <div role="alert" class="mb-5 px-4 py-3 bg-accent-pink/10 border border-accent-pink/20 rounded-lg text-accent-pink text-sm">
+              {{ errorMessage() }}
             </div>
           }
 
-          <form (ngSubmit)="onSubmit()" #loginForm="ngForm">
-            <div class="mb-4">
-              <label class="block text-white/50 text-xs font-medium mb-1.5 uppercase tracking-wide">Email address</label>
-              <input
-                type="email"
-                name="email"
-                [(ngModel)]="loginField"
-                required
-                autocomplete="email"
-                class="w-full bg-dark border border-white/[0.1] rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-primary/60 transition-colors">
-            </div>
+          <button
+            type="button"
+            (click)="googleSignIn()"
+            [disabled]="loading()"
+            class="w-full bg-white hover:bg-white/90 text-gray-800 font-medium text-sm py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+            </svg>
+            Continue with Google
+          </button>
 
-            <div class="mb-6">
-              <label class="block text-white/50 text-xs font-medium mb-1.5 uppercase tracking-wide">Password</label>
-              <div class="relative">
-                <input
-                  [type]="showPassword ? 'text' : 'password'"
-                  name="password"
-                  [(ngModel)]="password"
-                  required
-                  autocomplete="current-password"
-                  class="w-full bg-dark border border-white/[0.1] rounded-lg px-4 py-2.5 pr-10 text-white text-sm focus:outline-none focus:border-primary/60 transition-colors">
-                <button
-                  type="button"
-                  (click)="togglePassword()"
-                  tabindex="-1"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors">
-                  @if (!showPassword) {
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                    </svg>
-                  } @else {
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
-                    </svg>
-                  }
-                </button>
-              </div>
-            </div>
+          <div class="flex items-center gap-3 my-6">
+            <div class="flex-1 h-px bg-white/10"></div>
+            <span class="text-white/60 text-xs">or</span>
+            <div class="flex-1 h-px bg-white/10"></div>
+          </div>
 
+          <form (ngSubmit)="findDashboard()" #findForm="ngForm">
+            <label for="email" class="block text-white/50 text-xs font-medium mb-1.5 uppercase tracking-wide">Email address</label>
+            <input
+              id="email"
+              type="email"
+              name="email"
+              [(ngModel)]="email"
+              required
+              email
+              autocomplete="email"
+              class="w-full bg-dark border border-white/[0.1] rounded-lg px-4 py-2.5 mb-4 text-white text-sm focus:outline-none focus:border-primary/60 transition-colors">
             <button
               type="submit"
-              [disabled]="loading || loginForm.invalid"
-              class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-lg transition-all hover:scale-[1.01] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex items-center justify-center gap-2">
-              @if (!loading) {
-                Sign in
-              } @else {
-                <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              [disabled]="loading() || findForm.invalid"
+              class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+              @if (loading()) {
+                <svg class="w-4 h-4  animate-spin" fill="none" viewBox="0 0 24 24">
                   <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
                   <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
                 </svg>
-                Signing in...
+                Sending...
+              } @else {
+                Email me sign-in links
               }
             </button>
           </form>
         }
 
-        <!-- Brand picker -->
-        @if (loginState === 'brand_selection') {
-          <h1 class="font-display font-black text-white text-2xl mb-1">Select your label</h1>
-          <p class="text-white/40 text-sm mb-7">You have accounts on multiple labels.</p>
+        @case ('email_sent') {
+          <h1 class="font-display font-black text-white text-2xl mb-3">Check your email</h1>
+          <p class="text-white/60 text-sm leading-relaxed mb-3">If <span class="text-white break-all">{{ email }}</span> has an account, your sign-in links are on their way. They work for 15 minutes.</p>
+          <p class="text-white/60 text-sm leading-relaxed">Nothing after a few minutes? Check your spam folder, or try the email your label invited.</p>
+          <button
+            type="button"
+            (click)="backToForm()"
+            class="mt-6 text-primary hover:text-primary-muted text-sm transition-colors">
+            Try another email
+          </button>
+        }
 
-          @if (errorMessage) {
-            <div class="mb-5 px-4 py-3 bg-accent-pink/10 border border-accent-pink/20 rounded-lg text-accent-pink text-sm">
-              {{ errorMessage }}
-            </div>
-          }
+        @case ('confirm_link') {
+          <h1 class="font-display font-black text-white text-2xl mb-3 break-words">Sign in to {{ linkAccount()?.brand_name }}</h1>
+          <p class="text-white/60 text-sm leading-relaxed mb-7">You're signing in as <span class="text-white break-all">{{ linkAccount()?.email }}</span>.</p>
+          <button
+            type="button"
+            (click)="useLink()"
+            [disabled]="loading()"
+            class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            {{ loading() ? 'Signing in...' : 'Continue' }}
+          </button>
+        }
+
+        @case ('signing_in') {
+          <div role="status" class="flex items-center justify-center gap-3 py-8 text-white/60 text-sm">
+            <svg class="w-4 h-4  animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                </svg>
+            Signing you in...
+          </div>
+        }
+
+        @case ('pick_label') {
+          <h1 class="font-display font-black text-white text-2xl mb-1">Choose a label</h1>
+          <p class="text-white/60 text-sm mb-7">You have accounts on more than one.</p>
 
           <div class="space-y-2">
-            @for (brand of brandChoices; track brand.id) {
+            @for (brand of brands(); track brand.id) {
               <button
                 type="button"
-                [disabled]="loading"
+                [disabled]="loading()"
                 (click)="selectBrand(brand.id)"
-                class="w-full flex items-center gap-3 px-4 py-3.5 bg-dark border border-white/[0.1] rounded-xl hover:border-primary/40 hover:bg-primary/5 transition-all text-left disabled:opacity-50 group">
+                class="w-full flex items-center gap-3 px-4 py-3.5 bg-dark border border-white/[0.1] rounded-xl hover:border-primary/40 hover:bg-primary/5 transition-colors text-left disabled:opacity-50 group">
                 @if (brand.logo_url) {
-                  <img [src]="brand.logo_url" [alt]="brand.name"
+                  <img [src]="brand.logo_url" alt=""
                     class="w-9 h-9 rounded-lg object-contain bg-white/5 shrink-0">
                 } @else {
                   <div class="w-9 h-9 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4 text-primary" fill="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-4 h-4 text-primary" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
                     </svg>
                   </div>
                 }
-                <span class="text-white font-medium text-sm flex-1">{{ brand.name }}</span>
-                @if (loading) {
-                  <svg class="w-4 h-4 text-white/30 shrink-0 animate-spin" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-                  </svg>
-                } @else {
-                  <svg class="w-4 h-4 text-white/20 group-hover:text-white/50 shrink-0 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                  </svg>
-                }
+                <span class="text-white font-medium text-sm flex-1 min-w-0 break-words">{{ brand.name }}</span>
+                <svg class="w-4 h-4 text-white/20 group-hover:text-white/50 shrink-0 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                </svg>
               </button>
             }
           </div>
-
-          <button
-            type="button"
-            (click)="backToLogin()"
-            class="mt-5 flex items-center gap-1.5 text-white/35 hover:text-white/60 text-sm transition-colors">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-            </svg>
-            Back
-          </button>
+        }
         }
 
       </div>
 
-      @if (loginState === 'login') {
-        <p class="text-center mt-5 text-white/25 text-xs">
-          Forgot your password? Contact your label admin.
-        </p>
-        <p class="text-center mt-3 text-white/25 text-xs">
+      @if (state() === 'form') {
+        <p class="text-center mt-5 text-white/60 text-xs">
           New to Spindly? <a routerLink="/contact" class="text-primary hover:text-primary-dark transition-colors">Get started →</a>
         </p>
       }

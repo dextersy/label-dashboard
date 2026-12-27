@@ -8,9 +8,13 @@ import { createNotification, createNotificationsForUsers, getBrandAdminUserIds }
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
 import { verifyPassword, migrateUserPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
 import { generateSecureToken } from '../utils/tokenUtils';
+import { isSuperAdmin } from '../utils/superadmin';
 import fs from 'fs';
 import path from 'path';
 import { Op } from 'sequelize';
+import { consumeExchangeCode, createExchangeCode } from '../utils/oauthExchangeCodes';
+import { buildDashboardGoogleUrl, fetchDashboardGoogleProfile, getDashboardGoogleConfig } from '../utils/dashboardGoogleOAuth';
+import { completeSpindlyGoogleCallback } from './spindlyAuthController';
 
 async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: number; role: 'viewer' | 'manager' }>> {
   const rows = await EventAccess.findAll({
@@ -20,35 +24,6 @@ async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: 
   return rows.map(row => ({ event_id: row.event_id, role: row.role }));
 }
 
-
-// ─── One-time OAuth exchange code store ──────────────────────────────────────
-// Tokens are never placed in redirect URLs (logs, browser history, Referer leakage).
-// Instead the callback issues a short-lived opaque code; the frontend POSTs it to
-// POST /auth/ticketing/google/exchange to receive the actual JWT over a normal JSON
-// response body.  Codes are single-use and expire after 5 minutes.
-
-interface ExchangeEntry {
-  userId: number;
-  brandId: number;
-  profileIncomplete: boolean;
-  needsTerms: boolean;
-  needsBrandName: boolean;
-  expiresAt: number;
-}
-const oauthExchangeCodes = new Map<string, ExchangeEntry>();
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [code, entry] of oauthExchangeCodes) {
-    if (entry.expiresAt < now) oauthExchangeCodes.delete(code);
-  }
-}, 60_000);
-
-function createExchangeCode(entry: Omit<ExchangeEntry, 'expiresAt'>): string {
-  const code = crypto.randomBytes(32).toString('hex');
-  oauthExchangeCodes.set(code, { ...entry, expiresAt: Date.now() + 5 * 60 * 1000 });
-  return code;
-}
 
 // ─── Admin Access Code store ──────────────────────────────────────────────────
 // Short-lived single-use codes issued by superadmins to log in as an admin of
@@ -219,9 +194,7 @@ export const login = async (req: Request, res: Response) => {
     });
 
 
-    // Check if user is superadmin based on admin email env variable
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
@@ -269,9 +242,7 @@ export const checkAuth = async (req: any, res: Response) => {
   try {
     const user = req.user;
 
-    // Check if user is superadmin based on admin email env variable
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
@@ -497,9 +468,7 @@ export const completeProfile = async (req: Request, res: Response) => {
       { expiresIn: '24h' }
     );
 
-    // Check if user is superadmin
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     // Set httpOnly cookie as a more secure alternative to localStorage
     const isProduction = process.env.NODE_ENV === 'production';
@@ -588,154 +557,6 @@ export const resetPassword = async (req: Request, res: Response) => {
   }
 };
 
-export const loginUnified = async (req: Request, res: Response) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
-
-    // Unified login requires an email address — usernames are not globally unique across brands
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({ error: 'Please enter a valid email address' });
-    }
-
-    const remoteIp = req.ip || 'unknown';
-    const proxyIp = req.get('X-Forwarded-For') || 'unknown';
-
-    // Find all user records for this email across all brands
-    const users = await User.findAll({
-      where: { email_address: email },
-      include: [{ model: Brand, as: 'brand' }]
-    });
-
-    if (users.length === 0) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    // Check lockout at the email level — aggregate failed attempts across all user records
-    // for this email so a multi-brand user can't be brute-forced N times as easily
-    const isLocked = await checkLoginLockByEmail(users.map(u => u.id));
-    if (isLocked) {
-      sendAdminFailedLoginAlert(email, remoteIp, proxyIp, users[0].brand_id).catch(() => {});
-      const lockTimeMinutes = Math.ceil(parseInt(process.env.LOCK_TIME_IN_SECONDS || '120') / 60);
-      return res.status(423).json({
-        error: `Account temporarily locked due to too many failed logins. Please try again in ${lockTimeMinutes} minutes.`
-      });
-    }
-
-    // Verify password against each user record individually (sequential, CPU-bound).
-    // We must check each hash separately — a user may have changed their password on
-    // one brand but not another, so we only surface brands where the password matches.
-    const matchedUsers: { user: any; needsMigration: boolean }[] = [];
-
-    for (const user of users) {
-      const { isValid, needsMigration } = await verifyPassword(password, user);
-      if (isValid) {
-        matchedUsers.push({ user, needsMigration });
-      } else if (user.brand_id) {
-        LoginAttempt.create({
-          user_id: user.id,
-          status: 'Failed',
-          date_and_time: new Date(),
-          brand_id: user.brand_id,
-          proxy_ip: proxyIp,
-          remote_ip: remoteIp,
-          auth_method: 'password'
-        }).catch(() => {});
-      }
-    }
-
-    if (matchedUsers.length === 0) {
-      console.warn('Login failed (unified)', { email, reason: 'invalid_password', ip: remoteIp, timestamp: new Date() });
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    if (matchedUsers.length === 1) {
-      const { user, needsMigration } = matchedUsers[0];
-      return await completeLoginForUser(user, remoteIp, proxyIp, res, needsMigration, password);
-    }
-
-    // Multiple brands matched — return brand selection token
-    if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET environment variable is required');
-    }
-
-    const matches = matchedUsers.map(({ user }) => ({ userId: user.id, brandId: user.brand_id }));
-    const selectionToken = jwt.sign(
-      { type: 'brand_selection', matches },
-      process.env.JWT_SECRET,
-      { expiresIn: '5m' }
-    );
-
-    const brands = matchedUsers.map(({ user }) => ({
-      id: user.brand_id,
-      name: user.brand?.brand_name || 'Unknown',
-      logo_url: user.brand?.logo_url || null,
-      brand_color: user.brand?.brand_color || null
-    }));
-
-    return res.status(200).json({
-      status: 'brand_selection',
-      brands,
-      selection_token: selectionToken
-    });
-
-  } catch (error) {
-    console.error('Login unified error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-};
-
-export const selectBrand = async (req: Request, res: Response) => {
-  try {
-    const { selection_token, brand_id } = req.body;
-
-    if (!selection_token || brand_id === undefined) {
-      return res.status(400).json({ error: 'Selection token and brand ID are required' });
-    }
-
-    if (!process.env.JWT_SECRET) {
-      throw new Error('JWT_SECRET environment variable is required');
-    }
-
-    let decoded: any;
-    try {
-      decoded = jwt.verify(selection_token, process.env.JWT_SECRET);
-    } catch (err) {
-      return res.status(401).json({ error: 'Invalid or expired selection token' });
-    }
-
-    if (decoded.type !== 'brand_selection' || !Array.isArray(decoded.matches)) {
-      return res.status(400).json({ error: 'Invalid selection token type' });
-    }
-
-    const match = decoded.matches.find((m: any) => m.brandId === brand_id);
-    if (!match) {
-      return res.status(400).json({ error: 'Invalid brand selection' });
-    }
-
-    const user = await User.findByPk(match.userId, {
-      include: [{ model: Brand, as: 'brand' }]
-    });
-
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    const remoteIp = req.ip || 'unknown';
-    const proxyIp = req.get('X-Forwarded-For') || 'unknown';
-
-    return await completeLoginForUser(user, remoteIp, proxyIp, res);
-
-  } catch (error) {
-    console.error('Select brand error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-};
-
 // Shared helper to complete login and send response
 async function completeLoginForUser(
   user: any,
@@ -808,8 +629,7 @@ async function completeLoginForUser(
   });
 
 
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const isSuperadmin = adminEmail && user.email_address === adminEmail;
+  const isSuperadmin = isSuperAdmin(user);
 
   // Resolve brand frontend URL for cross-origin redirects (e.g. spindly.app login)
   let frontendUrl: string | null = null;
@@ -1296,11 +1116,10 @@ export const organizerGoogleExchange = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'code is required' });
     }
 
-    const entry = oauthExchangeCodes.get(code);
-    if (!entry || entry.expiresAt < Date.now()) {
+    const entry = consumeExchangeCode(code);
+    if (!entry) {
       return res.status(400).json({ error: 'Invalid or expired exchange code' });
     }
-    oauthExchangeCodes.delete(code); // single-use — invalidate immediately
 
     if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is required');
 
@@ -1326,7 +1145,7 @@ export const organizerGoogleExchange = async (req: Request, res: Response) => {
       brand_id: user.brand_id,
       proxy_ip: proxyIp,
       remote_ip: remoteIp,
-      auth_method: 'google'
+      auth_method: entry.authMethod || 'google'
     });
 
     const token = jwt.sign(
@@ -1583,9 +1402,8 @@ export const validateResetHash = async (req: Request, res: Response) => {
  */
 export const dashboardGoogleRedirect = async (req: Request, res: Response) => {
   try {
-    const clientId = process.env.DASHBOARD_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.DASHBOARD_GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
-    if (!clientId || !clientSecret) {
+    const googleConfig = getDashboardGoogleConfig();
+    if (!googleConfig) {
       return res.status(501).json({ error: 'Google Sign-In is not configured on this server' });
     }
 
@@ -1618,18 +1436,7 @@ export const dashboardGoogleRedirect = async (req: Request, res: Response) => {
       { expiresIn: '10m' }
     );
 
-    const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 3000}`;
-    const redirectUri = `${serverUrl}/api/auth/dashboard/google/callback`;
-
-    const googleUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    googleUrl.searchParams.set('client_id', clientId);
-    googleUrl.searchParams.set('redirect_uri', redirectUri);
-    googleUrl.searchParams.set('response_type', 'code');
-    googleUrl.searchParams.set('scope', 'openid email profile');
-    googleUrl.searchParams.set('state', state);
-    googleUrl.searchParams.set('access_type', 'online');
-
-    return res.redirect(googleUrl.toString());
+    return res.redirect(buildDashboardGoogleUrl(googleConfig.clientId, googleConfig.redirectUri, state));
   } catch (error) {
     console.error('Dashboard Google redirect error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -1652,6 +1459,9 @@ export const dashboardGoogleCallback = async (req: Request, res: Response) => {
   if (state && process.env.JWT_SECRET) {
     try {
       const payload = jwt.verify(state, process.env.JWT_SECRET) as any;
+      if (payload.flow === 'spindly') {
+        return completeSpindlyGoogleCallback(req, res, payload.challenge);
+      }
       brandId = payload.brandId || 0;
       // frontendOrigin was captured server-side from the Referer/Origin header at redirect time.
       // It is signed in the state so it cannot be tampered with by the client.
@@ -1685,24 +1495,7 @@ export const dashboardGoogleCallback = async (req: Request, res: Response) => {
   }
 
   try {
-    const clientId = (process.env.DASHBOARD_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID)!;
-    const clientSecret = (process.env.DASHBOARD_GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET)!;
-    const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 3000}`;
-    const redirectUri = `${serverUrl}/api/auth/dashboard/google/callback`;
-
-    const tokenRes = await axios.post('https://oauth2.googleapis.com/token', {
-      code,
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
-    });
-
-    const userInfoRes = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
-    });
-
-    const { sub: googleId, email, email_verified } = userInfoRes.data;
+    const { sub: googleId, email, email_verified } = await fetchDashboardGoogleProfile(code);
 
     if (!email_verified) {
       return res.redirect(`${frontendUrl}/login?error=google_unverified_email`);
@@ -1756,11 +1549,10 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'code is required' });
     }
 
-    const entry = oauthExchangeCodes.get(code);
-    if (!entry || entry.expiresAt < Date.now()) {
+    const entry = consumeExchangeCode(code);
+    if (!entry) {
       return res.status(400).json({ error: 'Invalid or expired exchange code' });
     }
-    oauthExchangeCodes.delete(code); // single-use — invalidate immediately
 
     if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is required');
 
@@ -1776,7 +1568,17 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
         process.env.JWT_SECRET,
         { expiresIn: '1h' }
       );
-      return res.json({ status: 'profile_incomplete', token: tempToken });
+      return res.json({
+        status: 'profile_incomplete',
+        token: tempToken,
+        user: {
+          id: user.id,
+          email_address: user.email_address,
+          first_name: user.first_name,
+          last_name: user.last_name,
+          brand_id: user.brand_id
+        }
+      });
     }
 
     await LoginAttempt.create({
@@ -1786,11 +1588,10 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
       brand_id: user.brand_id,
       proxy_ip: proxyIp,
       remote_ip: remoteIp,
-      auth_method: 'google'
+      auth_method: entry.authMethod || 'google'
     });
 
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     const token = jwt.sign(
       { userId: user.id, username: user.username, brandId: user.brand_id },
@@ -1816,29 +1617,6 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 };
-
-// Checks lockout across all user records sharing an email (used by unified login).
-// Aggregates failed attempts so a multi-brand user can't be brute-forced N×limit times.
-async function checkLoginLockByEmail(userIds: number[]): Promise<boolean> {
-  try {
-    const FAILED_LOGIN_LIMIT = parseInt(process.env.FAILED_LOGIN_LIMIT || '3');
-    const LOCK_TIME_IN_SECONDS = parseInt(process.env.LOCK_TIME_IN_SECONDS || '120');
-    const cutoffTime = new Date(Date.now() - LOCK_TIME_IN_SECONDS * 1000);
-
-    const count = await LoginAttempt.count({
-      where: {
-        user_id: { [Op.in]: userIds },
-        status: 'Failed',
-        date_and_time: { [Op.gt]: cutoffTime }
-      }
-    });
-
-    return count >= FAILED_LOGIN_LIMIT;
-  } catch (error) {
-    console.error('Error checking login lock by email:', error);
-    return false;
-  }
-}
 
 // Helper function to check login lock (matching PHP logic)
 async function checkLoginLock(userId: number): Promise<boolean> {
@@ -1993,8 +1771,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
     });
     console.log(`[admin_impersonation] session established: user ${user.id} operating as brand ${entry.brandId} from IP ${remoteIp}`);
 
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
     return res.json({
