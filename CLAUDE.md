@@ -213,3 +213,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Deploy — Selecting Projects
 - `deploy.yml` runs the root `deploy.sh` only when every project is ticked. Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
 - Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+
+### Superadmin — User IDs, Not Email
+- Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
+- If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.
+- `ADMIN_EMAIL` is only the recipient for system alerts.
