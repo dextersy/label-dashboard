@@ -8,11 +8,16 @@ set -e  # Exit on any error
 
 # Parse command line arguments
 SKIP_BUILD=false
+SKIP_LAMBDA=false
 MIGRATIONS_MODE="auto"  # auto | skip | force
 for arg in "$@"; do
     case $arg in
         --skip-build)
             SKIP_BUILD=true
+            shift
+            ;;
+        --skip-lambda)
+            SKIP_LAMBDA=true
             shift
             ;;
         --skip-migrations)
@@ -25,8 +30,9 @@ for arg in "$@"; do
             ;;
         *)
             # Unknown option
-            echo "Usage: $0 [--skip-build] [--skip-migrations] [--force-migrations]"
+            echo "Usage: $0 [--skip-build] [--skip-lambda] [--skip-migrations] [--force-migrations]"
             echo "  --skip-build        Skip the build step for both API and Web applications"
+            echo "  --skip-lambda       Do not build or deploy the Lambda jobs (no AWS CLI needed)"
             echo "  --skip-migrations   Always skip database migrations"
             echo "  --force-migrations  Always run database migrations"
             echo "  (default)           Auto-detect: run migrations only if new files exist"
@@ -82,14 +88,15 @@ end_phase() {
 
 send_notification() {
     [ -z "$DEPLOY_NOTIFY_EMAIL" ] && return 0
-    local total_time subject body
+    local total_time subject body lambda_label="Lambda jobs"
+    [ "$SKIP_LAMBDA" = true ] && lambda_label="Lambda jobs SKIPPED"
     total_time=$(format_duration $(( $(date +%s) - DEPLOY_START )))
     if [ "$DEPLOY_STATUS" = "success" ]; then
         subject="[Deploy SUCCESS] Full deployment — ${total_time}"
     else
         subject="[Deploy FAILED] Full deployment"
     fi
-    body="Deploy target : Full (API + Web + Spindly + Ticketing + Lambda jobs)
+    body="Deploy target : Full (API + Web + Spindly + Ticketing + ${lambda_label})
 Status        : ${DEPLOY_STATUS}
 Server        : ${SFTP_USER}@${PRODUCTION_HOST}
 Total time    : ${total_time}
@@ -114,7 +121,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -158,6 +165,26 @@ needs_npm_install() {
     fi
 }
 
+# Installs a project's build dependencies (run from the project directory) with npm ci
+# when node_modules is missing, package-lock.json has changed since the last install
+# here, or node_modules was modified by another npm command since then. Without this,
+# dependency patches never reach the builds or the Lambda zips on an existing checkout.
+install_build_deps() {
+    local marker="node_modules/.deploy-lock-hash"
+    local lock_hash
+    lock_hash=$(md5sum < package-lock.json | awk '{print $1}')
+
+    if [ -f "$marker" ] && [ "$(cat "$marker")" = "$lock_hash" ] && \
+        [ ! "node_modules/.package-lock.json" -nt "$marker" ]; then
+        echo "[INFO] $1 dependencies up to date"
+        return 0
+    fi
+
+    echo "[INFO] Installing $1 dependencies..."
+    npm ci || { echo "[ERROR] npm ci failed for $1"; exit 1; }
+    echo "$lock_hash" > "$marker"
+}
+
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/deploy.config"
@@ -180,6 +207,35 @@ if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] |
     exit 1
 fi
 
+# Server paths are used unquoted in remote "rm -rf" commands, so a space or wildcard could
+# delete the wrong files. Reject those before building or connecting. The value is not
+# printed because it may be a CI secret.
+validate_deploy_path() {
+    local name=$1 value=$2 problem=""
+    case "$value" in
+        *$'\n'*|*$'\r'*)             problem="contains a line break" ;;
+        *[[:space:]]*)               problem="contains a space or tab (check the start and end too)" ;;
+        *\"*|*\'*)                   problem="contains quote marks" ;;
+        *[*?[]*)                     problem="contains a wildcard" ;;
+        *=*)                         problem="contains '=' (use only the path, not NAME=path)" ;;
+        *[!A-Za-z0-9._/-]*)          problem="contains an unsupported character" ;;
+        */../*|../*|*/..|..|.|./|/)  problem="is not a specific directory" ;;
+    esac
+    if [ -n "$problem" ]; then
+        print_error "$name $problem"
+        return 1
+    fi
+}
+
+PATH_ERRORS=0
+for path_var in BACKEND_DEPLOY_PATH FRONTEND_DEPLOY_PATH SPINDLY_DEPLOY_PATH TICKETING_APP_DEPLOY_PATH; do
+    validate_deploy_path "$path_var" "${!path_var}" || PATH_ERRORS=$((PATH_ERRORS+1))
+done
+if [ $PATH_ERRORS -gt 0 ]; then
+    print_error "Fix the path(s) above in deploy.config or the GitHub secrets. Nothing was changed on the server."
+    exit 1
+fi
+
 # Check if SSH key exists
 if [ ! -f "$SFTP_KEY_PATH" ]; then
     print_error "SSH key file not found: $SFTP_KEY_PATH"
@@ -193,8 +249,22 @@ SPINDLY_BUILD_COMMAND=${SPINDLY_BUILD_COMMAND:-"npm run build"}
 TICKETING_BUILD_COMMAND=${TICKETING_BUILD_COMMAND:-"npm run build"}
 PM2_APP_NAME=${PM2_APP_NAME:-"app"}
 
+# Names a build as soon as it fails (fd 3 is the console; the build's own output goes to its log)
+report_build_failure() {
+    [ "$2" -eq 0 ] || print_error "$1 build failed — its log follows once the other builds finish" >&3
+}
+
+# Always say that the deploy stopped: "set -e" exits without printing anything
+on_exit() {
+    local code=$?
+    if [ "$DEPLOY_STATUS" != "success" ]; then
+        print_error "Deployment stopped before completing (exit code $code)"
+    fi
+    send_notification
+}
+
 DEPLOY_STATUS="failed"
-trap 'send_notification' EXIT
+trap on_exit EXIT
 
 print_status "Starting deployment process..."
 print_status "Target server: $SFTP_USER@$PRODUCTION_HOST"
@@ -227,6 +297,14 @@ check_directory "$SCRIPT_DIR/src_new/ticketing-app" "Ticketing App"
 check_directory "$SCRIPT_DIR/src_new/label-dashboard-jobs" "Jobs"
 JOBS_DIR="$SCRIPT_DIR/src_new/label-dashboard-jobs"
 
+# Lambda jobs to build and deploy (left empty with --skip-lambda)
+declare -a JOB_DIRS=()
+if [ "$SKIP_LAMBDA" = true ]; then
+    print_warning "Lambda jobs will not be built or deployed (--skip-lambda)"
+else
+    JOB_DIRS=("$JOBS_DIR"/*/)
+fi
+
 # Build all apps in parallel
 start_phase
 if [ "$SKIP_BUILD" = true ]; then
@@ -239,20 +317,21 @@ if [ "$SKIP_BUILD" = true ]; then
         { print_error "Spindly dist directory not found. Build first or run without --skip-build"; exit 1; }
     [ ! -d "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" ] && \
         { print_error "Ticketing App dist directory not found. Build first or run without --skip-build"; exit 1; }
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         [ ! -f "$job_dir/${job_name}.zip" ] && \
             { print_error "Lambda job '$job_name' zip not found. Run 'npm run package' in $job_dir first or run without --skip-build"; exit 1; }
     done
     # Populate JOB_NAMES so the deploy phase can reference them
     declare -a JOB_NAMES=()
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         JOB_NAMES+=("$(basename "$job_dir")")
     done
     end_phase "Build: All apps (skipped)"
 else
-    print_status "Building all 4 applications + Lambda jobs in parallel..."
+    print_status "Building all applications in parallel..."
     BUILD_LOG_DIR=$(mktemp -d)
+    exec 3>&1
 
     # Resolve Maps key once so subshells inherit the final value
     [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \
@@ -260,12 +339,10 @@ else
 
     # --- API ---
     (
+        trap 'report_build_failure "API" $?' EXIT
         cd "$SCRIPT_DIR/src_new/label-dashboard-api"
         echo "[INFO] Building API..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing API dependencies..."
-            npm install
-        fi
+        install_build_deps "API"
         eval "$API_BUILD_COMMAND"
         [ ! -d "dist" ] && { echo "[ERROR] API build failed - dist directory not found"; exit 1; }
         echo "[SUCCESS] API build completed"
@@ -274,12 +351,10 @@ else
 
     # --- Web ---
     (
+        trap 'report_build_failure "Web" $?' EXIT
         cd "$SCRIPT_DIR/src_new/label-dashboard-web"
         echo "[INFO] Building Web application..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Web dependencies..."
-            npm install
-        fi
+        install_build_deps "Web"
         if [ -z "$GOOGLE_MAPS_API_KEY" ]; then
             echo "[WARNING] Google Maps API key not set — Google Places autocomplete may not work"
         elif [ -f "src/environments/environment.prod.example.ts" ]; then
@@ -295,12 +370,10 @@ else
 
     # --- Spindly ---
     (
+        trap 'report_build_failure "Spindly" $?' EXIT
         cd "$SCRIPT_DIR/src_new/spindly.app"
         echo "[INFO] Building Spindly.app..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Spindly dependencies..."
-            npm install
-        fi
+        install_build_deps "Spindly"
         [ -f "src/environments/environment.prod.example.ts" ] && \
             cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
         eval "$SPINDLY_BUILD_COMMAND"
@@ -312,12 +385,10 @@ else
 
     # --- Ticketing App ---
     (
+        trap 'report_build_failure "Ticketing App" $?' EXIT
         cd "$SCRIPT_DIR/src_new/ticketing-app"
         echo "[INFO] Building Ticketing App..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Ticketing App dependencies..."
-            npm install
-        fi
+        install_build_deps "Ticketing App"
         if [ -f "src/environments/environment.prod.example.ts" ]; then
             cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
             TICKETING_MAPS_KEY="${GOOGLE_MAPS_API_KEY:-$GOOGLE_MAPS_API_KEY_CONFIG}"
@@ -339,16 +410,14 @@ else
     # --- Lambda Jobs ---
     declare -a JOB_NAMES=()
     declare -a JOB_PIDS=()
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         JOB_NAMES+=("$job_name")
         (
+            trap 'report_build_failure "Lambda job $job_name" $?' EXIT
             cd "$job_dir"
             echo "[INFO] Packaging Lambda job: $job_name..."
-            if [ ! -d "node_modules" ]; then
-                echo "[INFO] Installing $job_name dependencies..."
-                npm install
-            fi
+            install_build_deps "$job_name"
             npm run package
             zip_file="${job_name}.zip"
             [ ! -f "$zip_file" ] && { echo "[ERROR] $job_name package failed - $zip_file not found"; exit 1; }
@@ -359,48 +428,43 @@ else
 
     print_status "Waiting for all builds to complete..."
 
-    wait $PID_API;       EXIT_API=$?
-    wait $PID_WEB;       EXIT_WEB=$?
-    wait $PID_SPINDLY;   EXIT_SPINDLY=$?
-    wait $PID_TICKETING; EXIT_TICKETING=$?
-
-    declare -a JOB_EXIT_CODES=()
-    for pid in "${JOB_PIDS[@]}"; do
-        wait "$pid"; JOB_EXIT_CODES+=($?)
-    done
-
-    # Print all build logs
-    echo ""
-    print_status "=== API Build Log ==="
-    cat "$BUILD_LOG_DIR/api.log"
-    echo ""
-    print_status "=== Web Build Log ==="
-    cat "$BUILD_LOG_DIR/web.log"
-    echo ""
-    print_status "=== Spindly Build Log ==="
-    cat "$BUILD_LOG_DIR/spindly.log"
-    echo ""
-    print_status "=== Ticketing App Build Log ==="
-    cat "$BUILD_LOG_DIR/ticketing.log"
-    echo ""
-    for job_name in "${JOB_NAMES[@]}"; do
-        print_status "=== Lambda Job: $job_name Build Log ==="
-        cat "$BUILD_LOG_DIR/job-${job_name}.log"
-        echo ""
-    done
-
-    rm -rf "$BUILD_LOG_DIR"
-
-    # Check for failures
-    BUILD_ERRORS=0
-    [ $EXIT_API -ne 0 ]       && { print_error "API build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_WEB -ne 0 ]       && { print_error "Web build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_SPINDLY -ne 0 ]   && { print_error "Spindly build failed";      BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_TICKETING -ne 0 ] && { print_error "Ticketing App build failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    declare -a BUILD_NAMES=("API" "Web" "Spindly" "Ticketing App")
+    declare -a BUILD_LOGS=("api" "web" "spindly" "ticketing")
+    declare -a BUILD_PIDS=("$PID_API" "$PID_WEB" "$PID_SPINDLY" "$PID_TICKETING")
     for i in "${!JOB_NAMES[@]}"; do
-        [ "${JOB_EXIT_CODES[$i]}" -ne 0 ] && { print_error "Lambda job '${JOB_NAMES[$i]}' package failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+        BUILD_NAMES+=("Lambda job ${JOB_NAMES[$i]}")
+        BUILD_LOGS+=("job-${JOB_NAMES[$i]}")
+        BUILD_PIDS+=("${JOB_PIDS[$i]}")
     done
-    [ $BUILD_ERRORS -gt 0 ] && exit 1
+
+    # "wait" returns the build's exit code, so a bare "wait" would end the script here (set -e)
+    declare -a FAILED_BUILDS=()
+    for i in "${!BUILD_PIDS[@]}"; do
+        if wait "${BUILD_PIDS[$i]}"; then
+            echo ""
+            print_status "=== ${BUILD_NAMES[$i]} Build Log ==="
+            cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+        else
+            FAILED_BUILDS+=("$i")
+        fi
+    done
+
+    # Failed logs go last so the errors are at the end of the output
+    for i in "${FAILED_BUILDS[@]}"; do
+        echo ""
+        print_error "=== ${BUILD_NAMES[$i]} Build Log (FAILED) ==="
+        cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+    done
+    rm -rf "$BUILD_LOG_DIR"
+    echo ""
+
+    if [ ${#FAILED_BUILDS[@]} -gt 0 ]; then
+        for i in "${FAILED_BUILDS[@]}"; do
+            print_error "${BUILD_NAMES[$i]} build failed"
+        done
+        print_error "Nothing was changed on the server."
+        exit 1
+    fi
 
     print_success "All builds completed successfully"
     end_phase "Build: All apps (parallel)"
@@ -653,7 +717,11 @@ end_phase "Phase 8: Deploy Ticketing App"
 
 # Phase 9: Deploy Lambda jobs
 start_phase
-print_status "Phase 9: Deploying Lambda jobs..."
+if [ "$SKIP_LAMBDA" = true ]; then
+    print_warning "Phase 9: Skipping Lambda jobs (--skip-lambda)"
+else
+    print_status "Phase 9: Deploying Lambda jobs..."
+fi
 
 LAMBDA_ERRORS=0
 for job_name in "${JOB_NAMES[@]}"; do
@@ -671,7 +739,7 @@ for job_name in "${JOB_NAMES[@]}"; do
     # The zip path is kept as a bare filename (fileb://name.zip) so the AWS CLI — which is a
     # native Windows process — receives a path it can resolve when run from inside the job dir.
     deploy_script=$(cd "$job_dir" && node -e "const p=require('./package.json'); console.log(p.scripts.deploy || '')" 2>/dev/null)
-    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*')
+    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*' || true)
 
     if [ -z "$extra_flags" ]; then
         # Fallback: standard command with just the function name and zip filename
@@ -688,8 +756,12 @@ done
 
 [ $LAMBDA_ERRORS -gt 0 ] && { print_error "$LAMBDA_ERRORS Lambda job(s) failed to deploy"; exit 1; }
 
-print_success "✅ Phase 9: All Lambda jobs deployed successfully"
-end_phase "Phase 9: Deploy Lambda jobs"
+if [ "$SKIP_LAMBDA" = true ]; then
+    end_phase "Phase 9: Lambda jobs skipped"
+else
+    print_success "✅ Phase 9: All Lambda jobs deployed successfully"
+    end_phase "Phase 9: Deploy Lambda jobs"
+fi
 
 # Phase 10: Final deployment tasks
 start_phase

@@ -139,10 +139,8 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Building Spindly.app..."
     cd "$SCRIPT_DIR"
-    if [ ! -d "node_modules" ]; then
-        print_status "Installing dependencies..."
-        npm install
-    fi
+    print_status "Installing dependencies..."
+    npm ci
     [ -f "src/environments/environment.prod.example.ts" ] && \
         cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
     eval "$SPINDLY_BUILD_COMMAND"

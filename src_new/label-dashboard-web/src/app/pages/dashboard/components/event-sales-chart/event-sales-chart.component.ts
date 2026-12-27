@@ -15,6 +15,7 @@ export interface EventSales {
   tickets_sold: number;
   total_tickets: number;
   total_checked_in: number;
+  is_free?: boolean;
   is_collab?: boolean;
 }
 

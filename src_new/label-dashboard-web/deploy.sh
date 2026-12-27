@@ -84,7 +84,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -139,10 +139,8 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Building Web application..."
     cd "$SCRIPT_DIR"
-    if [ ! -d "node_modules" ]; then
-        print_status "Installing dependencies..."
-        npm install
-    fi
+    print_status "Installing dependencies..."
+    npm ci
     [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \
         GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY_CONFIG"
     if [ -z "$GOOGLE_MAPS_API_KEY" ]; then
