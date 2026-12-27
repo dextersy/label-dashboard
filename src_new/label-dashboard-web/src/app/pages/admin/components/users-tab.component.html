@@ -108,10 +108,10 @@
             <span class="user-card__ip"><app-icon name="network" /> {{ attempt.remote_ip }}</span>
             <span>
               <span class="status-badge"
-                [class.status-info]="attempt.auth_method === 'google'"
+                [class.status-info]="attempt.auth_method === 'google' || attempt.auth_method === 'email_link'"
                 [class.status-warning]="attempt.auth_method === 'admin_impersonation'"
-                [class.status-secondary]="attempt.auth_method !== 'google' && attempt.auth_method !== 'admin_impersonation'">
-                {{ attempt.auth_method === 'google' ? 'Google' : attempt.auth_method === 'admin_impersonation' ? 'Admin Override' : 'Password' }}
+                [class.status-secondary]="attempt.auth_method !== 'google' && attempt.auth_method !== 'email_link' && attempt.auth_method !== 'admin_impersonation'">
+                {{ attempt.auth_method === 'google' ? 'Google' : attempt.auth_method === 'admin_impersonation' ? 'Admin Override' : attempt.auth_method === 'email_link' ? 'Email Link' : 'Password' }}
               </span>
             </span>
           </div>

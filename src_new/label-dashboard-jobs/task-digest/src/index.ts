@@ -128,7 +128,7 @@ class TaskDigestService {
     const brandColor = entry.brand_color || '#1595e7';
 
     const logoHtml = entry.brand_logo_url
-      ? `<img src="${entry.brand_logo_url}" alt="${entry.brand_name}" style="max-width:140px;max-height:52px;height:auto;" />`
+      ? `<img src="${entry.brand_logo_url}" alt="${entry.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
       : `<span style="font-size:18px;font-weight:bold;color:#ffffff;">${entry.brand_name}</span>`;
 
     const taskRow = (task: DigestTask, badge: 'overdue' | 'today' | 'week') => {

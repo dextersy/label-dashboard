@@ -5,7 +5,7 @@ import { sendEmail } from '../utils/emailService';
 import { createNotification } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
 import { generateSecureToken } from '../utils/tokenUtils';
-import { hashPassword, hasPassword } from '../utils/passwordUtils';
+import { hasPassword } from '../utils/passwordUtils';
 import { sequelize } from '../config/database';
 import { QueryTypes, Op } from 'sequelize';
 import { getCardLevel } from '../utils/audiencePoints';
@@ -94,64 +94,6 @@ export const sendResetLink = async (req: Request, res: Response) => {
     }
   } catch (error) {
     console.error('Send reset link error:', error);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-};
-
-export const initUser = async (req: Request, res: Response) => {
-  try {
-    const { 
-      username, 
-      email_address, 
-      first_name, 
-      last_name, 
-      password, 
-      brand_id 
-    } = req.body;
-
-    if (!username || !email_address || !password) {
-      return res.status(400).json({ 
-        error: 'Username, email, and password are required' 
-      });
-    }
-
-    // Check if user already exists
-    const existingUser = await User.findOne({
-      where: { 
-        username, 
-        brand_id: brand_id || 1 
-      }
-    });
-
-    if (existingUser) {
-      return res.status(409).json({ error: 'Username already exists' });
-    }
-
-    // Create password hash using bcrypt (secure encryption)
-    const passwordHash = await hashPassword(password);
-
-    const user = await User.create({
-      username,
-      email_address,
-      first_name,
-      last_name,
-      password_hash: passwordHash,
-      brand_id: brand_id || 1,
-      is_admin: false
-    });
-
-    res.status(201).json({ 
-      message: 'User created successfully',
-      user: {
-        id: user.id,
-        username: user.username,
-        email_address: user.email_address,
-        first_name: user.first_name,
-        last_name: user.last_name
-      }
-    });
-  } catch (error) {
-    console.error('Init user error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };

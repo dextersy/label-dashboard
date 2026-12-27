@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand } from '../models';
+import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand, TicketType } from '../models';
 import { sequelize } from '../config/database';
 
 interface AuthRequest extends Request {
@@ -469,7 +469,51 @@ async function getBalanceSummaryData(req: AuthRequest) {
   );
 }
 
-async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = []) {
+/**
+ * Returns the subset of the given events that are free-only: every active ticket type is ₱0
+ * (all types are considered if none are active) and no paid ticket has been confirmed.
+ * Events without ticket types are not treated as free, because event.ticket_price is stored
+ * as 0 when ticketing is handled elsewhere and the real price is unknown.
+ */
+async function getFreeEventIds(eventIds: number[]): Promise<Set<number>> {
+  if (eventIds.length === 0) return new Set();
+  const { Op } = require('sequelize');
+
+  const [ticketTypes, paidTickets] = await Promise.all([
+    TicketType.findAll({
+      where: { event_id: eventIds },
+      attributes: ['event_id', 'price', 'disabled']
+    }),
+    Ticket.findAll({
+      where: {
+        event_id: eventIds,
+        status: ['Payment Confirmed', 'Ticket sent.'],
+        price_per_ticket: { [Op.gt]: 0 }
+      },
+      attributes: ['event_id'],
+      group: ['event_id']
+    })
+  ]);
+  const paidEventIds = new Set(paidTickets.map(t => t.event_id));
+
+  // Group by event_id up-front so the per-event filter is O(1) instead of O(n).
+  const typesByEvent = new Map<number, { event_id: number; price: any; disabled: boolean }[]>();
+  for (const tt of ticketTypes) {
+    const arr = typesByEvent.get(tt.event_id as number) ?? [];
+    arr.push(tt as any);
+    typesByEvent.set(tt.event_id as number, arr);
+  }
+
+  return new Set(eventIds.filter(id => {
+    if (paidEventIds.has(id)) return false;
+    const types = typesByEvent.get(id) ?? [];
+    const activeTypes = types.filter(tt => !tt.disabled);
+    const relevantTypes = activeTypes.length > 0 ? activeTypes : types;
+    return relevantTypes.length > 0 && relevantTypes.every(tt => Number(tt.price) === 0);
+  }));
+}
+
+async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = [], precomputedFreeEventIds?: Set<number>) {
   const { Op } = require('sequelize');
   const extraIdSet = new Set(extraEventIds);
   const whereClause = extraEventIds.length > 0
@@ -480,6 +524,7 @@ async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = [])
     order: [['id', 'DESC']],
     limit: 5
   });
+  const freeEventIds = precomputedFreeEventIds ?? await getFreeEventIds(events.map(e => e.id));
 
   return await Promise.all(
     events.map(async (event) => {
@@ -526,6 +571,7 @@ async function getEventSalesData(req: AuthRequest, extraEventIds: number[] = [])
         tickets_sold: isNaN(ticketsSold) ? 0 : ticketsSold,
         total_tickets: isNaN(totalTickets) ? 0 : totalTickets,
         total_checked_in: isNaN(totalCheckedIn) ? 0 : totalCheckedIn,
+        is_free: freeEventIds.has(event.id),
         is_collab: extraIdSet.has(event.id)
       };
     })
@@ -589,24 +635,29 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
     const collabEventIds = Array.from(collabRoleMap.keys());
 
     // Get active events count (published events that haven't ended yet).
-    // If close_time is set, use that; otherwise fall back to date_and_time.
+    // An event is active until its close_time, and while it or any of its days is today or later.
     // Includes both owned events and accepted collab events.
     const now = new Date();
-    const activeTimeFilter = {
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const isTodayOrLater = sequelize.literal(
+      `("Event"."date_and_time" >= ${sequelize.escape(startOfToday)} OR EXISTS (SELECT 1 FROM event_day ed WHERE ed.event_id = "Event"."id" AND ed.date_and_time >= ${sequelize.escape(startOfToday)}))`
+    );
+    const activeEventsWhere = {
       status: 'published',
-      [Op.or]: [
-        { close_time: { [Op.gt]: now } },
-        { close_time: null, date_and_time: { [Op.gt]: now } }
+      [Op.and]: [
+        { [Op.or]: [
+          { close_time: { [Op.gt]: now } },
+          isTodayOrLater
+        ] },
+        { [Op.or]: [
+          { brand_id: req.user.brand_id },
+          ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
+        ] }
       ]
     };
     const activeEventsCount = await Event.count({
-      where: {
-        ...activeTimeFilter,
-        [Op.or]: [
-          { brand_id: req.user.brand_id },
-          ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
-        ]
-      }
+      where: activeEventsWhere
     });
 
     // Get active fundraisers count
@@ -628,18 +679,25 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
     // Get active event IDs (published and not yet ended) for quick stats.
     // Includes collab events so activeEventsSales reflects all events the brand manages.
     const activeEventIds = (await Event.findAll({
-      where: {
-        ...activeTimeFilter,
-        [Op.or]: [
-          { brand_id: req.user.brand_id },
-          ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
-        ]
-      },
+      where: activeEventsWhere,
+      attributes: ['id']
+    })).map(e => e.id);
+
+    // Fetch event-sales event IDs (last 5 by brand + collabs) alongside activeEventIds
+    // so we can union all event IDs and call getFreeEventIds once after upcomingEventsRaw is fetched.
+    const eventSalesWhereClause = collabEventIds.length > 0
+      ? { [Op.or]: [{ brand_id: req.user.brand_id }, { id: collabEventIds }] }
+      : { brand_id: req.user.brand_id };
+    const eventSalesEventIds = (await Event.findAll({
+      where: eventSalesWhereClause,
+      order: [['id', 'DESC']],
+      limit: 5,
       attributes: ['id']
     })).map(e => e.id);
 
     // Get total confirmed ticket sales for active events (all time)
     let activeEventsSales = 0;
+    let activeEventsAttendees = 0;
     if (activeEventIds.length > 0) {
       const tickets = await Ticket.findAll({
         where: {
@@ -654,6 +712,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
         const entries = parseInt(ticket.number_of_entries?.toString() || '1');
         return sum + (price * entries);
       }, 0);
+      activeEventsAttendees = tickets.reduce((sum, ticket) => sum + (ticket.number_of_entries || 0), 0);
     }
 
     // Get total donations for active fundraisers
@@ -717,17 +776,13 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
 
     // Get upcoming published events (nearest 3 — include events on today's date until end of day)
     // Includes both owned events and accepted collab events, sorted by date.
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
     const upcomingEventsWhere: any = {
       status: 'published',
       [Op.or]: [
         { brand_id: req.user.brand_id },
         ...(collabEventIds.length > 0 ? [{ id: collabEventIds }] : [])
       ],
-      [Op.and]: sequelize.literal(
-        `("Event"."date_and_time" >= ${sequelize.escape(startOfToday)} OR EXISTS (SELECT 1 FROM event_day ed WHERE ed.event_id = "Event"."id" AND ed.date_and_time >= ${sequelize.escape(startOfToday)}))`
-      )
+      [Op.and]: isTodayOrLater
     };
     const upcomingEventsRaw = await Event.findAll({
       where: upcomingEventsWhere,
@@ -743,6 +798,12 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
       limit: 3,
       attributes: ['id', 'title', 'date_and_time', 'venue', 'poster_url', 'status', 'brand_id']
     });
+
+    // Single getFreeEventIds call covering active, upcoming, and event-sales events.
+    const allDashboardEventIds = [...new Set([...activeEventIds, ...upcomingEventsRaw.map(e => e.id), ...eventSalesEventIds])];
+    const allFreeEventIds = await getFreeEventIds(allDashboardEventIds);
+    const activeEventsFreeOnly = activeEventIds.length > 0
+      && activeEventIds.every(id => allFreeEventIds.has(id));
 
     const paidStatuses = ['Payment Confirmed', 'Ticket sent.'];
     const upcomingEvents = await Promise.all(
@@ -768,6 +829,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
           poster_url: e.poster_url || null,
           tickets_sold: ticketsSold,
           net_earnings: netEarnings,
+          is_free: allFreeEventIds.has(e.id),
           user_role: isCollab ? (collabRoleMap.get(e.id) || 'viewer') : 'owner',
           days,
         };
@@ -776,7 +838,7 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
 
     // Get event sales and fundraiser donations data (reuse existing functions)
     const [eventSales, fundraiserDonations] = await Promise.all([
-      getEventSalesData(req, collabEventIds),
+      getEventSalesData(req, collabEventIds, allFreeEventIds),
       getFundraiserDonationsData(req)
     ]);
 
@@ -867,6 +929,8 @@ export const getEventsDashboardData = async (req: AuthRequest, res: Response) =>
         activeEvents: activeEventsCount,
         activeFundraisers: activeFundraisersCount,
         activeEventsSales: activeEventsSales,
+        activeEventsAttendees: activeEventsAttendees,
+        activeEventsFreeOnly: activeEventsFreeOnly,
         activeFundraisersDonations: activeFundraisersDonations,
         activePressCampaigns: publishedPressCampaignsCount,
         draftPressCampaigns: draftPressCampaignsCount,
