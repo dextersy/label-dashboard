@@ -413,7 +413,7 @@ class ArtistBalanceCheckService {
     });
 
     const logoHtml = brand.logo_url
-      ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" width="96" style="width: auto; height: auto; max-width: 96px; max-height: 32px;" />`
       : `<div style="font-size: 22px; font-weight: bold; color: #ffffff;">${brand.brand_name}</div>`;
 
     const renderArtistRow = (artist: ArtistBalance) => `

@@ -67,7 +67,7 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
 
   const logoHtml = brand.logo_url
     ? `<img src="${brand.logo_url}" alt="${escapeHtml(brand.brand_name)}"
-           style="max-height:52px;max-width:180px;object-fit:contain;display:block;" />`
+           width="96" style="width: auto; height: auto; max-width: 96px; max-height: 32px;display:block;" />`
     : `<span style="font-size:20px;font-weight:700;color:#fff;">${escapeHtml(brand.brand_name)}</span>`;
 
   const sections = brand.platforms.flatMap((p) => {

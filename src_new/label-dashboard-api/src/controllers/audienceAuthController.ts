@@ -1135,7 +1135,7 @@ export const audienceInviteFriend = async (req: Request, res: Response) => {
       `${senderName} invited you to Your Scene`,
       `
       <div style="font-family: monospace; background: #000; color: #fff; padding: 40px; max-width: 560px; margin: 0 auto;">
-        <img src="${process.env.AUDIENCE_APP_URL}/assets/logo-dark-bg.png" alt="Your Scene" style="height: 28px; margin-bottom: 32px;">
+        <img src="${process.env.AUDIENCE_APP_URL}/assets/logo-dark-bg.png" alt="Your Scene" width="96" style="width: auto; height: auto; max-width: 96px; max-height: 32px; margin-bottom: 32px;">
         <p style="font-size: 13px; color: rgba(255,255,255,0.5); text-transform: uppercase; letter-spacing: 0.2em; margin-bottom: 8px;">— you've been invited —</p>
         <h1 style="font-size: 22px; font-weight: 900; text-transform: uppercase; margin: 0 0 16px;">${senderName} wants you on Your Scene.</h1>
         <p style="font-size: 14px; color: rgba(255,255,255,0.6); line-height: 1.6; margin-bottom: 32px;">
