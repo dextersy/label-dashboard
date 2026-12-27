@@ -139,10 +139,8 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Building Ticketing App..."
     cd "$SCRIPT_DIR"
-    if [ ! -d "node_modules" ]; then
-        print_status "Installing dependencies..."
-        npm install
-    fi
+    print_status "Installing dependencies..."
+    npm ci
     if [ -f "src/environments/environment.prod.example.ts" ]; then
         cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
         [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \

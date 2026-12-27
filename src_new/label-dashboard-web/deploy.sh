@@ -139,10 +139,8 @@ if [ "$SKIP_BUILD" = true ]; then
 else
     print_status "Building Web application..."
     cd "$SCRIPT_DIR"
-    if [ ! -d "node_modules" ]; then
-        print_status "Installing dependencies..."
-        npm install
-    fi
+    print_status "Installing dependencies..."
+    npm ci
     [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \
         GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY_CONFIG"
     if [ -z "$GOOGLE_MAPS_API_KEY" ]; then
