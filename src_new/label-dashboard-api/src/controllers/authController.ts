@@ -8,6 +8,7 @@ import { createNotification, createNotificationsForUsers, getBrandAdminUserIds }
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
 import { verifyPassword, migrateUserPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
 import { generateSecureToken } from '../utils/tokenUtils';
+import { isSuperAdmin } from '../utils/superadmin';
 import fs from 'fs';
 import path from 'path';
 import { Op } from 'sequelize';
@@ -219,9 +220,7 @@ export const login = async (req: Request, res: Response) => {
     });
 
 
-    // Check if user is superadmin based on admin email env variable
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
@@ -257,9 +256,7 @@ export const checkAuth = async (req: any, res: Response) => {
   try {
     const user = req.user;
 
-    // Check if user is superadmin based on admin email env variable
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
@@ -485,9 +482,7 @@ export const completeProfile = async (req: Request, res: Response) => {
       { expiresIn: '24h' }
     );
 
-    // Check if user is superadmin
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     res.json({
       message: 'Profile completed successfully',
@@ -786,8 +781,7 @@ async function completeLoginForUser(
   });
 
 
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const isSuperadmin = adminEmail && user.email_address === adminEmail;
+  const isSuperadmin = isSuperAdmin(user);
 
   // Resolve brand frontend URL for cross-origin redirects (e.g. spindly.app login)
   let frontendUrl: string | null = null;
@@ -1747,8 +1741,7 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
       auth_method: 'google'
     });
 
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
 
     const token = jwt.sign(
       { userId: user.id, username: user.username, brandId: user.brand_id },
@@ -1951,8 +1944,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
     });
     console.log(`[admin_impersonation] session established: user ${user.id} operating as brand ${entry.brandId} from IP ${remoteIp}`);
 
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const isSuperadmin = adminEmail && user.email_address === adminEmail;
+    const isSuperadmin = isSuperAdmin(user);
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
 
     return res.json({
