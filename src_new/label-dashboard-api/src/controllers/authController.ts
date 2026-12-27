@@ -1109,7 +1109,7 @@ export const organizerGoogleExchange = async (req: Request, res: Response) => {
       brand_id: user.brand_id,
       proxy_ip: proxyIp,
       remote_ip: remoteIp,
-      auth_method: 'google'
+      auth_method: entry.authMethod || 'google'
     });
 
     const token = jwt.sign(
@@ -1552,7 +1552,7 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
       brand_id: user.brand_id,
       proxy_ip: proxyIp,
       remote_ip: remoteIp,
-      auth_method: 'google'
+      auth_method: entry.authMethod || 'google'
     });
 
     const adminEmail = process.env.ADMIN_EMAIL;

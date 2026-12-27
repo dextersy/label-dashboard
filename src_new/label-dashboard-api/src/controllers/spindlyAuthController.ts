@@ -11,13 +11,57 @@ import {
 import { sendDashboardLinksEmail } from '../utils/emailService';
 import { createExchangeCode } from '../utils/oauthExchangeCodes';
 
-const loginPageUrl = (params: Record<string, string>): string => {
+const loginPageUrl = (params: Record<string, string> = {}): string => {
   const appUrl = process.env.SPINDLY_APP_URL ||
     (process.env.NODE_ENV === 'production' ? 'https://spindly.app' : 'http://localhost:1234');
-  return `${appUrl.replace(/\/$/, '')}/login?${new URLSearchParams(params)}`;
+  const query = new URLSearchParams(params).toString();
+  return `${appUrl.replace(/\/$/, '')}/login${query ? `?${query}` : ''}`;
+};
+
+/** Records the login and returns the dashboard URL carrying its one-time code. */
+const handOverToDashboard = async (user: User, account: DashboardAccount, authMethod: 'google' | 'email_link') => {
+  await user.update({ last_logged_in: new Date() });
+  const exchangeCode = createExchangeCode({
+    userId: user.id,
+    brandId: account.brandId,
+    profileIncomplete: !user.username,
+    needsTerms: false,
+    needsBrandName: false,
+    authMethod,
+  }, 60 * 1000);
+  return `${account.googleCallbackUrl}?code=${exchangeCode}`;
 };
 
 // ─── Find your dashboard ──────────────────────────────────────────────────────
+// Emails one single-use sign-in link per dashboard. The link opens the spindly.app login page,
+// which asks for a click before using it: mail scanners open links, and would use it up otherwise.
+// The token sits after the # so it never reaches server logs.
+
+const EMAIL_LINK_TTL_MS = 15 * 60 * 1000;
+
+interface EmailLink {
+  email: string;
+  brandId: number;
+  brandName: string;
+  expiresAt: number;
+}
+const emailLinks = new Map<string, EmailLink>();
+
+const getEmailLink = (token: unknown): EmailLink | null => {
+  const link = typeof token === 'string' ? emailLinks.get(token) : undefined;
+  return link && link.expiresAt >= Date.now() ? link : null;
+};
+
+const createEmailLink = (email: string, account: DashboardAccount): string => {
+  const token = crypto.randomBytes(32).toString('hex');
+  emailLinks.set(token, {
+    email,
+    brandId: account.brandId,
+    brandName: account.brandName,
+    expiresAt: Date.now() + EMAIL_LINK_TTL_MS,
+  });
+  return `${loginPageUrl()}#link=${token}`;
+};
 
 const EMAIL_COOLDOWN_MS = 2 * 60 * 1000;
 const recentlyEmailed = new Map<string, number>(); // email → cooldown end
@@ -34,12 +78,15 @@ const emailDashboardLinks = async (email: string): Promise<void> => {
   if (accounts.length === 0 || recentlyEmailed.has(email)) return;
 
   recentlyEmailed.set(email, Date.now() + EMAIL_COOLDOWN_MS);
-  const sent = await sendDashboardLinksEmail(email, accounts);
+  const sent = await sendDashboardLinksEmail(
+    email,
+    accounts.map(account => ({ ...account, signInUrl: createEmailLink(email, account) }))
+  );
   if (!sent) recentlyEmailed.delete(email);
 };
 
 /**
- * Emails a person links to the dashboards they have accounts on. Responds before looking anything
+ * Emails a person sign-in links for the dashboards they have accounts on. Responds before looking anything
  * up, so neither the response nor its timing reveals whether an account exists.
  */
 export const findDashboard = async (req: Request, res: Response) => {
@@ -48,11 +95,40 @@ export const findDashboard = async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Please enter a valid email address' });
   }
 
-  res.json({ message: 'If you have an account, we have emailed your dashboard links.' });
+  res.json({ message: 'If you have an account, we have emailed your sign-in links.' });
 
   emailDashboardLinks(email.trim().toLowerCase()).catch(error =>
     console.error('Find dashboard error:', error)
   );
+};
+
+const EXPIRED_LINK = 'This link has expired or was already used. Enter your email to get a new one.';
+
+/** Tells the page which account a link is for, without using it up. */
+export const previewEmailLink = async (req: Request, res: Response) => {
+  const link = getEmailLink(req.body.token);
+  if (!link) return res.status(400).json({ error: EXPIRED_LINK });
+  return res.json({ brand_name: link.brandName, email: link.email });
+};
+
+export const useEmailLink = async (req: Request, res: Response) => {
+  try {
+    const link = getEmailLink(req.body.token);
+    if (!link) return res.status(400).json({ error: EXPIRED_LINK });
+
+    // Single use. Deleted before any await so parallel requests can't both succeed.
+    emailLinks.delete(req.body.token);
+
+    // Looked up again in case the account, brand or domain changed since the email was sent
+    const account = (await findDashboardAccounts(link.email)).find(a => a.brandId === link.brandId);
+    const user = account && await User.findByPk(account.userId);
+    if (!account || !user) return res.status(400).json({ error: 'This account is no longer available.' });
+
+    return res.json({ redirect_url: await handOverToDashboard(user, account, 'email_link') });
+  } catch (error) {
+    console.error('Email link sign-in error:', error);
+    return res.status(500).json({ error: 'Something went wrong. Please request a new link.' });
+  }
 };
 
 // ─── Google sign-in ───────────────────────────────────────────────────────────
@@ -74,6 +150,9 @@ setInterval(() => {
   const now = Date.now();
   for (const [code, entry] of pendingSignIns) {
     if (entry.expiresAt < now) pendingSignIns.delete(code);
+  }
+  for (const [token, link] of emailLinks) {
+    if (link.expiresAt < now) emailLinks.delete(token);
   }
 }, 60_000).unref();
 
@@ -151,16 +230,7 @@ export const spindlyGoogleSelect = async (req: Request, res: Response) => {
 
     const user = await User.findOne({ where: { id: account.userId, brand_id: account.brandId } });
     if (!user) return res.status(400).json({ error: 'This account is no longer available.' });
-    await user.update({ last_logged_in: new Date() });
-
-    const exchangeCode = createExchangeCode({
-      userId: user.id,
-      brandId: account.brandId,
-      profileIncomplete: !user.username,
-      needsTerms: false,
-      needsBrandName: false,
-    }, 60 * 1000);
-    return res.json({ redirect_url: `${account.googleCallbackUrl}?code=${exchangeCode}` });
+    return res.json({ redirect_url: await handOverToDashboard(user, account, 'google') });
   } catch (error) {
     console.error('Spindly Google select error:', error);
     return res.status(500).json({ error: 'Internal server error' });

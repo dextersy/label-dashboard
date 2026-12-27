@@ -367,9 +367,9 @@ export const findDashboardRateLimit = rateLimit({
   }),
 });
 
-// Rate limiting for Google sign-in on spindly.app. Separate from authRateLimit because each
-// sign-in makes 3 requests. Sign-in codes are 256-bit, so they can't be guessed at this rate.
-export const spindlyGoogleRateLimit = rateLimit({
+// Rate limiting for Google and email link sign-in on spindly.app. Separate from authRateLimit
+// because each sign-in makes 2-3 requests. Codes are 256-bit, so they can't be guessed at this rate.
+export const spindlySignInRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000, // 5 minutes
   max: 30,
   standardHeaders: true,

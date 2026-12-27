@@ -20,7 +20,7 @@
         @switch (state()) {
         @case ('form') {
           <h1 class="font-display font-black text-white text-2xl mb-1">Sign in</h1>
-          <p class="text-white/60 text-sm leading-relaxed mb-7">Each label has its own dashboard. Sign in with Google, or we'll email you the links to yours.</p>
+          <p class="text-white/60 text-sm leading-relaxed mb-7">Each label has its own dashboard. Sign in with Google, or we'll email you a link that signs you in.</p>
 
           @if (errorMessage()) {
             <div role="alert" class="mb-5 px-4 py-3 bg-accent-pink/10 border border-accent-pink/20 rounded-lg text-accent-pink text-sm">
@@ -70,7 +70,7 @@
                 </svg>
                 Sending...
               } @else {
-                Email my dashboard links
+                Email me sign-in links
               }
             </button>
           </form>
@@ -78,13 +78,25 @@
 
         @case ('email_sent') {
           <h1 class="font-display font-black text-white text-2xl mb-3">Check your email</h1>
-          <p class="text-white/60 text-sm leading-relaxed mb-3">If <span class="text-white break-all">{{ email }}</span> has an account, your dashboard links are on their way.</p>
+          <p class="text-white/60 text-sm leading-relaxed mb-3">If <span class="text-white break-all">{{ email }}</span> has an account, your sign-in links are on their way. They work for 15 minutes.</p>
           <p class="text-white/60 text-sm leading-relaxed">Nothing after a few minutes? Check your spam folder, or try the email your label invited.</p>
           <button
             type="button"
             (click)="backToForm()"
             class="mt-6 text-primary hover:text-primary-muted text-sm transition-colors">
             Try another email
+          </button>
+        }
+
+        @case ('confirm_link') {
+          <h1 class="font-display font-black text-white text-2xl mb-3 break-words">Sign in to {{ linkAccount()?.brand_name }}</h1>
+          <p class="text-white/60 text-sm leading-relaxed mb-7">You're signing in as <span class="text-white break-all">{{ linkAccount()?.email }}</span>.</p>
+          <button
+            type="button"
+            (click)="useLink()"
+            [disabled]="loading()"
+            class="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            {{ loading() ? 'Signing in...' : 'Continue' }}
           </button>
         }
 

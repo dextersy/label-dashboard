@@ -12,6 +12,8 @@ export interface ExchangeEntry {
   profileIncomplete: boolean;
   needsTerms: boolean;
   needsBrandName: boolean;
+  /** Recorded in login_attempt. Defaults to google. */
+  authMethod?: 'google' | 'email_link';
   expiresAt: number;
 }
 

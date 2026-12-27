@@ -32,7 +32,8 @@ const logEmailAttempt = async (
     await EmailAttempt.create({
       recipients: recipients.join(','),
       subject,
-      body,
+      // The log is readable by admins, so sign-in links must not be usable from it
+      body: body.replace(/#link=[0-9a-f]+/g, '#link=removed'),
       result: result ? 'Success' : 'Failed',
       brand_id: brandId,
     });
@@ -343,7 +344,7 @@ export const sendBrandedEmail = async (
       subject = `Integration error: ${templateData.SOURCE} failed for ${templateData.BRAND_NAME}`;
       break;
     case 'dashboard_links_email':
-      subject = 'Your dashboard links';
+      subject = 'Your sign-in links';
       break;
     default:
       subject = 'Notification';
@@ -1237,10 +1238,10 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Sent from spindly.app's "Find your dashboard" form. Contains links only, no sign-in tokens. */
+/** Sent from spindly.app's sign-in page. "Sign in" uses the one-time link; the address is the permanent login page. */
 export const sendDashboardLinksEmail = async (
   email: string,
-  dashboards: Array<{ brandName: string; loginUrl: string }>
+  dashboards: Array<{ brandName: string; loginUrl: string; signInUrl: string }>
 ): Promise<boolean> => {
   const spindlyBrandId = parseInt(process.env.SPINDLY_BRAND_ID || '0', 10);
   if (!spindlyBrandId) {
@@ -1249,7 +1250,7 @@ export const sendDashboardLinksEmail = async (
   }
 
   const font = "font-family: 'DM Sans', Arial, Helvetica, sans-serif;";
-  const rows = dashboards.map(({ brandName, loginUrl }) => {
+  const rows = dashboards.map(({ brandName, loginUrl, signInUrl }) => {
     const url = escapeHtml(loginUrl);
     return `
     <tr>
@@ -1260,11 +1261,11 @@ export const sendDashboardLinksEmail = async (
               <div style="${font} font-size: 16px; line-height: 22px; font-weight: 700; color: #ffffff; word-break: break-word;">${escapeHtml(brandName)}</div>
               <a href="${url}" style="${font} font-size: 13px; line-height: 20px; color: #4DBDB6; text-decoration: none; word-break: break-all;">${escapeHtml(new URL(loginUrl).host)}</a>
             </td>
-            <td width="88" align="right" style="padding: 18px 18px 18px 0;">
+            <td width="100" align="right" style="padding: 18px 18px 18px 0;">
               <table border="0" cellpadding="0" cellspacing="0" role="presentation">
                 <tr>
                   <td align="center" style="background-color: #017A72; border-radius: 8px;" bgcolor="#017A72">
-                    <a href="${url}" style="display: inline-block; padding: 10px 18px; ${font} font-size: 14px; line-height: 20px; font-weight: 700; color: #ffffff; text-decoration: none; white-space: nowrap;">Open</a>
+                    <a href="${escapeHtml(signInUrl)}" style="display: inline-block; padding: 10px 16px; ${font} font-size: 14px; line-height: 20px; font-weight: 700; color: #ffffff; text-decoration: none; white-space: nowrap;">Sign in</a>
                   </td>
                 </tr>
               </table>

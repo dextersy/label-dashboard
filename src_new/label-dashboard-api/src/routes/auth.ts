@@ -2,8 +2,8 @@ import { Router } from 'express';
 import { login, logout, checkAuth, forgotPassword, resetPassword, validateResetHash, completeProfile, organizerSignup, organizerLogin, organizerGoogleRedirect, organizerGoogleCallback, organizerGoogleExchange, ticketingForgotPassword, ticketingValidateResetHash, dashboardGoogleRedirect, dashboardGoogleCallback, dashboardGoogleExchange, generateAdminAccessCode, exchangeAdminAccessCode } from '../controllers/authController';
 import { audienceSignup, audienceLogin, audienceGetMe, audienceForgotPassword, audienceResetPassword, audienceValidateResetHash, audienceVerifyEmail, audienceResendVerification, audienceResendVerificationByEmail, audienceGoogleRedirect, audienceGoogleCallback, audienceGoogleExchange, audienceFacebookRedirect, audienceFacebookCallback, audienceOAuthExchange, audienceUpdateProfile, audienceUploadProfilePhoto, profilePhotoUpload, audienceAcceptTerms, audienceGetEmailPreferences, audienceUpdateEmailPreferences, audienceGetPushNotifPreferences, audienceUpdatePushNotifPreferences, audienceUpdatePrivacy } from '../controllers/audienceAuthController';
 import { authenticateToken, authenticateAudienceToken, requireAdmin } from '../middleware/auth';
-import { authRateLimit, findDashboardRateLimit, spindlyGoogleRateLimit } from '../middleware/rateLimiting';
-import { findDashboard, spindlyGoogleAccounts, spindlyGoogleRedirect, spindlyGoogleSelect } from '../controllers/spindlyAuthController';
+import { authRateLimit, findDashboardRateLimit, spindlySignInRateLimit } from '../middleware/rateLimiting';
+import { findDashboard, previewEmailLink, spindlyGoogleAccounts, spindlyGoogleRedirect, spindlyGoogleSelect, useEmailLink } from '../controllers/spindlyAuthController';
 
 const router = Router();
 
@@ -66,9 +66,11 @@ router.use('/dashboard', dashboardRouter);
 // Google returns to /dashboard/google/callback above, so no extra redirect URI is needed.
 const spindlyRouter = Router();
 spindlyRouter.post('/find-dashboard', findDashboardRateLimit, findDashboard);
-spindlyRouter.get('/google', spindlyGoogleRateLimit, spindlyGoogleRedirect);
-spindlyRouter.post('/google/accounts', spindlyGoogleRateLimit, spindlyGoogleAccounts);
-spindlyRouter.post('/google/select', spindlyGoogleRateLimit, spindlyGoogleSelect);
+spindlyRouter.post('/email-link/preview', spindlySignInRateLimit, previewEmailLink);
+spindlyRouter.post('/email-link/use', spindlySignInRateLimit, useEmailLink);
+spindlyRouter.get('/google', spindlySignInRateLimit, spindlyGoogleRedirect);
+spindlyRouter.post('/google/accounts', spindlySignInRateLimit, spindlyGoogleAccounts);
+spindlyRouter.post('/google/select', spindlySignInRateLimit, spindlyGoogleSelect);
 router.use('/spindly', spindlyRouter);
 
 export default router;

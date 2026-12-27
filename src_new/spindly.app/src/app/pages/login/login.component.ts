@@ -22,11 +22,13 @@ const base64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 
 /**
- * Helps people reach their label's dashboard, either through emailed links or Google sign-in.
+ * Helps people reach their label's dashboard, either through emailed sign-in links or Google.
  * Passwords are only ever entered on the dashboard itself.
  *
  * Google sign-in returns here with ?code=. The code only works together with the verifier this
  * browser saved before leaving, so a link sent by someone else can't sign the visitor in.
+ *
+ * Emailed links arrive as #link=. They wait for a click, because mail scanners open links too.
  */
 @Component({
   selector: 'app-login',
@@ -37,11 +39,14 @@ const base64Url = (bytes: Uint8Array): string =>
 export class LoginComponent implements OnInit {
   email = '';
 
-  state = signal<'form' | 'email_sent' | 'signing_in' | 'pick_label'>('form');
+  state = signal<'form' | 'email_sent' | 'confirm_link' | 'signing_in' | 'pick_label'>('form');
   loading = signal(false);
   errorMessage = signal('');
   brands = signal<BrandChoice[]>([]);
 
+  linkAccount = signal<{ brand_name: string; email: string } | null>(null);
+
+  private linkToken = '';
   private code = '';
   private verifier = '';
 
@@ -51,13 +56,20 @@ export class LoginComponent implements OnInit {
     const params = this.route.snapshot.queryParamMap;
     const code = params.get('code');
     const error = params.get('error');
-    if (!code && !error) return;
+    const link = new URLSearchParams(this.route.snapshot.fragment || '').get('link');
+    if (!code && !error && !link) return;
 
-    // Drop the code from the address bar and browser history
+    // Drop the code or link token from the address bar and browser history
     this.router.navigate([], { queryParams: {}, replaceUrl: true });
 
     if (error) {
       this.errorMessage.set(GOOGLE_ERRORS[error] || 'Google sign-in failed. Please try again.');
+      return;
+    }
+
+    if (link) {
+      this.linkToken = link;
+      this.previewLink();
       return;
     }
 
@@ -104,9 +116,34 @@ export class LoginComponent implements OnInit {
     });
   }
 
+  useLink(): void {
+    this.loading.set(true);
+
+    this.http.post<{ redirect_url: string }>(`${environment.apiUrl}/auth/spindly/email-link/use`, {
+      token: this.linkToken,
+    }).subscribe({
+      next: ({ redirect_url }) => window.location.replace(redirect_url),
+      error: (err) => this.failSignIn(err)
+    });
+  }
+
   backToForm(): void {
     this.state.set('form');
     this.errorMessage.set('');
+  }
+
+  private previewLink(): void {
+    this.state.set('signing_in');
+
+    this.http.post<{ brand_name: string; email: string }>(`${environment.apiUrl}/auth/spindly/email-link/preview`, {
+      token: this.linkToken,
+    }).subscribe({
+      next: (account) => {
+        this.linkAccount.set(account);
+        this.state.set('confirm_link');
+      },
+      error: (err) => this.failSignIn(err)
+    });
   }
 
   private loadBrands(): void {
