@@ -148,6 +148,15 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **`distinctUntilChanged` + `skip(1)` gotcha**: workspace wizard after welcome completes is triggered by explicit `setTimeout(() => maybeStartWorkspaceWizard(currentWorkspace), 1500)`, not a workspace change event.
 - **Tooltip flash**: `tooltipReady` flag + `visibility: hidden` on `.tooltip-hidden` suppresses until positioned. `slideIn` animation removed — conflicted with absolute positioning.
 
+### Spindly.app Sign-In — Find Your Dashboard + Google
+- spindly.app never takes passwords. It emails one-time sign-in links or signs in with Google, then hands over a one-time code to the dashboard's own `google-callback` page. Never put a JWT in a URL.
+- Google returns to the shared `/auth/dashboard/google/callback`, which checks `flow: 'spindly'` in the signed state. This avoids a second redirect URI in Google Cloud Console.
+- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. Organizer sub-brands go to `TICKETING_FRONTEND_URL/app`.
+- `find-dashboard` responds before looking anything up so it can't reveal accounts. Failures (such as a missing `SPINDLY_BRAND_ID`) only show in the API log.
+- Emailed links (`#link=`) must wait for a click before `email-link/use`, because mail scanners open links. `logEmailAttempt` strips the tokens, since admins can read the email log.
+- Pending sign-ins and emailed links are held in API memory, so they need a single API process.
+- spindly.app is zoneless: component state that changes after an HTTP call must be a signal or the page won't update.
+
 ### Release Splits — Admin Edit on Non-Draft (PR #93)
 - Edit icon in `release-view` calls `onEnableEditMode('credits')` on `release-submission` — no new form.
 - `onEnableEditMode()` takes optional `section: ReleaseSubmissionSection = 'info'`. Also calls `initAlbumCreditsFromRelease` to populate credits tab.
@@ -171,6 +180,18 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **Root cause**: Loyverse `/items` POST is full-replace. Omitted fields reset to defaults.
 - **Fix**: After per-product transaction block, always fill `track_stock`, `category_id`, `description`, `reference_id` from `loyItem` when `=== undefined`.
 - **Rule**: Any new Loyverse sync field must include a fallback-from-loyItem block or it will silently clear on every sync that doesn't touch it.
+
+### Merch Product Limit (PR #99)
+- New plan limit field `limit_merch_products` / `override_limit_merch_products`. Full architecture in **`PLAN_LIMITS.md`**.
+- `product.status` ENUM extended to `'active' | 'inactive' | 'archived'`. Archived products are excluded from count and default listing (`Op.ne: 'archived'`). There is no archive endpoint: `DELETE /products/:id` archives products that are locked or have earnings/expenses, and hard-deletes the rest. The UI only says "delete". Archiving is irreversible.
+- **Always archive via `archiveProduct()`** (`productUtils.ts`): it also turns off sync and clears the WooCommerce/Loyverse IDs, so webhooks and syncs cannot match a hidden product. SKU uniqueness ignores archived products (partial index, migration `20261223000001`) — SKU lookups must exclude them too.
+- **PostgreSQL ENUM migration gotcha**: `changeColumn` runs inside a transaction; `ALTER TYPE ... ADD VALUE` cannot. Use raw SQL with `{ transaction: false }`. See `migrations/20261222000002` (corrected) and `20261222000003`.
+- **Locked product pattern** (`productUtils.ts`): products beyond the limit are locked by newest-first order (id DESC) — newest products stay within the limit; oldest products beyond the limit are locked. Locked = read-only: all product write routes go through `requireEditableProduct` (403); deleting is allowed (escape hatch), as are expenses and turning channel sync off. Frontend: Locked badge in list, amber banner in detail/form, Edit and the Add Earning/Add Expense shortcuts hidden, Delete visible. The Sales page still accepts earnings and expenses for locked products, since they are financial records.
+- **Locked products elsewhere**: the merch dashboard hides them entirely (lists, latest sales, counts), but revenue totals still include their past sales. The artist "Linked Products" list and category/location product modal show a lock icon, using the `locked` flag from `getProducts` (admins only). Deleted products stay in the dashboard's Top Products (sales history) but are not clickable.
+- **Stock missed while locked** (`missedStock.ts`): BrandPlan/Plan `afterUpdate` hooks (registered in `app.ts`) and product deletes push it on unlock. Bulk `BrandPlan.update()` skips hooks: call `pushMissedStock(brandId)` yourself. A failed push keeps `stock_push_pending` and is retried hourly (`startMissedStockRetry`).
+- **`delete_from_channel`** on the sync settings endpoints fails (400/502, nothing saved) if the store listing could not be deleted. Never treat it as best-effort: archiving clears the channel ID, so the listing would be orphaned.
+- **Imports respect the limit**: WooCommerce/Loyverse imports stop when slots run out. Otherwise the new imports would lock the brand's older products. Every creation path calls `claimProductSlot()` in the same transaction as `Product.create`.
+- Limit shown in: usage meters (label-subscription), plan cards (label-subscription + upgrade-plan-modal + spindly.app landing).
 
 ### Event Recommendations (PR #97 + #98)
 - `venue_city` column on `event` table (migration `20261220000001`). Never sent by frontend — derived server-side by `parseCityFromAddress()` in `eventController.ts` (second-to-last comma segment, strips zip codes). Migration `20261221000001` backfills existing rows.
@@ -202,8 +223,9 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 
 ### Dependency Security Patches (PR #109)
 - **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
-- **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.
-- `vite` and `http-proxy-middleware` are exact overrides in `label-dashboard-web` and `ticketing-app` because Angular 20 pins vulnerable versions. Remove them when upgrading Angular; the remaining Angular findings need Angular 22.
+- **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer (`tar.x()` returns a promise, not a stream) and needs Node 22. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.
+- `vite` and `http-proxy-middleware` are exact overrides in `label-dashboard-web` and `ticketing-app` because Angular 20 pins vulnerable versions. Remove them when upgrading Angular.
+- `beasties`, `semver@^7.0.0`, `terser`, `sockjs`, `ignore-walk`, `@tufjs/models`, `@npmcli/package-json` and `cacache` overrides patch what Angular 20/21 pins; remove them on Angular 22 (needs Node 22, deploys use 20). Keep `minimatch`/`glob` overrides nested under their parent: karma and tailwind need the old majors.
 - `deploy.sh` → `install_build_deps()` runs `npm ci` when a project's lockfile or `node_modules` changed since the last deploy install (marker: `node_modules/.deploy-lock-hash`). Stop local dev servers before deploying, since `npm ci` replaces `node_modules`.
 - `bestzip` 4 (jobs) declares Node >=22 but was verified on Node 20; expect an `EBADENGINE` warning there.
 
@@ -231,3 +253,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Deploy — Selecting Projects
 - `deploy.yml` runs the root `deploy.sh` only when every project is ticked. Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
 - Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+
+### Superadmin — User IDs, Not Email
+- Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
+- If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.
+- `ADMIN_EMAIL` is only the recipient for system alerts.

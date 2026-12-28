@@ -91,9 +91,17 @@
                         <span class="tw-font-medium">{{ limitLabel(plan.limit_admin_users) }}</span>
                       </div>
                       <div class="tw-flex tw-justify-between">
+                        <span class="tw-text-[var(--color-muted)]">Merch products</span>
+                        @if (plan.feature_merch_workspace) {
+                          <span class="tw-font-medium">{{ limitLabel(plan.limit_merch_products) }}</span>
+                        } @else {
+                          <span class="tw-text-[var(--color-muted)] tw-italic">Not supported</span>
+                        }
+                      </div>
+                      <div class="tw-flex tw-justify-between">
                         <span class="tw-text-[var(--color-muted)]">Storage</span>
                         <span class="tw-font-medium">
-                          {{ plan.limit_storage_gb === null ? 'Unlimited' : plan.limit_storage_gb + ' GB' }}
+                          {{ plan.limit_storage_gb === null ? '∞' : plan.limit_storage_gb + ' GB' }}
                         </span>
                       </div>
                     </div>

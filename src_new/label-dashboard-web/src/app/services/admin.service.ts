@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, of, BehaviorSubject } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
+import { LimitOverrides } from './subscription.service';
 
 export interface BrandSettings {
   id: number;
@@ -116,7 +117,7 @@ export interface LoginAttempt {
   date_and_time: string;
   result: string;
   remote_ip: string;
-  auth_method: 'password' | 'google' | 'admin_impersonation';
+  auth_method: 'password' | 'google' | 'admin_impersonation' | 'email_link';
   attempt_count: number;
   all_times: string[];
 }
@@ -170,7 +171,9 @@ export interface ChildBrand {
   feature_sublabels?: boolean;
   plan_id?: number | null;
   plan_name?: string | null;
+  billing_cycle?: 'monthly' | 'annual' | null;
   has_active_paypal_subscription?: boolean;
+  limit_overrides?: LimitOverrides;
 }
 
 export interface CreateSublabelResponse {

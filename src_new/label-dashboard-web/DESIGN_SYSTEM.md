@@ -559,6 +559,19 @@ The primary data display component. Selector: `app-paginated-table`.
 > //   ● Succeeded          ← status HTML (secondary, after)
 > ```
 
+### Money columns
+
+`type: 'number'` alone does not format money. The table only does that automatically for columns with the key `amount` or `payment_processing_fee`. Give any other money column a `formatter`:
+
+```typescript
+{ key: 'expense_amount', label: 'Amount', type: 'number', align: 'right',
+  formatter: (item) => this.formatCurrency(item.expense_amount) },
+```
+
+- Always show thousands separators and two decimals (`₱12,500.00`). Never use `toFixed(2)` for display: it adds no commas.
+- Sequelize returns `DECIMAL` fields as strings unless the model has a getter or the controller parses them. `"12500.00".toLocaleString()` returns the string unchanged, so wrap the value in `Number(...)` first. `Intl.NumberFormat.format()` and the Angular `number` pipe accept numeric strings.
+- A `#mobileRowTemplate` doesn't use column formatters, so format the amount there too.
+
 ### Avatar chip in table cells
 
 Use the `.avatar-chip` / `.avatar-chip__circle.ac-N` CSS classes (defined globally in `styles.scss`) to show an avatar circle with initials inside a `renderHtml` formatter. **Do not use inline styles** — they are stripped by Angular's `[innerHTML]` sanitizer.
