@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ProductService } from '../../../services/product.service';
 import { WoocommerceSyncService, WcShippingClass } from '../../../services/woocommerce-sync.service';
@@ -25,12 +25,13 @@ type SyncToggleStep =
 @Component({
   selector: 'app-product-integrations-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent],
   templateUrl: './product-integrations-tab.component.html',
   styleUrl: './product-integrations-tab.component.scss',
 })
 export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
   @Input() initialProduct: Product | null = null;
+  @Input() locked = false;
 
   product: Product | null = null;
   brandSettings: BrandSettings | null = null;
@@ -196,11 +197,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.saving = false;
         this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and product deleted from WooCommerce.' : 'Product excluded from syncs.');
       },
-      error: () => {
+      error: (error) => {
         this.syncToggleStep = 'idle';
         this.syncEnabled = true; // revert toggle
         this.saving = false;
-        this.notificationService.showError('Failed to update sync settings.');
+        this.notificationService.showError(error.error?.error || 'Failed to update sync settings.');
       },
     });
   }
@@ -342,11 +343,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.saving = false;
         this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and item deleted from Loyverse.' : 'Product excluded from Loyverse syncs.');
       },
-      error: () => {
+      error: (error) => {
         this.loySyncToggleStep = 'idle';
         this.loySyncEnabled = true;
         this.saving = false;
-        this.notificationService.showError('Failed to update Loyverse sync settings.');
+        this.notificationService.showError(error.error?.error || 'Failed to update Loyverse sync settings.');
       },
     });
   }

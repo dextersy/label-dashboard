@@ -17,6 +17,7 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 import https from 'https';
 import { URL } from 'url';
+import { Op } from 'sequelize';
 import {
   sequelize,
   Brand,
@@ -413,7 +414,7 @@ export const handleLoyverseWebhook = async (req: Request, res: Response) => {
             console.log(`[loyverseWebhook] attempting SKU fallback with loySku=${loySku ?? 'none'}`);
             if (loySku) {
               product = await Product.findOne({
-                where: { sku: loySku, brand_id: brandId } as any,
+                where: { sku: loySku, brand_id: brandId, status: { [Op.ne]: 'archived' } } as any,
               });
               console.log(`[loyverseWebhook] SKU fallback → ${product ? `matched product id=${(product as any).id}` : 'no match'}`);
               if (product) {
