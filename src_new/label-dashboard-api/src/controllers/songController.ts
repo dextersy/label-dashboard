@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { Song, ReleaseSong, SongCollaborator, SongAuthor, SongComposer, Songwriter, Artist, Release, Brand } from '../models';
-import { getViewableSongIds } from '../utils/releaseAccess';
 
 // Returns IDs of all direct child brands for the given brand
 async function getChildBrandIds(brandId: number): Promise<number[]> {
@@ -13,6 +12,7 @@ import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import { extractDSPFeatures, extractMoodScores, enqueueAudioExtraction, extractDurationFromWav } from '../utils/audioFeatures';
 import { generateSongSummaryBackground } from '../utils/songAI';
 import { Readable } from 'stream';
+import { getAccessibleSongIds } from '../utils/artistAccess';
 import { hideRestrictedSplits, planSongCollaborators, saveSongCollaborators } from '../utils/songSplits';
 
 const ffmpeg = require('fluent-ffmpeg');
@@ -1083,8 +1083,7 @@ export const addExistingSongToRelease = async (req: AuthRequest, res: Response) 
       where: { id: song_id, brand_id: req.user.brand_id }
     });
 
-    // Non-admins can only reuse songs they can already see
-    if (!song || (!req.user.is_admin && !(await getViewableSongIds(req.user)).includes(song.id))) {
+    if (!song) {
       return res.status(404).json({ error: 'Song not found' });
     }
 
@@ -1156,7 +1155,7 @@ export const searchSongsInBrand = async (req: AuthRequest, res: Response) => {
 
     if (!req.user.is_admin) {
       const excluded = new Set(excludeSongIds.map(Number));
-      whereClause.id = { [Op.in]: (await getViewableSongIds(req.user)).filter(id => !excluded.has(id)) };
+      whereClause.id = { [Op.in]: (await getAccessibleSongIds(req.user)).filter(id => !excluded.has(id)) };
     } else if (excludeSongIds.length > 0) {
       whereClause.id = { [Op.notIn]: excludeSongIds };
     }

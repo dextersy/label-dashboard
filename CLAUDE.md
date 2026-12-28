@@ -92,6 +92,16 @@ JWT, role-based (Admin, Artist, Team Member). `ArtistAccess` model for per-artis
 ### Brand access on `/brands/:brandId` routes
 Every authenticated `/:brandId` route needs a brand check as well as `requireAdmin`. Use `requireOwnBrand` (`middleware/auth.ts`) by default, or `requireOwnOrChildBrand` (`middleware/brandAccess.ts`) for things a parent label manages from its Sublabels page (feature toggles, fee settings, domain verification). Superadmins pass both. Payout and payment routes check access in their controllers.
 
+### Artist access
+Admins may only reach artists, releases and songs in their own label or its direct sublabels. Any Your Scene organizer is an admin of their own sub-brand, so `is_admin` alone never proves access.
+
+Non-admins may only reach artists they have accepted access to, releases with at least one of those artists, songs on those releases, and songs their artists collaborate on. A brand check alone is not enough.
+- `artists`, `releases`, `songs` and `financial` routes guard the IDs in their paths with `router.param()` (`middleware/artistAccess.ts`), so new routes there are covered if they use the same param names (`:id`, `:releaseId`, `:artist_id`). In another router, register the guards yourself.
+- Lists, searches, and IDs in the query or body are **not** covered. Use `requireQueryArtistAccess` or `requireBodyAccess`, or filter with `getAccessibleArtistIds` / `getAccessibleReleaseIds` (`utils/artistAccess.ts`).
+- Payments, payout settings and payment methods need `can_view_payments`; earnings, expenses and royalties (merch included) need `can_view_royalties`; balances need both.
+- Song access only covers viewing. Routes that change a song also need `requireSongEditAccess`: non-admins need access to **every** release the song is on, because edits show on all of them.
+- Only admins set royalty splits. The release form still sends splits for non-admins, but the API ignores them. See *Per-Song Royalties and Splits* for the defaults.
+
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
 - `POST /auth/ticketing/login` — authenticates only users belonging to ticketing parent or its sub-brands
@@ -215,12 +225,6 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview shows "—" for its song.
 - Migration `20261226000001` adds the columns, removes duplicate collaborators (now unique per song) and backfills song splits from the first release each song was added to.
 
-### Artist, Release and Song Access for Non-Admins
-- `router.param('id')` in `routes/artists.ts` checks artist access for every `/artists/:id` route. A route that names the parameter anything other than `:id` is **not** covered; add `requireArtistAccess()` to it.
-- Non-admins only reach releases with an artist they manage (accepted `ArtistAccess`). Every new `/releases/:id` or `/songs/...` route needs a check from `middleware/releaseAccess.ts` or `requireAdmin`; the brand check in the controller is not enough. Lists filter with `getManagedReleaseIds()` / `getViewableSongIds()` from `utils/releaseAccess.ts`.
-- Songs: viewing also works for songs their artists collaborate on. Editing needs an artist on **every** release the song is on, because edits show on all of them.
-- A non-admin's release must always include at least one artist they manage, or they would lock themselves out.
-
 ### Dependency Security Patches (PR #109)
 - **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
 - **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer (`tar.x()` returns a promise, not a stream) and needs Node 22. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.
@@ -258,3 +262,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
 - If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.
 - `ADMIN_EMAIL` is only the recipient for system alerts.
+
+
+### Brand — Only a Few Fields in JSON
+- When a brand is turned into JSON, including inside other records, `Brand.get()` keeps only `JSON_FIELDS` (`models/Brand.ts`). If an endpoint needs another field, name it in that response instead of extending the list: many of these responses go to non-admins.
+- Read other fields from the model instance, never from `toJSON()` or `get({ plain: true })`, where they are missing. `raw: true` queries skip the model, so list their `attributes`.

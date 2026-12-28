@@ -15,10 +15,10 @@ import { createNotificationsForUsers, getBrandAdminUserIds, getBrandAndParentAdm
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import { getLockedArtistIds } from '../utils/artistUtils';
+import { canAccessRelease, getAccessibleArtistIds, getAccessibleReleaseIds } from '../utils/artistAccess';
 
 import { hideRestrictedSplits } from '../utils/songSplits';
 import { getDefaultReleaseSplits, planReleaseArtists } from '../utils/releaseSplits';
-import { getManagedReleaseIds, includesManagedArtist } from '../utils/releaseAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -36,6 +36,9 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
     const { child_brand_id } = req.query;
 
     let brandId = req.user.brand_id;
+    const isAdmin = req.user.is_admin;
+    const accessibleIds = isAdmin ? [] : await getAccessibleReleaseIds(req.user);
+    const financeIds = new Set(isAdmin ? [] : await getAccessibleReleaseIds(req.user, 'can_view_royalties'));
 
     if (child_brand_id) {
       // Verify the requested brand is a direct child of the authenticated user's brand
@@ -48,12 +51,9 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
       brandId = (childBrand as any).id;
     }
 
-    // Non-admins only see releases by artists they manage
-    const managedIds = req.user.is_admin ? null : await getManagedReleaseIds(req.user);
-
     const [rawReleases, lockedIds] = await Promise.all([
       Release.findAll({
-        where: { brand_id: brandId, ...(managedIds && { id: { [Op.in]: managedIds } }) },
+        where: { brand_id: brandId, ...(isAdmin ? {} : { id: { [Op.in]: accessibleIds } }) },
         include: [
           { model: Brand, as: 'brand' },
           {
@@ -78,7 +78,10 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
           return artists.length === 0 || artists.some((a: any) => !lockedIds.has(a.id));
         });
 
-    res.json({ releases });
+    res.json({
+      releases: isAdmin ? releases : releases.map((release: any) =>
+        financeIds.has(release.id) ? release : { ...release.toJSON(), earnings: [], expenses: [] }),
+    });
   } catch (error) {
     console.error('Get releases error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -183,6 +186,11 @@ export const getRelease = async (req: AuthRequest, res: Response) => {
 
     await hideRestrictedSplits(req.user, releaseJson.songs || []);
 
+    if (!(await canAccessRelease(req.user, releaseId, 'can_view_royalties'))) {
+      releaseJson.earnings = [];
+      releaseJson.expenses = [];
+    }
+
     res.json({ release: releaseJson });
   } catch (error) {
     console.error('Get release error:', error);
@@ -216,9 +224,12 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
       try { artists = JSON.parse(artists); } catch { artists = null; }
     }
 
-    // Otherwise they could not open the release they just created
-    if (!(await includesManagedArtist(req.user, artists))) {
-      return res.status(400).json({ error: 'The release must include at least one artist you manage' });
+    // Without one of their own artists on it, a non-admin couldn't open the release they create
+    if (!req.user.is_admin) {
+      const accessibleIds = await getAccessibleArtistIds(req.user);
+      if (!Array.isArray(artists) || !artists.some((a: any) => accessibleIds.includes(Number(a?.artist_id)))) {
+        return res.status(403).json({ error: 'Add at least one artist you have access to' });
+      }
     }
 
     // Auto-generate catalog number for non-admins if not provided
@@ -468,6 +479,26 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Release not found' });
     }
 
+    let parsedArtists = artists;
+    if (typeof artists === 'string') {
+      try {
+        parsedArtists = JSON.parse(artists);
+      } catch (error) {
+        parsedArtists = null;
+      }
+    }
+
+    // Removing an artist deletes their split, so non-admins can only change the artists on a draft
+    if (!req.user.is_admin && Array.isArray(parsedArtists)) {
+      if (release.status !== 'Draft') {
+        return res.status(403).json({ error: 'Cannot change the artists on non-draft releases. Contact your label administrator.' });
+      }
+      const accessibleIds = await getAccessibleArtistIds(req.user);
+      if (!parsedArtists.some((a: any) => accessibleIds.includes(Number(a?.artist_id)))) {
+        return res.status(403).json({ error: 'Keep at least one artist you have access to' });
+      }
+    }
+
     // Block adding locked or inactive artists as new collaborators.
     // Editing a release that already has locked/inactive collaborators is allowed.
     const parsedArtistsForLockCheck = typeof artists === 'string' ? (() => { try { return JSON.parse(artists); } catch { return null; } })() : artists;
@@ -490,15 +521,10 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
       }
     }
 
-    // Resolve artists and splits before writing so invalid input changes nothing.
-    // Non-admins can only change the artists of a draft, and can never set splits.
-    const canChangeArtists = req.user.is_admin || release.status === 'Draft';
-    const artistPlan = canChangeArtists && Array.isArray(parsedArtistsForLockCheck)
-      ? await planReleaseArtists(releaseId, parsedArtistsForLockCheck, req.user.is_admin)
+    // Resolve artists and splits before writing so invalid input changes nothing. Non-admins can never set splits.
+    const artistPlan = Array.isArray(parsedArtists)
+      ? await planReleaseArtists(releaseId, parsedArtists, req.user.is_admin)
       : null;
-    if (artistPlan && !(await includesManagedArtist(req.user, parsedArtistsForLockCheck))) {
-      return res.status(400).json({ error: 'The release must include at least one artist you manage' });
-    }
     if (artistPlan?.error) {
       return res.status(400).json({ error: artistPlan.error });
     }

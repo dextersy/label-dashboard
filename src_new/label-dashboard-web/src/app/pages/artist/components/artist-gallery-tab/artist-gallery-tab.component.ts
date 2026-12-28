@@ -159,14 +159,13 @@ export class ArtistGalleryTabComponent implements OnInit, OnDestroy {
       formData.append('photos', file);
     }
 
-    this.http.post<{success: boolean, message: string, photos: ArtistPhoto[]}>(
-      `${environment.apiUrl}/artists/${this.artist.id}/photos`, 
-      formData,
-      {
+    const url = `${environment.apiUrl}/artists/${this.artist.id}/photos`;
+    this.planLimitService.uploadIfSpace('POST', url, formData,
+      this.http.post<{success: boolean, message: string, photos: ArtistPhoto[]}>(url, formData, {
         headers: this.getAuthHeaders(),
         reportProgress: true,
         observe: 'events'
-      }
+      })
     ).subscribe({
       next: (event: any) => {
         if (event.type === 4) { // HttpEventType.Response

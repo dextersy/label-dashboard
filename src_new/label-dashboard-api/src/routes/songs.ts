@@ -1,3 +1,4 @@
+import { requireBodyAccess, requireReleaseAccess, requireSongAccess, requireSongEditAccess } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -16,7 +17,7 @@ import {
   searchSongsInBrand
 } from '../controllers/songController';
 import { authenticateToken } from '../middleware/auth';
-import { requireReleaseAccess, requireSongAccess, requireSongEditAccess } from '../middleware/releaseAccess';
+import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
 
 // Configure multer for audio file uploads (masters)
 const storage = multer.memoryStorage();
@@ -44,38 +45,38 @@ const upload = multer({
 
 const router = Router();
 
-const requireParamRelease = requireReleaseAccess(req => req.params.releaseId);
-
 // All routes require authentication
 router.use(authenticateToken);
+router.param('id', requireSongAccess);
+router.param('releaseId', requireReleaseAccess);
 
 // Search songs within brand (must be before /:id to avoid route collision)
 router.get('/search', searchSongsInBrand);
 
 // Song CRUD operations
-router.get('/release/:releaseId', requireParamRelease, getSongsByRelease);
-router.get('/:id', requireSongAccess, getSong);
-router.post('/', requireReleaseAccess(req => req.body?.release_id), createSong);
-router.put('/:id', requireSongEditAccess, updateSong);
+router.get('/release/:releaseId', getSongsByRelease);
+router.get('/:id', getSong);
+router.post('/', requireBodyAccess('release_id'), createSong);
+router.put('/:id', requireSongEditAccess, requireBodyAccess('release_id', true), updateSong);
 router.delete('/:id', deleteSong);
 
 // Remove song from a specific release (unlink, delete if orphaned)
-router.delete('/:id/release/:releaseId', requireParamRelease, deleteSongFromRelease);
+router.delete('/:id/release/:releaseId', deleteSongFromRelease);
 
 // Add existing song to a release
-router.post('/release/:releaseId/add-existing', requireParamRelease, addExistingSongToRelease);
+router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), addExistingSongToRelease);
 
 // Reorder songs
-router.put('/release/:releaseId/reorder', requireParamRelease, reorderSongs);
+router.put('/release/:releaseId/reorder', reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', requireSongEditAccess, upload.single('audio'), uploadAudio);
+router.post('/:id/audio', requireSongEditAccess, answerUploadSpaceCheck, upload.single('audio'), uploadAudio);
 
 // Stream audio file
-router.get('/:id/audio', requireSongAccess, streamAudio);
+router.get('/:id/audio', streamAudio);
 
 // Download individual song files
-router.get('/:id/download-master', requireSongAccess, downloadSongMaster);
-router.get('/:id/download-mp3', requireSongAccess, downloadSongMp3);
+router.get('/:id/download-master', downloadSongMaster);
+router.get('/:id/download-mp3', downloadSongMp3);
 
 export default router;

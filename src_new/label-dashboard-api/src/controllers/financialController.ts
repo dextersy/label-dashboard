@@ -8,22 +8,20 @@ import { PaymentService } from '../utils/paymentService';
 import { calculatePlatformFeeForMusicEarnings, calculatePlatformFeeForMerchEarnings } from '../utils/platformFeeCalculator';
 import { getLockedArtistIds, isArtistLocked } from '../utils/artistUtils';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
-import { getAccessibleArtistIds, getReleaseSongAccess, hideRestrictedSplits, getSongIdsByArtist, inheritSongSplitsFromRelease, pickSplitFields, validateSongSplits } from '../utils/songSplits';
+import { getReleaseSongAccess, hideRestrictedSplits, getSongIdsByArtist, inheritSongSplitsFromRelease, pickSplitFields, validateSongSplits } from '../utils/songSplits';
 import csv from 'csv-parser';
 import * as fuzz from 'fuzzball';
 import { Readable } from 'stream';
 // @ts-ignore — no type declarations for wink-bm25-text-search
 import winkBM25 from 'wink-bm25-text-search';
+import { canAccessArtist, canAccessRelease } from '../utils/artistAccess';
+import { getAccessibleProductIds } from './productController';
 
 interface AuthRequest extends Request {
   user?: any;
 }
 
 // EARNINGS MANAGEMENT
-// Admins can access every artist in their brand; other users only the artists they manage
-const canAccessArtist = async (user: any, artistId: number): Promise<boolean> =>
-  user.is_admin || (await getAccessibleArtistIds(user)).includes(artistId);
-
 export const addEarning = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user.is_admin) {
@@ -1530,17 +1528,6 @@ export const getRoyalties = async (req: AuthRequest, res: Response) => {
       where.artist_id = artistIdNum;
     }
 
-    // Non-admins only see royalties of the artists they manage
-    if (!req.user.is_admin) {
-      if (artist_id) {
-        if (!(await canAccessArtist(req.user, artistIdNum))) {
-          return res.status(403).json({ error: 'Access denied to this artist' });
-        }
-      } else {
-        where.artist_id = { [Op.in]: await getAccessibleArtistIds(req.user) };
-      }
-    }
-
     if (release_id) {
       where.release_id = releaseIdNum;
     }
@@ -1720,6 +1707,13 @@ export const getEarningById = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    if (!req.user.is_admin) {
+      const allowed = earning.release_id
+        ? await canAccessRelease(req.user, earning.release_id, 'can_view_royalties')
+        : (await getAccessibleProductIds(req.user, brandId, 'can_view_royalties')).includes(earning.product_id!);
+      if (!allowed) return res.status(404).json({ error: 'Earning not found' });
+    }
+
     res.json({ earning });
   } catch (error) {
     console.error('Get earning by ID error:', error);
@@ -1754,10 +1748,6 @@ export const getEarningsByArtist = async (req: AuthRequest, res: Response) => {
 
     if (!artist) {
       return res.status(404).json({ error: 'Artist not found' });
-    }
-
-    if (!(await canAccessArtist(req.user, artistIdNum))) {
-      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     // Build where clause for earnings
@@ -2113,17 +2103,6 @@ export const getPayments = async (req: AuthRequest, res: Response) => {
       where.artist_id = artistIdNum;
     }
 
-    // Non-admins only see payments of the artists they manage
-    if (!req.user.is_admin) {
-      if (artist_id) {
-        if (!(await canAccessArtist(req.user, artistIdNum))) {
-          return res.status(403).json({ error: 'Access denied to this artist' });
-        }
-      } else {
-        where.artist_id = { [Op.in]: await getAccessibleArtistIds(req.user) };
-      }
-    }
-
     // Include payments to own artists OR payments made by this brand to child-brand artists
     const payments = await Payment.findAll({
       where: {
@@ -2215,12 +2194,8 @@ export const getPaymentById = async (req: AuthRequest, res: Response) => {
       ]
     });
 
-    if (!payment) {
+    if (!payment || !(await canAccessArtist(req.user, payment.artist_id, 'can_view_payments'))) {
       return res.status(404).json({ error: 'Payment not found' });
-    }
-
-    if (!(await canAccessArtist(req.user, payment.artist_id))) {
-      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     res.json({ payment });
@@ -2253,10 +2228,6 @@ export const getPaymentsByArtist = async (req: AuthRequest, res: Response) => {
 
     if (!artist) {
       return res.status(404).json({ error: 'Artist not found' });
-    }
-
-    if (!(await canAccessArtist(req.user, artist.id))) {
-      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     const pageNum = parseInt(page as string);
@@ -2381,10 +2352,6 @@ export const getFinancialSummary = async (req: AuthRequest, res: Response) => {
 
       if (!artist) {
         return res.status(404).json({ error: 'Artist not found' });
-      }
-
-      if (!(await canAccessArtist(req.user, artistIdNum))) {
-        return res.status(403).json({ error: 'Access denied to this artist' });
       }
 
       // Fetch totals and release/product IDs in parallel
@@ -4307,11 +4274,6 @@ export const downloadEarningsCSV = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Valid artist ID is required' });
     }
 
-    // Verify artist access
-    if (!(await canAccessArtist(req.user, artistIdNum))) {
-      return res.status(403).json({ error: 'Access denied to this artist' });
-    }
-
     const { sortBy, sortDirection, start_date, end_date, ...filters } = req.query;
 
     // Build where conditions
@@ -4443,11 +4405,6 @@ export const downloadRoyaltiesCSV = async (req: AuthRequest, res: Response) => {
     
     if (!artistIdNum || isNaN(artistIdNum)) {
       return res.status(400).json({ error: 'Valid artist ID is required' });
-    }
-
-    // Verify artist access
-    if (!(await canAccessArtist(req.user, artistIdNum))) {
-      return res.status(403).json({ error: 'Access denied to this artist' });
     }
 
     const { sortBy, sortDirection, start_date, end_date, ...filters } = req.query;

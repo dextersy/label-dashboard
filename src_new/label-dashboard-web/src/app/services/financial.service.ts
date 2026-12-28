@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { PlanLimitService } from './plan-limit.service';
 import { FinancialSummary, FinancialSummaryBreakdown, Earning, Royalty, Payment, PaymentMethod, PayoutSettings } from '../pages/financial/financial.component';
 import { EarningTarget } from '../models/product.model';
 
@@ -39,7 +40,7 @@ export type SongSplitUpdate = Omit<SongSplit, 'artist_name'> & { song_id: number
 })
 export class FinancialService {
 
-  constructor(private http: HttpClient) { }
+  constructor(private http: HttpClient, private planLimitService: PlanLimitService) { }
 
   private getAuthHeaders(): HttpHeaders {
     const token = localStorage.getItem('auth_token');
@@ -314,9 +315,10 @@ export class FinancialService {
       'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
     });
 
-    const response = await firstValueFrom(this.http.post<any>(`${environment.apiUrl}/artists/${artistId}/documents`, formData, {
-      headers: headers
-    }));
+    const url = `${environment.apiUrl}/artists/${artistId}/documents`;
+    const response = await firstValueFrom(this.planLimitService.uploadIfSpace('POST', url, formData,
+      this.http.post<any>(url, formData, { headers })
+    ));
 
     return response;
   }

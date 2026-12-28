@@ -1,3 +1,4 @@
+import { requireReleaseAccess, requireReleasePermission } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -26,7 +27,7 @@ import {
 } from '../controllers/releaseTaskController';
 import { applyTemplate } from '../controllers/releaseTaskTemplateController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
-import { requireReleaseAccess } from '../middleware/releaseAccess';
+import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
 
 // Configure multer for file uploads
 const storage = multer.memoryStorage();
@@ -49,6 +50,7 @@ const router = Router();
 
 // All routes require authentication
 router.use(authenticateToken);
+router.param('id', requireReleaseAccess);
 
 // Catalog number utilities (must be before /:id routes)
 router.get('/generate-catalog-number', generateCatalogNumber);
@@ -56,24 +58,24 @@ router.get('/generate-catalog-number', generateCatalogNumber);
 // Discography — paginated, sorted, filtered release list for label view
 router.get('/discography', requireAdmin, getDiscography);
 
-// Release CRUD operations. Every /:id route needs requireReleaseAccess or requireAdmin.
+// Release CRUD operations
 router.get('/', getReleases);
-router.get('/:id', requireReleaseAccess(), getRelease);
-router.post('/', upload.single('cover_art'), createRelease);
-router.put('/:id', requireReleaseAccess(), upload.single('cover_art'), updateRelease);
-router.patch('/:id/exclude-from-epk', requireReleaseAccess(), toggleReleaseExcludeFromEPK);
+router.get('/:id', getRelease);
+router.post('/', answerUploadSpaceCheck, upload.single('cover_art'), createRelease);
+router.put('/:id', answerUploadSpaceCheck, upload.single('cover_art'), updateRelease);
+router.patch('/:id/exclude-from-epk', toggleReleaseExcludeFromEPK);
 router.delete('/:id', requireAdmin, deleteRelease);
 
 // Release-specific data
-router.get('/:id/earnings', requireReleaseAccess(), getReleaseEarnings);
-router.get('/:id/expenses', requireReleaseAccess(), getReleaseExpenses);
+router.get('/:id/earnings', requireReleasePermission('can_view_royalties'), getReleaseEarnings);
+router.get('/:id/expenses', requireReleasePermission('can_view_royalties'), getReleaseExpenses);
 router.post('/:id/expenses', requireAdmin, addReleaseExpense);
 
 // Download masters (cover art + audio files)
-router.get('/:id/download-masters', requireReleaseAccess(), downloadMasters);
+router.get('/:id/download-masters', downloadMasters);
 
 // Download MP3s
-router.get('/:id/download-mp3s', requireReleaseAccess(), downloadMp3s);
+router.get('/:id/download-mp3s', downloadMp3s);
 
 // Download Priority Pitch document (admin only)
 router.get('/:id/download-priority-pitch', requireAdmin, downloadPriorityPitch);
@@ -82,11 +84,11 @@ router.get('/:id/download-priority-pitch', requireAdmin, downloadPriorityPitch);
 router.post('/:id/autoscan-links', requireAdmin, autoscanLinks);
 
 // Release planning tasks (must come before generic /:id routes)
-router.get('/:id/tasks/assignable-users', requireReleaseAccess(), getAssignableUsers);
-router.post('/:id/tasks/apply-template', requireReleaseAccess(), applyTemplate);
-router.get('/:id/tasks', requireReleaseAccess(), getReleaseTasks);
-router.post('/:id/tasks', requireReleaseAccess(), createReleaseTask);
-router.put('/:id/tasks/:taskId', requireReleaseAccess(), updateReleaseTask);
-router.delete('/:id/tasks/:taskId', requireReleaseAccess(), deleteReleaseTask);
+router.get('/:id/tasks/assignable-users', getAssignableUsers);
+router.post('/:id/tasks/apply-template', applyTemplate);
+router.get('/:id/tasks', getReleaseTasks);
+router.post('/:id/tasks', createReleaseTask);
+router.put('/:id/tasks/:taskId', updateReleaseTask);
+router.delete('/:id/tasks/:taskId', deleteReleaseTask);
 
 export default router;

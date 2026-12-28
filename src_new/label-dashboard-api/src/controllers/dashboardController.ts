@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
 import { Release, Artist, Earning, Royalty, Payment, Event, Ticket, ReleaseArtist, ArtistAccess, Fundraiser, Donation, ArtistImage, PaymentMethod, PressCampaign, SyncLicensingPitch, SyncLicensingPitchSong, Song, SongAuthor, SongComposer, EventBrandCollaboration, EventDay, Brand, TicketType } from '../models';
 import { sequelize } from '../config/database';
-import { getManagedReleaseIds } from '../utils/releaseAccess';
-import { getAccessibleArtistIds } from '../utils/songSplits';
+import { getAccessibleArtistIds, getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -95,7 +94,7 @@ export const getTopEarningReleases = async (req: AuthRequest, res: Response) => 
     const releases = await Release.findAll({
       where: {
         brand_id: req.user.brand_id,
-        ...(!req.user.is_admin && { id: await getManagedReleaseIds(req.user) })
+        ...(req.user.is_admin ? {} : { id: await getAccessibleReleaseIds(req.user, 'can_view_royalties') })
       },
       include: [
         {
@@ -160,7 +159,9 @@ export const getBalanceSummary = async (req: AuthRequest, res: Response) => {
       const artistAccess = await ArtistAccess.findAll({
         where: { 
           user_id: req.user.id,
-          status: 'Accepted'
+          status: 'Accepted',
+          can_view_payments: true,
+          can_view_royalties: true
         },
         attributes: ['artist_id']
       });
@@ -376,7 +377,7 @@ async function getTopEarningReleasesData(req: AuthRequest, artistId: number | nu
 
   if (!req.user.is_admin) {
     const artistAccess = await ArtistAccess.findAll({
-      where: { user_id: req.user.id, status: 'Accepted' },
+      where: { user_id: req.user.id, status: 'Accepted', can_view_royalties: true },
       attributes: ['artist_id']
     });
     const accessibleIds = artistAccess.map(access => access.artist_id);
@@ -433,7 +434,9 @@ async function getBalanceSummaryData(req: AuthRequest) {
     const artistAccess = await ArtistAccess.findAll({
       where: { 
         user_id: req.user.id,
-        status: 'Accepted'
+        status: 'Accepted',
+        can_view_payments: true,
+        can_view_royalties: true
       },
       attributes: ['artist_id']
     });
@@ -1102,7 +1105,7 @@ async function getLatestEarningData(req: AuthRequest, artistId: number | null = 
 
   if (!req.user.is_admin) {
     const artistAccess = await ArtistAccess.findAll({
-      where: { user_id: req.user.id, status: 'Accepted' },
+      where: { user_id: req.user.id, status: 'Accepted', can_view_royalties: true },
       attributes: ['artist_id']
     });
     const accessibleIds = artistAccess.map((a: any) => a.artist_id);
@@ -1159,7 +1162,7 @@ async function getLatestReleaseWithEarnings(req: AuthRequest, artistId: number |
 
   if (!req.user.is_admin) {
     const artistAccess = await ArtistAccess.findAll({
-      where: { user_id: req.user.id, status: 'Accepted' },
+      where: { user_id: req.user.id, status: 'Accepted', can_view_royalties: true },
       attributes: ['artist_id']
     });
     const accessibleIds = artistAccess.map((a: any) => a.artist_id);
@@ -1210,7 +1213,10 @@ async function getLatestReleaseWithEarnings(req: AuthRequest, artistId: number |
 
 async function getRecentArtistsData(req: AuthRequest) {
   const artists = await Artist.findAll({
-    where: { brand_id: req.user.brand_id },
+    where: {
+      brand_id: req.user.brand_id,
+      ...(req.user.is_admin ? {} : { id: await getAccessibleArtistIds(req.user) })
+    },
     attributes: ['id', 'name', 'profile_photo'],
     order: [['updatedAt', 'DESC']],
     limit: 5

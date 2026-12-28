@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { sequelize } from '../config/database';
-import { Artist, ArtistAccess, ReleaseArtist, ReleaseSong, Song, SongCollaborator } from '../models';
+import { Artist, ReleaseArtist, ReleaseSong, Song, SongCollaborator } from '../models';
+import { getAccessibleArtistIds } from './artistAccess';
 
 /**
  * Per-song royalty splits live on SongCollaborator, the song-level counterpart of
@@ -165,16 +166,6 @@ export async function inheritSongSplitsFromRelease(releaseId: number, songIds: n
   return null;
 }
 
-/** IDs of the artists a non-admin user manages. */
-export async function getAccessibleArtistIds(user: any): Promise<number[]> {
-  const rows = await ArtistAccess.findAll({
-    where: { user_id: user.id, status: 'Accepted' },
-    attributes: ['artist_id'],
-    raw: true,
-  });
-  return rows.map((a: any) => a.artist_id);
-}
-
 /**
  * Remove royalty splits from song JSON unless the user may see them: admins see all, others only
  * see songs that one of their artists collaborates on. Being on a release with the song is not
@@ -199,6 +190,7 @@ export async function hideRestrictedSplits(user: any, songs: any[]): Promise<any
 /**
  * Which of a release's songs a user may see finances for. Admins, and users who manage one of
  * the release's artists, have full access. Others only see songs their artists collaborate on.
+ * Only artists the user may view royalties for count.
  */
 export async function getReleaseSongAccess(user: any, releaseId: number): Promise<{ songIds: number[]; fullAccess: boolean }> {
   const songIds = (await ReleaseSong.findAll({
@@ -208,7 +200,7 @@ export async function getReleaseSongAccess(user: any, releaseId: number): Promis
   })).map((rs: any) => rs.song_id);
   if (user.is_admin) return { songIds, fullAccess: true };
 
-  const artistIds = await getAccessibleArtistIds(user);
+  const artistIds = await getAccessibleArtistIds(user, 'can_view_royalties');
   if (artistIds.length === 0) return { songIds: [], fullAccess: false };
 
   const onRelease = await ReleaseArtist.count({

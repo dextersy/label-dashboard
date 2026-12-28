@@ -58,7 +58,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.isAdmin = this.authService.isAdmin();
-    if (this.enforceStorageLimit) {
+    if (this.enforceStorageLimit && this.isAdmin) { // only admins can see usage
       this.sub.add(
         this.planLimitService.getStorageInfo().subscribe({
           next: info => { this.storageInfo = info; },
@@ -153,10 +153,6 @@ export class FileUploadComponent implements OnInit, OnDestroy {
       const result = await this.planLimitService.checkStorageLimit(totalSize);
       if (result === 'blocked_admin') {
         this.planLimitService.showUpgradeModal({ limit_type: 'storage' });
-        return;
-      }
-      if (result === 'blocked_nonadmin') {
-        this.errorMessage = 'Not enough storage. Select smaller files or contact your label representative for support.';
         return;
       }
     }
