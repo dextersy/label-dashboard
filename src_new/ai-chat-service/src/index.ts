@@ -3,17 +3,13 @@ dotenv.config();
 
 import express from 'express';
 import cors from 'cors';
-import { v4 as uuidv4, validate as isUuid } from 'uuid';
-import path from 'path';
-import fs from 'fs';
-import os from 'os';
-import http from 'http';
-import { buildSystemPrompt, CHAT_WORKSPACE } from './system-prompt';
+import { closeAll, getConversation, forget, makeRoom, removeOldSessions, ChatEvent } from './conversations';
 import { generateText } from './generate';
+import { describeContext, findPage, UserContext } from './system-prompt';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
-// Local only by default: /chat gives Claude a Bash tool
+// Local only by default: a web server on this machine forwards /chat
 const HOST = process.env.HOST || '127.0.0.1';
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 
@@ -26,273 +22,119 @@ app.use(express.json({ limit: '1mb' }));
 // with the same check in ai-chat.service.ts.
 const AI_CHAT_BRAND_ID = 1;
 
-// ─── Session storage ───
-// Each session stores the Claude CLI session ID for --resume.
-// Context is retained across messages via Claude's built-in session resume.
-interface Session {
-  claudeSessionId: string | null;
-  userId: number;  // Track which user owns this session
-  lastActivity: number;
-}
-
-const sessions = new Map<string, Session>();
-
-// Clean up stale sessions every 30 minutes
-setInterval(() => {
-  const thirtyMinutesAgo = Date.now() - 30 * 60 * 1000;
-  for (const [id, session] of sessions) {
-    if (session.lastActivity < thirtyMinutesAgo) {
-      sessions.delete(id);
-    }
-  }
-}, 30 * 60 * 1000);
+const MAX_MESSAGE_LENGTH = 4000;
+// All chats and press releases share one Claude login, so nobody should use it all up
+const MAX_MESSAGES_PER_HOUR = 60;
 
 // ─── Fetch user context ───
 
-async function fetchUserContext(token: string): Promise<{ id: number; brandId: number; name: string; isAdmin: boolean; isSuperadmin: boolean; hasEventAccess: boolean; brandName: string } | null> {
-  return new Promise((resolve) => {
-    const url = new URL(`${API_BASE_URL}/auth/me`);
-    const client = url.protocol === 'https:' ? require('https') : http;
+const tokenOf = (req: express.Request): string => (req.headers.authorization || '').replace('Bearer ', '');
 
-    const req = client.get(url.toString(), {
-      headers: { 'Authorization': `Bearer ${token}` },
-      timeout: 5000
-    }, (res: any) => {
-      let data = '';
-      res.on('data', (chunk: Buffer) => { data += chunk.toString(); });
-      res.on('end', () => {
-        try {
-          const parsed = JSON.parse(data);
-          if (parsed.user) {
-            resolve({
-              id: parsed.user.id,
-              brandId: parsed.user.brand_id,
-              name: `${parsed.user.first_name || ''} ${parsed.user.last_name || ''}`.trim() || parsed.user.username,
-              isAdmin: parsed.user.is_admin || false,
-              isSuperadmin: parsed.user.is_superadmin || false,
-              hasEventAccess: (parsed.user.event_access || []).length > 0,
-              brandName: parsed.brandName || 'Label Dashboard'
-            });
-          } else {
-            resolve(null);
-          }
-        } catch {
-          resolve(null);
-        }
-      });
+async function fetchUserContext(token: string): Promise<UserContext | null> {
+  if (!token) return null;
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(5000),
     });
-
-    req.on('error', (err: Error) => {
-      console.error(`Could not reach the dashboard API at ${API_BASE_URL}: ${err.message}`);
-      resolve(null);
-    });
-    req.on('timeout', () => { req.destroy(); resolve(null); });
-  });
+    const { user, brandName } = await response.json() as any;
+    if (!user) return null;
+    return {
+      id: user.id,
+      brandId: user.brand_id,
+      name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username,
+      isAdmin: user.is_admin || false,
+      isSuperadmin: user.is_superadmin || false,
+      hasEventAccess: (user.event_access || []).length > 0,
+      brandName: brandName || 'Label Dashboard',
+    };
+  } catch (err: any) {
+    console.error(`Could not check the login with the dashboard API at ${API_BASE_URL}: ${err.message}`);
+    return null;
+  }
 }
 
 // ─── POST /chat ───
-// Each message spawns `claude -p` with --resume to retain conversation context.
-// Uses node-pty so Claude CLI thinks it has a real terminal (required for
-// --output-format stream-json to work properly).
-// No MCP — Claude uses Bash + curl to call the dashboard API directly.
+
+const recentMessages = new Map<number, number[]>(); // user ID -> times
+
+function isOverHourlyLimit(userId: number): boolean {
+  const hourAgo = Date.now() - 60 * 60 * 1000;
+  const times = (recentMessages.get(userId) || []).filter(t => t > hourAgo);
+  const over = times.length >= MAX_MESSAGES_PER_HOUR;
+  if (!over) times.push(Date.now());
+  recentMessages.set(userId, times);
+  return over;
+}
 
 app.post('/chat', async (req, res) => {
-  const { message, sessionId: frontendSessionId } = req.body;
-  const authHeader = req.headers.authorization;
+  const { message, sessionId, context } = req.body;
+  const token = tokenOf(req);
 
-  console.log(`[Chat] Received message: "${message?.substring(0, 50)}..."`);
-
-  if (!authHeader) {
-    return res.status(401).json({ error: 'No authorization token provided' });
-  }
-  if (!message) {
-    return res.status(400).json({ error: 'No message provided' });
-  }
-
-  // The session ID becomes part of a shell command and file names below
-  if (frontendSessionId && !isUuid(frontendSessionId)) {
-    return res.status(400).json({ error: 'Invalid session ID' });
-  }
-
-  const token = authHeader.replace('Bearer ', '');
-
-  const userContext = await fetchUserContext(token);
-  if (!userContext) {
+  const user = await fetchUserContext(token);
+  if (!user) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
-  if (!userContext.isAdmin || userContext.brandId !== AI_CHAT_BRAND_ID) {
+  if (!user.isAdmin || user.brandId !== AI_CHAT_BRAND_ID) {
     return res.status(403).json({ error: 'AI chat is not available for your account' });
   }
-  console.log(`[Chat] User: ${userContext.name}, Admin: ${userContext.isAdmin}`);
-
-  // Get or create session — invalidate if the user changed (security: prevent token leaking)
-  const sessionKey = frontendSessionId || uuidv4();
-  const existing = sessions.get(sessionKey);
-  if (existing && existing.userId !== userContext.id) {
-    console.log(`[Chat] User changed on session ${sessionKey.substring(0, 8)} — resetting`);
-    sessions.delete(sessionKey);
+  if (typeof message !== 'string' || !message.trim()) {
+    return res.status(400).json({ error: 'No message provided' });
   }
-  if (!sessions.has(sessionKey)) {
-    sessions.set(sessionKey, { claudeSessionId: null, userId: userContext.id, lastActivity: Date.now() });
+  if (message.length > MAX_MESSAGE_LENGTH) {
+    return res.status(400).json({ error: 'That message is too long. Please shorten it.' });
   }
-  const session = sessions.get(sessionKey)!;
-  session.lastActivity = Date.now();
-  console.log(`[Chat] Session: ${sessionKey.substring(0, 8)}, resume: ${session.claudeSessionId ? 'yes' : 'no'}`);
 
-  // Set up SSE
+  const conversation = getConversation(sessionId, user, token, API_BASE_URL);
+  if (conversation.busy) {
+    return res.status(409).json({ error: 'Please wait for the previous reply.' });
+  }
+
+  // Simple requests for a page don't need Claude
+  const page = findPage(message, user);
+  if (!page) {
+    if (isOverHourlyLimit(user.id)) {
+      return res.status(429).json({ error: 'You have sent a lot of messages. Please try again in a while.' });
+    }
+    if (!conversation.open && !makeRoom()) {
+      return res.status(503).json({ error: 'The assistant is busy. Please try again in a minute.' });
+    }
+  }
+
+  // The reply is sent as server-sent events
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Session-Id', sessionKey);
+  res.setHeader('X-Session-Id', conversation.id);
   res.flushHeaders();
+  const write = (event: ChatEvent | { type: 'done' }) => {
+    if (!res.writableEnded && !res.destroyed) res.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
 
-  // Build system prompt
-  const systemPrompt = buildSystemPrompt(API_BASE_URL, token, userContext);
-
-  // Write system prompt and message to temp files to avoid shell escaping
-  const promptPath = path.join(os.tmpdir(), `ai-chat-prompt-${sessionKey}.txt`);
-  const msgPath = path.join(os.tmpdir(), `ai-chat-msg-${sessionKey}.txt`);
-  fs.writeFileSync(promptPath, systemPrompt);
-  fs.writeFileSync(msgPath, message);
-  const promptPathUnix = promptPath.replace(/\\/g, '/');
-  const msgPathUnix = msgPath.replace(/\\/g, '/');
-
-  // Build the claude command
-  let cmd = `unset CLAUDECODE CLAUDE_CODE_SSE_PORT CLAUDE_CODE_ENTRYPOINT; claude -p "$(cat '${msgPathUnix}')" --output-format stream-json --verbose --model haiku --max-turns 3 --allowedTools 'Bash' --system-prompt "$(cat '${promptPathUnix}')"`;
-
-  // Resume existing conversation for context retention
-  if (session.claudeSessionId) {
-    cmd += ` --resume '${session.claudeSessionId}'`;
-    console.log(`[Chat] Resuming session`);
+  const startedAt = Date.now();
+  if (page) {
+    write({ type: 'text', content: 'Here you go:' });
+    write({ type: 'navigate', path: page.path });
+    conversation.note = `(Before this, the user asked "${message.trim()}" and was given a link to ${page.path}.)`;
+  } else {
+    // "close" also comes after a normal end, when there is nothing left to cancel
+    res.on('close', () => { if (!res.writableEnded) conversation.cancel(); });
+    await conversation.send(`<dashboard>\n${describeContext(context, user)}\n</dashboard>\n\n${message}`, token, write);
   }
-
-  // Clean env
-  const cleanEnv: Record<string, string> = {};
-  for (const [key, val] of Object.entries(process.env)) {
-    if (val !== undefined && key !== 'CLAUDECODE' && key !== 'CLAUDE_CODE_SSE_PORT' && key !== 'CLAUDE_CODE_ENTRYPOINT') {
-      cleanEnv[key] = val;
-    }
-  }
-  cleanEnv['DASHBOARD_TOKEN'] = token;
-
-  const shell = process.platform === 'win32'
-    ? 'C:\\Program Files\\Git\\usr\\bin\\bash.exe'
-    : '/bin/sh';
-
-  console.log(`[Chat] Spawning claude -p...`);
-
-  let proc: any;
-  try {
-    // Loaded here because it is an optional native module that only chat needs
-    const pty = require('node-pty');
-    proc = pty.spawn(shell, ['-c', cmd], {
-      name: 'xterm-256color',
-      cols: 32000,
-      rows: 50,
-      cwd: CHAT_WORKSPACE,
-      env: cleanEnv
-    });
-  } catch (err: any) {
-    console.error(`[Chat] Failed to spawn:`, err.message);
-    res.write(`data: ${JSON.stringify({ type: 'error', content: 'Failed to start AI process' })}\n\n`);
-    res.end();
-    return;
-  }
-
-  console.log(`[Chat] Claude spawned (PID: ${proc.pid})`);
-
-  let outputBuffer = '';
-
-  proc.onData((raw: string) => {
-    // Strip ANSI escape codes
-    const cleaned = raw
-      .replace(/\x1B\[[0-9;?]*[a-zA-Z]/g, '')
-      .replace(/\x1B\][^\x07\x1B]*[\x07]/g, '')
-      .replace(/\x1B\(B/g, '')
-      .replace(/\r/g, '');
-
-    outputBuffer += cleaned;
-    const lines = outputBuffer.split('\n');
-    outputBuffer = lines.pop() || '';
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-
-      try {
-        const msg = JSON.parse(trimmed);
-
-        if (msg.type === 'assistant' && msg.message?.content) {
-          for (const block of msg.message.content) {
-            if (block.type === 'text' && block.text) {
-              res.write(`data: ${JSON.stringify({ type: 'text', content: block.text })}\n\n`);
-            } else if (block.type === 'tool_use') {
-              console.log(`[Chat] Tool call: ${block.name} ${JSON.stringify(block.input).substring(0, 300)}`);
-            }
-          }
-        } else if (msg.type === 'result') {
-          if (msg.session_id) {
-            session.claudeSessionId = msg.session_id;
-            console.log(`[Chat] Session ID captured for resume`);
-          }
-          if (msg.result) {
-            res.write(`data: ${JSON.stringify({ type: 'result', content: msg.result })}\n\n`);
-          }
-        } else if (msg.type === 'error') {
-          console.error(`[Chat] Claude error:`, msg.error?.message || msg);
-          res.write(`data: ${JSON.stringify({ type: 'error', content: msg.error?.message || 'Unknown error' })}\n\n`);
-        } else {
-          // Log non-content messages for debugging
-          if (msg.type === 'system' && msg.subtype === 'init') {
-            const mcpStatuses = (msg.mcp_servers || []).map((s: any) => `${s.name}:${s.status}`);
-            console.log(`[Chat] MCP servers: ${mcpStatuses.join(', ')}`);
-          }
-          if (msg.type === 'user' && msg.tool_use_result) {
-            // Log tool call results (API responses, errors)
-            const result = typeof msg.tool_use_result === 'string'
-              ? msg.tool_use_result.substring(0, 300)
-              : JSON.stringify(msg.tool_use_result).substring(0, 300);
-            console.log(`[Chat] Tool result: ${result}`);
-          } else if (msg.type === 'assistant' && msg.message?.content) {
-            // Log tool use requests (what Claude is calling)
-            for (const block of msg.message.content) {
-              if (block.type === 'tool_use') {
-                console.log(`[Chat] Tool call: ${block.name} ${JSON.stringify(block.input).substring(0, 200)}`);
-              }
-            }
-          }
-          console.log(`[Chat] Stream: ${msg.type}/${msg.subtype || ''}`);
-        }
-      } catch {
-        // Not JSON — ignore (PTY control sequences, etc.)
-      }
-    }
-  });
-
-  proc.onExit(({ exitCode }: { exitCode: number }) => {
-    console.log(`[Chat] Claude exited (code: ${exitCode})`);
-    // Clean up temp files
-    try { fs.unlinkSync(promptPath); } catch {}
-    try { fs.unlinkSync(msgPath); } catch {}
-
-    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
-    res.end();
-  });
-
-  // Handle client disconnect
-  req.on('close', () => {
-    console.log(`[Chat] Client disconnected`);
-    try { proc.kill(); } catch {}
-  });
+  // Not the message itself, because it can contain private information
+  console.log(`[Chat] ${page ? 'Linked' : 'Replied'} to user ${user.id} in ${Date.now() - startedAt}ms`);
+  write({ type: 'done' });
+  res.end();
 });
 
 // ─── POST /chat/reset ───
 
-app.post('/chat/reset', (req, res) => {
-  const { sessionId } = req.body;
-  if (sessionId && sessions.has(sessionId)) {
-    sessions.delete(sessionId);
+app.post('/chat/reset', async (req, res) => {
+  const user = await fetchUserContext(tokenOf(req));
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  forget(req.body.sessionId, user.id);
   res.json({ success: true });
 });
 
@@ -304,7 +146,7 @@ const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI proce
 let activeGenerations = 0;
 
 app.post('/generate', async (req, res) => {
-  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  const token = tokenOf(req);
   const user = await fetchUserContext(token);
   if (!user) {
     return res.status(401).json({ error: 'Could not verify the login token' });
@@ -337,8 +179,13 @@ app.post('/generate', async (req, res) => {
 // ─── Health check ───
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'ai-chat-service', activeSessions: sessions.size });
+  res.json({ status: 'ok', service: 'ai-chat-service' });
 });
+
+removeOldSessions();
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => { closeAll(); process.exit(0); });
+}
 
 app.listen(PORT, HOST, () => {
   console.log(`AI Chat Service running on ${HOST}:${PORT}`);
