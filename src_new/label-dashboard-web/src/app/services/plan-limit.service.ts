@@ -76,11 +76,12 @@ export class PlanLimitService {
    * Asks the upload endpoint whether the files in formData fit, and only subscribes to `upload` if so.
    * Otherwise it fails with the endpoint's error (402 when storage is full) and sends no file.
    * The endpoint needs `answerUploadSpaceCheck` in the API, or it would treat the check as a real request.
+   * `alwaysAsk` also asks for admins, for endpoints whose check can answer that the server is busy.
    */
-  uploadIfSpace<T>(method: 'POST' | 'PUT', url: string, formData: FormData, upload: Observable<T>): Observable<T> {
+  uploadIfSpace<T>(method: 'POST' | 'PUT', url: string, formData: FormData, upload: Observable<T>, alwaysAsk = false): Observable<T> {
     let bytes = 0;
     formData.forEach(value => { if (value instanceof File) bytes += value.size; });
-    if (bytes === 0 || this.authService.isAdmin()) return upload; // admins are checked when picking a file
+    if (bytes === 0 || (this.authService.isAdmin() && !alwaysAsk)) return upload; // admins are checked when picking a file
 
     // The API rejects POST and PUT requests without a content type, so send an empty JSON body
     return this.http.request(method, url, { body: {}, params: { check_size: bytes } }).pipe(switchMap(() => upload));

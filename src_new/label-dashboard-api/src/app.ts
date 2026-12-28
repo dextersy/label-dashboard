@@ -20,6 +20,7 @@ import {
   requireJsonContentType
 } from './middleware/csrf';
 import { prewarmAudioModels } from './utils/audioFeatures';
+import { clearUploadTemp } from './utils/uploadTemp';
 import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
 
@@ -99,6 +100,10 @@ const startServer = async () => {
 
     // PERFORMANCE: Pre-warm origins cache on startup to prevent blocking preflight requests
     await preWarmCache();
+
+    await clearUploadTemp().catch(err =>
+      console.warn('⚠ Upload temp cleanup failed (non-fatal):', err?.message ?? err)
+    );
 
     // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
     prewarmAudioModels().catch(err =>

@@ -9,35 +9,37 @@ async function getChildBrandIds(brandId: number): Promise<number[]> {
 }
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
-import { extractDSPFeatures, extractMoodScores, enqueueAudioExtraction, extractDurationFromWav } from '../utils/audioFeatures';
+import { enqueueAudioExtraction, readAudioDuration } from '../utils/audioFeatures';
+import { analyseAudioFile } from '../utils/audioAnalysis';
+import { newTempPath, removeTempFile } from '../utils/uploadTemp';
 import { generateSongSummaryBackground } from '../utils/songAI';
-import { Readable } from 'stream';
+import * as fs from 'fs';
 
 const ffmpeg = require('fluent-ffmpeg');
 const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path;
 ffmpeg.setFfmpegPath(ffmpegPath);
 
-/**
- * Convert a WAV buffer to 192kbps MP3 using ffmpeg.
- * Returns a Promise resolving to a Buffer containing the MP3 data.
- */
-function convertWavToMp3(wavBuffer: Buffer): Promise<Buffer> {
+/** Convert a WAV file to a 192kbps MP3 file using ffmpeg. */
+function convertWavToMp3(wavPath: string, mp3Path: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const inputStream = Readable.from(wavBuffer);
-    const chunks: Buffer[] = [];
-
-    const command = ffmpeg(inputStream)
+    ffmpeg(wavPath)
       .inputFormat('wav')
       .audioCodec('libmp3lame')
       .audioBitrate(192)
       .format('mp3')
-      .on('error', (err: Error) => reject(err));
-
-    const outputStream = command.pipe();
-    outputStream.on('data', (chunk: Buffer) => chunks.push(chunk));
-    outputStream.on('end', () => resolve(Buffer.concat(chunks)));
-    outputStream.on('error', (err: Error) => reject(err));
+      .on('error', (err: Error) => reject(err))
+      .on('end', () => resolve())
+      .save(mp3Path);
   });
+}
+
+// Only one master is sent to S3 and converted at a time, to limit memory and CPU use
+let _masterProcessing: Promise<unknown> = Promise.resolve();
+
+function processMasterInTurn<T>(job: () => Promise<T>): Promise<T> {
+  const result = _masterProcessing.then(job);
+  _masterProcessing = result.catch(() => { /* handled by the caller */ });
+  return result;
 }
 import { getAccessibleReleaseIds } from '../utils/artistAccess';
 
@@ -682,8 +684,9 @@ export const reorderSongs = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Upload audio file for a song
+// Upload audio file for a song. The file is on disk (req.file.path) and the route deletes it afterwards.
 export const uploadAudio = async (req: AuthRequest, res: Response) => {
+  let mp3Path: string | null = null;
   try {
     const { id } = req.params;
 
@@ -752,27 +755,8 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
       .replace(/\s+/g, ' ') // Collapse multiple spaces
       .trim();
 
-    // Delete old audio files if exists (both WAV and MP3)
-    if (song.audio_file) {
-      try {
-        await deleteFromS3({
-          Bucket: process.env.S3_BUCKET_MASTERS!,
-          Key: song.audio_file
-        });
-      } catch (s3Error) {
-        console.error('S3 delete error (WAV):', s3Error);
-      }
-    }
-    if (song.audio_file_mp3) {
-      try {
-        await deleteFromS3({
-          Bucket: process.env.S3_BUCKET_MASTERS!,
-          Key: song.audio_file_mp3
-        });
-      } catch (s3Error) {
-        console.error('S3 delete error (MP3):', s3Error);
-      }
-    }
+    // The old files are deleted only after the new ones are saved, so a failed upload never loses a master
+    const oldKeys = [song.audio_file, song.audio_file_mp3].filter((key): key is string => !!key);
 
     // Sanitize original filename to prevent path traversal and security issues
     const sanitizedOriginalName = req.file.originalname
@@ -786,51 +770,63 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
     // Structure: <Brand Name>/<catalog number> <Artist Name> - <Release title>/WAV/<filename>
     const timestampedName = `${Date.now()}-${sanitizedOriginalName}`;
     const fileName = `${sanitizedBrandName}/${releaseFolderName}/WAV/${timestampedName}`;
-    await uploadToS3({
-      Bucket: process.env.S3_BUCKET_MASTERS!,
-      Key: fileName,
-      Body: req.file.buffer,
-      ContentType: req.file.mimetype,
-      ACL: 'private'
-    });
+    const wavPath = req.file.path;
+    const fileSize = req.file.size;
+    const contentType = req.file.mimetype;
+    mp3Path = newTempPath('.mp3');
 
-    // Get file size from the uploaded file buffer
-    const fileSize = req.file.buffer.length;
-
-    // Convert WAV to MP3 (192kbps) and upload to S3 in MP3 subfolder
-    let mp3FileName: string | undefined;
-    let mp3FileSize: number | undefined;
-    try {
-      const mp3Buffer = await convertWavToMp3(req.file.buffer);
-      const mp3Name = timestampedName.replace(/\.[^.]+$/, '.mp3');
-      mp3FileName = `${sanitizedBrandName}/${releaseFolderName}/MP3/${mp3Name}`;
-      mp3FileSize = mp3Buffer.length;
+    const { mp3FileName, mp3FileSize } = await processMasterInTurn(async () => {
       await uploadToS3({
         Bucket: process.env.S3_BUCKET_MASTERS!,
-        Key: mp3FileName,
-        Body: mp3Buffer,
-        ContentType: 'audio/mpeg',
+        Key: fileName,
+        Body: fs.createReadStream(wavPath),
+        ContentType: contentType,
         ACL: 'private'
       });
-      console.log(`MP3 version created: ${mp3FileName} (${mp3FileSize} bytes)`);
-    } catch (mp3Error) {
-      console.error('MP3 conversion error (WAV upload still succeeded):', mp3Error);
-      mp3FileName = undefined;
-      mp3FileSize = undefined;
-    }
+
+      // Convert WAV to MP3 (192kbps) and upload to S3 in MP3 subfolder
+      try {
+        await convertWavToMp3(wavPath, mp3Path!);
+        const mp3Name = timestampedName.replace(/\.[^.]+$/, '.mp3');
+        const mp3Key = `${sanitizedBrandName}/${releaseFolderName}/MP3/${mp3Name}`;
+        const mp3Size = (await fs.promises.stat(mp3Path!)).size;
+        await uploadToS3({
+          Bucket: process.env.S3_BUCKET_MASTERS!,
+          Key: mp3Key,
+          Body: fs.createReadStream(mp3Path!),
+          ContentType: 'audio/mpeg',
+          ACL: 'private'
+        });
+        console.log(`MP3 version created: ${mp3Key} (${mp3Size} bytes)`);
+        return { mp3FileName: mp3Key, mp3FileSize: mp3Size };
+      } catch (mp3Error) {
+        console.error('MP3 conversion error (WAV upload still succeeded):', mp3Error);
+        return { mp3FileName: undefined, mp3FileSize: undefined };
+      }
+    });
 
     // Extract duration via ffprobe — fast (header read only, no decoding).
     // Saved before the response so the frontend can display it immediately.
-    const duration = await extractDurationFromWav(req.file.buffer).catch(() => null);
+    const duration = await readAudioDuration(wavPath);
 
     const songUpdates: any = {
       audio_file: fileName,
       audio_file_size: fileSize,
-      ...(mp3FileName ? { audio_file_mp3: mp3FileName, audio_file_mp3_size: mp3FileSize } : {}),
+      // Without a new MP3, clear the old one: it belongs to the replaced master
+      audio_file_mp3: mp3FileName ?? null,
+      audio_file_mp3_size: mp3FileSize ?? null,
       ...(duration !== null ? { duration } : {})
     };
 
     await song.update(songUpdates);
+
+    for (const key of oldKeys) {
+      try {
+        await deleteFromS3({ Bucket: process.env.S3_BUCKET_MASTERS!, Key: key });
+      } catch (s3Error) {
+        console.error(`S3 delete error (${key}):`, s3Error);
+      }
+    }
 
     res.json({
       message: 'Audio file uploaded successfully',
@@ -841,39 +837,45 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
       duration
     });
 
-    // Run DSP + mood extraction in background after response is sent.
-    // Serialised via enqueueAudioExtraction to prevent concurrent TF.js jobs
-    // from blocking the event loop when multiple masters are uploaded at once.
-    const audioBuffer = req.file!.buffer;
+    if (!mp3FileName) {
+      console.warn(`[audioFeatures] Skipping extraction for song ${song.id}: no MP3 version`);
+      return;
+    }
+
+    // Analyse the MP3 in the background, so that waiting songs only take up a few MB of disk each
+    const analysisPath = mp3Path;
+    mp3Path = null; // now deleted by the job
     const songId = song.id;
     enqueueAudioExtraction(async () => {
       console.log(`[audioFeatures] Starting extraction for song ${songId}`);
-      try {
-        const dsp = await extractDSPFeatures(audioBuffer);
-        const dspUpdate: any = {};
-        if (dsp.bpm) {
-          dspUpdate.tempo = dsp.bpm;
-          dspUpdate.audio_key = dsp.key ?? null;
-          dspUpdate.audio_scale = dsp.scale ?? null;
-          dspUpdate.audio_key_strength = dsp.keyStrength ?? null;
-          dspUpdate.audio_energy = dsp.energy ?? null;
-          dspUpdate.audio_danceability = dsp.danceability ?? null;
-          dspUpdate.audio_dynamic_complexity = dsp.dynamicComplexity ?? null;
-          dspUpdate.audio_loudness = dsp.loudness ?? null;
+      const save = async (updates: any) => { await Song.findByPk(songId).then(s => s?.update(updates)); };
+      for (const part of ['dsp', 'mood'] as const) {
+        try {
+          await analyseAudioFile({ part, filePath: analysisPath, totalSeconds: duration }, async (result) => {
+            if (result.type === 'mood') {
+              console.log(`[audioFeatures] Mood scores for song ${songId}:`, JSON.stringify(result.data));
+              return save({ audio_mood: result.data });
+            }
+            const dsp = result.data;
+            const updates: any = {};
+            if (dsp.bpm) {
+              updates.tempo = dsp.bpm;
+              updates.audio_key = dsp.key ?? null;
+              updates.audio_scale = dsp.scale ?? null;
+              updates.audio_key_strength = dsp.keyStrength ?? null;
+              updates.audio_energy = dsp.energy ?? null;
+              updates.audio_danceability = dsp.danceability ?? null;
+              updates.audio_dynamic_complexity = dsp.dynamicComplexity ?? null;
+              updates.audio_loudness = dsp.loudness ?? null;
+            }
+            if (dsp.duration) updates.duration = dsp.duration;
+            if (Object.keys(updates).length > 0) await save(updates);
+          });
+        } catch (err) {
+          console.error(`[audioFeatures] ${part} extraction failed for song ${songId}:`, err);
         }
-        if (dsp.duration) dspUpdate.duration = dsp.duration;
-        if (Object.keys(dspUpdate).length > 0) await Song.findByPk(songId).then(s => s?.update(dspUpdate));
-      } catch (err) {
-        console.error(`[audioFeatures] DSP extraction failed for song ${songId}:`, err);
       }
-
-      try {
-        const mood = await extractMoodScores(audioBuffer);
-        console.log(`[audioFeatures] Mood scores for song ${songId}:`, JSON.stringify(mood));
-        await Song.findByPk(songId).then(s => s?.update({ audio_mood: mood }));
-      } catch (err) {
-        console.error(`[audioFeatures] Mood extraction failed for song ${songId}:`, err);
-      }
+      await removeTempFile(analysisPath);
 
       // Regenerate AI summary after all audio features (including mood) are saved
       generateSongSummaryBackground(songId);
@@ -882,6 +884,8 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Upload audio error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  } finally {
+    await removeTempFile(mp3Path);
   }
 };
 
