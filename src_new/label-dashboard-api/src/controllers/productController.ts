@@ -972,9 +972,9 @@ export const getProductExpenses = async (req: AuthRequest, res: Response) => {
 
     // Non-admins: verify the product is linked to an artist they have access to
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId, 'can_view_royalties');
       if (!accessibleIds.includes(productId)) {
-        return res.status(403).json({ error: 'Access denied' });
+        return res.status(403).json({ error: 'You do not have permission to view this product\'s finances' });
       }
     }
 
@@ -1010,9 +1010,9 @@ export const getProductEarnings = async (req: AuthRequest, res: Response) => {
 
     // Non-admins: verify the product is linked to an artist they have access to
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId, 'can_view_royalties');
       if (!accessibleIds.includes(productId)) {
-        return res.status(403).json({ error: 'Access denied' });
+        return res.status(403).json({ error: 'You do not have permission to view this product\'s finances' });
       }
     }
 
@@ -1038,7 +1038,7 @@ export const getMerchEarnings = async (req: AuthRequest, res: Response) => {
     const brandId = req.user.brand_id;
     const productWhere: any = { brand_id: brandId };
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId, 'can_view_royalties');
       if (accessibleIds.length === 0) return res.json({ total_earnings: 0, earnings: [] });
       productWhere.id = { [Op.in]: accessibleIds };
     }
@@ -1065,7 +1065,7 @@ export const getMerchExpenses = async (req: AuthRequest, res: Response) => {
     const brandId = req.user.brand_id;
     const expenseWhere: any = { brand_id: brandId, product_id: { [Op.not]: null } };
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId, 'can_view_royalties');
       if (accessibleIds.length === 0) return res.json({ total_expenses: 0, expenses: [] });
       expenseWhere.product_id = { [Op.in]: accessibleIds };
     }
@@ -1111,9 +1111,12 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
 
     const productWhere: any = { brand_id: brandId };
     if (accessibleProductIds) productWhere.id = { [Op.in]: accessibleProductIds };
+    // Sales figures need the royalties permission; products and stock don't
+    const salesWhere: any = isAdmin ? productWhere
+      : { ...productWhere, id: { [Op.in]: await getAccessibleProductIds(req.user, brandId, 'can_view_royalties') } };
 
     // Locked (over plan limit) products are hidden from the dashboard: no lists, sales rows or counts.
-    // Revenue totals and trends still use productWhere, so past sales are never dropped from the figures.
+    // Revenue totals and trends still use salesWhere, so past sales are never dropped from the figures.
     const lockedIds = await getLockedProductIds(brandId);
     const unlockedWhere: any = lockedIds.size > 0
       ? { ...productWhere, id: { ...(productWhere.id ?? {}), [Op.notIn]: [...lockedIds] } }
@@ -1133,7 +1136,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     // All merch earnings — includes release_id/artist_id for sales-by-type and top-products in one query
     const allEarnings = await Earning.findAll({
       where: { type: 'Merch' },
-      include: [{ model: Product, as: 'product', where: productWhere, attributes: ['id', 'release_id', 'artist_id'] }],
+      include: [{ model: Product, as: 'product', where: salesWhere, attributes: ['id', 'release_id', 'artist_id'] }],
       attributes: ['id', 'amount', 'date_recorded'],
       raw: true,
     });
@@ -1195,7 +1198,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     const latestSales = await Earning.findAll({
       where: { type: 'Merch' },
       include: [{
-        model: Product, as: 'product', where: unlockedWhere, attributes: ['id', 'name', 'sku'],
+        model: Product, as: 'product', where: { ...salesWhere, id: { ...(salesWhere.id ?? {}), [Op.notIn]: [...lockedIds] } }, attributes: ['id', 'name', 'sku'],
         include: [{ model: ProductImage, as: 'images', attributes: ['path'], order: [['sort_order', 'ASC']], limit: 1, separate: true } as any],
       }],
       order: [['date_recorded', 'DESC']],
@@ -1277,7 +1280,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
 
     const trendEarnings = await Earning.findAll({
       where: { type: 'Merch', date_recorded: { [Op.gte]: twelveMonthsAgo } },
-      include: [{ model: Product, as: 'product', where: productWhere, attributes: [] }],
+      include: [{ model: Product, as: 'product', where: salesWhere, attributes: [] }],
       attributes: ['amount', 'date_recorded'],
       raw: true,
     });
