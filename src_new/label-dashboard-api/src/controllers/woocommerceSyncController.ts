@@ -22,6 +22,7 @@ import {
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { sendWebhookErrorNotification } from '../utils/emailService';
+import { claimProductSlot, excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds, ProductLimitReachedError } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1249,7 +1250,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
       Product.findAll({
-        where: { brand_id: brandId },
+        where: { brand_id: brandId, status: { [Op.ne]: 'archived' } },
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order', 'woocommerce_image_id', 'is_primary'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'woocommerce_id'], through: { attributes: [] } },
@@ -1305,7 +1306,7 @@ export const getWoocommerceSyncPreview = async (req: AuthRequest, res: Response)
       warnings.push(`Only the first ${WC_PAGE_LIMIT} WooCommerce categories were loaded. Some categories may not appear in the preview.`);
     }
 
-    const matchResult = matchProducts(filteredDashProducts, filteredWcProducts);
+    const matchResult = await excludeLockedFromPreview(brandId, matchProducts(filteredDashProducts, filteredWcProducts), warnings);
 
     // Fetch WC variations for matched variable products to preview variant-level fills
     const variationsMap = new Map<number, any[]>();
@@ -1539,8 +1540,22 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
       });
     };
 
+    // Locked (over plan limit) and archived products must not be synced or pushed
+    const unsyncable = await getUnsyncableProductIds(brandId);
+    const requestedIds: number[] = [
+      ...matched_products.map((m: any) => m.dashboard_product_id),
+      ...dashboard_products_to_push,
+    ].map(Number);
+    const lockedCount = requestedIds.filter((id) => unsyncable.locked.has(id)).length;
+    if (lockedCount > 0) {
+      results.errors.push(`Skipped ${lockedCount} locked product(s): your plan's merch product limit has been reached. Upgrade your plan or delete other products to unlock them.`);
+    }
+    const isSyncable = (id: any) => !unsyncable.locked.has(Number(id)) && !unsyncable.archived.has(Number(id));
+    const syncableMatches = matched_products.filter((m: any) => isSyncable(m.dashboard_product_id));
+    const syncablePushes = dashboard_products_to_push.filter(isSyncable);
+
     // Sync matched products (fill-only per field, skip conflicts)
-    for (const match of matched_products) {
+    for (const match of syncableMatches) {
       try {
         const wcResult = await wcRequest(
           `${storeUrl}/wp-json/wc/v3/products/${match.wc_product_id}`,
@@ -1764,8 +1779,18 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
     }
 
     // Import WC-only products
-    for (const wcId of wc_products_to_import) {
+    // Imports create products, so they stop once the plan's merch product limit is reached
+    const reportLimitReached = (index: number, limit: number) => {
+      results.errors.push(`Skipped importing ${wc_products_to_import.length - index} product(s): your plan's limit of ${limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
+    };
+    for (const [index, wcId] of wc_products_to_import.entries()) {
       try {
+        // Early check, so nothing is fetched for a product that cannot be saved
+        const slots = await getRemainingProductSlots(brandId);
+        if (slots && slots.remaining <= 0) {
+          reportLimitReached(index, slots.limit);
+          break;
+        }
         const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, wcKey, wcSecret, 'GET');
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC product #${wcId}`);
@@ -1784,6 +1809,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         let created: any;
         await sequelize.transaction(async (t: Transaction) => {
+          await claimProductSlot(brandId, t);
           created = await Product.create({
             brand_id: brandId,
             name: wcp.name,
@@ -1833,12 +1859,16 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         results.products_imported++;
       } catch (e: any) {
+        if (e instanceof ProductLimitReachedError) {
+          reportLimitReached(index, e.limit);
+          break;
+        }
         results.errors.push(`Error importing WC product #${wcId}: ${e.message}`);
       }
     }
 
     // Push dashboard-only products to WC
-    for (const productId of dashboard_products_to_push) {
+    for (const productId of syncablePushes) {
       try {
         const dp = await fetchProductWithDetails(productId);
         if (!dp) continue;
@@ -1994,27 +2024,30 @@ export const updateProductWoocommerceSettings = async (req: AuthRequest, res: Re
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
 
-    // If turning off sync AND delete_from_channel is requested, delete from WooCommerce first
+    // If turning off sync AND delete_from_channel is requested, delete from WooCommerce first.
+    // On failure nothing is saved, so the product keeps its link and the delete can be retried.
     if (sync_to_woocommerce === false && delete_from_channel === true && product.woocommerce_id) {
+      const brand = await Brand.findByPk(brandId);
+      const { woocommerce_enabled, woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = (brand ?? {}) as any;
+      if (!woocommerce_enabled || !woocommerce_url || !woocommerce_consumer_key || !woocommerce_consumer_secret) {
+        return res.status(400).json({ error: 'WooCommerce is not connected, so the product cannot be deleted from it.' });
+      }
       try {
-        const brand = await Brand.findByPk(brandId);
-        if (brand && (brand as any).woocommerce_enabled) {
-          const { woocommerce_url, woocommerce_consumer_key, woocommerce_consumer_secret } = brand as any;
-          if (woocommerce_url && woocommerce_consumer_key && woocommerce_consumer_secret) {
-            const storeUrl = await validateAndNormalizeUrl(woocommerce_url).catch(() => null);
-            if (storeUrl) {
-              await wcRequest(
-                `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}?force=true`,
-                woocommerce_consumer_key, woocommerce_consumer_secret,
-                'DELETE', undefined,
-              );
-              (product as any).woocommerce_id = null;
-            }
-          }
+        const storeUrl = await validateAndNormalizeUrl(woocommerce_url);
+        const result = await wcRequest(
+          `${storeUrl}/wp-json/wc/v3/products/${product.woocommerce_id}?force=true`,
+          woocommerce_consumer_key, woocommerce_consumer_secret,
+          'DELETE', undefined,
+        );
+        const alreadyGone = result.status === 404 && result.body?.code === 'woocommerce_rest_product_invalid_id';
+        if (!alreadyGone && (result.status < 200 || result.status >= 300)) {
+          throw new Error(`HTTP ${result.status} ${result.body?.code ?? ''}`);
         }
       } catch (delErr) {
-        console.warn('[updateProductWoocommerceSettings] delete from WC failed (non-fatal):', delErr);
+        console.warn('[updateProductWoocommerceSettings] delete from WC failed:', delErr);
+        return res.status(502).json({ error: 'Could not delete the product from WooCommerce. Please try again.' });
       }
+      (product as any).woocommerce_id = null;
     }
 
     const syncBeingSwitchedOn = typeof sync_to_woocommerce === 'boolean' && sync_to_woocommerce === true && !(product as any).sync_to_woocommerce;

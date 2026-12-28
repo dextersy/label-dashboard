@@ -5,6 +5,17 @@
     <div class="tw-text-sm tw-text-gray-400">Loading…</div>
   } @else {
 
+    @if (product?.locked) {
+      <div class="tw-flex tw-items-start tw-gap-3 tw-px-4 tw-py-3 tw-mb-4 tw-border tw-rounded-lg tw-text-sm tw-border-amber-200 tw-bg-amber-50 tw-text-amber-800">
+        <app-icon name="lock" class="tw-flex-shrink-0 tw-mt-0.5" />
+        <span>
+          <strong>Sync paused</strong> — this product is locked because your plan's merch product limit has been reached.
+          Changes will not be pushed to WooCommerce or Loyverse until it is unlocked.
+          <a [routerLink]="['/admin/subscription']" class="tw-underline tw-font-medium">Upgrade your plan</a> or delete another product to free up a slot.
+        </span>
+      </div>
+    }
+
     <!-- WooCommerce -->
     @if (brandSettings?.woocommerce_enabled) {
       <div class="card tw-mb-4">
@@ -43,7 +54,7 @@
                   class="tw-sr-only tw-peer"
                   [checked]="syncEnabled"
                   (change)="onSyncToggle($event)"
-                  [disabled]="saving || syncToggleStep !== 'idle'"
+                  [disabled]="saving || syncToggleStep !== 'idle' || locked"
                 />
                 <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
                             after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
@@ -136,7 +147,7 @@
                 class="form-select form-select-sm"
                 [ngModel]="effectiveLocationId"
                 (ngModelChange)="onInventoryLocationChange($event)"
-                [disabled]="saving || loadingLocations"
+                [disabled]="saving || loadingLocations || locked"
               >
                 <option [ngValue]="null">Brand default location</option>
                 @for (loc of locations; track loc.id) {
@@ -226,7 +237,7 @@
                 <button
                   class="btn btn-sm btn-primary"
                   (click)="saveAdvancedSettings()"
-                  [disabled]="savingAdvanced"
+                  [disabled]="savingAdvanced || locked"
                 >
                   {{ savingAdvanced ? 'Saving…' : 'Save advanced settings' }}
                 </button>
@@ -282,7 +293,7 @@
                   class="tw-sr-only tw-peer"
                   [checked]="loySyncEnabled"
                   (change)="onLoySyncToggle($event)"
-                  [disabled]="saving || loySyncToggleStep !== 'idle'"
+                  [disabled]="saving || loySyncToggleStep !== 'idle' || locked"
                 />
                 <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
                             after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
@@ -361,7 +372,7 @@
                 class="form-select form-select-sm"
                 [ngModel]="effectiveLoyLocationId"
                 (ngModelChange)="onLoyInventoryLocationChange($event)"
-                [disabled]="saving || loadingLocations"
+                [disabled]="saving || loadingLocations || locked"
               >
                 <option [ngValue]="null">Brand default location</option>
                 @for (loc of locations; track loc.id) {
