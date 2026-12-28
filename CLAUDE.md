@@ -240,3 +240,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
 - If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.
 - `ADMIN_EMAIL` is only the recipient for system alerts.
+
+
+### Brand — Credential Fields Left Out of JSON
+- `Brand.get()` drops the fields in `CREDENTIAL_FIELDS` (`models/Brand.ts`) whenever a brand is turned into JSON, including inside other records. Add any new credential column to that list.
+- Read credentials from the model instance, never from `toJSON()` or `get({ plain: true })`, where they are missing. `raw: true` queries skip the model, so list their `attributes`.

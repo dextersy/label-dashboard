@@ -60,6 +60,18 @@ interface BrandAttributes {
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
 
+// Store and site credentials. Code can read them (brand.woocommerce_consumer_secret), but they are
+// left out whenever a brand is turned into JSON, so including a brand in a response can't leak them.
+// Add any new credential column here. To send one on purpose, name it (see getBrandSettings).
+const CREDENTIAL_FIELDS = [
+  'loyverse_api_key',
+  'loyverse_webhook_secret',
+  'woocommerce_consumer_key',
+  'woocommerce_consumer_secret',
+  'woocommerce_webhook_secret',
+  'wordpress_app_password',
+];
+
 class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements BrandAttributes {
   public id!: number;
   public brand_name!: string;
@@ -123,6 +135,15 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
+
+  // Overrides get() and not toJSON(), because Sequelize calls get({ plain: true }) on nested records:
+  // a brand inside an artist or release never goes through its own toJSON().
+  public get(key?: any, options?: any): any {
+    const value = super.get(key, options);
+    const isPlainCopy = typeof key === 'object' ? key?.plain : key === undefined && options?.plain;
+    if (!isPlainCopy) return value;
+    return Object.fromEntries(Object.entries(value).filter(([field]) => !CREDENTIAL_FIELDS.includes(field)));
+  }
 }
 
 Brand.init(
