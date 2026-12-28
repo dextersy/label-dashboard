@@ -1,0 +1,376 @@
+/**
+ * What Claude can look up in the dashboard, through the one tool in mcp-server.ts.
+ *
+ * The API's responses also contain bank accounts, ticket buyers, lyrics of unreleased songs and brand
+ * credentials, so each lookup picks the fields to return. Never return a response as it is.
+ */
+
+type Data = any;
+type Params = Record<string, string>;
+
+export interface Lookup {
+  usage: string;
+  path: RegExp;
+  /** Query parameters Claude may use. Dates and flags are checked in parseLookup(). */
+  params?: string[];
+  /** The API path, when it isn't the same as the path Claude used */
+  request?: (params: Params, id: string) => string;
+  select: (body: Data, params: Params) => Data;
+}
+
+const pick = (source: Data, fields: string[]): Data =>
+  Object.fromEntries(fields.filter(f => source?.[f] != null && source[f] !== '').map(f => [f, source[f]]));
+
+const names = (people: Data[]): string[] =>
+  [...new Set((people || []).map(p => p.songwriter?.name || p.artist?.name || p.name).filter(Boolean))] as string[];
+
+const newestFirst = (field: string) => (a: Data, b: Data) => String(b[field] || '').localeCompare(String(a[field] || ''));
+
+const EVENT_FIELDS = ['id', 'title', 'date_and_time', 'venue', 'venue_address', 'venue_city', 'event_type', 'description', 'status', 'buy_shortlink', 'external_ticket_link'];
+
+/** For press releases. The text gets published, so only facts that are fine to publish. */
+const PRESS_LOOKUPS: Lookup[] = [
+  {
+    usage: 'artists/<id>: bio, band members, website and social handles',
+    path: /^artists\/(\d+)$/,
+    select: ({ artist }) => pick(artist, ['id', 'name', 'bio', 'band_members', 'website_page_url', 'instagram_handle', 'facebook_handle', 'twitter_handle', 'tiktok_handle', 'youtube_channel']),
+  },
+  {
+    usage: 'artists/<id>/releases: the artist\'s released music, newest first',
+    path: /^artists\/(\d+)\/releases$/,
+    select: ({ releases }) => (releases || [])
+      .filter((r: Data) => r.status === 'Live')
+      .sort(newestFirst('release_date'))
+      .slice(0, 30)
+      .map((r: Data) => pick(r, ['id', 'title', 'release_date', 'description'])),
+  },
+  {
+    usage: 'releases/<id>: description, liner notes, links, and tracks with writers, featured artists and mood',
+    path: /^releases\/(\d+)$/,
+    select: ({ release }) => ({
+      ...pick(release, ['id', 'title', 'release_date', 'status', 'description', 'liner_notes', 'spotify_link', 'apple_music_link', 'youtube_link']),
+      artists: (release?.artists || []).map((a: Data) => pick(a, ['id', 'name'])),
+      songs: (release?.songs || []).map((s: Data) => ({
+        ...pick(s, ['track_number', 'title', 'ai_summary']),
+        lyrics_by: names(s.authors),
+        music_by: names(s.composers),
+        collaborators: names(s.collaborators),
+      })),
+    }),
+  },
+  {
+    usage: 'events/<id>: venue, dates, tags, description, ticket types and links',
+    path: /^events\/(\d+)$/,
+    select: ({ event }) => ({
+      ...pick(event, EVENT_FIELDS),
+      days: (event?.days || []).map((d: Data) => pick(d, ['date_and_time', 'label'])),
+      tags: names(event?.tags),
+      ticket_types: (event?.ticketTypes || []).filter((t: Data) => !t.disabled).map((t: Data) => pick(t, ['name', 'price'])),
+    }),
+  },
+  {
+    usage: 'press-campaigns/search/artists?search=<name>: find an artist\'s ID',
+    path: /^press-campaigns\/search\/artists$/,
+    params: ['search'],
+    request: ({ search }) => `press-campaigns/search/artists?search=${encodeURIComponent(search || '')}`,
+    select: ({ artists }) => (artists || []).map((a: Data) => pick(a, ['id', 'name'])),
+  },
+  {
+    usage: 'press-campaigns/search/events?search=<title>: find published events by title',
+    path: /^press-campaigns\/search\/events$/,
+    params: ['search'],
+    request: ({ search }) => `press-campaigns/search/events?search=${encodeURIComponent(search || '')}`,
+    select: ({ events }) => (events || [])
+      .filter((e: Data) => e.status === 'published')
+      .map((e: Data) => pick(e, ['id', 'title', 'date_and_time', 'venue'])),
+  },
+  {
+    usage: 'press-campaigns: the label\'s recent press releases that already went out, for its usual style',
+    path: /^press-campaigns$/,
+    select: ({ campaigns }) => (campaigns || [])
+      .filter((c: Data) => c.status !== 'Draft' && c.writeup)
+      .slice(0, 3)
+      .map((c: Data) => ({ ...pick(c, ['title']), writeup: String(c.writeup).substring(0, 3000) })),
+  },
+];
+
+// ─── Chat ───
+
+const MAX_ROWS = 1000;
+const money = (value: Data): number => Math.round((Number(value) || 0) * 100) / 100;
+const sum = (rows: Data[], amount: (row: Data) => Data = r => r.amount): number => money(rows.reduce((total, r) => total + (Number(amount(r)) || 0), 0));
+const day = (value: Data): string => String(value || '').substring(0, 10);
+const matches = (search: string | undefined, ...values: Data[]): boolean =>
+  !search || values.some(v => String(v || '').toLowerCase().includes(search.toLowerCase()));
+
+/** Event times are stored in UTC, and Claude gets time zones wrong */
+const when = (value: Data): string | undefined => value && new Date(value).toLocaleString('en-PH', {
+  timeZone: 'Asia/Manila', weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+});
+
+/** Adds up rows here, because Claude makes mistakes with long lists of amounts */
+function totals(rows: Data[], groups: Record<string, (row: Data) => string>): Data {
+  const result: Data = { total: sum(rows), count: rows.length };
+  for (const [name, key] of Object.entries(groups)) {
+    const amounts: Record<string, number> = {};
+    for (const row of rows) amounts[key(row)] = (amounts[key(row)] || 0) + (Number(row.amount) || 0);
+    let entries = Object.entries(amounts);
+    if (name === 'by_month') entries = entries.sort(([a], [b]) => b.localeCompare(a)).slice(0, 24);
+    else entries = entries.sort(([, a], [, b]) => b - a).slice(0, 20);
+    result[name] = Object.fromEntries(entries.map(([k, amount]) => [k, money(amount)]));
+  }
+  return result;
+}
+
+const source = (row: Data): string => row.release?.title || row.product?.name || 'Other';
+const month = (row: Data): string => day(row.date_recorded).substring(0, 7);
+
+/** Says so when there were more rows than we asked for, so totals are never presented as complete */
+const partial = (body: Data, rows: Data[]): Data => (body.pagination?.total_count > rows.length
+  ? { warning: `Only the latest ${rows.length} of ${body.pagination.total_count} entries are included, so the totals are incomplete. Say so, or use a shorter date range.` } : {});
+
+const dateRange = ({ start_date, end_date }: Params): string =>
+  `${start_date ? `&start_date=${start_date}` : ''}${end_date ? `&end_date=${end_date}` : ''}`;
+
+// The label reports need both dates
+const reportRange = ({ start_date, end_date }: Params): string =>
+  `start_date=${start_date || '2000-01-01'}&end_date=${end_date || new Date().toISOString().substring(0, 10)}`;
+
+const eventSummary = (e: Data): Data => ({
+  ...pick(e, ['id', 'title', 'venue', 'status', 'buy_shortlink']), when: when(e.date_and_time),
+});
+
+/** For the chat. It answers the user's own questions, so it can include money, but no bank details, buyers, lyrics or PINs. */
+const CHAT_LOOKUPS: Lookup[] = [
+  {
+    usage: 'artists?search=: artists with their IDs',
+    path: /^artists$/,
+    params: ['search'],
+    request: () => 'artists',
+    select: ({ artists }, { search }) => list((artists || []).filter((a: Data) => matches(search, a.name)), a => pick(a, ['id', 'name', 'status', 'locked'])),
+  },
+  {
+    usage: 'artists/<id>: profile, bio and social handles',
+    path: /^artists\/(\d+)$/,
+    select: ({ artist }) => pick(artist, ['id', 'name', 'status', 'bio', 'band_members', 'website_page_url', 'instagram_handle', 'facebook_handle', 'twitter_handle', 'tiktok_handle', 'youtube_channel']),
+  },
+  {
+    usage: 'artists/<id>/releases: an artist\'s releases with total earnings and royalties each',
+    path: /^artists\/(\d+)\/releases$/,
+    select: ({ releases }) => list(releases || [], r => pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status', 'total_earnings', 'total_royalties', 'recuperable_expense_balance'])),
+  },
+  {
+    usage: 'artists/<id>/balance: total royalties, total paid out, current balance and payout threshold',
+    path: /^artists\/(\d+)\/balance$/,
+    select: body => pick(body, ['artist_id', 'artist_name', 'total_royalties', 'total_payments', 'current_balance', 'payout_point', 'ready_for_payout']),
+  },
+  {
+    usage: 'artists/<id>/earnings?start_date=&end_date=: totals by type, month and release or product, and the latest entries',
+    path: /^artists\/(\d+)\/earnings$/,
+    params: ['start_date', 'end_date'],
+    request: (params, id) => `financial/artists/${id}/earnings?limit=${MAX_ROWS}${dateRange(params)}`,
+    select: body => {
+      const rows = body.earnings || [];
+      return {
+        artist: body.artist?.name, ...partial(body, rows),
+        ...totals(rows, { by_type: r => r.type, by_month: month, by_release_or_product: source }),
+        latest: rows.slice(0, 10).map((r: Data) => ({ date: day(r.date_recorded), type: r.type, for: source(r), amount: money(r.amount), description: r.description })),
+      };
+    },
+  },
+  {
+    usage: 'artists/<id>/royalties?start_date=&end_date=: totals by month and release or product, and the latest entries',
+    path: /^artists\/(\d+)\/royalties$/,
+    params: ['start_date', 'end_date'],
+    request: (params, id) => `financial/royalties?artist_id=${id}&limit=${MAX_ROWS}${dateRange(params)}`,
+    select: body => {
+      const rows = body.royalties || [];
+      return {
+        ...partial(body, rows), ...totals(rows, { by_month: month, by_release_or_product: source }),
+        latest: rows.slice(0, 10).map((r: Data) => ({ date: day(r.date_recorded), for: source(r), amount: money(r.amount), description: r.description })),
+      };
+    },
+  },
+  {
+    usage: 'artists/<id>/payments?start_date=&end_date=: payouts and advances to an artist',
+    path: /^artists\/(\d+)\/payments$/,
+    params: ['start_date', 'end_date'],
+    request: (_params, id) => `financial/payments?artist_id=${id}`,
+    select: ({ payments }, { start_date, end_date }) => {
+      const rows = (payments || []).filter((p: Data) => (!start_date || day(p.date_paid) >= start_date) && (!end_date || day(p.date_paid) <= end_date));
+      return {
+        total_paid: sum(rows.filter((p: Data) => p.status === 'succeeded')),
+        ...list(rows.sort(newestFirst('date_paid')), p => ({ date: day(p.date_paid), amount: money(p.amount), status: p.status, description: p.description })),
+      };
+    },
+  },
+  {
+    usage: 'artists/<id>/team: team members and invites',
+    path: /^artists\/(\d+)\/team$/,
+    select: ({ teamMembers }) => list(teamMembers || [], t => pick(t, ['name', 'status'])),
+  },
+  {
+    usage: 'releases?search=&status=: releases by title, artist or catalog number, newest first. status is Draft, For Submission, Pending, Live or Taken Down',
+    path: /^releases$/,
+    params: ['search', 'status'],
+    request: () => 'releases',
+    select: ({ releases }, { search, status }) => list(
+      (releases || [])
+        .filter((r: Data) => matches(search, r.title, r.catalog_no, ...names(r.artists)) && (!status || String(r.status).toLowerCase() === status.toLowerCase()))
+        .sort(newestFirst('release_date')),
+      r => ({ ...pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status']), artists: names(r.artists) }),
+    ),
+  },
+  {
+    usage: 'releases/<id>: details, artists, tracks and streaming links',
+    path: /^releases\/(\d+)$/,
+    select: ({ release }) => ({
+      ...pick(release, ['id', 'title', 'catalog_no', 'UPC', 'release_date', 'status', 'description', 'spotify_link', 'apple_music_link', 'youtube_link']),
+      has_cover_art: !!release?.cover_art,
+      artists: names(release?.artists),
+      tracks: (release?.songs || []).map((s: Data) => ({
+        track_number: s.ReleaseSong?.track_number ?? s.track_number, ...pick(s, ['title', 'isrc']), has_audio: !!s.audio_file, has_lyrics: !!s.lyrics,
+      })),
+    }),
+  },
+  {
+    usage: 'releases/<id>/earnings: a release\'s total earnings, by type and month',
+    path: /^releases\/(\d+)\/earnings$/,
+    select: body => ({ title: body.release_title, ...totals(body.earnings || [], { by_type: r => r.type, by_month: month }) }),
+  },
+  {
+    usage: 'events?search=&when=: events with their IDs. when is upcoming or past',
+    path: /^events$/,
+    params: ['search', 'when'],
+    request: () => 'events',
+    select: ({ events }, { search, when: period }) => {
+      const today = new Date().setHours(0, 0, 0, 0);
+      const time = (e: Data) => Math.max(...[e.date_and_time, ...(e.days || []).map((d: Data) => d.date_and_time)].map(d => new Date(d).getTime() || 0));
+      const rows = (events || []).filter((e: Data) => matches(search, e.title, e.venue)
+        && (!period || (period === 'upcoming') === time(e) >= today));
+      return list(rows.sort((a: Data, b: Data) => (period === 'upcoming' ? time(a) - time(b) : time(b) - time(a))), eventSummary);
+    },
+  },
+  {
+    usage: 'events/<id>: details, and tickets sold, pending and remaining per ticket type',
+    path: /^events\/(\d+)$/,
+    select: ({ event }) => ({
+      ...eventSummary(event || {}), ...pick(event, ['venue_address', 'description', 'external_ticket_link', 'ticketing_enabled']),
+      closes: when(event?.close_time),
+      days: (event?.days || []).map((d: Data) => ({ label: d.label, when: when(d.date_and_time) })),
+      ticket_types: (event?.ticketTypes || []).map((t: Data) => pick(t, ['name', 'price', 'max_tickets', 'sold_tickets', 'pending_tickets', 'remaining_tickets', 'disabled'])),
+    }),
+  },
+  {
+    usage: 'events/<id>/sales: tickets sold, checked in, and revenue before and after fees',
+    path: /^events\/(\d+)\/sales$/,
+    request: (_params, id) => `events/ticket-summary?event_id=${id}`,
+    select: ({ summary }) => ({
+      ...pick(summary, ['total_tickets_sold', 'total_checked_in', 'total_revenue', 'total_processing_fee', 'platform_fee', 'tax', 'net_revenue']),
+      by_ticket_type: (summary?.by_ticket_type || []).map((t: Data) => pick(t, ['name', 'revenue'])),
+    }),
+  },
+  {
+    usage: 'products?search=: merch products with prices',
+    path: /^products$/,
+    params: ['search'],
+    request: ({ search }) => `products?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`,
+    select: ({ products, total }) => ({ ...list(products || [], p => pick(p, ['id', 'name', 'sku', 'price', 'status', 'locked'])), total }),
+  },
+  {
+    usage: 'products/dashboard: merch sales totals, best sellers, latest sales and products out of stock',
+    path: /^products\/dashboard$/,
+    select: body => ({
+      ...pick(body.summary, ['total_products', 'active_products', 'total_earnings', 'earnings_last_30_days', 'out_of_stock_count', 'total_inventory_units']),
+      by_month: Object.fromEntries((body.sales_trend || []).map((t: Data) => [t.month, money(t.total)])),
+      top_products: (body.top_products || []).map((t: Data) => ({ ...pick(t.product, ['id', 'name']), ...pick(t, ['total', 'total_earnings', 'count']) })),
+      latest_sales: (body.latest_sales || []).map((s: Data) => ({ date: day(s.date_recorded), product: s.product?.name, amount: money(s.amount) })),
+      out_of_stock: names(body.out_of_stock),
+    }),
+  },
+  {
+    usage: 'products/<id>/sales: one product\'s total earnings, by month',
+    path: /^products\/(\d+)\/sales$/,
+    request: (_params, id) => `products/${id}/earnings`,
+    select: body => totals(body.earnings || [], { by_month: month }),
+  },
+  {
+    usage: 'notifications: the user\'s latest notifications',
+    path: /^notifications$/,
+    select: ({ notifications, unread_count }) => ({ unread_count, ...list((notifications || []).slice(0, 15), n => pick(n, ['title', 'message', 'is_read', 'createdAt'])) }),
+  },
+  {
+    usage: 'label/earnings?start_date=&end_date=: the whole label\'s earnings by type (admins)',
+    path: /^label\/earnings$/,
+    params: ['start_date', 'end_date'],
+    request: params => `financial/admin/earnings-summary?${reportRange(params)}`,
+    select: body => {
+      const types = pick(body, ['streaming_earnings', 'download_earnings', 'physical_earnings', 'sync_earnings', 'merch_earnings']);
+      return { total: money(Object.values(types).reduce((a: number, b) => a + Number(b), 0)), ...types };
+    },
+  },
+  {
+    usage: 'label/top-releases?start_date=&end_date=: the highest earning releases',
+    path: /^label\/top-releases$/,
+    params: ['start_date', 'end_date'],
+    request: ({ start_date, end_date }) => `dashboard/top-earning-releases?limit=20${start_date ? `&startDate=${start_date}` : ''}${end_date ? `&endDate=${end_date}` : ''}`,
+    select: ({ releases }) => list(releases || [], r => pick(r, ['id', 'title', 'catalog_no', 'artist_name', 'total_earnings'])),
+  },
+  {
+    usage: 'label/payments-royalties?start_date=&end_date=: payouts and royalties per artist, and overall (admins)',
+    path: /^label\/payments-royalties$/,
+    params: ['start_date', 'end_date'],
+    request: params => `financial/admin/payments-royalties-summary?${reportRange(params)}`,
+    select: body => ({
+      ...pick(body, ['overall_total_payments', 'overall_total_royalties', 'total_new_recuperable_expense', 'total_recuperated_expense']),
+      ...list(body.artist_summaries || [], a => pick(a, ['artist_id', 'artist_name', 'total_payments', 'total_royalties'])),
+    }),
+  },
+  {
+    usage: 'label/balances: every artist\'s balance, and who is ready for payment (admins)',
+    path: /^label\/balances$/,
+    request: () => 'financial/admin/balance-summary?limit=200',
+    select: body => ({
+      ...pick(body.summary, ['total_balance', 'total_due_for_payment', 'ready_for_payment', 'paused_payouts']), ...partial(body, body.data || []),
+      ...list(body.data || [], a => pick(a, ['id', 'name', 'total_balance', 'payout_point', 'due_for_payment', 'ready_for_payment', 'has_payment_method', 'hold_payouts'])),
+    }),
+  },
+  {
+    usage: 'label/wallet: the label\'s wallet balance for payouts (admins)',
+    path: /^label\/wallet$/,
+    request: () => 'financial/wallet/balance',
+    select: body => pick(body, ['balance']),
+  },
+  {
+    usage: 'fundraisers: fundraisers with the amount raised and number of donations (admins)',
+    path: /^fundraisers$/,
+    select: ({ fundraisers }) => list(fundraisers || [], f => pick(f, ['id', 'title', 'status', 'totalRaised', 'donationCount'])),
+  },
+];
+
+const MAX_LIST = 50;
+
+function list(rows: Data[], select: (row: Data) => Data): Data {
+  const items = rows.slice(0, MAX_LIST).map(select);
+  return { count: rows.length, ...(rows.length > MAX_LIST ? { note: `Only the first ${MAX_LIST} are shown. Use search to narrow it down.` } : {}), items };
+}
+
+export const LOOKUPS = { press: PRESS_LOOKUPS, chat: CHAT_LOOKUPS };
+
+/** Finds the lookup for a path from Claude, and builds the API path. Only known paths and parameters get through. */
+export function parseLookup(lookups: Lookup[], input: string): { lookup: Lookup; apiPath: string; params: Params } | null {
+  const [path, query = ''] = input.trim().replace(/^\/+/, '').split('?', 2);
+  for (const lookup of lookups) {
+    const match = path.match(lookup.path);
+    if (!match) continue;
+    const params: Params = {};
+    for (const [name, value] of new URLSearchParams(query)) {
+      if (!value || !lookup.params?.includes(name)) continue;
+      if (name.endsWith('_date') && !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      if (name === 'when' && !['upcoming', 'past'].includes(value)) return null;
+      params[name] = value.substring(0, 100);
+    }
+    return { lookup, params, apiPath: lookup.request ? lookup.request(params, match[1]) : path };
+  }
+  return null;
+}
