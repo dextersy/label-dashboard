@@ -6,15 +6,21 @@
 set -e
 
 SKIP_BUILD=false
+NOTIFY=true
 for arg in "$@"; do
     case $arg in
         --skip-build)
             SKIP_BUILD=true
             shift
             ;;
+        --no-notify)
+            NOTIFY=false
+            shift
+            ;;
         *)
-            echo "Usage: $0 [--skip-build]"
+            echo "Usage: $0 [--skip-build] [--no-notify]"
             echo "  --skip-build  Skip the build step"
+            echo "  --no-notify   Do not send the deploy email (used by the root deploy.sh)"
             exit 1
             ;;
     esac
@@ -51,6 +57,7 @@ end_phase() {
 }
 
 send_notification() {
+    [ "$NOTIFY" = false ] && return 0
     [ -z "$DEPLOY_NOTIFY_EMAIL" ] && return 0
     local total_time subject body
     total_time=$(format_duration $(( $(date +%s) - DEPLOY_START )))
@@ -84,7 +91,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -124,6 +131,10 @@ if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] |
     exit 1
 fi
 
+# Reject unsafe server paths before building or connecting
+source "$ROOT_DIR/deploy-common.sh"
+require_valid_deploy_paths AI_CHAT_DEPLOY_PATH
+
 if [ ! -f "$SFTP_KEY_PATH" ]; then
     print_error "SSH key file not found: $SFTP_KEY_PATH"
     exit 1
@@ -150,7 +161,7 @@ else
     cd "$SCRIPT_DIR"
     if [ ! -d "node_modules" ]; then
         print_status "Installing dependencies..."
-        npm install
+        npm ci
     fi
     eval "$AI_CHAT_BUILD_COMMAND"
     [ ! -d "dist" ] && { print_error "Build failed — dist directory not found"; exit 1; }
@@ -184,10 +195,11 @@ tar czf - package.json package-lock.json | \
     ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no \
         "$SFTP_USER@$PRODUCTION_HOST" "cd $AI_CHAT_DEPLOY_PATH && tar xzf -"
 
+# If the install fails, the uploaded lockfile is removed so the next deploy tries again
 if [ "$RUN_NPM_INSTALL" = true ]; then
     print_status "Installing production dependencies on server..."
     ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
-        "cd $AI_CHAT_DEPLOY_PATH && npm install --omit=dev"
+        "cd $AI_CHAT_DEPLOY_PATH && { npm ci --omit=dev || { rm -f package-lock.json; exit 1; }; }"
 fi
 end_phase "Prepare: Dependencies"
 
@@ -207,12 +219,29 @@ end_phase "Upload: dist files"
 # Restart PM2
 start_phase
 print_status "Restarting PM2 application: $AI_CHAT_PM2_APP_NAME"
-ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" << EOF
-    cd $AI_CHAT_DEPLOY_PATH
-    pm2 restart $AI_CHAT_PM2_APP_NAME --update-env || pm2 start index.js --name $AI_CHAT_PM2_APP_NAME
+if ! ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" << EOF
+    cd $AI_CHAT_DEPLOY_PATH || exit 1
+    [ -f .env ] || echo "[WARNING] No .env in the AI chat folder. Create one from .env.example, or press releases will not work."
+    grep -qE '^CLAUDE_PATH=.' .env 2>/dev/null || command -v claude > /dev/null || \
+        echo "[WARNING] The claude command was not found. Install the Claude CLI, or set CLAUDE_PATH in .env."
+
+    pm2 restart $AI_CHAT_PM2_APP_NAME || pm2 start index.js --name $AI_CHAT_PM2_APP_NAME || exit 1
     pm2 status
+
+    # PM2 reports success even if the app crashes on startup, so check that it answers
+    port=\$(grep -E '^PORT=[0-9]+' .env 2>/dev/null | tr -dc '0-9')
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 1
+        curl -fsS --max-time 2 "http://127.0.0.1:\${port:-4000}/health" 2>/dev/null && exit 0
+    done
+    echo "[ERROR] The service is not answering on port \${port:-4000}. Last log lines:"
+    pm2 logs $AI_CHAT_PM2_APP_NAME --lines 20 --nostream
+    exit 1
 EOF
-[ $? -ne 0 ] && { print_error "Failed to restart PM2 application"; exit 1; }
+then
+    print_error "AI Chat Service did not start"
+    exit 1
+fi
 print_success "PM2 application '$AI_CHAT_PM2_APP_NAME' restarted successfully"
 end_phase "PM2 restart"
 
