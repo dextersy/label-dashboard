@@ -23,6 +23,7 @@ import {
   removeLazadaListing,
   syncLazadaListing,
 } from '../utils/lazadaSync';
+import { excludeLockedFromPreview, getUnsyncableProductIds } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -207,11 +208,14 @@ export const getLazadaPreview = async (req: AuthRequest, res: Response) => {
       fetchAllLazadaItems(brandId),
     ]);
 
-    const result = matchLazadaProducts(products.map((p) => p.toJSON()), items);
+    const warnings = truncated
+      ? [`Only the first ${LAZADA_MAX_ITEMS} Lazada listings were loaded. Products shown as missing may already be listed.`]
+      : [];
+    const result = await excludeLockedFromPreview(
+      brandId, matchLazadaProducts(products.map((p) => p.toJSON()), items), warnings,
+    );
     return res.json({
-      warnings: truncated
-        ? [`Only the first ${LAZADA_MAX_ITEMS} Lazada listings were loaded. Products shown as missing may already be listed.`]
-        : [],
+      warnings,
       products: {
         matched: result.matched.map((m) => ({
           dashboard_product: m.dashboard_product,
@@ -242,7 +246,16 @@ export const executeLazadaSync = async (req: AuthRequest, res: Response) => {
     const toPush: any[] = Array.isArray(req.body.dashboard_products_to_push) ? req.body.dashboard_products_to_push : [];
     const results = { products_synced: 0, products_pushed: 0, errors: [] as string[] };
 
-    for (const pair of matched) {
+    // Locked (over plan limit) and archived products must not be synced or pushed
+    const unsyncable = await getUnsyncableProductIds(brandId);
+    const lockedCount = [...matched.map((m: any) => m.dashboard_product_id), ...toPush]
+      .filter((id) => unsyncable.locked.has(Number(id))).length;
+    if (lockedCount > 0) {
+      results.errors.push(`Skipped ${lockedCount} locked product(s): your plan's merch product limit has been reached. Upgrade your plan or delete other products to unlock them.`);
+    }
+    const isSyncable = (id: any) => !unsyncable.locked.has(Number(id)) && !unsyncable.archived.has(Number(id));
+
+    for (const pair of matched.filter((m) => isSyncable(m?.dashboard_product_id))) {
       const product = await Product.findOne({ where: { id: Number(pair?.dashboard_product_id) || 0, brand_id: brandId } });
       if (!product || !/^\d+$/.test(String(pair?.lazada_item_id))) continue;
       try {
@@ -253,7 +266,7 @@ export const executeLazadaSync = async (req: AuthRequest, res: Response) => {
       }
     }
 
-    for (const productId of toPush) {
+    for (const productId of toPush.filter(isSyncable)) {
       const product = await Product.findOne({ where: { id: Number(productId) || 0, brand_id: brandId } });
       if (!product) continue;
       try {

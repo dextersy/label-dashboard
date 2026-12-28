@@ -87,6 +87,10 @@ Follows the same preview → execute flow, with these differences:
 - **Creating a listing** needs a category, SKU, price, description, weight, package dimensions, a public photo and inventory tracking (`getLazadaListingBlockers`).
 - **Known limits**: products with variants can be linked by Seller SKU but not created; Lazada-only listings aren't imported; deleting a dashboard variant leaves its Lazada SKU live (remove it in Seller Center); photos are only sent on creation; no ignore list; categories aren't synced.
 
+## Product Limit Locking and Lazada
+
+Lazada follows the locked-product rules in `PLAN_LIMITS.md`: locked products are left out of the preview and Sync Now, settings and push routes use the `productLock` middleware (turning sync off stays allowed), order webhooks still adjust stock and `pushMissedStock` sends it after unlock, and deleting a product clears its Lazada link.
+
 ## Product Images in Sync
 
 - `ProductImage.is_primary` — partial unique index `UNIQUE (product_id) WHERE is_primary = true`.

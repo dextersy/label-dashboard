@@ -159,12 +159,14 @@ export async function reconcileLazadaOrder(brandId: number, orderId: string, ord
         if (!sale) continue;
         const reversed = await InventoryTransaction.findOne({ where: { source: 'lazada_order', source_reference: cancelRef }, transaction });
         if (reversed) continue;
+        const product = await Product.findByPk(sale.product_id, { transaction });
+        // A deleted (archived) product holds no stock. Restoring it would leave stock nobody can move.
+        if (product?.status === 'archived') continue;
         const newQty = await changeStock(
           { product_id: sale.product_id, location_id: sale.location_id, variant_id: sale.variant_id ?? null },
           Math.abs(sale.quantity_change),
           { type: 'return', notes: `Lazada order ${orderId} cancelled`, source_reference: cancelRef }, transaction,
         );
-        const product = await Product.findByPk(sale.product_id, { transaction });
         recordChange({
           productId: sale.product_id, productName: product?.name ?? '', locationId: sale.location_id,
           variantId: sale.variant_id ?? null, newQty,

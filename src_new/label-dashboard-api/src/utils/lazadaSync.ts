@@ -12,6 +12,7 @@
 import { Op } from 'sequelize';
 import { Brand, Location, Product, ProductImage, ProductInventory, ProductVariant } from '../models/index';
 import { fetchLazadaItem, isLazadaConnected, lazadaRequest } from './lazadaClient';
+import { isProductLocked } from './productUtils';
 
 const LAZADA_MAX_IMAGES = 8;
 const LAZADA_SKU_BATCH = 20;
@@ -318,6 +319,7 @@ export async function pushProductToLinkedLazadaListing(productId: number): Promi
   try {
     const product: any = await Product.findByPk(productId);
     if (!product?.sync_to_lazada || !product.lazada_id) return;
+    if (await isProductLocked(productId, product.brand_id)) return;
     if (!isLazadaConnected(await Brand.findByPk(product.brand_id))) return;
     await syncLazadaListing(product, product.lazada_id, { fillDashboard: false });
   } catch (err: any) {

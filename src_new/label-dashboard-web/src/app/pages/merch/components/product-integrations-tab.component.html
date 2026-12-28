@@ -10,7 +10,7 @@
         <app-icon name="lock" class="tw-flex-shrink-0 tw-mt-0.5" />
         <span>
           <strong>Sync paused</strong> — this product is locked because your plan's merch product limit has been reached.
-          Changes will not be pushed to WooCommerce or Loyverse until it is unlocked.
+          Changes will not be pushed to WooCommerce, Loyverse or Lazada until it is unlocked.
           <a [routerLink]="['/admin/subscription']" class="tw-underline tw-font-medium">Upgrade your plan</a> or delete another product to free up a slot.
         </span>
       </div>
@@ -443,7 +443,7 @@
                   class="tw-sr-only tw-peer"
                   [checked]="lazadaSyncEnabled"
                   (change)="onLazadaSyncToggle($event)"
-                  [disabled]="saving || lazadaSyncToggleStep !== 'idle'"
+                  [disabled]="saving || lazadaSyncToggleStep !== 'idle' || locked"
                 />
                 <div class="tw-w-11 tw-h-6 tw-bg-gray-200 tw-rounded-full tw-peer peer-checked:tw-bg-purple-600 peer-focus:tw-outline-none peer-focus:tw-ring-2 peer-focus:tw-ring-purple-300 tw-transition-colors
                             after:tw-content-[''] after:tw-absolute after:tw-top-[2px] after:tw-left-[2px] after:tw-bg-white after:tw-rounded-full after:tw-h-5 after:tw-w-5 after:tw-transition-all peer-checked:after:tw-translate-x-full"></div>
@@ -553,7 +553,7 @@
                 class="form-select form-select-sm"
                 [ngModel]="effectiveLazadaLocationId"
                 (ngModelChange)="onLazadaInventoryLocationChange($event)"
-                [disabled]="saving || loadingLocations"
+                [disabled]="saving || loadingLocations || locked"
               >
                 <option [ngValue]="null">Brand default location</option>
                 @for (loc of locations; track loc.id) {
@@ -564,13 +564,13 @@
               <!-- Pre-order settings -->
               <div class="tw-mt-4">
                 <label class="tw-flex tw-items-center tw-gap-2 tw-cursor-pointer">
-                  <input type="checkbox" [(ngModel)]="lazadaIsPreorder" (change)="saveLazadaPreorder()" [disabled]="saving">
+                  <input type="checkbox" [(ngModel)]="lazadaIsPreorder" (change)="saveLazadaPreorder()" [disabled]="saving || locked">
                   <span class="tw-text-sm tw-font-medium">Pre-order item</span>
                 </label>
                 @if (lazadaIsPreorder) {
                   <div class="tw-mt-2">
                     <label class="tw-label">Days to ship</label>
-                    <input type="number" class="tw-input" [(ngModel)]="lazadaDaysToShip" min="1" step="1" (change)="saveLazadaPreorder()" [disabled]="saving">
+                    <input type="number" class="tw-input" [(ngModel)]="lazadaDaysToShip" min="1" step="1" (change)="saveLazadaPreorder()" [disabled]="saving || locked">
                   </div>
                 }
               </div>
