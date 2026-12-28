@@ -192,8 +192,8 @@
           width: 16px;
           height: 16px;
           border-radius: 50%;
-          background: var(--brand-color, #3b82f6);
-          color: #fff;
+          background: var(--brand-color-adjusted, #3b82f6);
+          color: var(--brand-color-text, #fff);
           font-size: 8px;
           display: flex;
           align-items: center;
@@ -210,12 +210,13 @@
       }
 
       input:checked + label {
-        border-color: var(--brand-color, #3b82f6);
-        background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
-        box-shadow: 0 0 0 1px var(--brand-color, #3b82f6);
+        border-color: var(--brand-color-adjusted, #3b82f6);
+        background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
+        box-shadow: 0 0 0 1px var(--brand-color-adjusted, #3b82f6);
 
-        i { color: var(--brand-color, #3b82f6); }
-        span { color: var(--brand-color, #3b82f6); font-weight: 600; }
+        // Darkened so selected cards stay readable (and stronger than unselected) on very light brands
+        i, span { color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 50%, #1f2937); }
+        span { font-weight: 600; }
 
         &::after {
           opacity: 1;
