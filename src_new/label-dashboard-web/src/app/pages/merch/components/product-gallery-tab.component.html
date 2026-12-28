@@ -15,7 +15,7 @@
   <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-8 gallery-section">
     <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4 tw-flex tw-justify-between tw-items-center">
       <h3 class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-0">Photos</h3>
-      @if (isAdmin) {
+      @if (isAdmin && !locked) {
         <button class="btn-sm"
                 [class.btn-primary]="reorderMode"
                 [class.btn-secondary]="!reorderMode"
@@ -66,7 +66,7 @@
             </div>
 
             <!-- Desktop overlay (admin only) -->
-            <div class="photo-overlay desktop-overlay" *ngIf="!reorderMode && isAdmin">
+            <div class="photo-overlay desktop-overlay" *ngIf="!reorderMode && isAdmin && !locked">
               <div class="photo-actions">
                 <button class="btn-sm btn-icon"
                         *ngIf="!image.is_primary"
@@ -85,7 +85,7 @@
           </div>
 
           <!-- Mobile kebab menu (admin only) -->
-          <div class="mobile-kebab" *ngIf="!reorderMode && isAdmin">
+          <div class="mobile-kebab" *ngIf="!reorderMode && isAdmin && !locked">
             <button class="kebab-btn"
                     (click)="toggleKebabMenu(image.id, $event)"
                     title="More actions">
@@ -109,7 +109,7 @@
   </div>
 
   <!-- Upload Section (admin only) -->
-  @if (isAdmin) {
+  @if (isAdmin && !locked) {
   <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-8 upload-section">
     <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
       <h3 class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-0">Upload Images</h3>

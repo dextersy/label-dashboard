@@ -12,7 +12,9 @@ import { NotificationService } from '../../../services/notification.service';
 import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
-import { forkJoin, of } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
+import { AdminService } from '../../../services/admin.service';
+import { PlanLimitService } from '../../../services/plan-limit.service';
 import { escapeHtml } from '../../../utils/escape-html';
 
 const VISIBLE_CHIP_COUNT = 4;
@@ -62,14 +64,12 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
       formatter: (item: Product) => {
         const imgs = item.images;
         const img = imgs?.length ? (imgs.find((i: any) => i.is_primary) ?? imgs[0])?.path : undefined;
+        const imgFilter = item.locked ? 'filter:grayscale(1);opacity:0.5;' : '';
         const imgHtml = img
-          ? `<img src="${escapeHtml(img)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;">`
-          : `<div style="width:40px;height:40px;border-radius:6px;background:#f3f4f6;flex-shrink:0;"></div>`;
+          ? `<img src="${escapeHtml(img)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;${imgFilter}">`
+          : `<div style="width:40px;height:40px;border-radius:6px;background:#f3f4f6;flex-shrink:0;${imgFilter}"></div>`;
         const skuHtml = item.sku
           ? `<div style="font-size:11px;color:#9ca3af;margin-top:1px;font-family:monospace;">${escapeHtml(item.sku)}</div>`
-          : '';
-        const chipsHtml = item.categories?.length
-          ? item.categories.map(c => `<span class="category-chip" style="margin-left:6px;">${escapeHtml(c.name)}</span>`).join('')
           : '';
         const wooHtml = item.woocommerce_id
           ? `<span class="woo-badge" style="margin-left:6px;" title="Synced to WooCommerce">✓ WC</span>`
@@ -77,12 +77,26 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         const loyHtml = item.loyverse_id
           ? `<span class="loy-badge" style="margin-left:6px;" title="Synced to Loyverse">✓ LV</span>`
           : '';
+        const locked = !!item.locked;
+        const lockHtml = locked
+          ? `<span title="This product is locked — your plan limit has been reached" style="margin-left:5px;cursor:default;display:inline-flex;align-items:center;vertical-align:middle;color:#d97706;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </span>`
+          : '';
+        const nameStyle = locked ? 'font-weight:600;color:#9ca3af;font-style:italic;' : 'font-weight:600;color:#111827;';
+        const chipStyle = locked ? 'margin-left:6px;filter:grayscale(1);opacity:0.5;' : 'margin-left:6px;';
+        const lockedChipsHtml = item.categories?.length
+          ? item.categories.map(c => `<span class="category-chip" style="${chipStyle}">${escapeHtml(c.name)}</span>`).join('')
+          : '';
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:10px;">
             ${imgHtml}
             <div style="min-width:0;">
               <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0;">
-                <span style="font-weight:600;color:#111827;">${escapeHtml(item.name)}</span>${chipsHtml}${wooHtml}${loyHtml}
+                <span style="${nameStyle}">${escapeHtml(item.name)}</span>${lockedChipsHtml}${locked ? '' : wooHtml}${locked ? '' : loyHtml}${lockHtml}
               </div>
               ${skuHtml}
             </div>
@@ -107,7 +121,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:8px;">
             ${thumbHtml}
-            <span>${parts.join(' · ')}</span>
+            <span>${parts.map(escapeHtml).join(' · ')}</span>
           </div>`
         );
       }
@@ -121,9 +135,12 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     {
       key: 'status',
       label: 'Status',
-      formatter: (item: Product) => item.status === 'active'
-        ? `<span class="status-badge status-success">Active</span>`
-        : `<span class="status-badge status-secondary">Inactive</span>`,
+      formatter: (item: Product) => {
+        if (item.locked) return `<span class="status-badge status-warning">Locked</span>`;
+        if (item.status === 'active') return `<span class="status-badge status-success">Active</span>`;
+        if (item.status === 'archived') return `<span class="status-badge status-danger">Deleted</span>`;
+        return `<span class="status-badge status-secondary">Inactive</span>`;
+      },
       renderHtml: true,
     }
   ];
@@ -131,6 +148,8 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   actions: TableAction[] = [];
   headerActions: HeaderAction[] = [];
   isAdmin = false;
+
+  rowClassGetter = (item: Product): string => item.locked ? 'product-row--locked' : '';
 
   // Sync-delete modal state
   showSyncDeleteModal = false;
@@ -149,6 +168,8 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
     private ngZone: NgZone,
+    private planLimitService: PlanLimitService,
+    private adminService: AdminService,
   ) {}
 
   ngOnInit(): void {
@@ -164,22 +185,26 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         icon: 'pencil',
         label: 'Edit',
         handler: (item: Product) => this.router.navigate(['/merch/products', item.id, 'edit']),
+        hidden: (item: Product) => !!item.locked,
       },
       {
         icon: 'coins',
         label: 'Add Earning',
         handler: (item: Product) => this.router.navigate(['/merch/sales'], { queryParams: { add: 'earning', product_id: item.id } }),
+        hidden: (item: Product) => !!item.locked,
       },
       {
         icon: 'receipt',
         label: 'Add Expense',
         handler: (item: Product) => this.router.navigate(['/merch/sales'], { queryParams: { add: 'expense', product_id: item.id } }),
+        hidden: (item: Product) => !!item.locked,
       },
       {
         icon: 'trash',
         label: 'Delete',
         type: 'danger',
         handler: (item: Product) => this.deleteProduct(item),
+        hidden: (item: Product) => item.status === 'archived',
       }
     ] : [
       {
@@ -194,7 +219,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         icon: 'plus',
         label: 'New Product',
         type: 'primary',
-        handler: () => this.router.navigate(['/merch/products/new']),
+        handler: () => this.addProduct(),
       }
     ] : [];
 
@@ -393,6 +418,11 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     this.loadProducts();
   }
 
+  async addProduct(): Promise<void> {
+    const blocked = await this.planLimitService.checkLimit('merch_products');
+    if (!blocked) this.router.navigate(['/merch/products/new']);
+  }
+
   async deleteProduct(product: Product): Promise<void> {
     const isSyncedToWoo = !!product.woocommerce_id;
     const isSyncedToLoyverse = !!product.loyverse_id;
@@ -408,7 +438,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     const confirmed = await this.confirmationService.confirm({
       title: 'Delete Product',
       message: `Delete "${product.name}"?`,
-      warning: 'This action cannot be undone.',
+      warning: "This cannot be undone. You won't lose any existing sales data.",
       confirmText: 'Delete',
       cancelText: 'Cancel',
       type: 'danger',
@@ -424,34 +454,60 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     this.syncDeleteProduct = null;
   }
 
-  confirmSyncDelete(): void {
-    if (!this.syncDeleteProduct) return;
+  async confirmSyncDelete(): Promise<void> {
+    if (!this.syncDeleteProduct || this.syncDeleteLoading) return;
     const product = this.syncDeleteProduct;
     this.syncDeleteLoading = true;
 
-    const disableCalls = [];
-    if (this.deleteFromWoocommerce && product.woocommerce_id) {
-      disableCalls.push(this.woocommerceSyncService.disableSync(product.id, true));
-    }
-    if (this.deleteFromLoyverse && product.loyverse_id) {
-      disableCalls.push(this.loyverseSyncService.disableSync(product.id, true));
-    }
+    const removed: string[] = [];
+    try {
+      const deleteWoo = this.deleteFromWoocommerce && !!product.woocommerce_id;
+      const deleteLoyverse = this.deleteFromLoyverse && !!product.loyverse_id;
 
-    const platformOps$ = disableCalls.length > 0 ? forkJoin(disableCalls) : of([]);
-    platformOps$.subscribe({
-      next: () => {
-        this.productService.deleteProduct(product.id).subscribe({
-          next: () => {
-            this.syncDeleteLoading = false;
-            this.showSyncDeleteModal = false;
-            this.syncDeleteProduct = null;
-            this.loadProducts();
-          },
-          error: () => { this.syncDeleteLoading = false; }
-        });
-      },
-      error: () => { this.syncDeleteLoading = false; }
-    });
+      // A store listing cannot be restored, so check every selected store before deleting from any
+      if (deleteWoo || deleteLoyverse) {
+        const settings = await firstValueFrom(this.adminService.getBrandSettings());
+        const disconnected = [
+          deleteWoo && !settings.woocommerce_enabled ? 'WooCommerce' : '',
+          deleteLoyverse && !settings.loyverse_enabled ? 'Loyverse' : '',
+        ].filter(Boolean);
+        if (disconnected.length > 0) {
+          this.notificationService.showError(`${disconnected.join(' and ')} is not connected, so nothing was deleted. Turn off "Delete?" for it to continue.`);
+          return;
+        }
+      }
+
+      if (deleteWoo) {
+        await firstValueFrom(this.woocommerceSyncService.disableSync(product.id, true));
+        removed.push('WooCommerce');
+      }
+      if (deleteLoyverse) {
+        await firstValueFrom(this.loyverseSyncService.disableSync(product.id, true));
+        removed.push('Loyverse');
+      }
+      await firstValueFrom(this.productService.deleteProduct(product.id));
+
+      this.cancelSyncDeleteModal();
+      this.loadProducts();
+    } catch (error: any) {
+      // The product is kept when a step fails, so the delete can be retried
+      const reason = error.error?.error || 'Something went wrong.';
+      const alreadyRemoved = removed.length > 0
+        ? ` Its ${removed.join(' and ')} listing was already deleted and cannot be restored.`
+        : '';
+      this.notificationService.showError(`${reason} The product was not deleted.${alreadyRemoved}`);
+      if (removed.length > 0) {
+        this.syncDeleteProduct = {
+          ...product,
+          woocommerce_id: removed.includes('WooCommerce') ? null : product.woocommerce_id,
+          loyverse_id: removed.includes('Loyverse') ? null : product.loyverse_id,
+        };
+        this.productService.invalidateProduct(product.id);
+        this.loadProducts();
+      }
+    } finally {
+      this.syncDeleteLoading = false;
+    }
   }
 
   getPrimaryImagePath(images: ProductImage[]): string {

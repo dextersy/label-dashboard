@@ -14,6 +14,7 @@ interface PlanAttributes {
   limit_sync_pitches_per_month?: number | null;
   limit_storage_gb?: number | null;
   limit_admin_users?: number | null;
+  limit_merch_products?: number | null;
 
   // Default processing fees (can be overridden per brand in Brand model fields)
   default_music_transaction_fixed_fee?: number;
@@ -65,6 +66,7 @@ class Plan extends Model<PlanAttributes, PlanCreationAttributes> implements Plan
   public limit_sync_pitches_per_month?: number | null;
   public limit_storage_gb?: number | null;
   public limit_admin_users?: number | null;
+  public limit_merch_products?: number | null;
 
   public default_music_transaction_fixed_fee?: number;
   public default_music_revenue_percentage_fee?: number;
@@ -157,6 +159,10 @@ Plan.init(
       },
     },
     limit_admin_users: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    limit_merch_products: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },
