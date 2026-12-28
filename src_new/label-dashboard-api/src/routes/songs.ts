@@ -17,6 +17,7 @@ import {
   searchSongsInBrand
 } from '../controllers/songController';
 import { authenticateToken } from '../middleware/auth';
+import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
 
 // Configure multer for audio file uploads (masters)
 const storage = multer.memoryStorage();
@@ -69,7 +70,7 @@ router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), ad
 router.put('/release/:releaseId/reorder', reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', upload.single('audio'), uploadAudio);
+router.post('/:id/audio', answerUploadSpaceCheck, upload.single('audio'), uploadAudio);
 
 // Stream audio file
 router.get('/:id/audio', streamAudio);

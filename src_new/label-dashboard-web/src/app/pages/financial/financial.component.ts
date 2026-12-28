@@ -780,6 +780,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
       this.loadDocuments();
       this.planLimitService.refreshStorageInfo();
     } catch (error) {
+      if (this.planLimitService.handleLimitError(error)) return;
       console.error('Error uploading document:', error);
       this.notificationService.showError('Failed to upload document');
     } finally {
