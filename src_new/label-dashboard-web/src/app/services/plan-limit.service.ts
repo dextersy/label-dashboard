@@ -82,7 +82,8 @@ export class PlanLimitService {
     formData.forEach(value => { if (value instanceof File) bytes += value.size; });
     if (bytes === 0 || this.authService.isAdmin()) return upload; // admins are checked when picking a file
 
-    return this.http.request(method, url, { params: { check_size: bytes } }).pipe(switchMap(() => upload));
+    // The API rejects POST and PUT requests without a content type, so send an empty JSON body
+    return this.http.request(method, url, { body: {}, params: { check_size: bytes } }).pipe(switchMap(() => upload));
   }
 
   /**
