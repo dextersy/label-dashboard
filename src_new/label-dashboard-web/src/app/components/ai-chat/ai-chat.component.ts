@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
 import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
@@ -11,6 +11,16 @@ import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.com
 
 const STORAGE_KEY_DISMISSED_UNTIL = 'ai_chat_dismissed_until';
 const STORAGE_KEY_NEVER_AUTOSHOW = 'ai_chat_never_autoshow';
+
+// No images or HTML: replies can quote user-entered data, and an image could send figures to another site
+const markdown = new Marked({
+  breaks: true,
+  gfm: true,
+  renderer: {
+    html: ({ text }) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+    image: ({ text }) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  }
+});
 
 @Component({
   selector: 'app-ai-chat',
@@ -39,12 +49,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     private router: Router,
     private onboardingService: OnboardingService,
     private authService: AuthService
-  ) {
-    marked.setOptions({
-      breaks: true,
-      gfm: true
-    });
-  }
+  ) {}
 
   get isOpen(): boolean {
     return this.viewMode !== 'closed';
@@ -56,7 +61,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   /** Returns plain HTML so [innerHTML] sanitizes it: replies can quote user-entered data */
   renderMarkdown(content: string): string {
-    return marked.parse(content) as string;
+    return markdown.parse(content) as string;
   }
 
   ngOnInit(): void {
@@ -212,8 +217,8 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     localStorage.setItem(STORAGE_KEY_DISMISSED_UNTIL, String(Date.now() + 24 * 60 * 60 * 1000));
   }
 
-  async resetChat(): Promise<void> {
-    await this.chatService.resetSession();
+  resetChat(): void {
+    this.chatService.resetSession();
     this.isLandingVisible = true;
   }
 
