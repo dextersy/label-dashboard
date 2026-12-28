@@ -3,17 +3,17 @@ dotenv.config();
 
 import express from 'express';
 import cors from 'cors';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, validate as isUuid } from 'uuid';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import http from 'http';
 import { buildSystemPrompt } from './system-prompt';
 
-const pty = require('node-pty');
-
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
+// Local only by default: /chat gives Claude a Bash tool
+const HOST = process.env.HOST || '127.0.0.1';
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 
 app.use(cors({
@@ -26,7 +26,7 @@ app.use(express.json());
 // Context is retained across messages via Claude's built-in session resume.
 interface Session {
   claudeSessionId: string | null;
-  userName: string;  // Track which user owns this session
+  userId: number;  // Track which user owns this session
   lastActivity: number;
 }
 
@@ -44,7 +44,7 @@ setInterval(() => {
 
 // ─── Fetch user context ───
 
-async function fetchUserContext(token: string): Promise<{ name: string; isAdmin: boolean; brandName: string } | null> {
+async function fetchUserContext(token: string): Promise<{ id: number; name: string; isAdmin: boolean; brandName: string } | null> {
   return new Promise((resolve) => {
     const url = new URL(`${API_BASE_URL}/auth/me`);
     const client = url.protocol === 'https:' ? require('https') : http;
@@ -60,6 +60,7 @@ async function fetchUserContext(token: string): Promise<{ name: string; isAdmin:
           const parsed = JSON.parse(data);
           if (parsed.user) {
             resolve({
+              id: parsed.user.id,
               name: `${parsed.user.first_name || ''} ${parsed.user.last_name || ''}`.trim() || parsed.user.username,
               isAdmin: parsed.user.is_admin || false,
               brandName: parsed.brandName || 'Label Dashboard'
@@ -97,6 +98,11 @@ app.post('/chat', async (req, res) => {
     return res.status(400).json({ error: 'No message provided' });
   }
 
+  // The session ID becomes part of a shell command and file names below
+  if (frontendSessionId && !isUuid(frontendSessionId)) {
+    return res.status(400).json({ error: 'Invalid session ID' });
+  }
+
   const token = authHeader.replace('Bearer ', '');
 
   const userContext = await fetchUserContext(token);
@@ -108,12 +114,12 @@ app.post('/chat', async (req, res) => {
   // Get or create session — invalidate if the user changed (security: prevent token leaking)
   const sessionKey = frontendSessionId || uuidv4();
   const existing = sessions.get(sessionKey);
-  if (existing && existing.userName !== userContext.name) {
+  if (existing && existing.userId !== userContext.id) {
     console.log(`[Chat] User changed on session ${sessionKey.substring(0, 8)} — resetting`);
     sessions.delete(sessionKey);
   }
   if (!sessions.has(sessionKey)) {
-    sessions.set(sessionKey, { claudeSessionId: null, userName: userContext.name, lastActivity: Date.now() });
+    sessions.set(sessionKey, { claudeSessionId: null, userId: userContext.id, lastActivity: Date.now() });
   }
   const session = sessions.get(sessionKey)!;
   session.lastActivity = Date.now();
@@ -163,6 +169,8 @@ app.post('/chat', async (req, res) => {
 
   let proc: any;
   try {
+    // Loaded here because it is an optional native module that only chat needs
+    const pty = require('node-pty');
     proc = pty.spawn(shell, ['-c', cmd], {
       name: 'xterm-256color',
       cols: 32000,
@@ -280,7 +288,7 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'ai-chat-service', activeSessions: sessions.size });
 });
 
-app.listen(PORT, () => {
-  console.log(`AI Chat Service running on port ${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`AI Chat Service running on ${HOST}:${PORT}`);
   console.log(`API Base URL: ${API_BASE_URL}`);
 });
