@@ -228,7 +228,7 @@
 }
 
 // ── Shared brand color shorthands (used throughout this file) ─────────────────
-// All colors expressed as color-mix(in srgb, var(--brand-color) X%, base)
+// All colors expressed as color-mix(in srgb, var(--brand-color-adjusted) X%, base)
 
 // ── Section label ─────────────────────────────────────────────────────────────
 .ef-section-label {
@@ -236,7 +236,7 @@
   font-weight: 500;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 30%, #9ca3af);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 30%, #9ca3af);
   margin-bottom: 14px;
 }
 
@@ -245,7 +245,7 @@
   display: block;
   font-size: 12px;
   font-weight: 500;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #6b7280);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #6b7280);
   margin-bottom: 6px;
   line-height: 1.4;
 }
@@ -258,7 +258,7 @@
 .ef-label-optional {
   font-size: 11px;
   font-weight: 400;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db);
   margin-left: 4px;
 }
 
@@ -276,7 +276,7 @@
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #e5e7eb);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #e5e7eb);
   font-size: 13px;
   pointer-events: none;
   transition: opacity 0.15s;
@@ -287,7 +287,7 @@
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
   font-size: 12px;
   pointer-events: none;
 }
@@ -296,21 +296,21 @@
 .ef-hint {
   display: block;
   font-size: 11px;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 25%, #9ca3af);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, #9ca3af);
   margin-top: 4px;
   line-height: 1.4;
 }
 
 // ── Description wrapper ───────────────────────────────────────────────────────
 .ef-description-wrap {
-  border: 1px solid color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #e5e7eb);
+  border: 1px solid color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #e5e7eb);
   border-radius: 8px;
   overflow: hidden;
   transition: border-color 0.15s, box-shadow 0.15s;
 
   &:focus-within {
-    border-color: var(--brand-color, #3b82f6);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #3b82f6) 15%, transparent);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, transparent);
   }
 
   quill-editor {
@@ -320,9 +320,9 @@
     ::ng-deep {
       .ql-toolbar {
         border: none !important;
-        border-bottom: 1px solid color-mix(in srgb, var(--brand-color, #3b82f6) 8%, #e5e7eb) !important;
+        border-bottom: 1px solid color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 8%, #e5e7eb) !important;
         padding: 6px 10px;
-        background: color-mix(in srgb, var(--brand-color, #3b82f6) 2%, white);
+        background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 2%, white);
       }
 
       .ql-container {
@@ -336,7 +336,7 @@
         padding: 12px 14px;
 
         &.ql-blank::before {
-          color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #e5e7eb);
+          color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #e5e7eb);
           font-style: normal;
         }
       }
@@ -344,7 +344,7 @@
       // Toolbar buttons dimmed when empty
       .ql-formats button,
       .ql-formats .ql-picker {
-        color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db) !important;
+        color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db) !important;
         transition: color 0.15s;
       }
     }
@@ -354,7 +354,7 @@
     quill-editor ::ng-deep {
       .ql-formats button,
       .ql-formats .ql-picker {
-        color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #6b7280) !important;
+        color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #6b7280) !important;
       }
     }
   }
@@ -368,7 +368,7 @@
 
   small {
     font-size: 11px;
-    color: color-mix(in srgb, var(--brand-color, #3b82f6) 25%, #9ca3af);
+    color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, #9ca3af);
   }
 
   .ef-char-over {
@@ -379,8 +379,8 @@
 
 // ── Poster upload zone ────────────────────────────────────────────────────────
 .ef-poster-zone {
-  border: 1.5px dashed color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #e5e7eb);
-  background: color-mix(in srgb, var(--brand-color, #3b82f6) 2%, white);
+  border: 1.5px dashed color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #e5e7eb);
+  background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 2%, white);
   border-radius: 10px;
   padding: 40px 24px;
   text-align: center;
@@ -388,14 +388,14 @@
   transition: border-color 0.15s, background 0.15s;
 
   &:hover {
-    border-color: var(--brand-color, #3b82f6);
-    background: color-mix(in srgb, var(--brand-color, #3b82f6) 5%, white);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 5%, white);
   }
 
   &:focus {
     outline: none;
-    border-color: var(--brand-color, #3b82f6);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #3b82f6) 15%, transparent);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, transparent);
   }
 }
 
@@ -403,25 +403,25 @@
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
+  background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 0 auto 12px;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
   font-size: 20px;
 }
 
 .ef-poster-label {
   font-size: 14px;
   font-weight: 500;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #6b7280);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #6b7280);
   margin: 0 0 4px;
 }
 
 .ef-poster-hint {
   font-size: 12px;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db);
 }
 
 // ── New event header ──────────────────────────────────────────────────────────
@@ -440,21 +440,21 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #e5e7eb);
+  border: 1px solid color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #e5e7eb);
   background: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #6b7280);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #6b7280);
   cursor: pointer;
   flex-shrink: 0;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
   font-size: 13px;
 
   &:hover {
-    border-color: var(--brand-color, #3b82f6);
-    color: var(--brand-color, #3b82f6);
-    background: color-mix(in srgb, var(--brand-color, #3b82f6) 6%, white);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    color: var(--brand-color-adjusted, #3b82f6);
+    background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 6%, white);
   }
 }
 
@@ -472,7 +472,7 @@
 
 .new-event-subtitle {
   font-size: 13px;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 25%, #9ca3af);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, #9ca3af);
   margin: 0;
 }
 
@@ -484,28 +484,28 @@
   display: flex;
   justify-content: space-between;
   font-size: 11px;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 25%, #9ca3af);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, #9ca3af);
   margin-bottom: 6px;
 }
 
 .new-event-progress-track {
   height: 3px;
-  background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, #e5e7eb);
+  background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, #e5e7eb);
   border-radius: 2px;
   overflow: hidden;
 }
 
 .new-event-progress-fill {
   height: 100%;
-  background: var(--brand-color, #3b82f6);
+  background: var(--brand-color-adjusted, #3b82f6);
   border-radius: 2px;
   transition: width 0.35s ease;
 }
 
 // ── Create event CTA disabled state ──────────────────────────────────────────
 .ef-create-btn--disabled {
-  background: color-mix(in srgb, var(--brand-color, #3b82f6) 12%, #e5e7eb) !important;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #d1d5db) !important;
+  background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 12%, #e5e7eb) !important;
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #d1d5db) !important;
   cursor: not-allowed !important;
   box-shadow: none !important;
 }
@@ -529,7 +529,7 @@
     div {
       width: 12px;
       height: 12px;
-      background: var(--brand-color, #3b82f6);
+      background: var(--brand-color-adjusted, #3b82f6);
       border-radius: 50%;
       animation: bounce 1.4s infinite ease-in-out both;
 
