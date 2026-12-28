@@ -1,25 +1,24 @@
 import axios from 'axios';
 
-/** True when the API knows how to reach ai-chat-service. */
-export function isAiServiceConfigured(): boolean {
-  return !!(process.env.AI_SERVICE_URL && process.env.AI_SERVICE_SECRET);
-}
-
-/** Generates text with ai-chat-service (Claude), which runs on the same server as the API. */
-export async function generateAiText(prompt: string): Promise<string> {
+/**
+ * Generates text with ai-chat-service (Claude), which runs on the same server as the API.
+ * It checks the user's login token itself, so pass on the Authorization header of the request.
+ */
+export async function generateAiText(prompt: string, authorization: string | undefined): Promise<string> {
+  const serviceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:4000';
   try {
     const response = await axios.post(
-      `${process.env.AI_SERVICE_URL}/generate`,
+      `${serviceUrl}/generate`,
       { prompt },
       {
-        headers: { 'X-AI-Service-Secret': process.env.AI_SERVICE_SECRET },
+        headers: { Authorization: authorization },
         timeout: 100 * 1000, // a little longer than the service's own 90s limit
         proxy: false,
       }
     );
     return response.data.text;
   } catch (error: any) {
-    // Don't rethrow the axios error: logging it would print the secret header
-    throw new Error(`AI service request failed: ${error.response?.data?.error || error.message}`);
+    // Don't rethrow the axios error: logging it would print the user's token
+    throw new Error(`AI service request to ${serviceUrl} failed: ${error.response?.data?.error || error.message}`);
   }
 }

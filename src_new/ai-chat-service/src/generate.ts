@@ -30,7 +30,6 @@ export function generateText(prompt: string): Promise<string> {
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_SSE_PORT;
   delete env.CLAUDE_CODE_ENTRYPOINT;
-  delete env.AI_SERVICE_SECRET;
   // An empty key in .env means "use the claude login"
   if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
 

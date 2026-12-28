@@ -8,7 +8,6 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import http from 'http';
-import { timingSafeEqual } from 'crypto';
 import { buildSystemPrompt, CHAT_WORKSPACE } from './system-prompt';
 import { generateText } from './generate';
 
@@ -83,7 +82,10 @@ async function fetchUserContext(token: string): Promise<{ id: number; brandId: n
       });
     });
 
-    req.on('error', () => resolve(null));
+    req.on('error', (err: Error) => {
+      console.error(`Could not reach the dashboard API at ${API_BASE_URL}: ${err.message}`);
+      resolve(null);
+    });
     req.on('timeout', () => { req.destroy(); resolve(null); });
   });
 }
@@ -295,21 +297,19 @@ app.post('/chat/reset', (req, res) => {
 });
 
 // ─── POST /generate ───
-// One-off text generation for the dashboard API (press releases). The caller proves itself
-// with AI_SERVICE_SECRET, and does its own user checks and rate limiting.
+// One-off text generation for the dashboard API (press releases). The API passes on
+// the login token of the admin who asked, and does the rate limiting.
 
 const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI process
 let activeGenerations = 0;
 
-function hasValidSecret(req: express.Request): boolean {
-  const expected = Buffer.from(process.env.AI_SERVICE_SECRET || '');
-  const given = Buffer.from(req.get('X-AI-Service-Secret') || '');
-  return expected.length > 0 && expected.length === given.length && timingSafeEqual(expected, given);
-}
-
 app.post('/generate', async (req, res) => {
-  if (!hasValidSecret(req)) {
-    return res.status(401).json({ error: 'Invalid service secret' });
+  const user = await fetchUserContext((req.headers.authorization || '').replace('Bearer ', ''));
+  if (!user) {
+    return res.status(401).json({ error: 'Could not verify the login token' });
+  }
+  if (!user.isAdmin) {
+    return res.status(403).json({ error: 'Admin access required' });
   }
   const { prompt } = req.body;
   if (typeof prompt !== 'string' || !prompt.trim()) {
@@ -341,8 +341,5 @@ app.get('/health', (req, res) => {
 
 app.listen(PORT, HOST, () => {
   console.log(`AI Chat Service running on ${HOST}:${PORT}`);
-  if (!process.env.AI_SERVICE_SECRET) {
-    console.warn('AI_SERVICE_SECRET is not set, so /generate (press releases) refuses every request');
-  }
   console.log(`API Base URL: ${API_BASE_URL}`);
 });

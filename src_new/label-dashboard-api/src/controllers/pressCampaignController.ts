@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
-import { generateAiText, isAiServiceConfigured } from '../utils/aiService';
+import { generateAiText } from '../utils/aiService';
 import {
   PressCampaign,
   PressCampaignArtistPhoto,
@@ -1571,10 +1571,6 @@ export const generateWriteup = async (req: Request, res: Response) => {
     const id = parseInt(req.params.id as string);
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid campaign ID' });
 
-    if (!isAiServiceConfigured()) {
-      return res.status(500).json({ error: 'AI generation is not configured. Set AI_SERVICE_URL and AI_SERVICE_SECRET.' });
-    }
-
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
     if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
 
@@ -1650,7 +1646,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 - Do not include a subject line, "FOR IMMEDIATE RELEASE" header, catalog numbers, or any markdown — just the formatted HTML body paragraphs.
 - Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
 
-    const text = await generateAiText(parts.join('\n'));
+    const text = await generateAiText(parts.join('\n'), req.headers.authorization);
 
     return res.json({ writeup: text });
   } catch (error: any) {
