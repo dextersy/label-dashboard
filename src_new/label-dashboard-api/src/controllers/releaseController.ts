@@ -15,6 +15,7 @@ import { createNotificationsForUsers, getBrandAdminUserIds, getBrandAndParentAdm
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import { getLockedArtistIds } from '../utils/artistUtils';
+import { canAccessRelease, getAccessibleArtistIds, getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -32,6 +33,9 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
     const { child_brand_id } = req.query;
 
     let brandId = req.user.brand_id;
+    const isAdmin = req.user.is_admin;
+    const accessibleIds = isAdmin ? [] : await getAccessibleReleaseIds(req.user);
+    const financeIds = new Set(isAdmin ? [] : await getAccessibleReleaseIds(req.user, 'can_view_royalties'));
 
     if (child_brand_id) {
       // Verify the requested brand is a direct child of the authenticated user's brand
@@ -46,7 +50,7 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
 
     const [rawReleases, lockedIds] = await Promise.all([
       Release.findAll({
-        where: { brand_id: brandId },
+        where: { brand_id: brandId, ...(isAdmin ? {} : { id: { [Op.in]: accessibleIds } }) },
         include: [
           { model: Brand, as: 'brand' },
           {
@@ -71,7 +75,10 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
           return artists.length === 0 || artists.some((a: any) => !lockedIds.has(a.id));
         });
 
-    res.json({ releases });
+    res.json({
+      releases: isAdmin ? releases : releases.map((release: any) =>
+        financeIds.has(release.id) ? release : { ...release.toJSON(), earnings: [], expenses: [] }),
+    });
   } catch (error) {
     console.error('Get releases error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -174,6 +181,11 @@ export const getRelease = async (req: AuthRequest, res: Response) => {
       }));
     }
 
+    if (!(await canAccessRelease(req.user, releaseId, 'can_view_royalties'))) {
+      releaseJson.earnings = [];
+      releaseJson.expenses = [];
+    }
+
     res.json({ release: releaseJson });
   } catch (error) {
     console.error('Get release error:', error);
@@ -205,6 +217,14 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
     let artists = req.body.artists;
     if (typeof artists === 'string') {
       try { artists = JSON.parse(artists); } catch { artists = null; }
+    }
+
+    // Without one of their own artists on it, a non-admin couldn't open the release they create
+    if (!req.user.is_admin) {
+      const accessibleIds = await getAccessibleArtistIds(req.user);
+      if (!Array.isArray(artists) || !artists.some((a: any) => accessibleIds.includes(Number(a?.artist_id)))) {
+        return res.status(403).json({ error: 'Add at least one artist you have access to' });
+      }
     }
 
     // Auto-generate catalog number for non-admins if not provided

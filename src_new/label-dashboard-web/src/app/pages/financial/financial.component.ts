@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -413,19 +414,29 @@ export class FinancialComponent implements OnInit, OnDestroy {
 
     this.loading = true;
     try {
+      // Clear the previous artist's figures, since some may not load for this one
+      this.summary = null;
+      this.latestEarnings = [];
+      this.latestRoyalties = [];
+      this.earnings = [];
+      this.royalties = [];
+      this.payments = [];
+      this.paymentMethods = [];
+      this.payoutSettings = null;
+
       // Load summary data
-      this.summary = await this.financialService.getFinancialSummary(this.selectedArtist.id);
+      this.summary = await this.unlessForbidden(this.financialService.getFinancialSummary(this.selectedArtist.id));
       
       // Load first page of payments
       await this.loadPaymentsPage(1, this.paymentsFilters, this.paymentsSort);
       
       // Load first page of earnings and royalties for summary view
-      const earningsResult = await this.financialService.getEarnings(this.selectedArtist.id, 1, 5);
-      const royaltiesResult = await this.financialService.getRoyalties(this.selectedArtist.id, 1, 5);
-      
-      this.latestEarnings = earningsResult.earnings;
-      this.latestRoyalties = royaltiesResult.royalties;
-      
+      const earningsResult = await this.unlessForbidden(this.financialService.getEarnings(this.selectedArtist.id, 1, 5));
+      const royaltiesResult = await this.unlessForbidden(this.financialService.getRoyalties(this.selectedArtist.id, 1, 5));
+
+      this.latestEarnings = earningsResult?.earnings ?? [];
+      this.latestRoyalties = royaltiesResult?.royalties ?? [];
+
       // Initialize earnings and royalties data for tabs
       await this.loadEarningsPage(1, this.earningsFilters, this.earningsSort);
       await this.loadRoyaltiesPage(1, this.royaltiesFilters, this.royaltiesSort);
@@ -448,6 +459,20 @@ export class FinancialComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Members can lack permission to see an artist's payments or royalties; the rest should still load. */
+  private isForbidden(error: unknown): boolean {
+    return error instanceof HttpErrorResponse && error.status === 403;
+  }
+
+  private async unlessForbidden<T>(request: Promise<T>): Promise<T | null> {
+    try {
+      return await request;
+    } catch (error) {
+      if (this.isForbidden(error)) return null;
+      throw error;
+    }
+  }
+
   async loadEarningsPage(page: number, filters: any = {}, sort: { column: string; direction: 'asc' | 'desc' } | null = null): Promise<void> {
     if (!this.selectedArtist) return;
     this.earningsLoading = true;
@@ -466,7 +491,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
       this.earningsPagination = result.pagination;
     } catch (error) {
       console.error('Error loading earnings page:', error);
-      this.notificationService.showError('Failed to load earnings');
+      if (!this.isForbidden(error)) this.notificationService.showError('Failed to load earnings');
     } finally {
       this.earningsLoading = false;
     }
@@ -490,7 +515,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
       this.royaltiesPagination = result.pagination;
     } catch (error) {
       console.error('Error loading royalties page:', error);
-      this.notificationService.showError('Failed to load royalties');
+      if (!this.isForbidden(error)) this.notificationService.showError('Failed to load royalties');
     } finally {
       this.royaltiesLoading = false;
     }
@@ -512,7 +537,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
       this.paymentsPagination = result.pagination;
     } catch (error) {
       console.error('Error loading payments page:', error);
-      this.notificationService.showError('Failed to load payments');
+      if (!this.isForbidden(error)) this.notificationService.showError('Failed to load payments');
     } finally {
       this.paymentsLoading = false;
     }

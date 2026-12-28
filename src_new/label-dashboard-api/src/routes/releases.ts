@@ -1,3 +1,4 @@
+import { requireReleaseAccess, requireReleasePermission } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -48,6 +49,7 @@ const router = Router();
 
 // All routes require authentication
 router.use(authenticateToken);
+router.param('id', requireReleaseAccess);
 
 // Catalog number utilities (must be before /:id routes)
 router.get('/generate-catalog-number', generateCatalogNumber);
@@ -64,8 +66,8 @@ router.patch('/:id/exclude-from-epk', toggleReleaseExcludeFromEPK);
 router.delete('/:id', requireAdmin, deleteRelease);
 
 // Release-specific data
-router.get('/:id/earnings', getReleaseEarnings);
-router.get('/:id/expenses', getReleaseExpenses);
+router.get('/:id/earnings', requireReleasePermission('can_view_royalties'), getReleaseEarnings);
+router.get('/:id/expenses', requireReleasePermission('can_view_royalties'), getReleaseExpenses);
 router.post('/:id/expenses', requireAdmin, addReleaseExpense);
 
 // Download masters (cover art + audio files)

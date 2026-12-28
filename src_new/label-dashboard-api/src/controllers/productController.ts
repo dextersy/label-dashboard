@@ -9,6 +9,7 @@ import { archiveProduct, claimProductSlot, getLockedProductIds, isProductLocked,
 import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
+import { ArtistPermission, getAccessibleArtistIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -21,13 +22,8 @@ interface AuthRequest extends Request {
  *   - the primary artist of the product's linked release, OR
  *   - any artist listed in the product's ProductArtist splits.
  */
-async function getAccessibleProductIds(userId: number, brandId: number): Promise<number[]> {
-  const accessRows = await ArtistAccess.findAll({
-    where: { user_id: userId, status: 'Accepted' },
-    attributes: ['artist_id'],
-    raw: true,
-  });
-  const artistIds = accessRows.map((r: any) => r.artist_id);
+export async function getAccessibleProductIds(user: any, brandId: number, ...permissions: ArtistPermission[]): Promise<number[]> {
+  const artistIds = await getAccessibleArtistIds(user, ...permissions);
 
   if (artistIds.length === 0) return [];
 
@@ -95,7 +91,7 @@ export const getProducts = async (req: AuthRequest, res: Response) => {
 
     // Non-admins: restrict to products linked to their accessible artists
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (accessibleIds.length === 0) return res.json({ products: [], total: 0 });
       where.id = { [Op.in]: accessibleIds };
     }
@@ -233,7 +229,7 @@ export const getProduct = async (req: AuthRequest, res: Response) => {
 
     // Non-admins: verify the product is linked to an artist they have access to
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (!accessibleIds.includes(productId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
@@ -528,7 +524,7 @@ export const getProductArtists = async (req: AuthRequest, res: Response) => {
     }
 
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (!accessibleIds.includes(productId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
@@ -976,7 +972,7 @@ export const getProductExpenses = async (req: AuthRequest, res: Response) => {
 
     // Non-admins: verify the product is linked to an artist they have access to
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (!accessibleIds.includes(productId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
@@ -1014,7 +1010,7 @@ export const getProductEarnings = async (req: AuthRequest, res: Response) => {
 
     // Non-admins: verify the product is linked to an artist they have access to
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (!accessibleIds.includes(productId)) {
         return res.status(403).json({ error: 'Access denied' });
       }
@@ -1042,7 +1038,7 @@ export const getMerchEarnings = async (req: AuthRequest, res: Response) => {
     const brandId = req.user.brand_id;
     const productWhere: any = { brand_id: brandId };
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (accessibleIds.length === 0) return res.json({ total_earnings: 0, earnings: [] });
       productWhere.id = { [Op.in]: accessibleIds };
     }
@@ -1069,7 +1065,7 @@ export const getMerchExpenses = async (req: AuthRequest, res: Response) => {
     const brandId = req.user.brand_id;
     const expenseWhere: any = { brand_id: brandId, product_id: { [Op.not]: null } };
     if (!req.user.is_admin) {
-      const accessibleIds = await getAccessibleProductIds(req.user.id, brandId);
+      const accessibleIds = await getAccessibleProductIds(req.user, brandId);
       if (accessibleIds.length === 0) return res.json({ total_expenses: 0, expenses: [] });
       expenseWhere.product_id = { [Op.in]: accessibleIds };
     }
@@ -1099,7 +1095,7 @@ export const getMerchDashboard = async (req: AuthRequest, res: Response) => {
     // For non-admins, limit to their accessible products
     let accessibleProductIds: number[] | null = null;
     if (!isAdmin) {
-      accessibleProductIds = await getAccessibleProductIds(req.user.id, brandId);
+      accessibleProductIds = await getAccessibleProductIds(req.user, brandId);
       if (accessibleProductIds.length === 0) {
         return res.json({
           summary: { total_products: 0, active_products: 0, total_earnings: 0, earnings_last_30_days: 0, out_of_stock_count: 0, total_inventory_units: 0 },
