@@ -9,7 +9,7 @@
           Sync stock levels with WooCommerce during product sync and automatically adjust when orders are placed or cancelled.
         </p>
       </div>
-      @if (isAdmin) {
+      @if (isAdmin && !locked) {
         <button
           type="button"
           role="switch"
@@ -120,12 +120,13 @@
           <!-- Card header -->
           <div class="tw-flex tw-items-start tw-justify-between tw-mb-3">
             <div>
-              <div class="tw-flex tw-items-center tw-gap-1.5 tw-flex-wrap">
-                <span class="tw-font-semibold tw-text-sm">{{ item.location.name }}</span>
+              <!-- Fixed-height tag row, kept on every card so location names line up -->
+              <div class="tw-flex tw-items-center tw-h-5 tw-mb-1">
                 @if (item.location.is_default) {
                   <span class="tw-inline-flex tw-items-center tw-px-1.5 tw-py-0.5 tw-rounded tw-text-xs tw-font-medium tw-bg-gray-100 tw-text-gray-600">Default</span>
                 }
               </div>
+              <div class="tw-font-semibold tw-text-sm">{{ item.location.name }}</div>
             </div>
             @if (isDestCard(item.location.id)) {
               <span class="tw-text-xs tw-font-medium tw-text-green-600">Destination</span>
@@ -146,7 +147,7 @@
               </span>
               <span class="tw-text-xs tw-text-muted tw-ml-1">unit{{ item.quantity !== 1 ? 's' : '' }}</span>
             </div>
-            @if (isAdmin && !transferPickingDest) {
+            @if (isAdmin && !locked && !transferPickingDest) {
               <button
                 class="tw-p-1.5 tw-rounded-lg tw-transition-colors"
                 [class.tw-bg-gray-100]="isActiveCard(item.location.id)"

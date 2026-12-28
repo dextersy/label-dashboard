@@ -11,6 +11,9 @@ export interface ChatMessage {
   navigatePath?: string; // If the assistant suggests navigation
 }
 
+// Temporary toggle: AI chat is only for admins of this brand. The same check is in ai-chat-service.
+const AI_CHAT_BRAND_ID = 1;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -21,6 +24,11 @@ export class AiChatService {
   /** Emits when the navbar button is clicked to toggle the chat */
   private toggleSubject = new Subject<void>();
   public toggle$ = this.toggleSubject.asObservable();
+
+  get isEnabled(): boolean {
+    const user = this.authService.currentUserValue;
+    return !!user?.is_admin && user.brand_id === AI_CHAT_BRAND_ID;
+  }
 
   toggleChat(): void {
     this.toggleSubject.next();

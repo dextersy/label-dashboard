@@ -1,16 +1,15 @@
 import { Router } from 'express';
-import { login, logout, checkAuth, forgotPassword, resetPassword, validateResetHash, completeProfile, loginUnified, selectBrand, organizerSignup, organizerLogin, organizerGoogleRedirect, organizerGoogleCallback, organizerGoogleExchange, ticketingForgotPassword, ticketingValidateResetHash, dashboardGoogleRedirect, dashboardGoogleCallback, dashboardGoogleExchange, generateAdminAccessCode, exchangeAdminAccessCode } from '../controllers/authController';
+import { login, logout, checkAuth, forgotPassword, resetPassword, validateResetHash, completeProfile, organizerSignup, organizerLogin, organizerGoogleRedirect, organizerGoogleCallback, organizerGoogleExchange, ticketingForgotPassword, ticketingValidateResetHash, dashboardGoogleRedirect, dashboardGoogleCallback, dashboardGoogleExchange, generateAdminAccessCode, exchangeAdminAccessCode } from '../controllers/authController';
 import { audienceSignup, audienceLogin, audienceGetMe, audienceForgotPassword, audienceResetPassword, audienceValidateResetHash, audienceVerifyEmail, audienceResendVerification, audienceResendVerificationByEmail, audienceGoogleRedirect, audienceGoogleCallback, audienceGoogleExchange, audienceFacebookRedirect, audienceFacebookCallback, audienceOAuthExchange, audienceUpdateProfile, audienceUploadProfilePhoto, profilePhotoUpload, audienceAcceptTerms, audienceGetEmailPreferences, audienceUpdateEmailPreferences, audienceGetPushNotifPreferences, audienceUpdatePushNotifPreferences, audienceUpdatePrivacy } from '../controllers/audienceAuthController';
 import { authenticateToken, authenticateAudienceToken, requireAdmin } from '../middleware/auth';
-import { authRateLimit } from '../middleware/rateLimiting';
+import { authRateLimit, findDashboardRateLimit, spindlySignInRateLimit } from '../middleware/rateLimiting';
+import { findDashboard, previewEmailLink, spindlyGoogleAccounts, spindlyGoogleRedirect, spindlyGoogleSelect, useEmailLink } from '../controllers/spindlyAuthController';
 
 const router = Router();
 
 router.post('/admin-access-code', authenticateToken, requireAdmin, generateAdminAccessCode);
 router.post('/exchange-admin-access-code', authRateLimit, exchangeAdminAccessCode);
 router.post('/login', authRateLimit, login);
-router.post('/login-unified', authRateLimit, loginUnified);
-router.post('/select-brand', authRateLimit, selectBrand);
 router.post('/logout', logout);
 router.get('/me', authenticateToken, checkAuth);
 router.post('/forgot-password', authRateLimit, forgotPassword);
@@ -62,5 +61,16 @@ dashboardRouter.get('/google', authRateLimit, dashboardGoogleRedirect);
 dashboardRouter.get('/google/callback', dashboardGoogleCallback);
 dashboardRouter.post('/google/exchange', authRateLimit, dashboardGoogleExchange);
 router.use('/dashboard', dashboardRouter);
+
+// Spindly.app sign-in: finds a person's dashboards, then hands over to the dashboard itself.
+// Google returns to /dashboard/google/callback above, so no extra redirect URI is needed.
+const spindlyRouter = Router();
+spindlyRouter.post('/find-dashboard', findDashboardRateLimit, findDashboard);
+spindlyRouter.post('/email-link/preview', spindlySignInRateLimit, previewEmailLink);
+spindlyRouter.post('/email-link/use', spindlySignInRateLimit, useEmailLink);
+spindlyRouter.get('/google', spindlySignInRateLimit, spindlyGoogleRedirect);
+spindlyRouter.post('/google/accounts', spindlySignInRateLimit, spindlyGoogleAccounts);
+spindlyRouter.post('/google/select', spindlySignInRateLimit, spindlyGoogleSelect);
+router.use('/spindly', spindlyRouter);
 
 export default router;

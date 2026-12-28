@@ -10,6 +10,7 @@ import { initializeDatabase } from './models';
 import * as https from 'https';
 import * as http from 'http';
 import { globalRateLimit } from './middleware/rateLimiting';
+import { warnIfNoSuperadmins } from './utils/superadmin';
 import {
   getAllowedOrigins,
   getAllowedOriginsSync,
@@ -19,11 +20,14 @@ import {
   requireJsonContentType
 } from './middleware/csrf';
 import { prewarmAudioModels } from './utils/audioFeatures';
+import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
 
 dotenv.config();
 
 const app = express();
+
+registerMissedStockHooks();
 const HTTP_PORT = process.env.HTTP_PORT || 3000;
 const HTTPS_PORT = process.env.HTTPS_PORT || 3001;
 
@@ -83,6 +87,8 @@ app.use(morgan('combined'));
 // Initialize database and start server
 const startServer = async () => {
   try {
+    warnIfNoSuperadmins();
+
     // Initialize database connection and sync models
     const isConnected = await initializeDatabase();
 
@@ -106,6 +112,7 @@ const startServer = async () => {
       console.warn('⚠ Event-close payout rehydration failed (non-fatal):', err?.message ?? err)
     );
     startPeriodicRehydration();
+    startMissedStockRetry();
 
     // PERFORMANCE: Start background refresh to keep cache warm (prevents cache misses)
     startBackgroundRefresh();
@@ -376,7 +383,6 @@ const startServer = async () => {
       console.log(`\n👥 User Management:`);
       console.log(`   Check Username: POST http://localhost:${port}/api/users/check-username`);
       console.log(`   Send Reset Link: POST http://localhost:${port}/api/users/send-reset-link`);
-      console.log(`   Initialize User: POST http://localhost:${port}/api/users/init`);
       console.log(`\n🎤 Artist Management:`);
       console.log(`   Get Artists: GET http://localhost:${port}/api/artists`);
       console.log(`   Create Artist: POST http://localhost:${port}/api/artists`);

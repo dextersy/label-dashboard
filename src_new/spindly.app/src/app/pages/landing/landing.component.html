@@ -1,10 +1,10 @@
 <!-- ===== NAVBAR ===== -->
 <nav class="fixed top-0 left-0 right-0 z-50 bg-dark/95 backdrop-blur-sm border-b border-white/[0.06]">
-  <div class="max-w-5xl mx-auto px-6 flex items-center justify-between h-14">
+  <div class="max-w-5xl mx-auto px-4 md:px-6 flex items-center justify-between h-14">
     <a href="/" class="shrink-0">
-      <img src="assets/logo.png" alt="Spindly" class="h-9">
+      <img src="assets/logo.png" alt="Spindly" class="h-7 md:h-9">
     </a>
-    <div class="flex items-center gap-6">
+    <div class="flex items-center gap-3 md:gap-6">
       <a href="#what-we-handle" (click)="scrollTo('what-we-handle', $event)"
         class="hidden md:block text-sm transition-colors"
         [class.text-white]="activeSection === 'what-we-handle'"
@@ -20,8 +20,8 @@
         [class.text-white]="activeSection === 'pricing'"
         [class.text-white/40]="activeSection !== 'pricing'"
         [class.hover:text-white/70]="activeSection !== 'pricing'">pricing</a>
-      <a routerLink="/login" class="text-sm text-white/60 hover:text-white transition-colors font-medium">sign in</a>
-      <a href="#pricing" (click)="scrollTo('pricing', $event)" class="inline-flex items-center gap-2 bg-primary text-white font-bold text-sm px-4 py-2 rounded-lg hover:bg-primary-dark transition-all">get started</a>
+      <a routerLink="/login" class="whitespace-nowrap text-sm text-white/60 hover:text-white transition-colors font-medium">sign in</a>
+      <a href="#pricing" (click)="scrollTo('pricing', $event)" class="inline-flex items-center gap-2 whitespace-nowrap bg-primary text-white font-bold text-sm px-3 py-1.5 md:px-4 md:py-2 rounded-lg hover:bg-primary-dark transition-all">get started</a>
     </div>
   </div>
 </nav>
@@ -58,7 +58,7 @@
 
       <!-- Sticker badge -->
       <div class="inline-flex items-center gap-1.5 bg-accent-yellow text-dark font-display font-bold text-xs px-3 py-1.5 rounded-sm -rotate-1 mb-10 select-none">
-        ★ free while we're in beta
+        ★ start with a free plan
       </div>
 
       <!-- Headline -->
@@ -438,6 +438,12 @@
                 <div class="flex items-center gap-2 text-sm">
                   <span class="text-primary shrink-0">✦</span>
                   <span class="text-dark/65">{{ formatLimit(plan.limit_admin_users) }} admin user{{ plan.limit_admin_users === 1 ? '' : 's' }}</span>
+                </div>
+              }
+              @if (plan.feature_merch_workspace) {
+                <div class="flex items-center gap-2 text-sm">
+                  <span class="text-primary shrink-0">✦</span>
+                  <span class="text-dark/65">{{ formatLimit(plan.limit_merch_products) }} merch product{{ plan.limit_merch_products === 1 ? '' : 's' }}</span>
                 </div>
               }
               @if (plan.feature_press_campaigns) {

@@ -8,11 +8,21 @@ set -e  # Exit on any error
 
 # Parse command line arguments
 SKIP_BUILD=false
+SKIP_LAMBDA=false
+SKIP_AI_CHAT=false
 MIGRATIONS_MODE="auto"  # auto | skip | force
 for arg in "$@"; do
     case $arg in
         --skip-build)
             SKIP_BUILD=true
+            shift
+            ;;
+        --skip-lambda)
+            SKIP_LAMBDA=true
+            shift
+            ;;
+        --skip-ai-chat)
+            SKIP_AI_CHAT=true
             shift
             ;;
         --skip-migrations)
@@ -25,8 +35,10 @@ for arg in "$@"; do
             ;;
         *)
             # Unknown option
-            echo "Usage: $0 [--skip-build] [--skip-migrations] [--force-migrations]"
+            echo "Usage: $0 [--skip-build] [--skip-lambda] [--skip-ai-chat] [--skip-migrations] [--force-migrations]"
             echo "  --skip-build        Skip the build step for both API and Web applications"
+            echo "  --skip-lambda       Do not build or deploy the Lambda jobs (no AWS CLI needed)"
+            echo "  --skip-ai-chat      Do not build or deploy the AI chat service"
             echo "  --skip-migrations   Always skip database migrations"
             echo "  --force-migrations  Always run database migrations"
             echo "  (default)           Auto-detect: run migrations only if new files exist"
@@ -82,14 +94,16 @@ end_phase() {
 
 send_notification() {
     [ -z "$DEPLOY_NOTIFY_EMAIL" ] && return 0
-    local total_time subject body
+    local total_time subject body lambda_label="Lambda jobs" ai_chat_label="AI chat"
+    [ "$SKIP_LAMBDA" = true ] && lambda_label="Lambda jobs SKIPPED"
+    [ "$SKIP_AI_CHAT" = true ] && ai_chat_label="AI chat SKIPPED"
     total_time=$(format_duration $(( $(date +%s) - DEPLOY_START )))
     if [ "$DEPLOY_STATUS" = "success" ]; then
         subject="[Deploy SUCCESS] Full deployment — ${total_time}"
     else
         subject="[Deploy FAILED] Full deployment"
     fi
-    body="Deploy target : Full (API + Web + Spindly + Ticketing + AI Chat + Lambda jobs)
+    body="Deploy target : Full (API + Web + Spindly + Ticketing + ${ai_chat_label} + ${lambda_label})
 Status        : ${DEPLOY_STATUS}
 Server        : ${SFTP_USER}@${PRODUCTION_HOST}
 Total time    : ${total_time}
@@ -114,7 +128,7 @@ Phase breakdown:"
         fi
         printf "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n" \
             "$from" "$DEPLOY_NOTIFY_EMAIL" "$subject" "$body" | \
-        curl --silent "$curl_ssl_flag" \
+        curl --silent --connect-timeout 10 --max-time 30 "$curl_ssl_flag" \
             --url "$curl_url" \
             --user "${DEPLOY_SMTP_USER}:${DEPLOY_SMTP_PASS}" \
             --mail-from "$from" \
@@ -158,6 +172,26 @@ needs_npm_install() {
     fi
 }
 
+# Installs a project's build dependencies (run from the project directory) with npm ci
+# when node_modules is missing, package-lock.json has changed since the last install
+# here, or node_modules was modified by another npm command since then. Without this,
+# dependency patches never reach the builds or the Lambda zips on an existing checkout.
+install_build_deps() {
+    local marker="node_modules/.deploy-lock-hash"
+    local lock_hash
+    lock_hash=$(md5sum < package-lock.json | awk '{print $1}')
+
+    if [ -f "$marker" ] && [ "$(cat "$marker")" = "$lock_hash" ] && \
+        [ ! "node_modules/.package-lock.json" -nt "$marker" ]; then
+        echo "[INFO] $1 dependencies up to date"
+        return 0
+    fi
+
+    echo "[INFO] Installing $1 dependencies..."
+    npm ci || { echo "[ERROR] npm ci failed for $1"; exit 1; }
+    echo "$lock_hash" > "$marker"
+}
+
 # Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/deploy.config"
@@ -175,9 +209,20 @@ print_status "Loading configuration from $CONFIG_FILE"
 source "$CONFIG_FILE"
 
 # Validate required configuration
-if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] || [ -z "$BACKEND_DEPLOY_PATH" ] || [ -z "$FRONTEND_DEPLOY_PATH" ] || [ -z "$SPINDLY_DEPLOY_PATH" ] || [ -z "$TICKETING_APP_DEPLOY_PATH" ] || [ -z "$AI_CHAT_DEPLOY_PATH" ]; then
+if [ -z "$SFTP_KEY_PATH" ] || [ -z "$PRODUCTION_HOST" ] || [ -z "$SFTP_USER" ] || [ -z "$BACKEND_DEPLOY_PATH" ] || [ -z "$FRONTEND_DEPLOY_PATH" ] || [ -z "$SPINDLY_DEPLOY_PATH" ] || [ -z "$TICKETING_APP_DEPLOY_PATH" ]; then
     print_error "Missing required configuration. Please check deploy.config"
     exit 1
+fi
+
+# Reject unsafe server paths before building or connecting
+source "$SCRIPT_DIR/deploy-common.sh"
+require_valid_deploy_paths BACKEND_DEPLOY_PATH FRONTEND_DEPLOY_PATH SPINDLY_DEPLOY_PATH TICKETING_APP_DEPLOY_PATH
+if [ "$SKIP_AI_CHAT" = false ]; then
+    if [ -z "$AI_CHAT_DEPLOY_PATH" ]; then
+        print_error "AI_CHAT_DEPLOY_PATH is not set in deploy.config. Set it, or use --skip-ai-chat."
+        exit 1
+    fi
+    require_valid_deploy_paths AI_CHAT_DEPLOY_PATH
 fi
 
 # Check if SSH key exists
@@ -193,10 +238,23 @@ SPINDLY_BUILD_COMMAND=${SPINDLY_BUILD_COMMAND:-"npm run build"}
 TICKETING_BUILD_COMMAND=${TICKETING_BUILD_COMMAND:-"npm run build"}
 AI_CHAT_BUILD_COMMAND=${AI_CHAT_BUILD_COMMAND:-"npm run build"}
 PM2_APP_NAME=${PM2_APP_NAME:-"app"}
-AI_CHAT_PM2_APP_NAME=${AI_CHAT_PM2_APP_NAME:-"ai-chat-service"}
+
+# Names a build as soon as it fails (fd 3 is the console; the build's own output goes to its log)
+report_build_failure() {
+    [ "$2" -eq 0 ] || print_error "$1 build failed — its log follows once the other builds finish" >&3
+}
+
+# Always say that the deploy stopped: "set -e" exits without printing anything
+on_exit() {
+    local code=$?
+    if [ "$DEPLOY_STATUS" != "success" ]; then
+        print_error "Deployment stopped before completing (exit code $code)"
+    fi
+    send_notification
+}
 
 DEPLOY_STATUS="failed"
-trap 'send_notification' EXIT
+trap on_exit EXIT
 
 print_status "Starting deployment process..."
 print_status "Target server: $SFTP_USER@$PRODUCTION_HOST"
@@ -204,7 +262,6 @@ print_status "Backend path: $BACKEND_DEPLOY_PATH"
 print_status "Frontend path: $FRONTEND_DEPLOY_PATH"
 print_status "Spindly landing path: $SPINDLY_DEPLOY_PATH"
 print_status "Ticketing App path: $TICKETING_APP_DEPLOY_PATH"
-print_status "AI Chat Service path: $AI_CHAT_DEPLOY_PATH"
 
 if [ "$SKIP_BUILD" = true ]; then
     print_warning "🚀 Fast deployment mode: Build step will be skipped"
@@ -230,6 +287,20 @@ check_directory "$SCRIPT_DIR/src_new/ticketing-app" "Ticketing App"
 check_directory "$SCRIPT_DIR/src_new/label-dashboard-jobs" "Jobs"
 JOBS_DIR="$SCRIPT_DIR/src_new/label-dashboard-jobs"
 
+# Lambda jobs to build and deploy (left empty with --skip-lambda)
+declare -a JOB_DIRS=()
+if [ "$SKIP_LAMBDA" = true ]; then
+    print_warning "Lambda jobs will not be built or deployed (--skip-lambda)"
+else
+    JOB_DIRS=("$JOBS_DIR"/*/)
+fi
+
+if [ "$SKIP_AI_CHAT" = true ]; then
+    print_warning "AI chat service will not be built or deployed (--skip-ai-chat)"
+else
+    check_directory "$SCRIPT_DIR/src_new/ai-chat-service" "AI Chat Service"
+fi
+
 # Build all apps in parallel
 start_phase
 if [ "$SKIP_BUILD" = true ]; then
@@ -242,22 +313,23 @@ if [ "$SKIP_BUILD" = true ]; then
         { print_error "Spindly dist directory not found. Build first or run without --skip-build"; exit 1; }
     [ ! -d "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" ] && \
         { print_error "Ticketing App dist directory not found. Build first or run without --skip-build"; exit 1; }
-    [ ! -d "$SCRIPT_DIR/src_new/ai-chat-service/dist" ] && \
+    [ "$SKIP_AI_CHAT" = false ] && [ ! -d "$SCRIPT_DIR/src_new/ai-chat-service/dist" ] && \
         { print_error "AI Chat Service dist directory not found. Build first or run without --skip-build"; exit 1; }
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         [ ! -f "$job_dir/${job_name}.zip" ] && \
             { print_error "Lambda job '$job_name' zip not found. Run 'npm run package' in $job_dir first or run without --skip-build"; exit 1; }
     done
     # Populate JOB_NAMES so the deploy phase can reference them
     declare -a JOB_NAMES=()
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         JOB_NAMES+=("$(basename "$job_dir")")
     done
     end_phase "Build: All apps (skipped)"
 else
-    print_status "Building all 4 applications + Lambda jobs in parallel..."
+    print_status "Building all applications in parallel..."
     BUILD_LOG_DIR=$(mktemp -d)
+    exec 3>&1
 
     # Resolve Maps key once so subshells inherit the final value
     [ -z "$GOOGLE_MAPS_API_KEY" ] && [ -n "$GOOGLE_MAPS_API_KEY_CONFIG" ] && \
@@ -265,12 +337,10 @@ else
 
     # --- API ---
     (
+        trap 'report_build_failure "API" $?' EXIT
         cd "$SCRIPT_DIR/src_new/label-dashboard-api"
         echo "[INFO] Building API..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing API dependencies..."
-            npm install
-        fi
+        install_build_deps "API"
         eval "$API_BUILD_COMMAND"
         [ ! -d "dist" ] && { echo "[ERROR] API build failed - dist directory not found"; exit 1; }
         echo "[SUCCESS] API build completed"
@@ -279,12 +349,10 @@ else
 
     # --- Web ---
     (
+        trap 'report_build_failure "Web" $?' EXIT
         cd "$SCRIPT_DIR/src_new/label-dashboard-web"
         echo "[INFO] Building Web application..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Web dependencies..."
-            npm install
-        fi
+        install_build_deps "Web"
         if [ -z "$GOOGLE_MAPS_API_KEY" ]; then
             echo "[WARNING] Google Maps API key not set — Google Places autocomplete may not work"
         elif [ -f "src/environments/environment.prod.example.ts" ]; then
@@ -300,12 +368,10 @@ else
 
     # --- Spindly ---
     (
+        trap 'report_build_failure "Spindly" $?' EXIT
         cd "$SCRIPT_DIR/src_new/spindly.app"
         echo "[INFO] Building Spindly.app..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Spindly dependencies..."
-            npm install
-        fi
+        install_build_deps "Spindly"
         [ -f "src/environments/environment.prod.example.ts" ] && \
             cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
         eval "$SPINDLY_BUILD_COMMAND"
@@ -317,12 +383,10 @@ else
 
     # --- Ticketing App ---
     (
+        trap 'report_build_failure "Ticketing App" $?' EXIT
         cd "$SCRIPT_DIR/src_new/ticketing-app"
         echo "[INFO] Building Ticketing App..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing Ticketing App dependencies..."
-            npm install
-        fi
+        install_build_deps "Ticketing App"
         if [ -f "src/environments/environment.prod.example.ts" ]; then
             cp src/environments/environment.prod.example.ts src/environments/environment.prod.ts
             TICKETING_MAPS_KEY="${GOOGLE_MAPS_API_KEY:-$GOOGLE_MAPS_API_KEY_CONFIG}"
@@ -342,32 +406,30 @@ else
     PID_TICKETING=$!
 
     # --- AI Chat Service ---
-    (
-        cd "$SCRIPT_DIR/src_new/ai-chat-service"
-        echo "[INFO] Building AI Chat Service..."
-        if [ ! -d "node_modules" ]; then
-            echo "[INFO] Installing AI Chat Service dependencies..."
-            npm install
-        fi
-        eval "$AI_CHAT_BUILD_COMMAND"
-        [ ! -d "dist" ] && { echo "[ERROR] AI Chat Service build failed - dist directory not found"; exit 1; }
-        echo "[SUCCESS] AI Chat Service build completed"
-    ) > "$BUILD_LOG_DIR/ai-chat.log" 2>&1 &
-    PID_AI_CHAT=$!
+    if [ "$SKIP_AI_CHAT" = false ]; then
+        (
+            trap 'report_build_failure "AI Chat Service" $?' EXIT
+            cd "$SCRIPT_DIR/src_new/ai-chat-service"
+            echo "[INFO] Building AI Chat Service..."
+            install_build_deps "AI Chat Service"
+            eval "$AI_CHAT_BUILD_COMMAND"
+            [ ! -d "dist" ] && { echo "[ERROR] AI Chat Service build failed - dist directory not found"; exit 1; }
+            echo "[SUCCESS] AI Chat Service build completed"
+        ) > "$BUILD_LOG_DIR/ai-chat.log" 2>&1 &
+        PID_AI_CHAT=$!
+    fi
 
     # --- Lambda Jobs ---
     declare -a JOB_NAMES=()
     declare -a JOB_PIDS=()
-    for job_dir in "$JOBS_DIR"/*/; do
+    for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         JOB_NAMES+=("$job_name")
         (
+            trap 'report_build_failure "Lambda job $job_name" $?' EXIT
             cd "$job_dir"
             echo "[INFO] Packaging Lambda job: $job_name..."
-            if [ ! -d "node_modules" ]; then
-                echo "[INFO] Installing $job_name dependencies..."
-                npm install
-            fi
+            install_build_deps "$job_name"
             npm run package
             zip_file="${job_name}.zip"
             [ ! -f "$zip_file" ] && { echo "[ERROR] $job_name package failed - $zip_file not found"; exit 1; }
@@ -378,53 +440,48 @@ else
 
     print_status "Waiting for all builds to complete..."
 
-    wait $PID_API;       EXIT_API=$?
-    wait $PID_WEB;       EXIT_WEB=$?
-    wait $PID_SPINDLY;   EXIT_SPINDLY=$?
-    wait $PID_TICKETING; EXIT_TICKETING=$?
-    wait $PID_AI_CHAT;   EXIT_AI_CHAT=$?
-
-    declare -a JOB_EXIT_CODES=()
-    for pid in "${JOB_PIDS[@]}"; do
-        wait "$pid"; JOB_EXIT_CODES+=($?)
-    done
-
-    # Print all build logs
-    echo ""
-    print_status "=== API Build Log ==="
-    cat "$BUILD_LOG_DIR/api.log"
-    echo ""
-    print_status "=== Web Build Log ==="
-    cat "$BUILD_LOG_DIR/web.log"
-    echo ""
-    print_status "=== Spindly Build Log ==="
-    cat "$BUILD_LOG_DIR/spindly.log"
-    echo ""
-    print_status "=== Ticketing App Build Log ==="
-    cat "$BUILD_LOG_DIR/ticketing.log"
-    echo ""
-    print_status "=== AI Chat Service Build Log ==="
-    cat "$BUILD_LOG_DIR/ai-chat.log"
-    echo ""
-    for job_name in "${JOB_NAMES[@]}"; do
-        print_status "=== Lambda Job: $job_name Build Log ==="
-        cat "$BUILD_LOG_DIR/job-${job_name}.log"
-        echo ""
-    done
-
-    rm -rf "$BUILD_LOG_DIR"
-
-    # Check for failures
-    BUILD_ERRORS=0
-    [ $EXIT_API -ne 0 ]       && { print_error "API build failed";              BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_WEB -ne 0 ]       && { print_error "Web build failed";              BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_SPINDLY -ne 0 ]   && { print_error "Spindly build failed";          BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_TICKETING -ne 0 ] && { print_error "Ticketing App build failed";     BUILD_ERRORS=$((BUILD_ERRORS+1)); }
-    [ $EXIT_AI_CHAT -ne 0 ]   && { print_error "AI Chat Service build failed";   BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+    declare -a BUILD_NAMES=("API" "Web" "Spindly" "Ticketing App")
+    declare -a BUILD_LOGS=("api" "web" "spindly" "ticketing")
+    declare -a BUILD_PIDS=("$PID_API" "$PID_WEB" "$PID_SPINDLY" "$PID_TICKETING")
+    if [ "$SKIP_AI_CHAT" = false ]; then
+        BUILD_NAMES+=("AI Chat Service")
+        BUILD_LOGS+=("ai-chat")
+        BUILD_PIDS+=("$PID_AI_CHAT")
+    fi
     for i in "${!JOB_NAMES[@]}"; do
-        [ "${JOB_EXIT_CODES[$i]}" -ne 0 ] && { print_error "Lambda job '${JOB_NAMES[$i]}' package failed"; BUILD_ERRORS=$((BUILD_ERRORS+1)); }
+        BUILD_NAMES+=("Lambda job ${JOB_NAMES[$i]}")
+        BUILD_LOGS+=("job-${JOB_NAMES[$i]}")
+        BUILD_PIDS+=("${JOB_PIDS[$i]}")
     done
-    [ $BUILD_ERRORS -gt 0 ] && exit 1
+
+    # "wait" returns the build's exit code, so a bare "wait" would end the script here (set -e)
+    declare -a FAILED_BUILDS=()
+    for i in "${!BUILD_PIDS[@]}"; do
+        if wait "${BUILD_PIDS[$i]}"; then
+            echo ""
+            print_status "=== ${BUILD_NAMES[$i]} Build Log ==="
+            cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+        else
+            FAILED_BUILDS+=("$i")
+        fi
+    done
+
+    # Failed logs go last so the errors are at the end of the output
+    for i in "${FAILED_BUILDS[@]}"; do
+        echo ""
+        print_error "=== ${BUILD_NAMES[$i]} Build Log (FAILED) ==="
+        cat "$BUILD_LOG_DIR/${BUILD_LOGS[$i]}.log"
+    done
+    rm -rf "$BUILD_LOG_DIR"
+    echo ""
+
+    if [ ${#FAILED_BUILDS[@]} -gt 0 ]; then
+        for i in "${FAILED_BUILDS[@]}"; do
+            print_error "${BUILD_NAMES[$i]} build failed"
+        done
+        print_error "Nothing was changed on the server."
+        exit 1
+    fi
 
     print_success "All builds completed successfully"
     end_phase "Build: All apps (parallel)"
@@ -627,54 +684,6 @@ fi
 print_success "✅ Phase 5: PM2 application '$PM2_APP_NAME' restarted successfully"
 end_phase "Phase 5: PM2 restart"
 
-# Phase 5b: Deploy AI Chat Service
-start_phase
-print_status "Phase 5b: Deploying AI Chat Service..."
-
-AI_CHAT_NEEDS_NPM=false
-AI_CHAT_LOCAL_HASH=$(md5sum "$SCRIPT_DIR/src_new/ai-chat-service/package-lock.json" 2>/dev/null | awk '{print $1}')
-AI_CHAT_REMOTE_HASH=$(ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
-    "md5sum $AI_CHAT_DEPLOY_PATH/package-lock.json 2>/dev/null | awk '{print \$1}'" 2>/dev/null || echo "")
-if [ "$AI_CHAT_LOCAL_HASH" != "$AI_CHAT_REMOTE_HASH" ] || [ -z "$AI_CHAT_LOCAL_HASH" ]; then
-    AI_CHAT_NEEDS_NPM=true
-fi
-
-# Clean server (preserve node_modules)
-ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
-    "find $AI_CHAT_DEPLOY_PATH -maxdepth 1 -mindepth 1 ! -name 'node_modules' ! -name '.*' -exec rm -rf {} + 2>/dev/null; mkdir -p $AI_CHAT_DEPLOY_PATH"
-
-# Upload package files
-cd "$SCRIPT_DIR/src_new/ai-chat-service"
-tar czf - package.json package-lock.json | \
-    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no \
-        "$SFTP_USER@$PRODUCTION_HOST" "cd $AI_CHAT_DEPLOY_PATH && tar xzf -"
-
-if [ "$AI_CHAT_NEEDS_NPM" = true ]; then
-    print_status "Phase 5b: Installing production dependencies on server..."
-    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" \
-        "cd $AI_CHAT_DEPLOY_PATH && npm install --omit=dev"
-fi
-
-# Upload dist
-if tar czf - -C "$SCRIPT_DIR/src_new/ai-chat-service/dist" . | \
-    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no \
-        "$SFTP_USER@$PRODUCTION_HOST" "tar xzf - -C $AI_CHAT_DEPLOY_PATH"; then
-    print_success "AI Chat Service dist files uploaded"
-else
-    print_error "Failed to upload AI Chat Service dist files"
-    exit 1
-fi
-
-# Restart PM2
-ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" << EOF
-    cd $AI_CHAT_DEPLOY_PATH
-    pm2 restart $AI_CHAT_PM2_APP_NAME --update-env || pm2 start index.js --name $AI_CHAT_PM2_APP_NAME
-EOF
-[ $? -ne 0 ] && { print_error "Failed to restart AI Chat Service PM2 process"; exit 1; }
-
-print_success "✅ Phase 5b: AI Chat Service deployed and running"
-end_phase "Phase 5b: Deploy AI Chat Service"
-
 # Phase 6: Upload Web files (keeping maintenance.html)
 start_phase
 print_status "Phase 6: Deploying frontend application..."
@@ -723,9 +732,28 @@ upload_files "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" "$TI
 print_success "✅ Phase 8: Ticketing App deployed and live!"
 end_phase "Phase 8: Deploy Ticketing App"
 
+# Phase 8b: Deploy AI chat service with its own script. This comes after the sites are live, so
+# a failure here can't leave them in maintenance mode.
+start_phase
+if [ "$SKIP_AI_CHAT" = true ]; then
+    print_warning "Phase 8b: Skipping AI chat service (--skip-ai-chat)"
+    end_phase "Phase 8b: AI chat service skipped"
+else
+    print_status "Phase 8b: Deploying AI chat service..."
+    if ! bash "$SCRIPT_DIR/src_new/ai-chat-service/deploy.sh" --skip-build --no-notify; then
+        print_error "AI chat service failed to deploy. The API and sites are already live."
+        exit 1
+    fi
+    end_phase "Phase 8b: Deploy AI chat service"
+fi
+
 # Phase 9: Deploy Lambda jobs
 start_phase
-print_status "Phase 9: Deploying Lambda jobs..."
+if [ "$SKIP_LAMBDA" = true ]; then
+    print_warning "Phase 9: Skipping Lambda jobs (--skip-lambda)"
+else
+    print_status "Phase 9: Deploying Lambda jobs..."
+fi
 
 LAMBDA_ERRORS=0
 for job_name in "${JOB_NAMES[@]}"; do
@@ -743,7 +771,7 @@ for job_name in "${JOB_NAMES[@]}"; do
     # The zip path is kept as a bare filename (fileb://name.zip) so the AWS CLI — which is a
     # native Windows process — receives a path it can resolve when run from inside the job dir.
     deploy_script=$(cd "$job_dir" && node -e "const p=require('./package.json'); console.log(p.scripts.deploy || '')" 2>/dev/null)
-    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*')
+    extra_flags=$(echo "$deploy_script" | grep -oP '(?<=aws lambda update-function-code ).*' || true)
 
     if [ -z "$extra_flags" ]; then
         # Fallback: standard command with just the function name and zip filename
@@ -760,8 +788,12 @@ done
 
 [ $LAMBDA_ERRORS -gt 0 ] && { print_error "$LAMBDA_ERRORS Lambda job(s) failed to deploy"; exit 1; }
 
-print_success "✅ Phase 9: All Lambda jobs deployed successfully"
-end_phase "Phase 9: Deploy Lambda jobs"
+if [ "$SKIP_LAMBDA" = true ]; then
+    end_phase "Phase 9: Lambda jobs skipped"
+else
+    print_success "✅ Phase 9: All Lambda jobs deployed successfully"
+    end_phase "Phase 9: Deploy Lambda jobs"
+fi
 
 # Phase 10: Final deployment tasks
 start_phase

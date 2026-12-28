@@ -84,7 +84,8 @@ export const sendTicketEmail = async (
     venue: string;
     buy_shortlink?: string | null;
     external_ticket_link?: string | null;
-  }> = []
+  }> = [],
+  isFree: boolean = false
 ): Promise<boolean> => {
   try {
     // Get or create QR code from S3
@@ -154,7 +155,8 @@ export const sendTicketEmail = async (
       add_to_calendar_link: addToCalendarLink,
       rsvp_link: event.rsvp_link || '',
       brand_name: brand.brand_name || 'Melt Records',
-      ticket_type_name: ticket.ticket_type?.name || 'Regular'
+      ticket_type_name: ticket.ticket_type?.name || 'Regular',
+      thank_you_text: isFree ? 'Thank you for registering!' : 'Thank you for your purchase!'
     };
 
     // Multiday: build event days HTML and valid dates text

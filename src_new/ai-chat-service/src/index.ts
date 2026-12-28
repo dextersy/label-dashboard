@@ -3,30 +3,36 @@ dotenv.config();
 
 import express from 'express';
 import cors from 'cors';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, validate as isUuid } from 'uuid';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import http from 'http';
-import { buildSystemPrompt } from './system-prompt';
-
-const pty = require('node-pty');
+import { timingSafeEqual } from 'crypto';
+import { buildSystemPrompt, CHAT_WORKSPACE } from './system-prompt';
+import { generateText } from './generate';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
+// Local only by default: /chat gives Claude a Bash tool
+const HOST = process.env.HOST || '127.0.0.1';
 const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 
 app.use(cors({
   exposedHeaders: ['X-Session-Id']
 }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+// Temporary toggle: AI chat is only for admins of this brand. The dashboard hides the button
+// with the same check in ai-chat.service.ts.
+const AI_CHAT_BRAND_ID = 1;
 
 // ─── Session storage ───
 // Each session stores the Claude CLI session ID for --resume.
 // Context is retained across messages via Claude's built-in session resume.
 interface Session {
   claudeSessionId: string | null;
-  userName: string;  // Track which user owns this session
+  userId: number;  // Track which user owns this session
   lastActivity: number;
 }
 
@@ -44,7 +50,7 @@ setInterval(() => {
 
 // ─── Fetch user context ───
 
-async function fetchUserContext(token: string): Promise<{ name: string; isAdmin: boolean; brandName: string } | null> {
+async function fetchUserContext(token: string): Promise<{ id: number; brandId: number; name: string; isAdmin: boolean; brandName: string } | null> {
   return new Promise((resolve) => {
     const url = new URL(`${API_BASE_URL}/auth/me`);
     const client = url.protocol === 'https:' ? require('https') : http;
@@ -60,6 +66,8 @@ async function fetchUserContext(token: string): Promise<{ name: string; isAdmin:
           const parsed = JSON.parse(data);
           if (parsed.user) {
             resolve({
+              id: parsed.user.id,
+              brandId: parsed.user.brand_id,
               name: `${parsed.user.first_name || ''} ${parsed.user.last_name || ''}`.trim() || parsed.user.username,
               isAdmin: parsed.user.is_admin || false,
               brandName: parsed.brandName || 'Label Dashboard'
@@ -97,23 +105,31 @@ app.post('/chat', async (req, res) => {
     return res.status(400).json({ error: 'No message provided' });
   }
 
+  // The session ID becomes part of a shell command and file names below
+  if (frontendSessionId && !isUuid(frontendSessionId)) {
+    return res.status(400).json({ error: 'Invalid session ID' });
+  }
+
   const token = authHeader.replace('Bearer ', '');
 
   const userContext = await fetchUserContext(token);
   if (!userContext) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  if (!userContext.isAdmin || userContext.brandId !== AI_CHAT_BRAND_ID) {
+    return res.status(403).json({ error: 'AI chat is not available for your account' });
+  }
   console.log(`[Chat] User: ${userContext.name}, Admin: ${userContext.isAdmin}`);
 
   // Get or create session — invalidate if the user changed (security: prevent token leaking)
   const sessionKey = frontendSessionId || uuidv4();
   const existing = sessions.get(sessionKey);
-  if (existing && existing.userName !== userContext.name) {
+  if (existing && existing.userId !== userContext.id) {
     console.log(`[Chat] User changed on session ${sessionKey.substring(0, 8)} — resetting`);
     sessions.delete(sessionKey);
   }
   if (!sessions.has(sessionKey)) {
-    sessions.set(sessionKey, { claudeSessionId: null, userName: userContext.name, lastActivity: Date.now() });
+    sessions.set(sessionKey, { claudeSessionId: null, userId: userContext.id, lastActivity: Date.now() });
   }
   const session = sessions.get(sessionKey)!;
   session.lastActivity = Date.now();
@@ -163,11 +179,13 @@ app.post('/chat', async (req, res) => {
 
   let proc: any;
   try {
+    // Loaded here because it is an optional native module that only chat needs
+    const pty = require('node-pty');
     proc = pty.spawn(shell, ['-c', cmd], {
       name: 'xterm-256color',
       cols: 32000,
       rows: 50,
-      cwd: process.cwd(),
+      cwd: CHAT_WORKSPACE,
       env: cleanEnv
     });
   } catch (err: any) {
@@ -274,13 +292,55 @@ app.post('/chat/reset', (req, res) => {
   res.json({ success: true });
 });
 
+// ─── POST /generate ───
+// One-off text generation for the dashboard API (press releases). The caller proves itself
+// with AI_SERVICE_SECRET, and does its own user checks and rate limiting.
+
+const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI process
+let activeGenerations = 0;
+
+function hasValidSecret(req: express.Request): boolean {
+  const expected = Buffer.from(process.env.AI_SERVICE_SECRET || '');
+  const given = Buffer.from(req.get('X-AI-Service-Secret') || '');
+  return expected.length > 0 && expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+app.post('/generate', async (req, res) => {
+  if (!hasValidSecret(req)) {
+    return res.status(401).json({ error: 'Invalid service secret' });
+  }
+  const { prompt } = req.body;
+  if (typeof prompt !== 'string' || !prompt.trim()) {
+    return res.status(400).json({ error: 'No prompt provided' });
+  }
+  if (activeGenerations >= MAX_CONCURRENT_GENERATIONS) {
+    return res.status(503).json({ error: 'Too many generations in progress' });
+  }
+
+  activeGenerations++;
+  const startedAt = Date.now();
+  try {
+    const text = await generateText(prompt);
+    console.log(`[Generate] Done in ${Date.now() - startedAt}ms (${text.length} characters)`);
+    res.json({ text });
+  } catch (err: any) {
+    console.error('[Generate] Failed:', err.message);
+    res.status(502).json({ error: 'Generation failed' });
+  } finally {
+    activeGenerations--;
+  }
+});
+
 // ─── Health check ───
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'ai-chat-service', activeSessions: sessions.size });
 });
 
-app.listen(PORT, () => {
-  console.log(`AI Chat Service running on port ${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`AI Chat Service running on ${HOST}:${PORT}`);
+  if (!process.env.AI_SERVICE_SECRET) {
+    console.warn('AI_SERVICE_SECRET is not set, so /generate (press releases) refuses every request');
+  }
   console.log(`API Base URL: ${API_BASE_URL}`);
 });

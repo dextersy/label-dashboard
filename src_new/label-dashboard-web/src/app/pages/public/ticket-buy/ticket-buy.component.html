@@ -347,7 +347,7 @@
 
           <!-- Quantity -->
           <div class="tw-mb-5">
-            <label class="tw-label" for="number_of_entries">Number of tickets</label>
+            <label class="tw-label" for="number_of_entries">{{ (selectedTicketType?.price || 0) === 0 ? 'Number of attendees' : 'Number of tickets' }}</label>
             <input type="number" id="number_of_entries" class="tw-input"
               min="1" [max]="getRemainingTicketsDisplay() || 99" step="1"
               formControlName="number_of_entries" placeholder="1"

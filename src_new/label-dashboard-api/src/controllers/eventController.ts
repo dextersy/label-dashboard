@@ -2416,7 +2416,9 @@ export const resendTicket = async (req: AuthRequest, res: Response) => {
           {
             brand_name: ticket.event.brand?.brand_name
           },
-          req.user.brand_id
+          req.user.brand_id,
+          [],
+          !ticket.price_per_ticket || ticket.price_per_ticket <= 0
         );
 
         if (emailSent) {
@@ -2672,7 +2674,7 @@ const prepareBrandedEmailHtml = (
   // This matches the structure used for non-branded emails for consistent mobile behavior
   const brandedBanner = `
     <div style="background-color: ${brandColor}; padding: 20px; text-align: center; margin-bottom: 20px;">
-      ${brandLogo ? `<img src="${brandLogo}" alt="${event.brand.brand_name}" style="max-height: 60px; margin-bottom: 10px;">` : ''}
+      ${brandLogo ? `<img src="${brandLogo}" alt="${event.brand.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px; margin-bottom: 10px;">` : ''}
       <h2 style="color: white; margin: 0; font-family: Arial, sans-serif;">${event.title}</h2>
     </div>
   `;
@@ -3717,7 +3719,7 @@ export const cancelEvent = async (req: AuthRequest, res: Response) => {
       const brandName = (brand as any)?.brand_name || '';
       const logoUrl = (brand as any)?.logo_url || '';
       const brandLogoHtml = logoUrl
-        ? `<img src="${logoUrl}" alt="${brandName}" style="max-height: 48px; max-width: 180px; margin-bottom: 12px; display: block; margin-left: auto; margin-right: auto;">`
+        ? `<img src="${logoUrl}" alt="${brandName}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px; margin-bottom: 12px; display: block; margin-left: auto; margin-right: auto;">`
         : '';
 
       const eventDate = new Date(event.date_and_time).toLocaleDateString('en-PH', {

@@ -45,7 +45,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
     private workspaceService: WorkspaceService,
     private brandService: BrandService,
     private inAppNotificationService: InAppNotificationService,
-    private aiChatService: AiChatService
+    public aiChatService: AiChatService
   ) {}
 
   ngOnInit(): void {

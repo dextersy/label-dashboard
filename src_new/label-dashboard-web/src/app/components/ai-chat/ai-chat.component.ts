@@ -2,7 +2,6 @@ import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewChecked }
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { marked } from 'marked';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
@@ -38,7 +37,6 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   constructor(
     public chatService: AiChatService,
     private router: Router,
-    private sanitizer: DomSanitizer,
     private onboardingService: OnboardingService,
     private authService: AuthService
   ) {
@@ -56,9 +54,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     return this.viewMode === 'fullscreen';
   }
 
-  renderMarkdown(content: string): SafeHtml {
-    const html = marked.parse(content) as string;
-    return this.sanitizer.bypassSecurityTrustHtml(html);
+  /** Returns plain HTML so [innerHTML] sanitizes it: replies can quote user-entered data */
+  renderMarkdown(content: string): string {
+    return marked.parse(content) as string;
   }
 
   ngOnInit(): void {

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
-import Groq from 'groq-sdk';
+import { generateAiText, isAiServiceConfigured } from '../utils/aiService';
 import {
   PressCampaign,
   PressCampaignArtistPhoto,
@@ -1571,6 +1571,10 @@ export const generateWriteup = async (req: Request, res: Response) => {
     const id = parseInt(req.params.id as string);
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid campaign ID' });
 
+    if (!isAiServiceConfigured()) {
+      return res.status(500).json({ error: 'AI generation is not configured. Set AI_SERVICE_URL and AI_SERVICE_SECRET.' });
+    }
+
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
     if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
 
@@ -1646,16 +1650,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 - Do not include a subject line, "FOR IMMEDIATE RELEASE" header, catalog numbers, or any markdown — just the formatted HTML body paragraphs.
 - Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return res.status(500).json({ error: 'AI generation is not configured. Set GROQ_API_KEY.' });
-
-    const groq = new Groq({ apiKey });
-    const completion = await groq.chat.completions.create({
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-      messages: [{ role: 'user', content: parts.join('\n') }],
-      temperature: 0.7,
-    });
-    const text = completion.choices[0]?.message?.content || '';
+    const text = await generateAiText(parts.join('\n'));
 
     return res.json({ writeup: text });
   } catch (error: any) {

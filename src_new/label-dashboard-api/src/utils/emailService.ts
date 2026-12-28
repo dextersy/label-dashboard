@@ -32,7 +32,8 @@ const logEmailAttempt = async (
     await EmailAttempt.create({
       recipients: recipients.join(','),
       subject,
-      body,
+      // The log is readable by admins, so sign-in links must not be usable from it
+      body: body.replace(/#link=[0-9a-f]+/g, '#link=removed'),
       result: result ? 'Success' : 'Failed',
       brand_id: brandId,
     });
@@ -274,7 +275,9 @@ export const sendBrandedEmail = async (
       subject = `Thank you for contributing to ${templateData.FUNDRAISER_TITLE}!`;
       break;
     case 'ticket_admin_notification':
-      subject = `New ticket order for ${templateData.EVENT_TITLE} completed.`;
+      subject = templateData.IS_FREE
+        ? `New registration for ${templateData.EVENT_TITLE}`
+        : `New ticket order for ${templateData.EVENT_TITLE} completed.`;
       break;
     case 'donation_admin_notification':
       subject = `New Donation: ${templateData.FUNDRAISER_TITLE}`;
@@ -339,6 +342,9 @@ export const sendBrandedEmail = async (
       break;
     case 'webhook_error_email':
       subject = `Integration error: ${templateData.SOURCE} failed for ${templateData.BRAND_NAME}`;
+      break;
+    case 'dashboard_links_email':
+      subject = 'Your sign-in links';
       break;
     default:
       subject = 'Notification';
@@ -1232,6 +1238,50 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
+/** Sent from spindly.app's sign-in page. "Sign in" uses the one-time link; the address is the permanent login page. */
+export const sendDashboardLinksEmail = async (
+  email: string,
+  dashboards: Array<{ brandName: string; loginUrl: string; signInUrl: string }>
+): Promise<boolean> => {
+  const spindlyBrandId = parseInt(process.env.SPINDLY_BRAND_ID || '0', 10);
+  if (!spindlyBrandId) {
+    console.error('SPINDLY_BRAND_ID not configured — dashboard links email cannot be sent');
+    return false;
+  }
+
+  const font = "font-family: 'DM Sans', Arial, Helvetica, sans-serif;";
+  const rows = dashboards.map(({ brandName, loginUrl, signInUrl }) => {
+    const url = escapeHtml(loginUrl);
+    return `
+    <tr>
+      <td style="padding-bottom: 12px;">
+        <table width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="background-color: #0C1F1D; border: 1px solid #2B3B39; border-radius: 12px; border-collapse: separate;" bgcolor="#0C1F1D">
+          <tr>
+            <td style="padding: 18px 12px 18px 18px;">
+              <div style="${font} font-size: 16px; line-height: 22px; font-weight: 700; color: #ffffff; word-break: break-word;">${escapeHtml(brandName)}</div>
+              <a href="${url}" style="${font} font-size: 13px; line-height: 20px; color: #4DBDB6; text-decoration: none; word-break: break-all;">${escapeHtml(new URL(loginUrl).host)}</a>
+            </td>
+            <td width="100" align="right" style="padding: 18px 18px 18px 0;">
+              <table border="0" cellpadding="0" cellspacing="0" role="presentation">
+                <tr>
+                  <td align="center" style="background-color: #017A72; border-radius: 8px;" bgcolor="#017A72">
+                    <a href="${escapeHtml(signInUrl)}" style="display: inline-block; padding: 10px 16px; ${font} font-size: 14px; line-height: 20px; font-weight: 700; color: #ffffff; text-decoration: none; white-space: nowrap;">Sign in</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // The logo must load from a public address, so there is no localhost default here
+  const siteUrl = (process.env.SPINDLY_APP_URL || 'https://spindly.app').replace(/\/$/, '');
+
+  return sendBrandedEmail(email, 'dashboard_links_email', { DASHBOARD_ROWS: rows, SITE_URL: siteUrl }, spindlyBrandId);
+};
+
 export const sendWristbandOrderStatusEmail = async (
   order: any,
   status: 'placed' | 'confirmed' | 'rejected' | 'shipped' | 'paid',
@@ -1270,7 +1320,7 @@ export const sendWristbandOrderStatusEmail = async (
     if (!brand) return;
 
     const brandLogoHtml = brand.logo_url
-      ? `<img src="${escapeHtml(brand.logo_url)}" alt="${escapeHtml(brand.brand_name)}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      ? `<img src="${escapeHtml(brand.logo_url)}" alt="${escapeHtml(brand.brand_name)}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
       : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${escapeHtml(brand.brand_name)}</div>`;
 
     const items = (order.items ?? []) as any[];
@@ -1420,7 +1470,7 @@ export const sendAddOnPaymentNotification = async (
       const receiptBrand = ownerBrand;
 
       const brandLogoHtml = receiptBrand.logo_url
-        ? `<img src="${escapeHtml(receiptBrand.logo_url)}" alt="${escapeHtml(receiptBrand.brand_name)}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+        ? `<img src="${escapeHtml(receiptBrand.logo_url)}" alt="${escapeHtml(receiptBrand.brand_name)}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
         : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${escapeHtml(receiptBrand.brand_name)}</div>`;
 
       const referenceRow = payment.reference_number
@@ -1756,7 +1806,7 @@ const buildSubscriptionEmailContext = async (brandId: number) => {
 
   const dashboardUrl = await getBrandFrontendUrl(brandId);
   const brandLogoHtml = senderBrand.logo_url
-    ? `<img src="${escapeHtml(senderBrand.logo_url)}" alt="${escapeHtml(senderBrand.brand_name)}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+    ? `<img src="${escapeHtml(senderBrand.logo_url)}" alt="${escapeHtml(senderBrand.brand_name)}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
     : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${escapeHtml(senderBrand.brand_name)}</div>`;
 
   return { senderBrand, ownBrand: brand, adminEmails, dashboardUrl, brandLogoHtml };
@@ -1979,13 +2029,36 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
   try {
     const brand = event.brand;
     const netAmount = totalPayment - platformFee;
-    const notificationTitle = `New ticket sold: ${event.title}`;
+    const isFree = totalPayment === 0;
+    const notificationTitle = isFree ? `New registration: ${event.title}` : `New ticket sold: ${event.title}`;
     const notificationBody = `${ticket.name} — ${ticketTypeName} x${ticket.number_of_entries}`;
     const ownerEventPath = `/campaigns/events/tickets?event=${event.id}`;
 
     const brandLogoHtml = brand?.logo_url
-      ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      ? `<img src="${brand.logo_url}" alt="${brand.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
       : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brand?.brand_name || 'Dashboard'}</div>`;
+
+    // Free registrations have no payment to report
+    const paymentSectionHtml = isFree ? '' : `
+      <table width="100%" border="0" cellspacing="0" cellpadding="0">
+        <tr>
+          <td style="border-bottom: 1px solid #e5e5e5; padding: 15px 0;"></td>
+        </tr>
+      </table>
+      <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 15px;">
+        <tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Payment</td>
+          <td class="detail-value" style="font-size: 15px; color: #333333; font-weight: 600; padding: 8px 0;">₱${totalPayment.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Platform Fee</td>
+          <td class="detail-value" style="font-size: 15px; color: #999999; padding: 8px 0;">-₱${platformFee.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0;">Amount You Receive</td>
+          <td class="detail-value" style="font-size: 15px; color: #333333; font-weight: 600; padding: 8px 0;">₱${netAmount.toFixed(2)}</td>
+        </tr>
+      </table>`;
 
     // ── Owning brand ──────────────────────────────────────────────────────────
 
@@ -2061,10 +2134,12 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
       TICKET_CODE: ticket.ticket_code,
       TICKET_TYPE: ticketTypeName,
       NUMBER_OF_ENTRIES: ticket.number_of_entries.toString(),
-      PAYMENT_AMOUNT: `₱${totalPayment.toFixed(2)}`,
-      PLATFORM_FEE: `₱${platformFee.toFixed(2)}`,
-      NET_AMOUNT: `₱${netAmount.toFixed(2)}`,
+      PAYMENT_SECTION: paymentSectionHtml,
       DASHBOARD_URL: ownerDashboardUrl || '',
+      IS_FREE: isFree ? 'true' : '',
+      HEADING: isFree ? 'New Registration' : 'New Ticket Order',
+      ORDER_NOUN: isFree ? 'registration' : 'order',
+      DETAILS_SUBJECT: isFree ? 'ticket' : 'ticket and payment',
     };
 
     // ── Send emails ───────────────────────────────────────────────────────────
@@ -2077,7 +2152,7 @@ export async function sendTicketAdminNotification(params: TicketAdminNotificatio
       if (collab.emails.length > 0 && collab.dashboardUrl) {
         const cb = collab.brand;
         const collabBrandLogoHtml = cb?.logo_url
-          ? `<img src="${cb.logo_url}" alt="${cb.brand_name}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+          ? `<img src="${cb.logo_url}" alt="${cb.brand_name}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
           : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${cb?.brand_name || 'Dashboard'}</div>`;
         await sendBrandedEmail(
           collab.emails,
@@ -2129,7 +2204,7 @@ async function getPublicWristbandBrand(): Promise<any | null> {
 
 function buildPublicWristbandBrandingVars(brand: any): Record<string, string> {
   const brandLogoHtml = brand.logo_url
-    ? `<img src="${escapeHtml(brand.logo_url)}" alt="${escapeHtml(brand.brand_name)}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+    ? `<img src="${escapeHtml(brand.logo_url)}" alt="${escapeHtml(brand.brand_name)}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
     : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${escapeHtml(brand.brand_name)}</div>`;
   return {
     BRAND_NAME: brand.brand_name,
@@ -2342,7 +2417,7 @@ export const sendOutOfStockNotification = async (params: {
     const brandName = (brand as any)?.brand_name || 'Dashboard';
     const brandColor = (brand as any)?.brand_color || '#333333';
     const brandLogoHtml = (brand as any)?.logo_url
-      ? `<img src="${(brand as any).logo_url}" alt="${brandName}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      ? `<img src="${(brand as any).logo_url}" alt="${brandName}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
       : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brandName}</div>`;
 
     let dashboardUrl = '';
@@ -2398,7 +2473,7 @@ export const sendWebhookErrorNotification = async (params: {
     const brandName = (brand as any)?.brand_name || 'Dashboard';
     const brandColor = (brand as any)?.brand_color || '#333333';
     const brandLogoHtml = (brand as any)?.logo_url
-      ? `<img src="${(brand as any).logo_url}" alt="${brandName}" style="max-width: 150px; max-height: 60px; height: auto;" />`
+      ? `<img src="${(brand as any).logo_url}" alt="${brandName}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
       : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brandName}</div>`;
 
     let dashboardUrl = '';

@@ -28,6 +28,7 @@ Multi-brand label management system. Components:
 3. **Dashboard** (`src_new/label-dashboard-web/`) — Angular frontend
 4. **Ticketing App** (`src_new/ticketing-app/`) — Angular 17 organizer portal (port 4201)
 5. **Spindly.app** (`src_new/spindly.app/`) — Angular marketing site
+6. **AI chat service** (`src_new/ai-chat-service/`) — Express wrapper around the Claude CLI; runs under PM2 on the API's server
 
 ## Project Aliases
 - **"spindly.app"** / **"Spindly"** → `src_new/spindly.app/` (never ticketing-app)
@@ -89,6 +90,9 @@ Domain-based brand detection via `BrandService.loadBrandByDomain()`. Brand hiera
 
 JWT, role-based (Admin, Artist, Team Member). `ArtistAccess` model for per-artist controls.
 
+### Brand access on `/brands/:brandId` routes
+Every authenticated `/:brandId` route needs a brand check as well as `requireAdmin`. Use `requireOwnBrand` (`middleware/auth.ts`) by default, or `requireOwnOrChildBrand` (`middleware/brandAccess.ts`) for things a parent label manages from its Sublabels page (feature toggles, fee settings, domain verification). Superadmins pass both. Payout and payment routes check access in their controllers.
+
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
 - `POST /auth/ticketing/login` — authenticates only users belonging to ticketing parent or its sub-brands
@@ -111,10 +115,12 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 12. **Worktree & PR Workflow**: For changes touching >2 files OR >~10 lines, create a git worktree: `git worktree add -b feature/<name> ../<repo-name>-<name>`, do work there, commit, `gh pr create`.
 13. **No Hardcoded Brand Names**: Never hardcode brand names as string literals/identifiers. Always use `brand.name`, `brand.slug`, or the Brand model. **Exception**: "Your Scene" is the fixed ticketing platform brand name — may be hardcoded in `ticketing-app/` and audience-related UI in `label-dashboard-web`.
 14. **Terms Review**: After new feature, consider whether terms need updating (new data collected, payment flows, third-party integrations, comms tools, liability changes). Open separate PR if gap exists.
-15. **Post-Merge Documentation**: After every PR merge, update this file under `## Feature Notes` with architectural decisions, gotchas, non-obvious details.
+15. **Post-Merge Documentation**: Add to `## Feature Notes` only when a PR leaves something a future agent would likely get wrong and couldn't easily see in the code (architectural decisions, gotchas). Skip it for simple changes such as links, copy or styling; most small PRs need no note. When a note is needed, commit it to the original feature branch before merging, or directly to `master` after. Never open a separate PR for it.
 16. **Product Sync Work**: Before any product sync change (new field, new platform, webhook, conflict checker), read **`PRODUCT_SYNC.md`** in full.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
-18. **AI Chat System Prompt**: Whenever a new API route or frontend page/view URL is added, also add it to the system prompt in `src_new/ai-chat-service/src/system-prompt.ts`. API endpoints go in the "Available API endpoints" list, and frontend routes go in the "Dashboard pages" list.
+18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
+19. **Notifications = push + email**: Whenever changing notification copy (title, subject, body), always update **both** in-app/push notifications (`createNotificationsForUsers`) **and** email subject/body (`sendBrandedEmail` switch + template). Never update one without checking the other.
+20. **AI Chat System Prompt**: Whenever a new API route or frontend page/view URL is added, also add it to the system prompt in `src_new/ai-chat-service/src/system-prompt.ts`. API endpoints go in the "Available API endpoints" list, and frontend routes go in the "Dashboard pages" list.
 
 ## Angular Frontend Reference
 
@@ -144,6 +150,15 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **`distinctUntilChanged` + `skip(1)` gotcha**: workspace wizard after welcome completes is triggered by explicit `setTimeout(() => maybeStartWorkspaceWizard(currentWorkspace), 1500)`, not a workspace change event.
 - **Tooltip flash**: `tooltipReady` flag + `visibility: hidden` on `.tooltip-hidden` suppresses until positioned. `slideIn` animation removed — conflicted with absolute positioning.
 
+### Spindly.app Sign-In — Find Your Dashboard + Google
+- spindly.app never takes passwords. It emails one-time sign-in links or signs in with Google, then hands over a one-time code to the dashboard's own `google-callback` page. Never put a JWT in a URL.
+- Google returns to the shared `/auth/dashboard/google/callback`, which checks `flow: 'spindly'` in the signed state. This avoids a second redirect URI in Google Cloud Console.
+- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. Organizer sub-brands go to `TICKETING_FRONTEND_URL/app`.
+- `find-dashboard` responds before looking anything up so it can't reveal accounts. Failures (such as a missing `SPINDLY_BRAND_ID`) only show in the API log.
+- Emailed links (`#link=`) must wait for a click before `email-link/use`, because mail scanners open links. `logEmailAttempt` strips the tokens, since admins can read the email log.
+- Pending sign-ins and emailed links are held in API memory, so they need a single API process.
+- spindly.app is zoneless: component state that changes after an HTTP call must be a signal or the page won't update.
+
 ### Release Splits — Admin Edit on Non-Draft (PR #93)
 - Edit icon in `release-view` calls `onEnableEditMode('credits')` on `release-submission` — no new form.
 - `onEnableEditMode()` takes optional `section: ReleaseSubmissionSection = 'info'`. Also calls `initAlbumCreditsFromRelease` to populate credits tab.
@@ -168,6 +183,18 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **Fix**: After per-product transaction block, always fill `track_stock`, `category_id`, `description`, `reference_id` from `loyItem` when `=== undefined`.
 - **Rule**: Any new Loyverse sync field must include a fallback-from-loyItem block or it will silently clear on every sync that doesn't touch it.
 
+### Merch Product Limit (PR #99)
+- New plan limit field `limit_merch_products` / `override_limit_merch_products`. Full architecture in **`PLAN_LIMITS.md`**.
+- `product.status` ENUM extended to `'active' | 'inactive' | 'archived'`. Archived products are excluded from count and default listing (`Op.ne: 'archived'`). There is no archive endpoint: `DELETE /products/:id` archives products that are locked or have earnings/expenses, and hard-deletes the rest. The UI only says "delete". Archiving is irreversible.
+- **Always archive via `archiveProduct()`** (`productUtils.ts`): it also turns off sync and clears the WooCommerce/Loyverse IDs, so webhooks and syncs cannot match a hidden product. SKU uniqueness ignores archived products (partial index, migration `20261223000001`) — SKU lookups must exclude them too.
+- **PostgreSQL ENUM migration gotcha**: `changeColumn` runs inside a transaction; `ALTER TYPE ... ADD VALUE` cannot. Use raw SQL with `{ transaction: false }`. See `migrations/20261222000002` (corrected) and `20261222000003`.
+- **Locked product pattern** (`productUtils.ts`): products beyond the limit are locked by newest-first order (id DESC) — newest products stay within the limit; oldest products beyond the limit are locked. Locked = read-only: all product write routes go through `requireEditableProduct` (403); deleting is allowed (escape hatch), as are expenses and turning channel sync off. Frontend: Locked badge in list, amber banner in detail/form, Edit and the Add Earning/Add Expense shortcuts hidden, Delete visible. The Sales page still accepts earnings and expenses for locked products, since they are financial records.
+- **Locked products elsewhere**: the merch dashboard hides them entirely (lists, latest sales, counts), but revenue totals still include their past sales. The artist "Linked Products" list and category/location product modal show a lock icon, using the `locked` flag from `getProducts` (admins only). Deleted products stay in the dashboard's Top Products (sales history) but are not clickable.
+- **Stock missed while locked** (`missedStock.ts`): BrandPlan/Plan `afterUpdate` hooks (registered in `app.ts`) and product deletes push it on unlock. Bulk `BrandPlan.update()` skips hooks: call `pushMissedStock(brandId)` yourself. A failed push keeps `stock_push_pending` and is retried hourly (`startMissedStockRetry`).
+- **`delete_from_channel`** on the sync settings endpoints fails (400/502, nothing saved) if the store listing could not be deleted. Never treat it as best-effort: archiving clears the channel ID, so the listing would be orphaned.
+- **Imports respect the limit**: WooCommerce/Loyverse imports stop when slots run out. Otherwise the new imports would lock the brand's older products. Every creation path calls `claimProductSlot()` in the same transaction as `Product.create`.
+- Limit shown in: usage meters (label-subscription), plan cards (label-subscription + upgrade-plan-modal + spindly.app landing).
+
 ### Event Recommendations (PR #97 + #98)
 - `venue_city` column on `event` table (migration `20261220000001`). Never sent by frontend — derived server-side by `parseCityFromAddress()` in `eventController.ts` (second-to-last comma segment, strips zip codes). Migration `20261221000001` backfills existing rows.
 - Recommendation logic: `src_new/label-dashboard-api/src/utils/eventRecommendations.ts` — same `venue_city` (case-insensitive), ≥2 overlapping tags, published, `listed_on_ticketing`, `ticketing_enabled`, not yet closed. Default limit: 2.
@@ -177,3 +204,50 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Ticketing app event page: up to 5 recommendations in poster-first grid (2→3→5 columns).
 - **Always use `[routerLink]="['/events', rec.id]"`** for recommendation links in ticketing-app. Do NOT mix `[href]` and `[routerLink]` on same element.
 - Timezone: `timeZone: 'Asia/Manila'` for all date formatting (consistent with `ticketEmailService.ts`).
+
+### Dependency Security Patches (PR #109)
+- **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
+- **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer (`tar.x()` returns a promise, not a stream) and needs Node 22. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.
+- `vite` and `http-proxy-middleware` are exact overrides in `label-dashboard-web` and `ticketing-app` because Angular 20 pins vulnerable versions. Remove them when upgrading Angular.
+- `beasties`, `semver@^7.0.0`, `terser`, `sockjs`, `ignore-walk`, `@tufjs/models`, `@npmcli/package-json` and `cacache` overrides patch what Angular 20/21 pins; remove them on Angular 22 (needs Node 22, deploys use 20). Keep `minimatch`/`glob` overrides nested under their parent: karma and tailwind need the old majors.
+- `deploy.sh` → `install_build_deps()` runs `npm ci` when a project's lockfile or `node_modules` changed since the last deploy install (marker: `node_modules/.deploy-lock-hash`). Stop local dev servers before deploying, since `npm ci` replaces `node_modules`.
+- `bestzip` 4 (jobs) declares Node >=22 but was verified on Node 20; expect an `EBADENGINE` warning there.
+
+### Campaigns Dashboard — Free Events + Active Stats (PR #107)
+- `getFreeEventIds()` in `dashboardController.ts` decides free-only: every active ticket type is ₱0 (all types if none are active) and no confirmed paid ticket. Events with no ticket types are **not** free. Don't use `event.ticket_price`: it is 0 when ticketing is handled elsewhere.
+- Called once per dashboard load for active, upcoming and event-sales IDs. The "last 5 events" query is duplicated in `getEventSalesData` and `getEventsDashboardData`; change both together or free events get labelled as paid in the charts.
+- Active = published, and either `close_time` is ahead or the event (or any `event_day`) is today or later. Shares `isTodayOrLater` with the upcoming events list. `close_time` is null for "Close at event start" events, so never rely on it alone.
+- **Sequelize gotcha**: spreading two objects that both have `[Op.or]` into one `where` silently drops the first. Combine them under `[Op.and]`.
+- "Today" uses the API server's clock, not Manila time.
+
+### Deploy — Lambda Jobs Skipped Without AWS (PR #113)
+- Only `label-dashboard-jobs` needs the AWS CLI. In `deploy.yml` the AWS setup step has `continue-on-error`; if it fails, the run warns and passes `--skip-lambda` to `deploy.sh`.
+- Such a run is still **green** while the Lambda jobs keep their old code. Check for the "Lambda jobs skipped" warning when a release changes both the API and a job.
+- Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
+
+### Deploy — Server Path Validation (PR #114)
+- `deploy.sh` uses the `*_DEPLOY_PATH` values unquoted in remote `rm -rf` commands. `validate_deploy_path()` rejects spaces, quotes, wildcards, `/` and `..` before anything is built or sent. The function lives in `deploy-common.sh`, shared with each project's own `deploy.sh`. Pass any new deploy path to `require_valid_deploy_paths` in both the root and project scripts.
+- It can't detect a valid path to the wrong folder. "Creating directory" in the log for an existing site means its path is wrong.
+
+### Deploy — Build Failures Reported (PR #115)
+- `deploy.sh` and `label-dashboard-jobs/deploy.sh` run under `set -e`, so `cmd; CODE=$?` never reaches `CODE=$?` when `cmd` fails: the script exits with no message. Use `if cmd; then` or `cmd || CODE=$?`, including for `wait "$pid"` and `x=$(... | grep ...)`.
+- A failed build is named immediately, but the script waits for the other builds before exiting so none are left running. Failed logs are printed last.
+- In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
+
+### Deploy — Selecting Projects
+- `deploy.yml` runs the root `deploy.sh` only when every project is ticked (the AI chat service may be left out). Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
+- Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+
+### AI Chat Service — Press Releases
+- Press release drafts go API → `generateAiText()` (`utils/aiService.ts`) → `POST /generate` on `ai-chat-service`, which runs the Claude CLI. Song summaries and pitch recommendations still use Groq.
+- `AI_SERVICE_SECRET` must match in both `.env` files. Neither `.env` is deployed; create them on the server by hand. The server also needs the Claude CLI installed and logged in (or `ANTHROPIC_API_KEY`).
+- Keep `/generate` without tools: its prompt contains user-entered text.
+- `/chat` gives Claude an unrestricted Bash tool, so anyone who can use it can effectively run commands on the server. It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both `ai-chat-service/src/index.ts` (enforced) and `ai-chat.service.ts` (hides the UI). Don't widen it until the Bash tool is replaced.
+- The chat's rules are in `ai-chat-service/chat-workspace/CLAUDE.md`. The service reads it at startup and adds it to the system prompt, because Claude mostly ignored it when it was only auto-loaded; restart after editing. It is in its own folder so it doesn't apply to Claude Code sessions working on the service. Press releases don't use it.
+- The service listens on 127.0.0.1. Browsers reach `/chat` through a proxy (`deploy/nginx-ai-chat.conf`), which must not forward `/generate`.
+- The root `deploy.sh` builds the service, then calls its own `deploy.sh`, so its server steps live only there. It runs after the sites are live so a failure can't leave them in maintenance mode.
+
+### Superadmin — User IDs, Not Email
+- Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
+- If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.
+- `ADMIN_EMAIL` is only the recipient for system alerts.

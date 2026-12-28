@@ -80,7 +80,24 @@
   "overrides": {
     "adm-zip": "^0.6.1",
     "unzipper": "^0.12.5",
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "readdir-glob": "^4.0.1",
+    "@tensorflow/tfjs-node": {
+      "tar": "^7.5.24"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^7.5.24"
+    },
+    "uuid": "^11.1.1",
+    "js-beautify": {
+      "glob": "^14.0.6"
+    },
+    "editorconfig": {
+      "minimatch": "^11.0.8"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.8"
+    }
   },
   "optionalDependencies": {
     "@tensorflow/tfjs-node": "^4.22.0"

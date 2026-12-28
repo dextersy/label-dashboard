@@ -15,6 +15,7 @@ import { OnboardingComponent } from './components/onboarding/onboarding.componen
 import { AiChatComponent } from './components/ai-chat/ai-chat.component';
 import { UpgradePlanModalComponent } from './components/shared/upgrade-plan-modal/upgrade-plan-modal.component';
 import { VinylSpinnerComponent } from './components/shared/vinyl-spinner/vinyl-spinner.component';
+import { AiChatService } from './services/ai-chat.service';
 import { BrandService } from './services/brand.service';
 import { AuthService } from './services/auth.service';
 import { AdminService, SublabelCompletionEvent } from './services/admin.service';
@@ -43,7 +44,8 @@ export class AppComponent implements OnInit, OnDestroy {
   constructor(
     private router: Router,
     private brandService: BrandService,
-    public authService: AuthService,
+    private authService: AuthService,
+    public aiChatService: AiChatService,
     private adminService: AdminService,
     private notificationService: NotificationService,
     private sidebarService: SidebarService,
@@ -58,16 +60,6 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    // Handle auth_token from unified login redirect (spindly.app SSO handoff).
-    // Must run before Angular routing so the token isn't lost when '' redirects to /login.
-    const urlParams = new URLSearchParams(window.location.search);
-    const ssoToken = urlParams.get('auth_token');
-    if (ssoToken) {
-      localStorage.setItem('auth_token', ssoToken);
-      // Remove token from URL immediately to keep it out of browser history
-      history.replaceState({}, '', window.location.pathname);
-    }
-
     // Initialize brand information before anything else
     this.brandService.loadBrandByDomain().subscribe({
       next: (brandSettings) => {

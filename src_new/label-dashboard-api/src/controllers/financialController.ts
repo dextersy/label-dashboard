@@ -707,7 +707,7 @@ const loadReleasesForAdmin = async (brandId: number) => {
     Release.findAll({ where: { brand_id: brandId } }),
     Brand.findAll({ where: { parent_brand: brandId } }),
     getLockedArtistIds(brandId),
-    Product.findAll({ where: { brand_id: brandId }, attributes: ['id', 'name', 'sku'] }),
+    Product.findAll({ where: { brand_id: brandId }, attributes: ['id', 'name', 'sku', 'status'] }),
   ]);
 
   const childBrandById: Map<number, any> = new Map();
@@ -855,8 +855,12 @@ const buildProductIndex = (products: any[]): ProductIndex => {
   const byNormName = new Map<string, any>();
   const indexedProducts: any[] = [];
 
+  // A deleted (archived) product may share its SKU or name with a live one — live products win.
+  products = [...products].sort((a, b) => Number(a.status === 'archived') - Number(b.status === 'archived'));
+
   for (const product of products) {
-    if (product.sku) bySku.set(product.sku.toLowerCase().trim(), product);
+    const sku = product.sku?.toLowerCase().trim();
+    if (sku && !bySku.has(sku)) bySku.set(sku, product);
     const norm = normalizeForBM25(product.name || '');
     if (!byNormName.has(norm)) byNormName.set(norm, product);
   }
@@ -1498,7 +1502,7 @@ export const getEarnings = async (req: AuthRequest, res: Response) => {
     const pageSize = parseInt(limit as string);
     const offset = (pageNum - 1) * pageSize;
 
-    // Scope earnings by brand, and for non-admin users also by artist access
+    // Brand scope: admin-only endpoint, scope to brand's releases and products
     const brandId = req.user.brand_id;
     const [brandReleaseIds, brandProductIds] = await Promise.all([
       Release.findAll({ where: { brand_id: brandId }, attributes: ['id'], raw: true }).then((rows: any[]) => rows.map((r: any) => r.id)),
@@ -1506,8 +1510,8 @@ export const getEarnings = async (req: AuthRequest, res: Response) => {
     ]);
 
     const brandScope: any[] = [];
-    if (allowedReleaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: allowedReleaseIds } });
-    if (allowedProductIds.length > 0) brandScope.push({ product_id: { [Op.in]: allowedProductIds } });
+    if (brandReleaseIds.length > 0) brandScope.push({ release_id: { [Op.in]: brandReleaseIds } });
+    if (brandProductIds.length > 0) brandScope.push({ product_id: { [Op.in]: brandProductIds } });
 
     if (brandScope.length === 0) {
       return res.json({ earnings: [], pagination: { current_page: 1, total_pages: 0, total_count: 0, per_page: pageSize, has_next: false, has_prev: false } });

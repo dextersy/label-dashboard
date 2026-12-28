@@ -52,6 +52,6 @@
   <!-- Onboarding overlay - shown for first-time users -->
   <app-onboarding></app-onboarding>
 
-  <!-- AI Chat assistant - floating widget (only for authenticated users) -->
-  <app-ai-chat *ngIf="authService.isLoggedIn()"></app-ai-chat>
+  <!-- AI Chat assistant - floating widget (temporary toggle: see AiChatService.isEnabled) -->
+  <app-ai-chat *ngIf="aiChatService.isEnabled"></app-ai-chat>
 </div>
