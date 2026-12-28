@@ -3,7 +3,8 @@ import path from 'path';
 
 // The chat's rules and the pages it knows about. Read at startup so the service won't run without them,
 // and put in the system prompt because Claude gives a CLAUDE.md it finds by itself much less weight.
-const CHAT_GUIDE = fs.readFileSync(path.join(process.cwd(), 'chat-workspace', 'CLAUDE.md'), 'utf8');
+const CHAT_GUIDE = fs.readFileSync(path.join(process.cwd(), 'chat-workspace', 'CLAUDE.md'), 'utf8')
+  .replace(/\r\n/g, '\n'); // Git on Windows may add \r, which PAGE_LINE wouldn't match
 
 export interface UserContext {
   id: number;
@@ -23,6 +24,8 @@ const PAGES: Page[] = CHAT_GUIDE.split('\n').flatMap(line => {
   const match = line.match(PAGE_LINE);
   return match ? [{ path: match[1], description: match[2], access: match[3] }] : [];
 });
+// Without pages, every link would be dropped without an explanation
+if (!PAGES.length) throw new Error('No pages found in chat-workspace/CLAUDE.md');
 
 function accessOf(user: UserContext): string[] {
   const access: string[] = [];
