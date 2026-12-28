@@ -34,6 +34,7 @@ import {
   documentUpload
 } from '../controllers/artistController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
+import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
 
 const router = Router();
 
@@ -44,7 +45,7 @@ router.use(authenticateToken);
 router.get('/', getArtists);
 router.get('/:id', getArtist);
 router.post('/', requireAdmin, upload.single('profile_photo'), createArtist);
-router.put('/:id', upload.single('profile_photo'), updateArtist);
+router.put('/:id', answerUploadSpaceCheck, upload.single('profile_photo'), updateArtist);
 router.delete('/:id', requireAdmin, deleteArtist);
 
 // Artist management operations
@@ -61,7 +62,7 @@ router.put('/:id/payment-methods/:paymentMethodId/set-default', setDefaultPaymen
 
 // Photo gallery operations
 router.get('/:id/photos', getArtistPhotos);
-router.post('/:id/photos', upload.array('photos', 50), uploadArtistPhotos);
+router.post('/:id/photos', answerUploadSpaceCheck, upload.array('photos', 50), uploadArtistPhotos);
 router.put('/:id/photos/reorder', reorderArtistPhotos);
 router.put('/:id/photos/:photoId/caption', updatePhotoCaption);
 router.patch('/:id/photos/:photoId/exclude-from-epk', togglePhotoExcludeFromEPK);
@@ -80,7 +81,7 @@ router.delete('/:id/team/:memberId', removeTeamMember);
 
 // Document operations
 router.get('/:id/documents', getArtistDocuments);
-router.post('/:id/documents', documentUpload.single('document'), uploadArtistDocument);
+router.post('/:id/documents', answerUploadSpaceCheck, documentUpload.single('document'), uploadArtistDocument);
 router.delete('/:id/documents/:documentId', deleteArtistDocument);
 
 // EPK operations

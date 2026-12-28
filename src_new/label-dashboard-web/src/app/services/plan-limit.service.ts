@@ -1,8 +1,10 @@
 import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, firstValueFrom, Subject, switchMap, startWith, shareReplay } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { SubscriptionService } from './subscription.service';
 import { AuthService } from './auth.service';
+import { NotificationService } from './notification.service';
 
 export interface UpgradeModalContext {
   limit_type: string;
@@ -37,6 +39,8 @@ export class PlanLimitService {
   constructor(
     private subscriptionService: SubscriptionService,
     private authService: AuthService,
+    private http: HttpClient,
+    private notificationService: NotificationService,
   ) {}
 
   /** Triggers a fresh fetch of storage usage, updating all subscribers of storageInfo$. */
@@ -50,10 +54,11 @@ export class PlanLimitService {
   }
 
   /**
-   * Checks if adding fileSizeBytes would exceed the storage quota.
-   * Returns 'ok', 'blocked_admin', or 'blocked_nonadmin'.
+   * Checks if adding fileSizeBytes would exceed the storage quota, when an admin picks a file.
+   * Only admins can load usage, so for others this is always 'ok' and uploadIfSpace() checks instead.
    */
-  async checkStorageLimit(fileSizeBytes: number): Promise<'ok' | 'blocked_admin' | 'blocked_nonadmin'> {
+  async checkStorageLimit(fileSizeBytes: number): Promise<'ok' | 'blocked_admin'> {
+    if (!this.authService.isAdmin()) return 'ok';
     try {
       const data = await firstValueFrom(this.subscriptionService.getUsage());
       const limitGb = data.limits?.limit_storage_gb ?? null;
@@ -61,10 +66,23 @@ export class PlanLimitService {
       const limitBytes = Math.round(limitGb * 1024 * 1024 * 1024);
       const usedBytes = data.usage.storage_used_bytes ?? 0;
       if (usedBytes + fileSizeBytes <= limitBytes) return 'ok';
-      return this.authService.isAdmin() ? 'blocked_admin' : 'blocked_nonadmin';
+      return 'blocked_admin';
     } catch {
       return 'ok'; // Fail open to avoid blocking uploads on errors
     }
+  }
+
+  /**
+   * Asks the upload endpoint whether the files in formData fit, and only subscribes to `upload` if so.
+   * Otherwise it fails with the endpoint's error (402 when storage is full) and sends no file.
+   * The endpoint needs `answerUploadSpaceCheck` in the API, or it would treat the check as a real request.
+   */
+  uploadIfSpace<T>(method: 'POST' | 'PUT', url: string, formData: FormData, upload: Observable<T>): Observable<T> {
+    let bytes = 0;
+    formData.forEach(value => { if (value instanceof File) bytes += value.size; });
+    if (bytes === 0 || this.authService.isAdmin()) return upload; // admins are checked when picking a file
+
+    return this.http.request(method, url, { params: { check_size: bytes } }).pipe(switchMap(() => upload));
   }
 
   /**
@@ -143,17 +161,20 @@ export class PlanLimitService {
   }
 
   /**
-   * Checks an HTTP error and opens the upgrade modal if it's a plan limit error.
+   * Handles a plan limit error: opens the upgrade modal for admins, and tells others to contact their label.
    * Returns true if the error was a limit error (so callers can skip generic error handling).
    */
   handleLimitError(error: any): boolean {
-    if (error?.status === 402 && error?.error?.error === 'LIMIT_REACHED' && this.authService.isAdmin()) {
-      this.showUpgradeModal({
-        limit_type: error.error.limit_type,
-      });
-      return true;
+    if (error?.status !== 402 || error?.error?.error !== 'LIMIT_REACHED') return false;
+
+    if (this.authService.isAdmin()) {
+      this.showUpgradeModal({ limit_type: error.error.limit_type });
+    } else {
+      this.notificationService.showError(error.error.limit_type === 'storage'
+        ? 'Not enough storage. Contact your label representative for support.'
+        : 'Your label has reached its plan limit. Contact your label representative for support.');
     }
-    return false;
+    return true;
   }
 
   closeModal(): void {

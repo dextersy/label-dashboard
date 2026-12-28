@@ -60,7 +60,10 @@ if (limits.limit_X !== null) {
 
 ### `getUsage` endpoint
 `GET /subscription/usage` — returns `{ usage: { artists, releases, press_campaigns, sync_pitches, storage_bytes, admin_users, merch_products } }`.
-Add new fields here for the frontend usage meters.
+Add new fields here for the frontend usage meters. Admin-only, as are plans, invoices and payments.
+
+### Storage checks for non-admins
+Non-admins can't load usage. Before sending a file, the dashboard calls the same upload URL with `?check_size=<bytes>` and no file, and only uploads if it gets a 204. A new upload endpoint that non-admins can use needs both halves: `answerUploadSpaceCheck` before multer in the route, and `planLimitService.uploadIfSpace()` in the dashboard. Without the first, the check runs as a real request with no data. The controller must still check the actual file size.
 
 ---
 
