@@ -27,6 +27,9 @@ app.use(express.json({ limit: '1mb' }));
 // with the same check in ai-chat.service.ts.
 const AI_CHAT_BRAND_ID = 1;
 
+// Claude runs here so it reads chat-workspace/CLAUDE.md (its rules)
+const CHAT_WORKSPACE = path.join(process.cwd(), 'chat-workspace');
+
 // ─── Session storage ───
 // Each session stores the Claude CLI session ID for --resume.
 // Context is retained across messages via Claude's built-in session resume.
@@ -185,7 +188,7 @@ app.post('/chat', async (req, res) => {
       name: 'xterm-256color',
       cols: 32000,
       rows: 50,
-      cwd: process.cwd(),
+      cwd: CHAT_WORKSPACE,
       env: cleanEnv
     });
   } catch (err: any) {

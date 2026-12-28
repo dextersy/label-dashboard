@@ -242,6 +242,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `AI_SERVICE_SECRET` must match in both `.env` files. Neither `.env` is deployed; create them on the server by hand. The server also needs the Claude CLI installed and logged in (or `ANTHROPIC_API_KEY`).
 - Keep `/generate` without tools: its prompt contains user-entered text.
 - `/chat` gives Claude an unrestricted Bash tool, so anyone who can use it can effectively run commands on the server. It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both `ai-chat-service/src/index.ts` (enforced) and `ai-chat.service.ts` (hides the UI). Don't widen it until the Bash tool is replaced.
+- The chat's rules are in `ai-chat-service/chat-workspace/CLAUDE.md` and `src/system-prompt.ts`; change both together. The file is in its own folder so it doesn't apply to Claude Code sessions working on the service. Press releases don't read it.
 - The service listens on 127.0.0.1. Browsers reach `/chat` through a proxy (`deploy/nginx-ai-chat.conf`), which must not forward `/generate`.
 - The root `deploy.sh` builds the service, then calls its own `deploy.sh`, so its server steps live only there. It runs after the sites are live so a failure can't leave them in maintenance mode.
 

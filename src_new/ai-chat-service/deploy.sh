@@ -189,9 +189,9 @@ end_phase "Prepare: Clean server"
 
 # Upload package.json for npm install
 start_phase
-print_status "Uploading package files..."
+print_status "Uploading package files and chat rules..."
 cd "$SCRIPT_DIR"
-tar czf - package.json package-lock.json | \
+tar czf - package.json package-lock.json chat-workspace | \
     ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no \
         "$SFTP_USER@$PRODUCTION_HOST" "cd $AI_CHAT_DEPLOY_PATH && tar xzf -"
 
