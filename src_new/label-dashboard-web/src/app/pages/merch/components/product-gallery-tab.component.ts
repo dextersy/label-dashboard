@@ -22,6 +22,7 @@ import { Subscription } from 'rxjs';
 })
 export class ProductGalleryTabComponent implements OnInit, OnDestroy {
   @Input() initialImages: ProductImage[] | null = null;
+  @Input() locked = false;
   @Output() imagesChanged = new EventEmitter<ProductImage[]>();
 
   productId: number | null = null;

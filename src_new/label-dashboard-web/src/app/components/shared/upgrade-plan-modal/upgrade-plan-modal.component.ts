@@ -72,7 +72,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
   }
 
   limitLabel(value: number | null): string {
-    return value === null ? 'Unlimited' : value.toLocaleString();
+    return value === null ? '∞' : value.toLocaleString();
   }
 
   get limitMessage(): string {
@@ -84,6 +84,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
       press_campaigns: 'press campaign this month',
       sync_pitches: 'sync licensing pitch this month',
       storage: 'file',
+      merch_products: 'merch product',
     };
     return map[this.context.limit_type] ?? this.context.limit_type;
   }
@@ -97,6 +98,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
       press_campaigns: 'wait until next month or upgrade your plan',
       sync_pitches: 'wait until next month or upgrade your plan',
       storage: 'delete unused files to free up space, or upgrade your plan for more storage',
+      merch_products: 'delete an existing product to free up a slot',
     };
     return map[this.context.limit_type] ?? 'free up a slot';
   }
