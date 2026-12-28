@@ -50,7 +50,7 @@ setInterval(() => {
 
 // ─── Fetch user context ───
 
-async function fetchUserContext(token: string): Promise<{ id: number; brandId: number; name: string; isAdmin: boolean; brandName: string } | null> {
+async function fetchUserContext(token: string): Promise<{ id: number; brandId: number; name: string; isAdmin: boolean; isSuperadmin: boolean; hasEventAccess: boolean; brandName: string } | null> {
   return new Promise((resolve) => {
     const url = new URL(`${API_BASE_URL}/auth/me`);
     const client = url.protocol === 'https:' ? require('https') : http;
@@ -70,6 +70,8 @@ async function fetchUserContext(token: string): Promise<{ id: number; brandId: n
               brandId: parsed.user.brand_id,
               name: `${parsed.user.first_name || ''} ${parsed.user.last_name || ''}`.trim() || parsed.user.username,
               isAdmin: parsed.user.is_admin || false,
+              isSuperadmin: parsed.user.is_superadmin || false,
+              hasEventAccess: (parsed.user.event_access || []).length > 0,
               brandName: parsed.brandName || 'Label Dashboard'
             });
           } else {

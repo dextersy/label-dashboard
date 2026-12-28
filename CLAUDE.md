@@ -120,7 +120,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
 19. **Notifications = push + email**: Whenever changing notification copy (title, subject, body), always update **both** in-app/push notifications (`createNotificationsForUsers`) **and** email subject/body (`sendBrandedEmail` switch + template). Never update one without checking the other.
-20. **AI Chat System Prompt**: Whenever a new API route or frontend page/view URL is added, also add it to the system prompt in `src_new/ai-chat-service/src/system-prompt.ts`. API endpoints go in the "Available API endpoints" list, and frontend routes go in the "Dashboard pages" list.
+20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access changed, update `src_new/ai-chat-service/chat-workspace/CLAUDE.md` in the same PR. Pages go under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access; endpoints go under "API endpoints". The chat only links to pages on that list.
 
 ## Angular Frontend Reference
 
@@ -243,7 +243,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `AI_SERVICE_SECRET` must match in both `.env` files. Neither `.env` is deployed; create them on the server by hand. The server also needs the Claude CLI installed and logged in (or `ANTHROPIC_API_KEY`).
 - Keep `/generate` without tools: its prompt contains user-entered text.
 - `/chat` gives Claude an unrestricted Bash tool, so anyone who can use it can effectively run commands on the server. It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both `ai-chat-service/src/index.ts` (enforced) and `ai-chat.service.ts` (hides the UI). Don't widen it until the Bash tool is replaced.
-- The chat's rules are in `ai-chat-service/chat-workspace/CLAUDE.md`. The service reads it at startup and adds it to the system prompt, because Claude mostly ignored it when it was only auto-loaded; restart after editing. It is in its own folder so it doesn't apply to Claude Code sessions working on the service. Press releases don't use it.
+- The chat's rules, page list and API endpoints are in `ai-chat-service/chat-workspace/CLAUDE.md`. The service reads it at startup and adds it to the system prompt, because Claude mostly ignored it when it was only auto-loaded; restart after editing. It is in its own folder so it doesn't apply to Claude Code sessions working on the service. Press releases don't use it.
 - The service listens on 127.0.0.1. Browsers reach `/chat` through a proxy (`deploy/nginx-ai-chat.conf`), which must not forward `/generate`.
 - The root `deploy.sh` builds the service, then calls its own `deploy.sh`, so its server steps live only there. It runs after the sites are live so a failure can't leave them in maintenance mode.
 
