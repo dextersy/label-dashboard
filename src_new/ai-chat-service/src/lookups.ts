@@ -10,6 +10,8 @@ type Params = Record<string, string>;
 
 export interface Lookup {
   usage: string;
+  /** What the chat shows while it looks this up, after "Checking" */
+  label?: string;
   path: RegExp;
   /** Query parameters Claude may use. Dates and flags are checked in parseLookup(). */
   params?: string[];
@@ -144,6 +146,7 @@ const eventSummary = (e: Data): Data => ({
 const CHAT_LOOKUPS: Lookup[] = [
   {
     usage: 'artists?search=: artists with their IDs',
+    label: 'artists',
     path: /^artists$/,
     params: ['search'],
     request: () => 'artists',
@@ -151,21 +154,25 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'artists/<id>: profile, bio and social handles',
+    label: 'the artist\'s profile',
     path: /^artists\/(\d+)$/,
     select: ({ artist }) => pick(artist, ['id', 'name', 'status', 'bio', 'band_members', 'website_page_url', 'instagram_handle', 'facebook_handle', 'twitter_handle', 'tiktok_handle', 'youtube_channel']),
   },
   {
     usage: 'artists/<id>/releases: an artist\'s releases with total earnings and royalties each',
+    label: 'the artist\'s releases',
     path: /^artists\/(\d+)\/releases$/,
     select: ({ releases }) => list(releases || [], r => pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status', 'total_earnings', 'total_royalties', 'recuperable_expense_balance'])),
   },
   {
     usage: 'artists/<id>/balance: total royalties, total paid out, current balance and payout threshold',
+    label: 'balance',
     path: /^artists\/(\d+)\/balance$/,
     select: body => pick(body, ['artist_id', 'artist_name', 'total_royalties', 'total_payments', 'current_balance', 'payout_point', 'ready_for_payout']),
   },
   {
     usage: 'artists/<id>/earnings?start_date=&end_date=: totals by type, month and release or product, and the latest entries',
+    label: 'earnings',
     path: /^artists\/(\d+)\/earnings$/,
     params: ['start_date', 'end_date'],
     request: (params, id) => `financial/artists/${id}/earnings?limit=${MAX_ROWS}${dateRange(params)}`,
@@ -180,6 +187,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'artists/<id>/royalties?start_date=&end_date=: totals by month and release or product, and the latest entries',
+    label: 'royalties',
     path: /^artists\/(\d+)\/royalties$/,
     params: ['start_date', 'end_date'],
     request: (params, id) => `financial/royalties?artist_id=${id}&limit=${MAX_ROWS}${dateRange(params)}`,
@@ -193,6 +201,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'artists/<id>/payments?start_date=&end_date=: payouts and advances to an artist',
+    label: 'payments',
     path: /^artists\/(\d+)\/payments$/,
     params: ['start_date', 'end_date'],
     request: (_params, id) => `financial/payments?artist_id=${id}`,
@@ -206,11 +215,13 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'artists/<id>/team: team members and invites',
+    label: 'the team',
     path: /^artists\/(\d+)\/team$/,
     select: ({ teamMembers }) => list(teamMembers || [], t => pick(t, ['name', 'status'])),
   },
   {
     usage: 'releases?search=&status=: releases by title, artist or catalog number, newest first. status is Draft, For Submission, Pending, Live or Taken Down',
+    label: 'releases',
     path: /^releases$/,
     params: ['search', 'status'],
     request: () => 'releases',
@@ -223,6 +234,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'releases/<id>: details, artists, tracks and streaming links',
+    label: 'release details',
     path: /^releases\/(\d+)$/,
     select: ({ release }) => ({
       ...pick(release, ['id', 'title', 'catalog_no', 'UPC', 'release_date', 'status', 'description', 'spotify_link', 'apple_music_link', 'youtube_link']),
@@ -235,11 +247,13 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'releases/<id>/earnings: a release\'s total earnings, by type and month',
+    label: 'release earnings',
     path: /^releases\/(\d+)\/earnings$/,
     select: body => ({ title: body.release_title, ...totals(body.earnings || [], { by_type: r => r.type, by_month: month }) }),
   },
   {
     usage: 'events?search=&when=: events with their IDs. when is upcoming or past',
+    label: 'events',
     path: /^events$/,
     params: ['search', 'when'],
     request: () => 'events',
@@ -253,6 +267,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'events/<id>: details, and tickets sold, pending and remaining per ticket type',
+    label: 'event details',
     path: /^events\/(\d+)$/,
     select: ({ event }) => ({
       ...eventSummary(event || {}), ...pick(event, ['venue_address', 'description', 'external_ticket_link', 'ticketing_enabled']),
@@ -263,6 +278,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'events/<id>/sales: tickets sold, checked in, and revenue before and after fees',
+    label: 'ticket sales',
     path: /^events\/(\d+)\/sales$/,
     request: (_params, id) => `events/ticket-summary?event_id=${id}`,
     select: ({ summary }) => ({
@@ -272,6 +288,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'products?search=: merch products with prices',
+    label: 'products',
     path: /^products$/,
     params: ['search'],
     request: ({ search }) => `products?limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`,
@@ -279,6 +296,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'products/dashboard: merch sales totals, best sellers, latest sales and products out of stock',
+    label: 'merch sales',
     path: /^products\/dashboard$/,
     select: body => ({
       ...pick(body.summary, ['total_products', 'active_products', 'total_earnings', 'earnings_last_30_days', 'out_of_stock_count', 'total_inventory_units']),
@@ -290,17 +308,20 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'products/<id>/sales: one product\'s total earnings, by month',
+    label: 'product sales',
     path: /^products\/(\d+)\/sales$/,
     request: (_params, id) => `products/${id}/earnings`,
     select: body => totals(body.earnings || [], { by_month: month }),
   },
   {
     usage: 'notifications: the user\'s latest notifications',
+    label: 'notifications',
     path: /^notifications$/,
     select: ({ notifications, unread_count }) => ({ unread_count, ...list((notifications || []).slice(0, 15), n => pick(n, ['title', 'message', 'is_read', 'createdAt'])) }),
   },
   {
     usage: 'label/earnings?start_date=&end_date=: the whole label\'s earnings by type (admins)',
+    label: 'label earnings',
     path: /^label\/earnings$/,
     params: ['start_date', 'end_date'],
     request: params => `financial/admin/earnings-summary?${reportRange(params)}`,
@@ -311,6 +332,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'label/top-releases?start_date=&end_date=: the highest earning releases',
+    label: 'top releases',
     path: /^label\/top-releases$/,
     params: ['start_date', 'end_date'],
     request: ({ start_date, end_date }) => `dashboard/top-earning-releases?limit=20${start_date ? `&startDate=${start_date}` : ''}${end_date ? `&endDate=${end_date}` : ''}`,
@@ -318,6 +340,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'label/payments-royalties?start_date=&end_date=: payouts and royalties per artist, and overall (admins)',
+    label: 'payments and royalties',
     path: /^label\/payments-royalties$/,
     params: ['start_date', 'end_date'],
     request: params => `financial/admin/payments-royalties-summary?${reportRange(params)}`,
@@ -328,6 +351,7 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'label/balances: every artist\'s balance, and who is ready for payment (admins)',
+    label: 'artist balances',
     path: /^label\/balances$/,
     request: () => 'financial/admin/balance-summary?limit=200',
     select: body => ({
@@ -337,12 +361,14 @@ const CHAT_LOOKUPS: Lookup[] = [
   },
   {
     usage: 'label/wallet: the label\'s wallet balance for payouts (admins)',
+    label: 'the wallet balance',
     path: /^label\/wallet$/,
     request: () => 'financial/wallet/balance',
     select: body => pick(body, ['balance']),
   },
   {
     usage: 'fundraisers: fundraisers with the amount raised and number of donations (admins)',
+    label: 'fundraisers',
     path: /^fundraisers$/,
     select: ({ fundraisers }) => list(fundraisers || [], f => pick(f, ['id', 'title', 'status', 'totalRaised', 'donationCount'])),
   },
@@ -373,4 +399,14 @@ export function parseLookup(lookups: Lookup[], input: string): { lookup: Lookup;
     return { lookup, params, apiPath: lookup.request ? lookup.request(params, match[1]) : path };
   }
   return null;
+}
+
+/** Tells the user what Claude is looking up, e.g. "Checking earnings and balance" */
+export function describeLookups(paths: string[]): string {
+  const found = paths.map(path => parseLookup(CHAT_LOOKUPS, path)).filter(f => f !== null);
+  const searches = [...new Set(found.map(f => f.params.search).filter(Boolean))];
+  if (searches.length === 1) return `Searching for "${searches[0]}"`;
+  const labels = [...new Set(found.map(f => f.lookup.label))];
+  if (!labels.length || labels.length > 3) return 'Checking your data';
+  return `Checking ${labels.join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
 }

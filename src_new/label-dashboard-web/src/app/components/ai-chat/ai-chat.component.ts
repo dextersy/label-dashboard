@@ -59,6 +59,11 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     return this.viewMode === 'fullscreen';
   }
 
+  /** Whether to show what the assistant is doing: before the reply starts, and when it looks something up halfway */
+  isWorking(msg: ChatMessage): boolean {
+    return this.isStreaming && msg === this.messages[this.messages.length - 1] && msg.role === 'assistant' && (!msg.content || !!msg.status);
+  }
+
   /** Returns plain HTML so [innerHTML] sanitizes it: replies can quote user-entered data */
   renderMarkdown(content: string): string {
     return markdown.parse(content) as string;

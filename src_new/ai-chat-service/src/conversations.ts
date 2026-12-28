@@ -4,6 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { claudeEnv, killClaude, lookupArgs, spawnClaude } from './claude-cli';
+import { describeLookups } from './lookups';
 import { buildSystemPrompt, canOpenPage, UserContext } from './system-prompt';
 
 /**
@@ -15,6 +16,7 @@ const MAX_OPEN = 4;
 const CLOSE_AFTER_MS = 5 * 60 * 1000;
 const FORGET_AFTER_MS = 2 * 60 * 60 * 1000;
 const TURN_TIMEOUT_MS = 90 * 1000;
+const STILL_WORKING_MS = 8 * 1000;
 
 // Its own folder, so its session files are kept apart from any other use of Claude on this machine
 const WORK_DIR = path.join(fs.realpathSync(os.tmpdir()), 'spindly-ai-chat');
@@ -23,8 +25,7 @@ const SESSION_DIR = path.join(
 );
 
 export type ChatEvent =
-  | { type: 'text' | 'error'; content: string }
-  | { type: 'status' }
+  | { type: 'text' | 'error' | 'status'; content: string }
   | { type: 'navigate'; path: string };
 
 interface Turn {
@@ -32,6 +33,7 @@ interface Turn {
   finish: () => void;
   text: string;   // everything Claude wrote so far, with its [NAVIGATE:...] tags
   sent: number;   // how much of the text without tags was sent
+  lookups: { messageId: string; paths: string[] };   // what Claude is looking up now
 }
 
 export const TRY_AGAIN = 'Sorry, something went wrong. Please try again.';
@@ -75,10 +77,14 @@ export class Conversation {
         console.error(`[Chat] No reply within ${TURN_TIMEOUT_MS / 1000}s`);
         this.fail('Sorry, that took too long. Please try again, or ask for something more specific.');
       }, TURN_TIMEOUT_MS);
+      // Restarts with every event, so this only shows when nothing has changed for a while
+      const waiting = setTimeout(() => onEvent({ type: 'status', content: 'Still working on it' }), STILL_WORKING_MS);
       this.turn = {
-        onEvent, text: '', sent: 0,
+        text: '', sent: 0, lookups: { messageId: '', paths: [] },
+        onEvent: event => { waiting.refresh(); onEvent(event); },
         finish: () => {
           clearTimeout(timer);
+          clearTimeout(waiting);
           this.turn = null;
           this.lastUsed = Date.now();
           resolve();
@@ -153,11 +159,17 @@ export class Conversation {
     if (msg.type === 'stream_event') {
       const { event } = msg;
       if (event?.type === 'content_block_start' && event.content_block?.type === 'text' && turn.text) turn.text += '\n\n';
-      if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') turn.onEvent({ type: 'status' });
       if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
         turn.text += event.delta.text;
         this.sendText(turn, visibleText(turn.text));
       }
+    } else if (msg.type === 'assistant') {
+      // Lookups that Claude does at the same time come one by one, with the same message ID
+      const lookups = (msg.message?.content || []).filter((c: any) => c.type === 'tool_use');
+      if (!lookups.length) return;
+      if (turn.lookups.messageId !== msg.message.id) turn.lookups = { messageId: msg.message.id, paths: [] };
+      turn.lookups.paths.push(...lookups.map((c: any) => String(c.input?.path || '')));
+      turn.onEvent({ type: 'status', content: describeLookups(turn.lookups.paths) });
     } else if (msg.type === 'result') {
       if (msg.is_error || msg.subtype !== 'success') {
         const reason = String(msg.result || msg.errors?.join('; ') || msg.subtype);

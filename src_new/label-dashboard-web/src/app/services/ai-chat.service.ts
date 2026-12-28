@@ -12,7 +12,7 @@ export interface ChatMessage {
   content: string;
   timestamp: Date;
   navigatePath?: string; // If the assistant suggests navigation
-  status?: string; // What the assistant is doing while there is no text yet
+  status?: string; // What the assistant is doing at the moment, e.g. "Checking earnings"
 }
 
 // Temporary toggle: AI chat is only for admins of this brand. The same check is in ai-chat-service.
@@ -130,8 +130,10 @@ export class AiChatService {
       let finished = false;
       await this.readEvents(response.body, event => {
         if (abort.signal.aborted) return;
-        if (event.type === 'text') reply.content += event.content;
-        else if (event.type === 'status') reply.status = 'Looking that up';
+        if (event.type === 'text') {
+          reply.content += event.content;
+          delete reply.status;
+        } else if (event.type === 'status') reply.status = event.content;
         else if (event.type === 'navigate') reply.navigatePath = event.path;
         else if (event.type === 'error') reply.content += (reply.content ? '\n\n' : '') + event.content;
         else if (event.type === 'done') finished = true;
