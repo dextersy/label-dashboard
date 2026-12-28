@@ -1692,7 +1692,7 @@ export const getChildBrands = async (req: Request, res: Response) => {
 
 // ---------------------------------------------------------------------------
 // PUT /api/brands/:brandId/sublabels/:sublabelId/plan
-// Allows a parent brand admin to assign/override a plan for a sublabel brand.
+// Lets a superadmin assign a plan to a sublabel brand and override its limits.
 // ---------------------------------------------------------------------------
 const MAX_LIMIT_OVERRIDE = 10_000_000; // fits every override column
 

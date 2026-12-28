@@ -1,11 +1,11 @@
 import { Request, Response } from 'express';
 import { Op, fn, col } from 'sequelize';
-import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory, Location } from '../models';
+import { Product, ProductImage, ProductArtist, Brand, Release, Artist, Earning, Royalty, ReleaseArtist, ArtistAccess, RecuperableExpense, ProductCategory, ProductInventory, Location, sequelize } from '../models';
 import { uploadToS3, deleteFromS3 } from '../utils/s3Service';
 import { pushProductChangesToWooCommerce, pushProductChangesToLoyverse, pushProductImagesToWooCommerce, pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
 import { pushMissedStock } from '../utils/missedStock';
-import { archiveProduct, getLockedProductIds, getRemainingProductSlots, isProductLocked } from '../utils/productUtils';
+import { archiveProduct, claimProductSlot, getLockedProductIds, isProductLocked, ProductLimitReachedError } from '../utils/productUtils';
 import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
@@ -302,22 +302,19 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
       }
     }
 
-    // Check merch product count limit
-    const slots = await getRemainingProductSlots(brandId);
-    if (slots && slots.remaining <= 0) {
-      return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'merch_products', limit: slots.limit });
-    }
-
-    const product = await Product.create({
-      name,
-      sku: sku || null,
-      barcode: barcode || null,
-      description: description || null,
-      price: price != null ? price : null,
-      brand_id: brandId,
-      release_id: release_id || null,
-      artist_id: artist_id || null,
-      status: status || 'active',
+    const product = await sequelize.transaction(async (transaction) => {
+      await claimProductSlot(brandId, transaction);
+      return Product.create({
+        name,
+        sku: sku || null,
+        barcode: barcode || null,
+        description: description || null,
+        price: price != null ? price : null,
+        brand_id: brandId,
+        release_id: release_id || null,
+        artist_id: artist_id || null,
+        status: status || 'active',
+      }, { transaction });
     });
 
     // Seed artist splits from release merch splits
@@ -327,6 +324,9 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
 
     res.status(201).json(product);
   } catch (error) {
+    if (error instanceof ProductLimitReachedError) {
+      return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'merch_products', limit: error.limit });
+    }
     console.error('Create product error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

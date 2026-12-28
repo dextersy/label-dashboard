@@ -12,7 +12,8 @@ import { NotificationService } from '../../../services/notification.service';
 import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
-import { forkJoin, of } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
+import { AdminService } from '../../../services/admin.service';
 import { PlanLimitService } from '../../../services/plan-limit.service';
 import { escapeHtml } from '../../../utils/escape-html';
 
@@ -168,6 +169,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     private loyverseSyncService: LoyverseSyncService,
     private ngZone: NgZone,
     private planLimitService: PlanLimitService,
+    private adminService: AdminService,
   ) {}
 
   ngOnInit(): void {
@@ -452,41 +454,60 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     this.syncDeleteProduct = null;
   }
 
-  confirmSyncDelete(): void {
-    if (!this.syncDeleteProduct) return;
+  async confirmSyncDelete(): Promise<void> {
+    if (!this.syncDeleteProduct || this.syncDeleteLoading) return;
     const product = this.syncDeleteProduct;
     this.syncDeleteLoading = true;
 
-    const disableCalls = [];
-    if (this.deleteFromWoocommerce && product.woocommerce_id) {
-      disableCalls.push(this.woocommerceSyncService.disableSync(product.id, true));
-    }
-    if (this.deleteFromLoyverse && product.loyverse_id) {
-      disableCalls.push(this.loyverseSyncService.disableSync(product.id, true));
-    }
+    const removed: string[] = [];
+    try {
+      const deleteWoo = this.deleteFromWoocommerce && !!product.woocommerce_id;
+      const deleteLoyverse = this.deleteFromLoyverse && !!product.loyverse_id;
 
-    const platformOps$ = disableCalls.length > 0 ? forkJoin(disableCalls) : of([]);
-    platformOps$.subscribe({
-      next: () => {
-        this.productService.deleteProduct(product.id).subscribe({
-          next: () => {
-            this.syncDeleteLoading = false;
-            this.showSyncDeleteModal = false;
-            this.syncDeleteProduct = null;
-            this.loadProducts();
-          },
-          error: () => {
-            this.syncDeleteLoading = false;
-            this.notificationService.showError('Failed to delete product. Please try again.');
-          }
-        });
-      },
-      // The product is kept when a store listing could not be deleted, so the delete can be retried
-      error: (error) => {
-        this.syncDeleteLoading = false;
-        this.notificationService.showError(`${error.error?.error || 'Could not delete the store listing.'} The product was not deleted.`);
+      // A store listing cannot be restored, so check every selected store before deleting from any
+      if (deleteWoo || deleteLoyverse) {
+        const settings = await firstValueFrom(this.adminService.getBrandSettings());
+        const disconnected = [
+          deleteWoo && !settings.woocommerce_enabled ? 'WooCommerce' : '',
+          deleteLoyverse && !settings.loyverse_enabled ? 'Loyverse' : '',
+        ].filter(Boolean);
+        if (disconnected.length > 0) {
+          this.notificationService.showError(`${disconnected.join(' and ')} is not connected, so nothing was deleted. Turn off "Delete?" for it to continue.`);
+          return;
+        }
       }
-    });
+
+      if (deleteWoo) {
+        await firstValueFrom(this.woocommerceSyncService.disableSync(product.id, true));
+        removed.push('WooCommerce');
+      }
+      if (deleteLoyverse) {
+        await firstValueFrom(this.loyverseSyncService.disableSync(product.id, true));
+        removed.push('Loyverse');
+      }
+      await firstValueFrom(this.productService.deleteProduct(product.id));
+
+      this.cancelSyncDeleteModal();
+      this.loadProducts();
+    } catch (error: any) {
+      // The product is kept when a step fails, so the delete can be retried
+      const reason = error.error?.error || 'Something went wrong.';
+      const alreadyRemoved = removed.length > 0
+        ? ` Its ${removed.join(' and ')} listing was already deleted and cannot be restored.`
+        : '';
+      this.notificationService.showError(`${reason} The product was not deleted.${alreadyRemoved}`);
+      if (removed.length > 0) {
+        this.syncDeleteProduct = {
+          ...product,
+          woocommerce_id: removed.includes('WooCommerce') ? null : product.woocommerce_id,
+          loyverse_id: removed.includes('Loyverse') ? null : product.loyverse_id,
+        };
+        this.productService.invalidateProduct(product.id);
+        this.loadProducts();
+      }
+    } finally {
+      this.syncDeleteLoading = false;
+    }
   }
 
   getPrimaryImagePath(images: ProductImage[]): string {

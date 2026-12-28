@@ -24,6 +24,7 @@ import {
   getPayPalSubscriptionNextBillingTime,
 } from '../services/subscriptionService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { pushMissedStock } from '../utils/missedStock';
 import { sendSubscriptionActivatedEmail, sendSubscriptionRenewalEmail, sendSubscriptionRestoredEmail, sendSubscriptionPastDueEmail, sendSubscriptionDowngradedEmail, sendSubscriptionDowngradeScheduledEmail, sendSubscriptionCancelledEmail } from '../utils/emailService';
 
 // ---------------------------------------------------------------------------
@@ -1621,6 +1622,7 @@ export const handleSubscriptionWebhook = async (req: Request, res: Response): Pr
           }
         });
         if (affectedBrandPlan) {
+          pushMissedStock(affectedBrandPlan.brand_id); // bulk updates skip the BrandPlan hook
           sendSubscriptionDowngradedEmail(
             affectedBrandPlan.brand_id,
             affectedBrandPlan.plan?.name ?? 'Paid',
@@ -1704,6 +1706,7 @@ export const handleSubscriptionWebhook = async (req: Request, res: Response): Pr
               );
             }
           });
+          pushMissedStock(affectedBrandPlan.brand_id); // bulk updates skip the BrandPlan hook
           sendSubscriptionDowngradedEmail(
             affectedBrandPlan.brand_id,
             affectedBrandPlan.plan?.name ?? 'Paid',

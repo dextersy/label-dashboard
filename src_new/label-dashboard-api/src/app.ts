@@ -20,7 +20,7 @@ import {
   requireJsonContentType
 } from './middleware/csrf';
 import { prewarmAudioModels } from './utils/audioFeatures';
-import { registerMissedStockHooks } from './utils/missedStock';
+import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
 
 dotenv.config();
@@ -112,6 +112,7 @@ const startServer = async () => {
       console.warn('⚠ Event-close payout rehydration failed (non-fatal):', err?.message ?? err)
     );
     startPeriodicRehydration();
+    startMissedStockRetry();
 
     // PERFORMANCE: Start background refresh to keep cache warm (prevents cache misses)
     startBackgroundRefresh();

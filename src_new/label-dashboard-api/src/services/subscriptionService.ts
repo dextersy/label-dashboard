@@ -342,11 +342,12 @@ export async function verifyPayPalWebhook(params: {
 // Fetch effective limits for a brand by ID (used by controllers for enforcement)
 // ---------------------------------------------------------------------------
 
-export async function getEffectiveLimitsForBrand(brandId: number) {
+export async function getEffectiveLimitsForBrand(brandId: number, transaction?: Transaction) {
   const brandPlan = await BrandPlan.findOne({
     where: { brand_id: brandId },
     include: [{ model: Plan, as: 'plan' }],
     order: [['createdAt', 'DESC']],
+    transaction,
   });
   if (!brandPlan || !brandPlan.plan) return null;
   return resolveEffectiveLimits(brandPlan.plan, brandPlan);

@@ -151,7 +151,7 @@
           <app-icon name="alert-triangle" class="tw-flex-shrink-0 tw-mt-0.5" />
           <span>This cannot be undone. You won't lose any existing sales data.</span>
         </div>
-        <p class="tw-mb-3">
+        <p class="tw-mb-3" *ngIf="syncDeletePlatformNames">
           <strong>{{ syncDeleteProduct?.name }}</strong> is currently synced to <strong>{{ syncDeletePlatformNames }}</strong>.
           Do you want to delete the product from these platforms?
         </p>

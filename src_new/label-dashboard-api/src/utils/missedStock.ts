@@ -10,7 +10,8 @@ import { getLockedProductIds } from './productUtils';
 /**
  * Orders still change a locked product's stock, but the push to its other sales channel is skipped
  * and `stock_push_pending` is set instead. This sends the current stock for every such product that
- * is no longer locked, so the other channel stops selling units that are gone. Best-effort.
+ * is no longer locked, so the other channel stops selling units that are gone.
+ * A product whose push fails keeps its flag, and startMissedStockRetry tries it again.
  */
 export const pushMissedStock = async (brandId: number): Promise<void> => {
   try {
@@ -46,13 +47,37 @@ export const pushMissedStock = async (brandId: number): Promise<void> => {
         } as any,
       });
       // pushInventoryToChannels skips the channels that use another location
+      let delivered = true;
       for (const row of rows as any[]) {
-        await pushInventoryToChannels(product.id, row.location_id, row.variant_id ?? null, row.quantity);
+        const ok = await pushInventoryToChannels(product.id, row.location_id, row.variant_id ?? null, row.quantity);
+        delivered = delivered && ok;
+      }
+      if (!delivered) {
+        console.warn(`[missedStock] push failed for product ${product.id}, will retry`);
+        await Product.update({ stock_push_pending: true }, { where: { id: product.id } });
       }
     }
   } catch (err) {
     console.error('[missedStock] pushMissedStock error:', err);
   }
+};
+
+const pushAllMissedStock = async (): Promise<void> => {
+  const rows = await Product.findAll({
+    where: { stock_push_pending: true }, attributes: ['brand_id'], group: ['brand_id'], raw: true,
+  });
+  for (const row of rows as any[]) await pushMissedStock(row.brand_id);
+};
+
+const RETRY_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+
+/** Retries failed pushes at startup and then hourly. Products that are still locked are skipped. */
+export const startMissedStockRetry = (): void => {
+  const run = () => {
+    pushAllMissedStock().catch((err) => console.error('[missedStock] retry error:', err));
+  };
+  run();
+  setInterval(run, RETRY_INTERVAL_MS);
 };
 
 /**
@@ -71,11 +96,6 @@ export const registerMissedStockHooks = (): void => {
   });
 
   Plan.addHook('afterUpdate', 'pushMissedStock', (_plan: any, options: any) => {
-    afterCommit(options, async () => {
-      const rows = await Product.findAll({
-        where: { stock_push_pending: true }, attributes: ['brand_id'], group: ['brand_id'], raw: true,
-      });
-      for (const row of rows as any[]) await pushMissedStock(row.brand_id);
-    });
+    afterCommit(options, pushAllMissedStock);
   });
 };

@@ -34,7 +34,7 @@ import {
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { sendWebhookErrorNotification } from '../utils/emailService';
-import { excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds } from '../utils/productUtils';
+import { claimProductSlot, excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds, ProductLimitReachedError } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1541,14 +1541,17 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
     // Import Loyverse-only items
     // Imports create products, so they stop once the plan's merch product limit is reached
-    const slots = await getRemainingProductSlots(brandId);
-    let slotsUsed = 0;
+    const reportLimitReached = (index: number, limit: number) => {
+      results.errors.push(`Skipped importing ${loyverse_products_to_import.length - index} product(s): your plan's limit of ${limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
+    };
     for (const [index, loyItemId] of loyverse_products_to_import.entries()) {
-      if (slots && slotsUsed >= slots.remaining) {
-        results.errors.push(`Skipped importing ${loyverse_products_to_import.length - index} product(s): your plan's limit of ${slots.limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
-        break;
-      }
       try {
+        // Early check, so nothing is fetched for a product that cannot be saved
+        const slots = await getRemainingProductSlots(brandId);
+        if (slots && slots.remaining <= 0) {
+          reportLimitReached(index, slots.limit);
+          break;
+        }
         const loyItem = loyItemsMap.get(loyItemId);
         if (!loyItem) {
           results.errors.push(`Could not find Loyverse item ${loyItemId}`);
@@ -1558,6 +1561,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         let created: any;
         await sequelize.transaction(async (t: Transaction) => {
+          await claimProductSlot(brandId, t);
           created = await Product.create({
             brand_id: brandId,
             name: loyItem.item_name,
@@ -1586,8 +1590,6 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
           await syncVariantsFromLoyverse(created, loyItem, t);
         });
-        // The product exists from here on, even if its image fails below
-        slotsUsed++;
 
         // Download image
         if (loyItem.image_url) {
@@ -1599,6 +1601,10 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         results.products_imported++;
       } catch (e: any) {
+        if (e instanceof ProductLimitReachedError) {
+          reportLimitReached(index, e.limit);
+          break;
+        }
         if (e instanceof LoyverseRateLimitError) { (e as any).partialResults = results; throw e; }
         results.errors.push(`Error importing Loyverse item ${loyItemId}: ${e.message}`);
       }

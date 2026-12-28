@@ -22,7 +22,7 @@ import {
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { sendWebhookErrorNotification } from '../utils/emailService';
-import { excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds } from '../utils/productUtils';
+import { claimProductSlot, excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds, ProductLimitReachedError } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1780,14 +1780,17 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
     // Import WC-only products
     // Imports create products, so they stop once the plan's merch product limit is reached
-    const slots = await getRemainingProductSlots(brandId);
-    let slotsUsed = 0;
+    const reportLimitReached = (index: number, limit: number) => {
+      results.errors.push(`Skipped importing ${wc_products_to_import.length - index} product(s): your plan's limit of ${limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
+    };
     for (const [index, wcId] of wc_products_to_import.entries()) {
-      if (slots && slotsUsed >= slots.remaining) {
-        results.errors.push(`Skipped importing ${wc_products_to_import.length - index} product(s): your plan's limit of ${slots.limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
-        break;
-      }
       try {
+        // Early check, so nothing is fetched for a product that cannot be saved
+        const slots = await getRemainingProductSlots(brandId);
+        if (slots && slots.remaining <= 0) {
+          reportLimitReached(index, slots.limit);
+          break;
+        }
         const wcResult = await wcRequest(`${storeUrl}/wp-json/wc/v3/products/${wcId}`, wcKey, wcSecret, 'GET');
         if (wcResult.status !== 200) {
           results.errors.push(`Could not fetch WC product #${wcId}`);
@@ -1806,6 +1809,7 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         let created: any;
         await sequelize.transaction(async (t: Transaction) => {
+          await claimProductSlot(brandId, t);
           created = await Product.create({
             brand_id: brandId,
             name: wcp.name,
@@ -1838,9 +1842,6 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           }
         });
 
-        // The product exists from here on, even if its images fail below
-        slotsUsed++;
-
         // Download WC images to S3 after the transaction (external side effect)
         if (Array.isArray(wcp.images) && wcp.images.length > 0) {
           for (let i = 0; i < wcp.images.length; i++) {
@@ -1858,6 +1859,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
 
         results.products_imported++;
       } catch (e: any) {
+        if (e instanceof ProductLimitReachedError) {
+          reportLimitReached(index, e.limit);
+          break;
+        }
         results.errors.push(`Error importing WC product #${wcId}: ${e.message}`);
       }
     }

@@ -3,7 +3,7 @@ import ProductInventory from '../models/ProductInventory';
 import ProductVariant from '../models/ProductVariant';
 import { sequelize } from '../config/database';
 import { getEffectiveLimitsForBrand } from '../services/subscriptionService';
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 
 /**
  * Returns the Set of product IDs that are locked (over the plan's merch product limit)
@@ -45,14 +45,44 @@ export interface ProductSlots {
 
 /**
  * Returns how many more products the brand can add under its plan, or null when unlimited.
- * Every code path that creates products (form, channel imports) must respect this.
+ * Only an early check: the count can change before the product is saved. See claimProductSlot.
  */
-export const getRemainingProductSlots = async (brandId: number): Promise<ProductSlots | null> => {
-  const limits = await getEffectiveLimitsForBrand(brandId);
+export const getRemainingProductSlots = async (
+  brandId: number,
+  transaction?: Transaction,
+): Promise<ProductSlots | null> => {
+  const limits = await getEffectiveLimitsForBrand(brandId, transaction);
   const limit = limits?.limit_merch_products ?? null;
   if (limit === null) return null;
-  const count = await Product.count({ where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } });
+  const count = await Product.count({
+    where: { brand_id: brandId, status: { [Op.ne]: 'archived' } },
+    transaction,
+  });
   return { limit, remaining: Math.max(0, limit - count) };
+};
+
+export class ProductLimitReachedError extends Error {
+  constructor(public limit: number) {
+    super(`Merch product limit of ${limit} reached`);
+    this.name = 'ProductLimitReachedError';
+  }
+}
+
+const PRODUCT_SLOT_LOCK = 7301; // namespace of the per-brand advisory lock
+
+/**
+ * Checks the merch product limit inside the transaction that creates the product, and throws
+ * ProductLimitReachedError when it is full. The lock makes the brand's other creations wait until
+ * this one commits, so two of them cannot take the same slot. Every code path that creates
+ * products (form, channel imports) must call this right before Product.create.
+ */
+export const claimProductSlot = async (brandId: number, transaction: Transaction): Promise<void> => {
+  await sequelize.query('SELECT pg_advisory_xact_lock(:namespace, :brandId)', {
+    replacements: { namespace: PRODUCT_SLOT_LOCK, brandId },
+    transaction,
+  });
+  const slots = await getRemainingProductSlots(brandId, transaction);
+  if (slots && slots.remaining <= 0) throw new ProductLimitReachedError(slots.limit);
 };
 
 /**
