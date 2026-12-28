@@ -9,7 +9,7 @@ import fs from 'fs';
 import os from 'os';
 import http from 'http';
 import { timingSafeEqual } from 'crypto';
-import { buildSystemPrompt } from './system-prompt';
+import { buildSystemPrompt, CHAT_WORKSPACE } from './system-prompt';
 import { generateText } from './generate';
 
 const app = express();
@@ -26,9 +26,6 @@ app.use(express.json({ limit: '1mb' }));
 // Temporary toggle: AI chat is only for admins of this brand. The dashboard hides the button
 // with the same check in ai-chat.service.ts.
 const AI_CHAT_BRAND_ID = 1;
-
-// Claude runs here so it reads chat-workspace/CLAUDE.md (its rules)
-const CHAT_WORKSPACE = path.join(process.cwd(), 'chat-workspace');
 
 // ─── Session storage ───
 // Each session stores the Claude CLI session ID for --resume.
