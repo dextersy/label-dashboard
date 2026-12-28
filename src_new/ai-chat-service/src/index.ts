@@ -8,7 +8,9 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import http from 'http';
+import { timingSafeEqual } from 'crypto';
 import { buildSystemPrompt } from './system-prompt';
+import { generateText } from './generate';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -19,7 +21,7 @@ const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
 app.use(cors({
   exposedHeaders: ['X-Session-Id']
 }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // ─── Session storage ───
 // Each session stores the Claude CLI session ID for --resume.
@@ -282,6 +284,45 @@ app.post('/chat/reset', (req, res) => {
   res.json({ success: true });
 });
 
+// ─── POST /generate ───
+// One-off text generation for the dashboard API (press releases). The caller proves itself
+// with AI_SERVICE_SECRET, and does its own user checks and rate limiting.
+
+const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI process
+let activeGenerations = 0;
+
+function hasValidSecret(req: express.Request): boolean {
+  const expected = Buffer.from(process.env.AI_SERVICE_SECRET || '');
+  const given = Buffer.from(req.get('X-AI-Service-Secret') || '');
+  return expected.length > 0 && expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+app.post('/generate', async (req, res) => {
+  if (!hasValidSecret(req)) {
+    return res.status(401).json({ error: 'Invalid service secret' });
+  }
+  const { prompt } = req.body;
+  if (typeof prompt !== 'string' || !prompt.trim()) {
+    return res.status(400).json({ error: 'No prompt provided' });
+  }
+  if (activeGenerations >= MAX_CONCURRENT_GENERATIONS) {
+    return res.status(503).json({ error: 'Too many generations in progress' });
+  }
+
+  activeGenerations++;
+  const startedAt = Date.now();
+  try {
+    const text = await generateText(prompt);
+    console.log(`[Generate] Done in ${Date.now() - startedAt}ms (${text.length} characters)`);
+    res.json({ text });
+  } catch (err: any) {
+    console.error('[Generate] Failed:', err.message);
+    res.status(502).json({ error: 'Generation failed' });
+  } finally {
+    activeGenerations--;
+  }
+});
+
 // ─── Health check ───
 
 app.get('/health', (req, res) => {
@@ -290,5 +331,8 @@ app.get('/health', (req, res) => {
 
 app.listen(PORT, HOST, () => {
   console.log(`AI Chat Service running on ${HOST}:${PORT}`);
+  if (!process.env.AI_SERVICE_SECRET) {
+    console.warn('AI_SERVICE_SECRET is not set, so /generate (press releases) refuses every request');
+  }
   console.log(`API Base URL: ${API_BASE_URL}`);
 });
