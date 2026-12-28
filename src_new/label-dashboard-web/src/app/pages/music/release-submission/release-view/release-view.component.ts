@@ -212,10 +212,6 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
       this.planLimitService.showUpgradeModal({ limit_type: 'storage' });
       return;
     }
-    if (storageResult === 'blocked_nonadmin') {
-      this.alertMessage.emit({ type: 'error', message: 'Not enough storage. Select smaller files or contact your label representative for support.' });
-      return;
-    }
     this.selectedCoverArt = file;
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -846,10 +842,6 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
       const storageResult = await this.planLimitService.checkStorageLimit(file.size);
       if (storageResult === 'blocked_admin') {
         this.planLimitService.showUpgradeModal({ limit_type: 'storage' });
-        return;
-      }
-      if (storageResult === 'blocked_nonadmin') {
-        this.alertMessage.emit({ type: 'error', message: 'Not enough storage. Contact your label representative for support.' });
         return;
       }
       this.uploadAudioFile(song, file);

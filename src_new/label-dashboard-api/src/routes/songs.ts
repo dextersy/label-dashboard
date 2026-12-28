@@ -1,3 +1,4 @@
+import { requireBodyAccess, requireReleaseAccess, requireSongAccess } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -16,6 +17,7 @@ import {
   searchSongsInBrand
 } from '../controllers/songController';
 import { authenticateToken } from '../middleware/auth';
+import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
 
 // Configure multer for audio file uploads (masters)
 const storage = multer.memoryStorage();
@@ -45,6 +47,8 @@ const router = Router();
 
 // All routes require authentication
 router.use(authenticateToken);
+router.param('id', requireSongAccess);
+router.param('releaseId', requireReleaseAccess);
 
 // Search songs within brand (must be before /:id to avoid route collision)
 router.get('/search', searchSongsInBrand);
@@ -52,21 +56,21 @@ router.get('/search', searchSongsInBrand);
 // Song CRUD operations
 router.get('/release/:releaseId', getSongsByRelease);
 router.get('/:id', getSong);
-router.post('/', createSong);
-router.put('/:id', updateSong);
+router.post('/', requireBodyAccess('release_id'), createSong);
+router.put('/:id', requireBodyAccess('release_id', true), updateSong);
 router.delete('/:id', deleteSong);
 
 // Remove song from a specific release (unlink, delete if orphaned)
 router.delete('/:id/release/:releaseId', deleteSongFromRelease);
 
 // Add existing song to a release
-router.post('/release/:releaseId/add-existing', addExistingSongToRelease);
+router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), addExistingSongToRelease);
 
 // Reorder songs
 router.put('/release/:releaseId/reorder', reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', upload.single('audio'), uploadAudio);
+router.post('/:id/audio', answerUploadSpaceCheck, upload.single('audio'), uploadAudio);
 
 // Stream audio file
 router.get('/:id/audio', streamAudio);
