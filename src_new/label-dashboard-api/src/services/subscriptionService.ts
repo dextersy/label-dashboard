@@ -342,11 +342,12 @@ export async function verifyPayPalWebhook(params: {
 // Fetch effective limits for a brand by ID (used by controllers for enforcement)
 // ---------------------------------------------------------------------------
 
-export async function getEffectiveLimitsForBrand(brandId: number) {
+export async function getEffectiveLimitsForBrand(brandId: number, transaction?: Transaction) {
   const brandPlan = await BrandPlan.findOne({
     where: { brand_id: brandId },
     include: [{ model: Plan, as: 'plan' }],
     order: [['createdAt', 'DESC']],
+    transaction,
   });
   if (!brandPlan || !brandPlan.plan) return null;
   return resolveEffectiveLimits(brandPlan.plan, brandPlan);
@@ -547,5 +548,9 @@ export function resolveEffectiveLimits(plan: Plan, brandPlan: BrandPlan) {
       brandPlan.override_limit_admin_users !== undefined && brandPlan.override_limit_admin_users !== null
         ? brandPlan.override_limit_admin_users
         : plan.limit_admin_users,
+    limit_merch_products:
+      brandPlan.override_limit_merch_products !== undefined && brandPlan.override_limit_merch_products !== null
+        ? brandPlan.override_limit_merch_products
+        : plan.limit_merch_products,
   };
 }

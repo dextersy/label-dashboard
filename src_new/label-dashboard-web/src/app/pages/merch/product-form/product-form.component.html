@@ -1,6 +1,17 @@
 <app-breadcrumb></app-breadcrumb>
 <div class="container-fluid tw-py-4">
-  <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
+  @if (isLocked) {
+    <div class="tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 tw-mb-4 tw-border tw-rounded-lg tw-text-sm tw-border-amber-200 tw-bg-amber-50 tw-text-amber-800">
+      <app-icon name="lock" class="tw-flex-shrink-0" />
+      <span>
+        <strong>This product is locked</strong> — your plan's merch product limit has been reached.
+        Changes cannot be saved until this product is unlocked.
+        <a [routerLink]="['/admin/subscription']" class="tw-underline tw-font-medium">Upgrade your plan</a> or delete another product to free up a slot.
+      </span>
+    </div>
+  }
+
+  <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6" [class.locked-overlay-host]="isLocked">
     <h3 class="tw-mb-4">{{ isEdit ? 'Edit Product' : 'New Product' }}</h3>
 
     <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 tw-gap-4">

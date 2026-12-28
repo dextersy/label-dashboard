@@ -5,6 +5,7 @@ import BrandPlan from '../models/BrandPlan';
 import Plan from '../models/Plan';
 import { sendSubscriptionPlanActivatedEmail } from '../utils/emailService';
 import { auditLogger } from '../utils/auditLogger';
+import { pushMissedStock } from '../utils/missedStock';
 import { PaymentService } from '../utils/paymentService';
 import { createNotificationsForUsers } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
@@ -1538,6 +1539,9 @@ export const processPendingDowngrades = async (req: Request, res: Response): Pro
           results.push({ brand_id: brandPlan.brand_id, status: 'success' });
           continue;
         }
+
+        // Bulk updates skip the BrandPlan hook that does this
+        pushMissedStock(brandPlan.brand_id);
 
         sendSubscriptionPlanActivatedEmail(
           brandPlan.brand_id,
