@@ -34,6 +34,14 @@ interface PayMongoLink {
   };
 }
 
+// Axios errors carry the request, including the secret key and buyer details, so log only PayMongo's reason
+const describePaymongoError = (error: any): unknown => {
+  if (!axios.isAxiosError(error)) return error;
+  const errors = (error.response?.data as any)?.errors;
+  const reason = Array.isArray(errors) ? errors.map((e: any) => `${e.code}: ${e.detail}`).join('; ') : '';
+  return `${error.message}${reason ? ` - ${reason}` : ''}`;
+};
+
 export class PaymentService {
   private secretKey: string;
   private baseUrl = 'https://api.paymongo.com/v1';
@@ -73,7 +81,7 @@ export class PaymentService {
 
       return response.data.data;
     } catch (error) {
-      console.error('PayMongo create link error:', error);
+      console.error('PayMongo create link error:', describePaymongoError(error));
       return null;
     }
   }
@@ -92,7 +100,7 @@ export class PaymentService {
 
       return response.data.data;
     } catch (error) {
-      console.error('PayMongo get link error:', error);
+      console.error('PayMongo get link error:', describePaymongoError(error));
       return null;
     }
   }
@@ -166,7 +174,7 @@ export class PaymentService {
 
       return response.data.data;
     } catch (error) {
-      console.error('PayMongo create checkout session error:', error);
+      console.error('PayMongo create checkout session error:', describePaymongoError(error));
       return null;
     }
   }
@@ -1168,7 +1176,7 @@ export class PaymentService {
 
       return response.data.data.attributes.available_balance / 100; // Convert from cents to pesos
     } catch (error) {
-      console.error('PayMongo get wallet balance error:', error);
+      console.error('PayMongo get wallet balance error:', describePaymongoError(error));
       return -1;
     }
   }
@@ -1309,7 +1317,7 @@ export class PaymentService {
         bank_name: bank.attributes.name
       }));
     } catch (error) {
-      console.error(`PayMongo get supported banks error (${provider}):`, error);
+      console.error(`PayMongo get supported banks error (${provider}):`, describePaymongoError(error));
       return null;
     }
   }
@@ -1347,7 +1355,7 @@ export class PaymentService {
 
       return response.data.data;
     } catch (error: any) {
-      console.error('PayMongo create refund error:', error.response?.data || error);
+      console.error('PayMongo create refund error:', describePaymongoError(error));
       throw error;
     }
   }
@@ -1391,7 +1399,7 @@ export class PaymentService {
 
       return null;
     } catch (error) {
-      console.error('Failed to get payment ID from ticket:', error);
+      console.error('Failed to get payment ID from ticket:', describePaymongoError(error));
       return null;
     }
   }
@@ -1454,7 +1462,7 @@ export class PaymentService {
       this.webhookLog(`Successfully refunded ticket ${ticketId}. Refund ID: ${refund.id}, Payment ID: ${paymentId}`);
       return true;
     } catch (error) {
-      console.error('Failed to refund ticket:', error);
+      console.error('Failed to refund ticket:', describePaymongoError(error));
       this.webhookLog(`Failed to refund ticket ${ticketId}: ${(error as Error).message}`);
       throw error;
     }
