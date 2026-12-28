@@ -23,6 +23,10 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '1mb' }));
 
+// Temporary toggle: AI chat is only for admins of this brand. The dashboard hides the button
+// with the same check in ai-chat.service.ts.
+const AI_CHAT_BRAND_ID = 1;
+
 // ─── Session storage ───
 // Each session stores the Claude CLI session ID for --resume.
 // Context is retained across messages via Claude's built-in session resume.
@@ -46,7 +50,7 @@ setInterval(() => {
 
 // ─── Fetch user context ───
 
-async function fetchUserContext(token: string): Promise<{ id: number; name: string; isAdmin: boolean; brandName: string } | null> {
+async function fetchUserContext(token: string): Promise<{ id: number; brandId: number; name: string; isAdmin: boolean; brandName: string } | null> {
   return new Promise((resolve) => {
     const url = new URL(`${API_BASE_URL}/auth/me`);
     const client = url.protocol === 'https:' ? require('https') : http;
@@ -63,6 +67,7 @@ async function fetchUserContext(token: string): Promise<{ id: number; name: stri
           if (parsed.user) {
             resolve({
               id: parsed.user.id,
+              brandId: parsed.user.brand_id,
               name: `${parsed.user.first_name || ''} ${parsed.user.last_name || ''}`.trim() || parsed.user.username,
               isAdmin: parsed.user.is_admin || false,
               brandName: parsed.brandName || 'Label Dashboard'
@@ -110,6 +115,9 @@ app.post('/chat', async (req, res) => {
   const userContext = await fetchUserContext(token);
   if (!userContext) {
     return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+  if (!userContext.isAdmin || userContext.brandId !== AI_CHAT_BRAND_ID) {
+    return res.status(403).json({ error: 'AI chat is not available for your account' });
   }
   console.log(`[Chat] User: ${userContext.name}, Admin: ${userContext.isAdmin}`);
 
