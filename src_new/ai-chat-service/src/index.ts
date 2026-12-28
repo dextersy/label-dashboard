@@ -304,7 +304,8 @@ const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI proce
 let activeGenerations = 0;
 
 app.post('/generate', async (req, res) => {
-  const user = await fetchUserContext((req.headers.authorization || '').replace('Bearer ', ''));
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  const user = await fetchUserContext(token);
   if (!user) {
     return res.status(401).json({ error: 'Could not verify the login token' });
   }
@@ -322,12 +323,12 @@ app.post('/generate', async (req, res) => {
   activeGenerations++;
   const startedAt = Date.now();
   try {
-    const text = await generateText(prompt);
+    const text = await generateText(prompt, API_BASE_URL, token);
     console.log(`[Generate] Done in ${Date.now() - startedAt}ms (${text.length} characters)`);
     res.json({ text });
   } catch (err: any) {
     console.error('[Generate] Failed:', err.message);
-    res.status(502).json({ error: 'Generation failed' });
+    res.status(502).json({ error: `Generation failed: ${err.message}` });
   } finally {
     activeGenerations--;
   }

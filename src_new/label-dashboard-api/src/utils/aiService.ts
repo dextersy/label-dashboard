@@ -12,7 +12,7 @@ export async function generateAiText(prompt: string, authorization: string | und
       { prompt },
       {
         headers: { Authorization: authorization },
-        timeout: 100 * 1000, // a little longer than the service's own 90s limit
+        timeout: 130 * 1000, // a little longer than the service's own 120s limit
         proxy: false,
       }
     );

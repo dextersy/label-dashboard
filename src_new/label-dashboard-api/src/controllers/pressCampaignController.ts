@@ -1588,12 +1588,12 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.release) {
       const r = enriched.release;
-      parts.push(`\nRelease information:`);
+      parts.push(`\nRelease information (release ID ${r.id}):`);
       parts.push(`- Title: ${r.title}`);
       if (r.release_date) parts.push(`- Release date: ${new Date(r.release_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
       if (r.liner_notes) parts.push(`- Liner notes / description: ${r.liner_notes}`);
       if (r.artists?.length) {
-        parts.push(`- Artists: ${r.artists.map((a: any) => a.name).join(', ')}`);
+        parts.push(`- Artists: ${r.artists.map((a: any) => `${a.name} (artist ID ${a.id})`).join(', ')}`);
         for (const artist of r.artists) {
           if (artist.bio) parts.push(`- ${artist.name} bio: ${artist.bio}`);
         }
@@ -1609,7 +1609,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.event) {
       const e = enriched.event;
-      parts.push(`\nEvent information:`);
+      parts.push(`\nEvent information (event ID ${e.id}):`);
       parts.push(`- Event: ${e.title}`);
       if (e.date_and_time) parts.push(`- Date: ${new Date(e.date_and_time).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
       if (e.venue) parts.push(`- Venue: ${e.venue}`);
@@ -1619,7 +1619,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.artist) {
       const a = enriched.artist;
-      parts.push(`\nArtist: ${a.name}`);
+      parts.push(`\nArtist: ${a.name} (artist ID ${a.id})`);
       if (a.bio) parts.push(`Artist bio: ${a.bio}`);
     }
 
@@ -1635,7 +1635,8 @@ export const generateWriteup = async (req: Request, res: Response) => {
       isUpcoming = new Date(enriched.event.date_and_time) > new Date();
     }
 
-    parts.push(`\nWrite a compelling press release for this campaign. Important rules:
+    parts.push(`\nWrite a compelling press release for this campaign. If it helps, first look up more background, such as the artist's bio and past releases, who wrote the songs, or the event's details. Important rules:
+- Never mention IDs, ticket sales, money (other than ticket prices) or anything else internal.
 - Use only these HTML tags: <p>, <strong>, <em>. No lists, no blockquotes.
 - Every paragraph must be wrapped in <p> tags.
 - Use <strong> for artist names and key phrases.
