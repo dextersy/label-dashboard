@@ -7,10 +7,9 @@ interface AuthRequest extends Request {
 
 type AccessCheck = (user: any, id: number) => Promise<boolean>;
 
-/** Responds unless the user is an admin or `check` allows them the ID in `value`. */
+/** Responds unless `check` allows the user the ID in `value`. */
 async function guard(req: AuthRequest, res: Response, next: NextFunction, value: unknown, name: string, check: AccessCheck) {
   try {
-    if (req.user?.is_admin) return next();
     // Digits only, so the ID checked here can't be read as a different one by the controller
     if (!/^\d+$/.test(String(value ?? '')) || Array.isArray(value)) {
       return res.status(400).json({ error: `Valid ${name.toLowerCase()} ID is required` });
@@ -37,10 +36,18 @@ export const requireArtistAccess: ParamGuard = (req, res, next, value) => { guar
 export const requireReleaseAccess: ParamGuard = (req, res, next, value) => { guard(req, res, next, value, 'Release', canAccessRelease); };
 export const requireSongAccess: ParamGuard = (req, res, next, value) => { guard(req, res, next, value, 'Song', canAccessSong); };
 
-/** For routes that take ?artist_id= instead. Non-admins must send one. */
+/** For routes that take ?artist_id= instead. Only admins may leave it out, for label-wide results. */
 export const requireQueryArtistAccess = (...permissions: ArtistPermission[]) =>
   (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (req.user?.is_admin && !req.query.artist_id) return next();
     guard(req, res, next, req.query.artist_id, 'Artist', (user, id) => canAccessArtist(user, id, ...permissions));
+  };
+
+/** For routes whose controller already limits admins itself, by a different rule than the guards. */
+export const forNonAdmins = (check: (req: AuthRequest, res: Response, next: NextFunction) => void) =>
+  (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (req.user?.is_admin) return next();
+    check(req, res, next);
   };
 
 /** For release and song IDs sent in the request body. Skipped when `optional` and not sent. */

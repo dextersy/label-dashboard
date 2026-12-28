@@ -92,7 +92,9 @@ JWT, role-based (Admin, Artist, Team Member). `ArtistAccess` model for per-artis
 ### Brand access on `/brands/:brandId` routes
 Every authenticated `/:brandId` route needs a brand check as well as `requireAdmin`. Use `requireOwnBrand` (`middleware/auth.ts`) by default, or `requireOwnOrChildBrand` (`middleware/brandAccess.ts`) for things a parent label manages from its Sublabels page (feature toggles, fee settings, domain verification). Superadmins pass both. Payout and payment routes check access in their controllers.
 
-### Artist access for non-admins
+### Artist access
+Admins may only reach artists, releases and songs in their own label or its direct sublabels. Any Your Scene organizer is an admin of their own sub-brand, so `is_admin` alone never proves access.
+
 Non-admins may only reach artists they have accepted access to, releases with at least one of those artists, and songs on those releases. A brand check alone is not enough.
 - `artists`, `releases`, `songs` and `financial` routes guard the IDs in their paths with `router.param()` (`middleware/artistAccess.ts`), so new routes there are covered if they use the same param names (`:id`, `:releaseId`, `:artist_id`). In another router, register the guards yourself.
 - Lists, searches, and IDs in the query or body are **not** covered. Use `requireQueryArtistAccess` or `requireBodyAccess`, or filter with `getAccessibleArtistIds` / `getAccessibleReleaseIds` (`utils/artistAccess.ts`).
