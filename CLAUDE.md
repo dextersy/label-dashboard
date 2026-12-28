@@ -242,6 +242,6 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `ADMIN_EMAIL` is only the recipient for system alerts.
 
 
-### Brand — Credential Fields Left Out of JSON
-- `Brand.get()` drops the fields in `CREDENTIAL_FIELDS` (`models/Brand.ts`) whenever a brand is turned into JSON, including inside other records. Add any new credential column to that list.
-- Read credentials from the model instance, never from `toJSON()` or `get({ plain: true })`, where they are missing. `raw: true` queries skip the model, so list their `attributes`.
+### Brand — Only a Few Fields in JSON
+- When a brand is turned into JSON, including inside other records, `Brand.get()` keeps only `JSON_FIELDS` (`models/Brand.ts`). If an endpoint needs another field, name it in that response instead of extending the list: many of these responses go to non-admins.
+- Read other fields from the model instance, never from `toJSON()` or `get({ plain: true })`, where they are missing. `raw: true` queries skip the model, so list their `attributes`.

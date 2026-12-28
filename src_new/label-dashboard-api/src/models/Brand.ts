@@ -60,17 +60,11 @@ interface BrandAttributes {
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
 
-// Store and site credentials. Code can read them (brand.woocommerce_consumer_secret), but they are
-// left out whenever a brand is turned into JSON, so including a brand in a response can't leak them.
-// Add any new credential column here. To send one on purpose, name it (see getBrandSettings).
-const CREDENTIAL_FIELDS = [
-  'loyverse_api_key',
-  'loyverse_webhook_secret',
-  'woocommerce_consumer_key',
-  'woocommerce_consumer_secret',
-  'woocommerce_webhook_secret',
-  'wordpress_app_password',
-];
+// The only columns sent when a brand is turned into JSON, which mostly happens when it is included in an
+// artist, release or event. Everything else (credentials, fees, wallet, billing details) stays on the
+// server, and new columns are left out by default. Code can still read them (brand.woocommerce_url).
+// If one endpoint needs more, name the fields in its response (see getBrandSettings), not here.
+const JSON_FIELDS = ['id', 'brand_name', 'logo_url', 'brand_color'];
 
 class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements BrandAttributes {
   public id!: number;
@@ -142,7 +136,10 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
     const value = super.get(key, options);
     const isPlainCopy = typeof key === 'object' ? key?.plain : key === undefined && options?.plain;
     if (!isPlainCopy) return value;
-    return Object.fromEntries(Object.entries(value).filter(([field]) => !CREDENTIAL_FIELDS.includes(field)));
+    // Keys that aren't columns are nested records, which apply their own rules
+    return Object.fromEntries(
+      Object.entries(value).filter(([field]) => JSON_FIELDS.includes(field) || !(field in Brand.rawAttributes))
+    );
   }
 }
 
