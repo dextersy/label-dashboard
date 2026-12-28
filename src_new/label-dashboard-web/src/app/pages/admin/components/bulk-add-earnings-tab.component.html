@@ -1049,7 +1049,7 @@
                       [ngClass]="isSongUnmatched(row) ? 'tw-text-danger' : 'tw-text-muted'">{{ getRowSongLabel(row) }}</span>
                 <span class="tw-block sm:tw-hidden tw-text-muted tw-truncate" style="font-size:11px;">{{ getRowDescription(row) || '—' }}</span>
               </td>
-              <td *ngIf="csvDetectedSongColumn" class="mobile-hide" style="font-size:13px;" [class.tw-text-danger]="isSongUnmatched(row)">{{ getRowSongLabel(row) }}</td>
+              <td *ngIf="csvDetectedSongColumn" class="mobile-hide" style="font-size:13px;"><span [class.tw-text-danger]="isSongUnmatched(row)">{{ getRowSongLabel(row) }}</span></td>
               <td *ngIf="csvDetectedDateColumn" class="mobile-hide" style="font-size:13px;white-space:nowrap;">{{ row.original_data[csvDetectedDateColumn] }}</td>
               <td class="mobile-hide" style="font-size:13px;" [class.tw-text-muted]="row.row_description === undefined">
                 {{ getRowDescription(row) || '—' }}
