@@ -28,6 +28,7 @@ import {
 } from '../models/index';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
 import { fetchAllLazadaItems, isLazadaConnected } from '../utils/lazadaClient';
+import { getLockedProductIds } from '../utils/productUtils';
 
 // ---------------------------------------------------------------------------
 // HTTP helpers
@@ -206,6 +207,9 @@ export interface PlatformCheckResult {
   error: string | null;
   product_conflicts: ProductConflict[];
   inventory_conflicts: InventoryConflict[];
+  /** Out-of-sync conflicts for products that are locked (over plan limit). Detected but not synced. */
+  locked_product_conflicts: ProductConflict[];
+  locked_inventory_conflicts: InventoryConflict[];
 }
 
 export interface BrandConflictReport {
@@ -236,6 +240,8 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     error: null,
     product_conflicts: [],
     inventory_conflicts: [],
+    locked_product_conflicts: [],
+    locked_inventory_conflicts: [],
   };
 
   const products = await Product.findAll({
@@ -438,6 +444,25 @@ async function checkBrandWooCommerce(brand: any): Promise<PlatformCheckResult> {
     }
   }
 
+  // Separate locked-product conflicts so callers can display them distinctly
+  const lockedIds = await getLockedProductIds(brand.id);
+  if (lockedIds.size > 0) {
+    const lockedPc: typeof result.product_conflicts = [];
+    const activePc: typeof result.product_conflicts = [];
+    for (const c of result.product_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedPc : activePc).push(c);
+    }
+    const lockedIc: typeof result.inventory_conflicts = [];
+    const activeIc: typeof result.inventory_conflicts = [];
+    for (const c of result.inventory_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedIc : activeIc).push(c);
+    }
+    result.product_conflicts = activePc;
+    result.inventory_conflicts = activeIc;
+    result.locked_product_conflicts = lockedPc;
+    result.locked_inventory_conflicts = lockedIc;
+  }
+
   return result;
 }
 
@@ -452,6 +477,8 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
     error: null,
     product_conflicts: [],
     inventory_conflicts: [],
+    locked_product_conflicts: [],
+    locked_inventory_conflicts: [],
   };
 
   const products = await Product.findAll({
@@ -656,6 +683,25 @@ async function checkBrandLoyverse(brand: any): Promise<PlatformCheckResult> {
     }
   }
 
+  // Separate locked-product conflicts
+  const lockedIds = await getLockedProductIds(brand.id);
+  if (lockedIds.size > 0) {
+    const lockedPc: typeof result.product_conflicts = [];
+    const activePc: typeof result.product_conflicts = [];
+    for (const c of result.product_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedPc : activePc).push(c);
+    }
+    const lockedIc: typeof result.inventory_conflicts = [];
+    const activeIc: typeof result.inventory_conflicts = [];
+    for (const c of result.inventory_conflicts) {
+      (lockedIds.has(c.product_id) ? lockedIc : activeIc).push(c);
+    }
+    result.product_conflicts = activePc;
+    result.inventory_conflicts = activeIc;
+    result.locked_product_conflicts = lockedPc;
+    result.locked_inventory_conflicts = lockedIc;
+  }
+
   return result;
 }
 
@@ -684,6 +730,8 @@ async function checkBrandLazada(brand: any): Promise<PlatformCheckResult> {
     error: null,
     product_conflicts: [],
     inventory_conflicts: [],
+    locked_product_conflicts: [],
+    locked_inventory_conflicts: [],
   };
 
   const products = await Product.findAll({
@@ -817,6 +865,15 @@ async function checkBrandLazada(brand: any): Promise<PlatformCheckResult> {
     }
   }
 
+  // Separate locked-product conflicts
+  const lockedIds = await getLockedProductIds(brand.id);
+  if (lockedIds.size > 0) {
+    result.locked_product_conflicts = result.product_conflicts.filter((c) => lockedIds.has(c.product_id));
+    result.product_conflicts = result.product_conflicts.filter((c) => !lockedIds.has(c.product_id));
+    result.locked_inventory_conflicts = result.inventory_conflicts.filter((c) => lockedIds.has(c.product_id));
+    result.inventory_conflicts = result.inventory_conflicts.filter((c) => !lockedIds.has(c.product_id));
+  }
+
   return result;
 }
 
@@ -873,7 +930,11 @@ export const getProductSyncConflicts = async (req: Request, res: Response): Prom
       }
 
       const hasConflicts = platforms.some(
-        (p) => p.product_conflicts.length > 0 || p.inventory_conflicts.length > 0,
+        (p) =>
+          p.product_conflicts.length > 0 ||
+          p.inventory_conflicts.length > 0 ||
+          p.locked_product_conflicts.length > 0 ||
+          p.locked_inventory_conflicts.length > 0,
       );
 
       // Fetch admin emails

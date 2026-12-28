@@ -16,6 +16,7 @@ import ProductProductCategory from '../models/ProductProductCategory';
 import ProductAttributeValue from '../models/ProductAttributeValue';
 import ProductAttribute from '../models/ProductAttribute';
 import ProductVariantAttribute from '../models/ProductVariantAttribute';
+import { isProductLocked } from './productUtils';
 import Brand from '../models/Brand';
 import Location from '../models/Location';
 import ProductInventory from '../models/ProductInventory';
@@ -110,26 +111,27 @@ function isInvalidIdResponse(result: { status: number; body: any }): boolean {
 /**
  * Push the new quantity for a product (or variant) to WooCommerce.
  * No-op if the brand has WooCommerce disabled or the product is not synced.
+ * Returns false only when the push failed and is worth retrying.
  */
 async function pushToWooCommerce(
   product: InstanceType<typeof Product>,
   variantId: number | null,
   quantity: number,
-): Promise<void> {
+): Promise<boolean> {
   const wcProductId = (product as any).woocommerce_id;
   if (!wcProductId) {
     console.log(`[inventorySync] product ${(product as any).id} has no woocommerce_id, skipping WC push`);
-    return;
+    return true;
   }
 
   const brand = await Brand.findByPk((product as any).brand_id);
   if (!brand) {
     console.warn(`[inventorySync] brand ${(product as any).brand_id} not found, skipping WC push`);
-    return;
+    return true;
   }
   if (!(brand as any).woocommerce_enabled) {
     console.log(`[inventorySync] brand ${(brand as any).id} woocommerce_enabled=false, skipping WC push`);
-    return;
+    return true;
   }
 
   const wcUrl: string | undefined = (brand as any).woocommerce_url;
@@ -137,7 +139,7 @@ async function pushToWooCommerce(
   const wcSecret: string | undefined = (brand as any).woocommerce_consumer_secret;
   if (!wcUrl || !wcKey || !wcSecret) {
     console.warn(`[inventorySync] brand ${(brand as any).id} missing WC credentials (url=${!!wcUrl} key=${!!wcKey} secret=${!!wcSecret}), skipping`);
-    return;
+    return true;
   }
 
   if (variantId !== null) {
@@ -148,7 +150,7 @@ async function pushToWooCommerce(
     const wcVariantId = variant ? (variant as any).woocommerce_id : null;
     if (!wcVariantId) {
       console.warn(`[inventorySync] variant ${variantId} has no woocommerce_id, skipping WC push`);
-      return;
+      return true;
     }
 
     const variationUrl = `${wcUrl}/wp-json/wc/v3/products/${wcProductId}/variations/${wcVariantId}`;
@@ -160,7 +162,9 @@ async function pushToWooCommerce(
         console.warn(`[inventorySync] clearing stale woocommerce_id from variant ${variantId}`);
         (variant as any).woocommerce_id = null;
         await variant.save();
+        return true;
       }
+      return false;
     } else {
       console.log(`[inventorySync] WC variation PUT ok (${variationResult.status})`);
       // For variable products, the parent product must have manage_stock=false —
@@ -183,11 +187,14 @@ async function pushToWooCommerce(
         console.warn(`[inventorySync] clearing stale woocommerce_id from product ${(product as any).id}`);
         (product as any).woocommerce_id = null;
         await product.save();
+        return true;
       }
+      return false;
     } else {
       console.log(`[inventorySync] WC product PUT ok (${result.status})`);
     }
   }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -267,29 +274,30 @@ function loyversePost(apiKey: string, path: string, body: object): Promise<{ sta
  * No-op if the brand has Loyverse disabled or the product is not synced.
  * Store IDs and variant IDs are resolved from the Loyverse item when not
  * available locally, so a stale/missing brand.loyverse_store_id is tolerated.
+ * Returns false only when the push failed and is worth retrying.
  */
 async function pushToLoyverse(
   product: InstanceType<typeof Product>,
   variantId: number | null,
   quantity: number,
-): Promise<void> {
+): Promise<boolean> {
   const loyProductId = (product as any).loyverse_id;
   if (!loyProductId) {
     console.log(`[inventorySync] product ${(product as any).id} has no loyverse_id, skipping Loyverse push`);
-    return;
+    return true;
   }
 
   const brand = await Brand.findByPk((product as any).brand_id);
-  if (!brand) return;
+  if (!brand) return true;
   if (!(brand as any).loyverse_enabled) {
     console.log(`[inventorySync] brand ${(brand as any).id} loyverse_enabled=false, skipping Loyverse push`);
-    return;
+    return true;
   }
 
   const apiKey: string | undefined = (brand as any).loyverse_api_key;
   if (!apiKey) {
     console.warn(`[inventorySync] brand ${(brand as any).id} missing Loyverse API key, skipping`);
-    return;
+    return true;
   }
 
   // Resolve the Loyverse variant_id to push inventory for
@@ -301,7 +309,7 @@ async function pushToLoyverse(
     loyVariantId = variant ? (variant as any).loyverse_id ?? null : null;
     if (!loyVariantId) {
       console.warn(`[inventorySync] variant ${variantId} has no loyverse_id, skipping Loyverse push`);
-      return;
+      return true;
     }
   } else {
     // Simple product: use the first variant's loyverse_id
@@ -316,7 +324,8 @@ async function pushToLoyverse(
   const itemResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
   if (itemResult.status !== 200 || !itemResult.body?.variants?.length) {
     console.warn(`[inventorySync] could not fetch Loyverse item ${loyProductId} (${itemResult.status}), skipping`);
-    return;
+    // A missing item will not come back; anything else can be retried
+    return itemResult.status === 200 || itemResult.status === 404;
   }
   const loyItem = itemResult.body;
 
@@ -332,7 +341,7 @@ async function pushToLoyverse(
     });
     if (enableResult.status < 200 || enableResult.status >= 300) {
       console.warn(`[inventorySync] failed to enable track_stock on Loyverse item ${loyProductId} (${enableResult.status}), skipping inventory push`);
-      return;
+      return false;
     }
   }
 
@@ -351,14 +360,14 @@ async function pushToLoyverse(
         console.log(`[inventorySync] resolved loyverse_id for variant ${variantId} by SKU match: ${loyVariantId}`);
       } else {
         console.warn(`[inventorySync] variant ${variantId} has no loyverse_id and no SKU match against Loyverse item, skipping`);
-        return;
+        return true;
       }
     } else {
       // Simple product: safe to use the first (and only) Loyverse variant
       loyVariantId = loyItem.variants[0]?.variant_id ?? null;
       if (!loyVariantId) {
         console.warn(`[inventorySync] product ${(product as any).id} Loyverse item has no variants, skipping`);
-        return;
+        return true;
       }
     }
   }
@@ -372,7 +381,7 @@ async function pushToLoyverse(
   }
   if (storeIds.length === 0) {
     console.warn(`[inventorySync] Loyverse item ${loyProductId} has no stores, skipping`);
-    return;
+    return true;
   }
 
   // POST /v1.0/inventory — sets absolute inventory for a variant at each store
@@ -386,9 +395,10 @@ async function pushToLoyverse(
   const result = await loyversePost(apiKey, '/inventory', { inventory_levels: inventoryLevels });
   if (result.status < 200 || result.status >= 300) {
     console.warn(`[inventorySync] Loyverse inventory POST failed (${result.status}):`, result.body);
-  } else {
-    console.log(`[inventorySync] Loyverse inventory POST ok (${result.status})`);
+    return false;
   }
+  console.log(`[inventorySync] Loyverse inventory POST ok (${result.status})`);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -412,6 +422,8 @@ export interface PushOptions {
  *   - `product.track_inventory` is true
  *   - The product's `*_inventory_location_id` (or brand default) matches `locationId`
  *   - The channel-specific sync flag is true (sync_to_woocommerce / sync_to_loyverse / sync_to_lazada)
+ *
+ * Never throws. Returns false when a channel push failed and is worth retrying.
  */
 export async function pushInventoryToChannels(
   productId: number,
@@ -419,19 +431,27 @@ export async function pushInventoryToChannels(
   variantId: number | null,
   newQuantity: number,
   opts: PushOptions = {},
-): Promise<void> {
+): Promise<boolean> {
+  let delivered = true;
   try {
     console.log(`[inventorySync] push triggered — productId=${productId} locationId=${locationId} variantId=${variantId} qty=${newQuantity}`);
 
     const product = await Product.findByPk(productId);
     if (!product) {
       console.warn(`[inventorySync] product ${productId} not found, skipping`);
-      return;
+      return true;
     }
 
     if (!(product as any).track_inventory) {
       console.log(`[inventorySync] product ${productId} track_inventory=false, skipping`);
-      return;
+      return true;
+    }
+
+    if (await isProductLocked(productId, (product as any).brand_id)) {
+      console.log(`[inventorySync] product ${productId} is locked (plan limit exceeded), skipping inventory push`);
+      // Remembered so pushMissedStock can send the stock once the product is unlocked
+      await product.update({ stock_push_pending: true });
+      return true;
     }
 
     // Helper: resolve the effective sync location for a given channel location field
@@ -452,10 +472,11 @@ export async function pushInventoryToChannels(
         } else if (syncLocId !== locationId) {
           console.log(`[inventorySync] product ${productId} WC: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping WC push`);
         } else {
-          await pushToWooCommerce(product, variantId, newQuantity);
+          delivered = await pushToWooCommerce(product, variantId, newQuantity) && delivered;
         }
       } catch (wcErr) {
         console.warn(`[inventorySync] WooCommerce push failed (non-fatal):`, wcErr);
+        delivered = false;
       }
     }
 
@@ -468,10 +489,11 @@ export async function pushInventoryToChannels(
       } else if (syncLocId !== locationId) {
         console.log(`[inventorySync] product ${productId} Loyverse: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping Loyverse push`);
       } else {
-        await pushToLoyverse(product, variantId, newQuantity);
+        delivered = await pushToLoyverse(product, variantId, newQuantity) && delivered;
       }
       } catch (loyErr) {
         console.warn(`[inventorySync] Loyverse push failed (non-fatal):`, loyErr);
+        delivered = false;
       }
     }
 
@@ -488,12 +510,15 @@ export async function pushInventoryToChannels(
         }
       } catch (lazadaErr: any) {
         console.warn(`[inventorySync] Lazada push failed (non-fatal):`, lazadaErr?.message);
+        delivered = false;
       }
     }
   } catch (err) {
     // Channel pushes are best-effort — log but do not propagate errors to callers
     console.error('[inventorySync] pushInventoryToChannels error:', err);
+    delivered = false;
   }
+  return delivered;
 }
 
 // ---------------------------------------------------------------------------
@@ -524,6 +549,7 @@ export async function pushProductChangesToWooCommerce(
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;
@@ -596,6 +622,7 @@ export async function pushProductChangesToLoyverse(
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -736,6 +763,7 @@ export async function pushVariantChangesToWooCommerce(
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;
@@ -801,6 +829,7 @@ export async function pushVariantChangesToLoyverse(
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -896,6 +925,7 @@ export async function pushProductCategoriesToWooCommerce(productId: number): Pro
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;
@@ -944,6 +974,7 @@ export async function pushProductCategoriesToLoyverse(productId: number): Promis
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -1016,6 +1047,7 @@ export async function pushProductImagesToLoyverse(productId: number): Promise<vo
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -1129,6 +1161,7 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;
@@ -1249,6 +1282,7 @@ export async function pushFullProductToWooCommerce(productId: number): Promise<v
     const ctx = await getWcContext(productId);
     if (!ctx) return;
     const { product, wcUrl, wcKey, wcSecret, wcProductId } = ctx;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     // Load product with variants and attributes
     const fullProduct = await Product.findByPk(productId, {
@@ -1380,6 +1414,7 @@ export async function pushFullProductToLoyverse(productId: number): Promise<void
     const ctx = await getLoyContext(productId);
     if (!ctx) return;
     const { product, apiKey, loyProductId } = ctx;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     // Load product with variants and attribute values
     const fullProduct = await Product.findByPk(productId, {

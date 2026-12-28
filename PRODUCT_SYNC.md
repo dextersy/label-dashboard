@@ -114,6 +114,7 @@ All pushes are fire-and-forget, best-effort (errors don't fail main response).
 | PUT `/products/:id/variants/:vid` | WC + Loyverse + Lazada | Full structural (attrs changed); field-only (sku/price/status) otherwise |
 | DELETE `/products/:id/variants/:vid` | WC + Loyverse | Full structural push |
 | POST `/webhooks/woocommerce/:brandId` | Loyverse + Lazada | Inventory decrement (skipWooCommerce prevents loop) |
+| Locked product unlocks (plan/override change, product deleted) | WC + Loyverse | Stock missed while locked (`pushMissedStock`, driven by `stock_push_pending`) |
 | POST `/webhooks/loyverse/:brandId` | WooCommerce + Lazada | Absolute inventory set (skipLoyverse prevents loop) |
 | POST `/public/webhook/lazada/:brandId` | WC + Loyverse | Order reconciliation (skipLazada prevents loop) |
 
