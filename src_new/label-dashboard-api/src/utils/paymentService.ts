@@ -128,7 +128,8 @@ export class PaymentService {
           attributes: {
             line_items: data.line_items,
             payment_method_types: data.payment_method_types,
-            success_url: data.success_url,
+            // PayMongo rejects http:// URLs, which local brand domains (localhost) produce
+            success_url: data.success_url.replace(/^http:\/\//i, 'https://'),
             send_email_receipt: false,
             show_description: true,
             show_line_items: true
