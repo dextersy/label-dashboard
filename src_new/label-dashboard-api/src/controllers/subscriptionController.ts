@@ -10,7 +10,7 @@ import SubscriptionInvoice, { BillingReason } from '../models/SubscriptionInvoic
 import SubscriptionPayment from '../models/SubscriptionPayment';
 import User from '../models/User';
 import Artist from '../models/Artist';
-import { ReleaseArtist, Release, PressCampaign, SyncLicensingPitch } from '../models';
+import { ReleaseArtist, Release, PressCampaign, SyncLicensingPitch, Product } from '../models';
 import {
   syncPlanToPayPal,
   createPayPalSubscription,
@@ -24,6 +24,7 @@ import {
   getPayPalSubscriptionNextBillingTime,
 } from '../services/subscriptionService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { pushMissedStock } from '../utils/missedStock';
 import { sendSubscriptionActivatedEmail, sendSubscriptionRenewalEmail, sendSubscriptionRestoredEmail, sendSubscriptionPastDueEmail, sendSubscriptionDowngradedEmail, sendSubscriptionDowngradeScheduledEmail, sendSubscriptionCancelledEmail } from '../utils/emailService';
 
 // ---------------------------------------------------------------------------
@@ -153,9 +154,10 @@ export const getUsage = async (req: Request, res: Response): Promise<void> => {
       },
     });
 
-    const [storageUsedBytes, storageBreakdown] = await Promise.all([
+    const [storageUsedBytes, storageBreakdown, merchProductCount] = await Promise.all([
       getStorageUsedBytesForBrand(brandId),
       getStorageBreakdownForBrand(brandId),
+      Product.count({ where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } }),
     ]);
 
     res.json({
@@ -168,6 +170,7 @@ export const getUsage = async (req: Request, res: Response): Promise<void> => {
         sync_pitches_this_month: syncPitchesThisMonth,
         storage_used_bytes: storageUsedBytes,
         storage_breakdown: storageBreakdown,
+        merch_products: merchProductCount,
       },
     });
   } catch (error: any) {
@@ -654,6 +657,7 @@ const PLAN_EDITABLE_FIELDS = [
   'limit_sync_pitches_per_month',
   'limit_storage_gb',
   'limit_admin_users',
+  'limit_merch_products',
   'default_music_transaction_fixed_fee',
   'default_music_revenue_percentage_fee',
   'default_music_fee_revenue_type',
@@ -1618,6 +1622,7 @@ export const handleSubscriptionWebhook = async (req: Request, res: Response): Pr
           }
         });
         if (affectedBrandPlan) {
+          pushMissedStock(affectedBrandPlan.brand_id); // bulk updates skip the BrandPlan hook
           sendSubscriptionDowngradedEmail(
             affectedBrandPlan.brand_id,
             affectedBrandPlan.plan?.name ?? 'Paid',
@@ -1701,6 +1706,7 @@ export const handleSubscriptionWebhook = async (req: Request, res: Response): Pr
               );
             }
           });
+          pushMissedStock(affectedBrandPlan.brand_id); // bulk updates skip the BrandPlan hook
           sendSubscriptionDowngradedEmail(
             affectedBrandPlan.brand_id,
             affectedBrandPlan.plan?.name ?? 'Paid',

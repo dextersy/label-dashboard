@@ -111,6 +111,7 @@
           <div class="tw-flex tw-flex-wrap tw-gap-x-4 tw-gap-y-0.5 tw-text-sm tw-text-[var(--color-muted)]">
             <span>₱{{ plan.price_monthly | number }}/mo · ₱{{ plan.price_annual | number }}/yr</span>
             <span>Artists: {{ limitDisplay(plan.limit_artists) }}</span>
+            <span>Merch: {{ limitDisplay(plan.limit_merch_products) }}</span>
             <span>Storage: {{ plan.limit_storage_gb === null ? '∞' : plan.limit_storage_gb + ' GB' }}</span>
             <span>Sort: {{ plan.sort_order }}</span>
           </div>
@@ -179,6 +180,55 @@
 
     <hr class="tw-border-[var(--color-border-subtle)] tw-my-0">
 
+    <!-- Feature flags -->
+    <div>
+      <p class="tw-text-xs tw-uppercase tw-tracking-widest tw-font-semibold tw-text-[var(--color-muted)] tw-mb-3">Features</p>
+      <div class="tw-grid tw-grid-cols-2 sm:tw-grid-cols-3 tw-gap-2">
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_music_ws_{{form.name}}" [(ngModel)]="form.feature_music_workspace" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_music_ws_' + form.name">Music Workspace</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_campaigns_ws_{{form.name}}" [(ngModel)]="form.feature_campaigns_workspace" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_campaigns_ws_' + form.name">Campaigns Workspace</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_sublabels_{{form.name}}" [(ngModel)]="form.feature_sublabels" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_sublabels_' + form.name">Sub-labels</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_profiles_{{form.name}}" [(ngModel)]="form.feature_artist_profiles" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_profiles_' + form.name">Artist Profiles</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_releases_{{form.name}}" [(ngModel)]="form.feature_music_releases" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_releases_' + form.name">Music Releases</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_press_{{form.name}}" [(ngModel)]="form.feature_press_campaigns" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_press_' + form.name">Press Campaigns</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_sync_{{form.name}}" [(ngModel)]="form.feature_sync_licensing" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_sync_' + form.name">Sync Licensing</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_events_{{form.name}}" [(ngModel)]="form.feature_events" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_events_' + form.name">Events</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_fundraisers_{{form.name}}" [(ngModel)]="form.feature_fundraisers" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_fundraisers_' + form.name">Fundraisers</label>
+        </div>
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="sw_merch_ws_{{form.name}}" [(ngModel)]="form.feature_merch_workspace" [disabled]="saving">
+          <label class="form-check-label tw-text-sm" [for]="'sw_merch_ws_' + form.name">Merch Workspace</label>
+        </div>
+      </div>
+    </div>
+
+    <hr class="tw-border-[var(--color-border-subtle)] tw-my-0">
+
     <!-- Pricing -->
     <div>
       <p class="tw-text-xs tw-uppercase tw-tracking-widest tw-font-semibold tw-text-[var(--color-muted)] tw-mb-3">Pricing</p>
@@ -224,6 +274,10 @@
         <div>
           <label class="tw-label">Admin Users</label>
           <input class="tw-input tw-w-full" type="number" [(ngModel)]="form.limit_admin_users" min="0" placeholder="∞" [disabled]="saving">
+        </div>
+        <div>
+          <label class="tw-label">Merch Products</label>
+          <input class="tw-input tw-w-full" type="number" [(ngModel)]="form.limit_merch_products" min="0" placeholder="∞" [disabled]="saving">
         </div>
       </div>
     </div>
@@ -314,54 +368,6 @@
       </div>
     </div>
 
-    <hr class="tw-border-[var(--color-border-subtle)] tw-my-0">
-
-    <!-- Feature flags -->
-    <div>
-      <p class="tw-text-xs tw-uppercase tw-tracking-widest tw-font-semibold tw-text-[var(--color-muted)] tw-mb-3">Features</p>
-      <div class="tw-grid tw-grid-cols-2 sm:tw-grid-cols-3 tw-gap-2">
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_music_ws_{{form.name}}" [(ngModel)]="form.feature_music_workspace" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_music_ws_' + form.name">Music Workspace</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_campaigns_ws_{{form.name}}" [(ngModel)]="form.feature_campaigns_workspace" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_campaigns_ws_' + form.name">Campaigns Workspace</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_sublabels_{{form.name}}" [(ngModel)]="form.feature_sublabels" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_sublabels_' + form.name">Sub-labels</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_profiles_{{form.name}}" [(ngModel)]="form.feature_artist_profiles" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_profiles_' + form.name">Artist Profiles</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_releases_{{form.name}}" [(ngModel)]="form.feature_music_releases" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_releases_' + form.name">Music Releases</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_press_{{form.name}}" [(ngModel)]="form.feature_press_campaigns" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_press_' + form.name">Press Campaigns</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_sync_{{form.name}}" [(ngModel)]="form.feature_sync_licensing" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_sync_' + form.name">Sync Licensing</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_events_{{form.name}}" [(ngModel)]="form.feature_events" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_events_' + form.name">Events</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_fundraisers_{{form.name}}" [(ngModel)]="form.feature_fundraisers" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_fundraisers_' + form.name">Fundraisers</label>
-        </div>
-        <div class="form-check form-switch mb-0">
-          <input class="form-check-input" type="checkbox" id="sw_merch_ws_{{form.name}}" [(ngModel)]="form.feature_merch_workspace" [disabled]="saving">
-          <label class="form-check-label tw-text-sm" [for]="'sw_merch_ws_' + form.name">Merch Workspace</label>
-        </div>
-      </div>
-    </div>
 
   </div>
 </ng-template>

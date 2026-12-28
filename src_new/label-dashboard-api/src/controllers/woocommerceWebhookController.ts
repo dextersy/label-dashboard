@@ -381,7 +381,18 @@ export const handleWooCommerceOrderWebhook = async (req: Request, res: Response)
         });
         if (saleTransactions.length === 0) return; // no sale to reverse
 
+        // A deleted (archived) product holds no stock. Restoring it would leave stock nobody can move.
+        // The lock makes a concurrent delete wait, so it also clears what is restored here.
+        const soldProducts = await Product.findAll({
+          where: { id: { [Op.in]: saleTransactions.map((tx: any) => tx.product_id) } },
+          attributes: ['id', 'status'],
+          transaction: t,
+          lock: t.LOCK.SHARE,
+        });
+        const archivedIds = new Set(soldProducts.filter((p) => p.status === 'archived').map((p) => p.id));
+
         for (const saleTx of saleTransactions) {
+          if (archivedIds.has((saleTx as any).product_id)) continue;
           const restoreQty = Math.abs((saleTx as any).quantity_change);
           if (restoreQty <= 0) continue;
 
