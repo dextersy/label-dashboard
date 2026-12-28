@@ -82,6 +82,8 @@ export class NewEarningFormComponent {
   onTargetSearch(): void {
     this.searchSubject.next(this.targetSearchQuery);
     // Clear selection when user types
+    // Picking a product forces the type to Merch, so undo that along with the selection
+    if (this.isMerchTarget) this.newEarningForm.type = 'Streaming';
     this.newEarningForm.release_id = '';
     this.newEarningForm.product_id = null;
     this.selectedTargetLabel = '';

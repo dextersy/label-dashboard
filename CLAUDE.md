@@ -212,7 +212,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Release splits (`utils/releaseSplits.ts`): when a non-admin changes a draft's artists, default splits (50% divided equally) are divided again. If an admin set the splits, they are kept and new artists start at 0%.
 - Song splits are only returned to admins and to users whose artist collaborates on that song. Pass song JSON through `hideRestrictedSplits()` in any new endpoint that returns collaborators.
 - Recuperable expenses stay at release level, including for song earnings.
-- CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview says so.
+- CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview shows "—" for its song.
 - Migration `20261226000001` adds the columns, removes duplicate collaborators (now unique per song) and backfills song splits from the first release each song was added to.
 
 ### Artist, Release and Song Access for Non-Admins

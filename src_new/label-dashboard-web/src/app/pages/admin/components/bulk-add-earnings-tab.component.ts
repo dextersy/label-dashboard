@@ -593,15 +593,9 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
     return !row.matched_product && type !== 'Merch' ? row.matched_song?.id ?? null : null;
   }
 
-  /** What the preview shows in the Song column. Unmatched songs are imported as release-level earnings. */
-  getRowSongLabel(row: ProcessedEarningRow): string {
-    if (row.matched_product) return '—';
-    if (this.csvRowSongId(row)) return row.matched_song!.title;
-    return this.isSongUnmatched(row) ? 'No match (whole release)' : 'Whole release';
-  }
-
-  isSongUnmatched(row: ProcessedEarningRow): boolean {
-    return !row.matched_product && !row.matched_song && !!(row.song_title || row.isrc);
+  /** Title of the song a row will post to, or null if it posts to the whole release or product. */
+  getRowSongTitle(row: ProcessedEarningRow): string | null {
+    return this.csvRowSongId(row) ? row.matched_song!.title : null;
   }
 
   async saveCsvEarnings(): Promise<void> {
