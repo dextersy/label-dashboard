@@ -28,6 +28,7 @@ Multi-brand label management system. Components:
 3. **Dashboard** (`src_new/label-dashboard-web/`) — Angular frontend
 4. **Ticketing App** (`src_new/ticketing-app/`) — Angular 17 organizer portal (port 4201)
 5. **Spindly.app** (`src_new/spindly.app/`) — Angular marketing site
+6. **AI chat service** (`src_new/ai-chat-service/`) — Express wrapper around the Claude CLI; runs under PM2 on the API's server
 
 ## Project Aliases
 - **"spindly.app"** / **"Spindly"** → `src_new/spindly.app/` (never ticketing-app)
@@ -233,8 +234,16 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
 
 ### Deploy — Selecting Projects
-- `deploy.yml` runs the root `deploy.sh` only when every project is ticked. Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
+- `deploy.yml` runs the root `deploy.sh` only when every project is ticked (the AI chat service may be left out). Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
 - Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+
+### AI Chat Service — Press Releases
+- Press release drafts go API → `generateAiText()` (`utils/aiService.ts`) → `POST /generate` on `ai-chat-service`, which runs the Claude CLI. Song summaries and pitch recommendations still use Groq.
+- `AI_SERVICE_SECRET` must match in both `.env` files. Neither `.env` is deployed; create them on the server by hand. The server also needs the Claude CLI installed and logged in (or `ANTHROPIC_API_KEY`).
+- Keep `/generate` without tools: its prompt contains user-entered text.
+- `/chat` gives Claude an unrestricted Bash tool, so anyone who can use it can effectively run commands on the server. It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both `ai-chat-service/src/index.ts` (enforced) and `ai-chat.service.ts` (hides the UI). Don't widen it until the Bash tool is replaced.
+- The service listens on 127.0.0.1. Browsers reach `/chat` through a proxy (`deploy/nginx-ai-chat.conf`), which must not forward `/generate`.
+- The root `deploy.sh` builds the service, then calls its own `deploy.sh`, so its server steps live only there. It runs after the sites are live so a failure can't leave them in maintenance mode.
 
 ### Superadmin — User IDs, Not Email
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
