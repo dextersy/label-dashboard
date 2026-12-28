@@ -42,7 +42,7 @@ router.put('/:brandId/domains/:domainName/primary', authenticateToken, requireAd
 // Child brands (sublabel) routes
 router.get('/:brandId/sublabels', authenticateToken, requireAdmin, requireOwnBrand, getChildBrands);
 router.post('/:brandId/sublabels', authenticateToken, requireSuperAdmin, createSublabel);
-router.put('/:brandId/sublabels/:sublabelId/plan', authenticateToken, requireAdmin, requireOwnBrand, assignSublabelPlan);
+router.put('/:brandId/sublabels/:sublabelId/plan', authenticateToken, requireSuperAdmin, assignSublabelPlan);
 router.post('/:brandId/deactivate', authenticateToken, requireSuperAdmin, deactivateBrand);
 
 // Fee settings routes

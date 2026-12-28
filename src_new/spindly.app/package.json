@@ -26,7 +26,24 @@
     "launch-editor": "^2.14.2",
     "piscina": "^5.4.0",
     "undici": "^6.21.3",
-    "tar": "^8.1.7"
+    "tar": "^8.1.7",
+    "beasties": "^0.5.7",
+    "semver@^7.0.0": "^7.8.6",
+    "ignore-walk": {
+      "minimatch": "^11.0.8"
+    },
+    "@tufjs/models": {
+      "minimatch": "^11.0.8"
+    },
+    "@npmcli/package-json": {
+      "glob": "^14.0.6"
+    },
+    "cacache": {
+      "glob": "^14.0.6"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   },
   "dependencies": {
     "@angular/common": "^21.2.27",
