@@ -1,4 +1,4 @@
-import { requireArtistAccess, requireArtistPermission, requireQueryArtistAccess } from '../middleware/artistAccess';
+import { forNonAdmins, requireArtistAccess, requireArtistPermission, requireQueryArtistAccess } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -79,7 +79,8 @@ router.get('/royalties', requireQueryArtistAccess('can_view_royalties'), getRoya
 
 // Payments management
 router.post('/payments', requireAdmin, addPayment);
-router.get('/payments', requireQueryArtistAccess('can_view_payments'), getPayments);
+// Admins also see payments their label made to artists that are now in another label
+router.get('/payments', forNonAdmins(requireQueryArtistAccess('can_view_payments')), getPayments);
 router.get('/payments/:id', getPaymentById);
 router.patch('/payments/:id/status', requireAdmin, updatePaymentStatus);
 router.get('/artists/:artist_id/payments', requireArtistPermission('can_view_payments'), getPaymentsByArtist);
