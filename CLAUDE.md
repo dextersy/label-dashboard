@@ -97,6 +97,7 @@ Non-admins may only reach artists they have accepted access to, releases with at
 - `artists`, `releases`, `songs` and `financial` routes guard the IDs in their paths with `router.param()` (`middleware/artistAccess.ts`), so new routes there are covered if they use the same param names (`:id`, `:releaseId`, `:artist_id`). In another router, register the guards yourself.
 - Lists, searches, and IDs in the query or body are **not** covered. Use `requireQueryArtistAccess` or `requireBodyAccess`, or filter with `getAccessibleArtistIds` / `getAccessibleReleaseIds` (`utils/artistAccess.ts`).
 - Payments, payout settings and payment methods need `can_view_payments`; earnings, expenses and royalties need `can_view_royalties`; balances need both.
+- Only admins set royalty splits. The release form still sends splits for non-admins, but the API ignores them: existing artists keep theirs and new ones start at 0%.
 
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user

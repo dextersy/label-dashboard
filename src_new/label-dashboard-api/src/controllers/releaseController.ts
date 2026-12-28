@@ -193,6 +193,18 @@ export const getRelease = async (req: AuthRequest, res: Response) => {
   }
 };
 
+// Only admins set royalty splits. Artists added by anyone else start at 0% until an admin sets them (merch keeps its default).
+const NO_SPLITS = {
+  streaming_royalty_percentage: 0,
+  streaming_royalty_type: 'Revenue',
+  sync_royalty_percentage: 0,
+  sync_royalty_type: 'Revenue',
+  download_royalty_percentage: 0,
+  download_royalty_type: 'Revenue',
+  physical_royalty_percentage: 0,
+  physical_royalty_type: 'Revenue'
+} as const;
+
 export const createRelease = async (req: AuthRequest, res: Response) => {
   try {
     // Validate request body exists
@@ -371,16 +383,7 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
           download_royalty_type: artistData.download_royalty_type || 'Revenue',
           physical_royalty_percentage: artistData.physical_royalty_percentage || 0.2,
           physical_royalty_type: artistData.physical_royalty_type || 'Revenue'
-        } : {
-          streaming_royalty_percentage: 0,
-          streaming_royalty_type: 'Revenue',
-          sync_royalty_percentage: 0,
-          sync_royalty_type: 'Revenue',
-          download_royalty_percentage: 0,
-          download_royalty_type: 'Revenue',
-          physical_royalty_percentage: 0,
-          physical_royalty_type: 'Revenue'
-        };
+        } : NO_SPLITS;
 
         await ReleaseArtist.create({
           release_id: release.id,
@@ -480,6 +483,26 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
 
     if (!release) {
       return res.status(404).json({ error: 'Release not found' });
+    }
+
+    let parsedArtists = artists;
+    if (typeof artists === 'string') {
+      try {
+        parsedArtists = JSON.parse(artists);
+      } catch (error) {
+        parsedArtists = null;
+      }
+    }
+
+    // Removing an artist deletes their split, so non-admins can only change the artists on a draft
+    if (!req.user.is_admin && Array.isArray(parsedArtists)) {
+      if (release.status !== 'Draft') {
+        return res.status(403).json({ error: 'Cannot change the artists on non-draft releases. Contact your label administrator.' });
+      }
+      const accessibleIds = await getAccessibleArtistIds(req.user);
+      if (!parsedArtists.some((a: any) => accessibleIds.includes(Number(a?.artist_id)))) {
+        return res.status(403).json({ error: 'Keep at least one artist you have access to' });
+      }
     }
 
     // Block adding locked or inactive artists as new collaborators.
@@ -584,17 +607,17 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
 
     await release.update(updateData);
 
-    // Update artist royalty splits if provided
-    let parsedArtists = artists;
-    if (typeof artists === 'string') {
-      try {
-        parsedArtists = JSON.parse(artists);
-      } catch (error) {
-        parsedArtists = null;
-      }
-    }
+    if (Array.isArray(parsedArtists) && !req.user.is_admin) {
+      // Change who is on the release, but leave existing splits alone
+      const artistIds = [...new Set(parsedArtists.map((a: any) => Number(a?.artist_id)).filter(Boolean))];
+      const existing = await ReleaseArtist.findAll({ where: { release_id: releaseId }, attributes: ['artist_id'] });
+      const existingIds = existing.map(ra => ra.artist_id);
 
-    if (parsedArtists && Array.isArray(parsedArtists)) {
+      await ReleaseArtist.destroy({ where: { release_id: releaseId, artist_id: { [Op.notIn]: artistIds } } });
+      for (const artistId of artistIds.filter(artistId => !existingIds.includes(artistId))) {
+        await ReleaseArtist.create({ release_id: releaseId, artist_id: artistId, ...NO_SPLITS });
+      }
+    } else if (Array.isArray(parsedArtists)) {
       // Validate that royalty percentages add up correctly
       const totalStreamingRoyalty = parsedArtists.reduce((sum, artist) => 
         sum + (artist.streaming_royalty_percentage || 0), 0);
@@ -615,13 +638,13 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
         await ReleaseArtist.create({
           release_id: releaseId,
           artist_id: artistData.artist_id,
-          streaming_royalty_percentage: artistData.streaming_royalty_percentage || 0.5,
+          streaming_royalty_percentage: artistData.streaming_royalty_percentage ?? 0.5,
           streaming_royalty_type: artistData.streaming_royalty_type || 'Revenue',
-          sync_royalty_percentage: artistData.sync_royalty_percentage || 0.5,
+          sync_royalty_percentage: artistData.sync_royalty_percentage ?? 0.5,
           sync_royalty_type: artistData.sync_royalty_type || 'Revenue',
-          download_royalty_percentage: artistData.download_royalty_percentage || 0.5,
+          download_royalty_percentage: artistData.download_royalty_percentage ?? 0.5,
           download_royalty_type: artistData.download_royalty_type || 'Revenue',
-          physical_royalty_percentage: artistData.physical_royalty_percentage || 0.2,
+          physical_royalty_percentage: artistData.physical_royalty_percentage ?? 0.2,
           physical_royalty_type: artistData.physical_royalty_type || 'Revenue'
         });
       }
