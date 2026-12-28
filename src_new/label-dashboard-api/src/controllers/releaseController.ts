@@ -15,6 +15,7 @@ import { createNotificationsForUsers, getBrandAdminUserIds, getBrandAndParentAdm
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import { getLockedArtistIds } from '../utils/artistUtils';
+import { canAccessRelease, getAccessibleArtistIds, getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -32,6 +33,9 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
     const { child_brand_id } = req.query;
 
     let brandId = req.user.brand_id;
+    const isAdmin = req.user.is_admin;
+    const accessibleIds = isAdmin ? [] : await getAccessibleReleaseIds(req.user);
+    const financeIds = new Set(isAdmin ? [] : await getAccessibleReleaseIds(req.user, 'can_view_royalties'));
 
     if (child_brand_id) {
       // Verify the requested brand is a direct child of the authenticated user's brand
@@ -46,7 +50,7 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
 
     const [rawReleases, lockedIds] = await Promise.all([
       Release.findAll({
-        where: { brand_id: brandId },
+        where: { brand_id: brandId, ...(isAdmin ? {} : { id: { [Op.in]: accessibleIds } }) },
         include: [
           { model: Brand, as: 'brand' },
           {
@@ -71,7 +75,10 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
           return artists.length === 0 || artists.some((a: any) => !lockedIds.has(a.id));
         });
 
-    res.json({ releases });
+    res.json({
+      releases: isAdmin ? releases : releases.map((release: any) =>
+        financeIds.has(release.id) ? release : { ...release.toJSON(), earnings: [], expenses: [] }),
+    });
   } catch (error) {
     console.error('Get releases error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -174,12 +181,29 @@ export const getRelease = async (req: AuthRequest, res: Response) => {
       }));
     }
 
+    if (!(await canAccessRelease(req.user, releaseId, 'can_view_royalties'))) {
+      releaseJson.earnings = [];
+      releaseJson.expenses = [];
+    }
+
     res.json({ release: releaseJson });
   } catch (error) {
     console.error('Get release error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 };
+
+// Only admins set royalty splits. Artists added by anyone else start at 0% until an admin sets them (merch keeps its default).
+const NO_SPLITS = {
+  streaming_royalty_percentage: 0,
+  streaming_royalty_type: 'Revenue',
+  sync_royalty_percentage: 0,
+  sync_royalty_type: 'Revenue',
+  download_royalty_percentage: 0,
+  download_royalty_type: 'Revenue',
+  physical_royalty_percentage: 0,
+  physical_royalty_type: 'Revenue'
+} as const;
 
 export const createRelease = async (req: AuthRequest, res: Response) => {
   try {
@@ -205,6 +229,14 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
     let artists = req.body.artists;
     if (typeof artists === 'string') {
       try { artists = JSON.parse(artists); } catch { artists = null; }
+    }
+
+    // Without one of their own artists on it, a non-admin couldn't open the release they create
+    if (!req.user.is_admin) {
+      const accessibleIds = await getAccessibleArtistIds(req.user);
+      if (!Array.isArray(artists) || !artists.some((a: any) => accessibleIds.includes(Number(a?.artist_id)))) {
+        return res.status(403).json({ error: 'Add at least one artist you have access to' });
+      }
     }
 
     // Auto-generate catalog number for non-admins if not provided
@@ -351,16 +383,7 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
           download_royalty_type: artistData.download_royalty_type || 'Revenue',
           physical_royalty_percentage: artistData.physical_royalty_percentage || 0.2,
           physical_royalty_type: artistData.physical_royalty_type || 'Revenue'
-        } : {
-          streaming_royalty_percentage: 0,
-          streaming_royalty_type: 'Revenue',
-          sync_royalty_percentage: 0,
-          sync_royalty_type: 'Revenue',
-          download_royalty_percentage: 0,
-          download_royalty_type: 'Revenue',
-          physical_royalty_percentage: 0,
-          physical_royalty_type: 'Revenue'
-        };
+        } : NO_SPLITS;
 
         await ReleaseArtist.create({
           release_id: release.id,
@@ -460,6 +483,26 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
 
     if (!release) {
       return res.status(404).json({ error: 'Release not found' });
+    }
+
+    let parsedArtists = artists;
+    if (typeof artists === 'string') {
+      try {
+        parsedArtists = JSON.parse(artists);
+      } catch (error) {
+        parsedArtists = null;
+      }
+    }
+
+    // Removing an artist deletes their split, so non-admins can only change the artists on a draft
+    if (!req.user.is_admin && Array.isArray(parsedArtists)) {
+      if (release.status !== 'Draft') {
+        return res.status(403).json({ error: 'Cannot change the artists on non-draft releases. Contact your label administrator.' });
+      }
+      const accessibleIds = await getAccessibleArtistIds(req.user);
+      if (!parsedArtists.some((a: any) => accessibleIds.includes(Number(a?.artist_id)))) {
+        return res.status(403).json({ error: 'Keep at least one artist you have access to' });
+      }
     }
 
     // Block adding locked or inactive artists as new collaborators.
@@ -564,17 +607,17 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
 
     await release.update(updateData);
 
-    // Update artist royalty splits if provided
-    let parsedArtists = artists;
-    if (typeof artists === 'string') {
-      try {
-        parsedArtists = JSON.parse(artists);
-      } catch (error) {
-        parsedArtists = null;
-      }
-    }
+    if (Array.isArray(parsedArtists) && !req.user.is_admin) {
+      // Change who is on the release, but leave existing splits alone
+      const artistIds = [...new Set(parsedArtists.map((a: any) => Number(a?.artist_id)).filter(Boolean))];
+      const existing = await ReleaseArtist.findAll({ where: { release_id: releaseId }, attributes: ['artist_id'] });
+      const existingIds = existing.map(ra => ra.artist_id);
 
-    if (parsedArtists && Array.isArray(parsedArtists)) {
+      await ReleaseArtist.destroy({ where: { release_id: releaseId, artist_id: { [Op.notIn]: artistIds } } });
+      for (const artistId of artistIds.filter(artistId => !existingIds.includes(artistId))) {
+        await ReleaseArtist.create({ release_id: releaseId, artist_id: artistId, ...NO_SPLITS });
+      }
+    } else if (Array.isArray(parsedArtists)) {
       // Validate that royalty percentages add up correctly
       const totalStreamingRoyalty = parsedArtists.reduce((sum, artist) => 
         sum + (artist.streaming_royalty_percentage || 0), 0);
@@ -595,13 +638,13 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
         await ReleaseArtist.create({
           release_id: releaseId,
           artist_id: artistData.artist_id,
-          streaming_royalty_percentage: artistData.streaming_royalty_percentage || 0.5,
+          streaming_royalty_percentage: artistData.streaming_royalty_percentage ?? 0.5,
           streaming_royalty_type: artistData.streaming_royalty_type || 'Revenue',
-          sync_royalty_percentage: artistData.sync_royalty_percentage || 0.5,
+          sync_royalty_percentage: artistData.sync_royalty_percentage ?? 0.5,
           sync_royalty_type: artistData.sync_royalty_type || 'Revenue',
-          download_royalty_percentage: artistData.download_royalty_percentage || 0.5,
+          download_royalty_percentage: artistData.download_royalty_percentage ?? 0.5,
           download_royalty_type: artistData.download_royalty_type || 'Revenue',
-          physical_royalty_percentage: artistData.physical_royalty_percentage || 0.2,
+          physical_royalty_percentage: artistData.physical_royalty_percentage ?? 0.2,
           physical_royalty_type: artistData.physical_royalty_type || 'Revenue'
         });
       }

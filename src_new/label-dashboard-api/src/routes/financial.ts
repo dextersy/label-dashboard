@@ -1,3 +1,4 @@
+import { requireArtistAccess, requireArtistPermission, requireQueryArtistAccess } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -55,9 +56,10 @@ const router = Router();
 
 // All routes require authentication
 router.use(authenticateToken);
+router.param('artist_id', requireArtistAccess);
 
 // Earning targets (releases + products autocomplete)
-router.get('/earning-targets', searchEarningTargets);
+router.get('/earning-targets', requireAdmin, searchEarningTargets);
 
 // Earnings management
 router.post('/earnings', requireAdmin, addEarning);
@@ -65,26 +67,26 @@ router.post('/earnings/bulk', requireAdmin, bulkAddEarnings);
 router.post('/earnings/preview-csv', requireAdmin, upload.single('csv_file'), previewCsvForEarnings);
 router.post('/earnings/preview-loyverse', requireAdmin, previewLoyverseEarnings);
 router.post('/earnings/preview-woocommerce', requireAdmin, previewWoocommerceEarnings);
-router.get('/earnings/csv', downloadEarningsCSV); // CSV route before :id route
+router.get('/earnings/csv', requireQueryArtistAccess('can_view_royalties'), downloadEarningsCSV); // CSV route before :id route
 router.get('/earnings', requireAdmin, getEarnings);
 router.get('/earnings/:id', getEarningById);
-router.get('/artists/:artist_id/earnings', getEarningsByArtist);
+router.get('/artists/:artist_id/earnings', requireArtistPermission('can_view_royalties'), getEarningsByArtist);
 
 // Royalties management
 router.post('/royalties', requireAdmin, addRoyalty);
-router.get('/royalties/csv', downloadRoyaltiesCSV); // CSV route before any parameterized routes
-router.get('/royalties', getRoyalties);
+router.get('/royalties/csv', requireQueryArtistAccess('can_view_royalties'), downloadRoyaltiesCSV); // CSV route before any parameterized routes
+router.get('/royalties', requireQueryArtistAccess('can_view_royalties'), getRoyalties);
 
 // Payments management
 router.post('/payments', requireAdmin, addPayment);
-router.get('/payments', getPayments);
+router.get('/payments', requireQueryArtistAccess('can_view_payments'), getPayments);
 router.get('/payments/:id', getPaymentById);
 router.patch('/payments/:id/status', requireAdmin, updatePaymentStatus);
-router.get('/artists/:artist_id/payments', getPaymentsByArtist);
+router.get('/artists/:artist_id/payments', requireArtistPermission('can_view_payments'), getPaymentsByArtist);
 
 
 // Financial summary
-router.get('/summary', getFinancialSummary);
+router.get('/summary', requireQueryArtistAccess('can_view_payments', 'can_view_royalties'), getFinancialSummary);
 
 // Wallet balance
 router.get('/wallet/balance', requireAdmin, getWalletBalance);
