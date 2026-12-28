@@ -329,12 +329,13 @@ export class ProductFormComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (!this.isEdit) {
-      const blocked = await this.planLimitService.checkLimit('merch_products');
-      if (blocked) return;
-    }
-
+    // Set before the limit check, so a second click while it runs cannot save twice
     this.saving = true;
+
+    if (!this.isEdit && await this.planLimitService.checkLimit('merch_products')) {
+      this.saving = false;
+      return;
+    }
 
     const saveProduct$ = this.isEdit && this.productId
       ? this.productService.updateProduct(this.productId, this.form)

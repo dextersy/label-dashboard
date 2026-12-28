@@ -25,15 +25,15 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 | `limit_releases_per_artist` | INT nullable | Max releases per artist |
 | `limit_press_campaigns_per_month` | INT nullable | Monthly press campaign cap |
 | `limit_sync_pitches_per_month` | INT nullable | Monthly sync pitch cap |
-| `limit_storage_gb` | INT nullable | Storage quota in GB |
+| `limit_storage_gb` | DECIMAL(10,2) nullable | Storage quota in GB |
 | `limit_admin_users` | INT nullable | Max admin-role users |
-| `limit_merch_products` | INT nullable | Max active merch products |
+| `limit_merch_products` | INT nullable | Max merch products (deleted/archived ones excluded) |
 
 **Editable via admin**: `PLAN_EDITABLE_FIELDS` array in `subscriptionController.ts` controls which fields `PUT /subscription/plans/:id` accepts. Add new fields there.
 
 ### `brand_plan` table (`src_new/label-dashboard-api/src/models/BrandPlan.ts`)
 
-Each plan field has a corresponding `override_limit_*` column. These are set per-sublabel via `PUT /brands/:id/plan` (`assignSublabelPlan`). Always send the override value (or null) — no conditional guards.
+Each plan field has a corresponding `override_limit_*` column. All of them are set per-sublabel in the Assign Plan modal, via `PUT /brands/:brandId/sublabels/:sublabelId/plan` (`assignSublabelPlan`) with a `limit_overrides` object. `null` clears an override; fields left out keep their value. With `overrides_only: true`, only the overrides are saved: PayPal, billing dates and scheduled changes are untouched, and a stale page (plan changed since) gets a 409. Without it the call is a full reassignment, even to the same plan (the modal's "Reassign Plan" button): it reactivates the plan, clears scheduled changes and cancels PayPal. The API reads and writes the columns listed in `LIMIT_OVERRIDE_FIELDS` (`BrandPlan.ts`).
 
 ---
 
@@ -70,7 +70,7 @@ Add new fields here for the frontend usage meters.
 - `Plan` interface: add `limit_X: number | null`
 - `EffectiveLimits` interface: add `limit_X: number | null`
 - `UsageResponse.usage`: add `x: number`
-- `assignSublabelPlan()`: add `overrideX?: number | null` param, always send `override_limit_X: overrideX ?? null`
+- `LimitOverrides` (sent by `assignSublabelPlan()`) is derived from `EffectiveLimits`, so it needs no change
 
 ### `plan-limit.service.ts`
 - `checkLimit(type)` — pre-flight guard before creation. Add a new `case 'x':` using `data.usage.x ?? 0`.
@@ -99,8 +99,10 @@ When existing data exceeds a plan limit (e.g. after a plan downgrade), the syste
 ### How it works
 - A utility function `getLockedXIds(brandId)` computes which records are over-limit (see `artistUtils.ts`, `productUtils.ts`).
 - The API attaches a `locked: boolean` flag to list and detail responses (admin only).
-- **API enforcement**: `update` and `delete` return HTTP 403 on locked records. The "deactivate/archive" endpoint remains open as the escape hatch to free a slot.
-- **Frontend list**: Locked rows show a `Locked` status badge; Edit and Delete actions are hidden; Archive (or Deactivate for artists) remains visible.
+- **API enforcement**: every write to a locked record returns HTTP 403, including sub-resources (images, variants, stock, categories, splits). For products this is route middleware (`middleware/productLock.ts`) — add it to any new product write route. One action stays open as the escape hatch to free a slot: "deactivate" for artists, `DELETE` for products (which archives a locked product).
+- **Every creation path** must check the limit, not just the form's endpoint. For products that includes the WooCommerce/Loyverse imports (`getRemainingProductSlots`).
+- **Channel sync**: locked products are left out of sync previews, "Sync Now" and all automatic pushes (`getUnsyncableProductIds`, `isProductLocked`). Incoming order webhooks still adjust stock; the skipped push to the other channel sets `product.stock_push_pending`, and `pushMissedStock` (`missedStock.ts`) sends it once the product unlocks.
+- **Frontend list**: Locked rows show a `Locked` status badge; the Edit action is hidden; Delete (or Deactivate for artists) remains visible.
 - **Frontend detail/form**: An amber banner appears. The save button is blocked (`if (this.isLocked) return`).
 - **Subscription page**: `overLimitWarnings` getter builds an array of red warning banners for all over-limit metrics.
 
@@ -116,19 +118,19 @@ Any limit on a *countable entity* (not a monthly quota like press campaigns) nee
 ## Adding a New Limit Field — Checklist
 
 1. **Migration**: `YYYYMMDD000001-add-X-limit.js` — add `limit_X` to `plan`, `override_limit_X` to `brand_plan`.
-2. **API Models**: `Plan.ts`, `BrandPlan.ts` — add field to interface, class, and `init()`.
+2. **API Models**: `Plan.ts`, `BrandPlan.ts` — add field to interface, class, and `init()`. Also add `'override_limit_X'` to `LIMIT_OVERRIDE_FIELDS`.
 3. **`resolveEffectiveLimits`**: add new entry following the existing pattern.
 4. **`PLAN_EDITABLE_FIELDS`** in `subscriptionController.ts`: add `'limit_X'`.
 5. **`getUsage`** in `subscriptionController.ts`: count and return `x`.
 6. **Enforcement** in relevant controller: `getEffectiveLimitsForBrand` → count → 402.
-7. **`subscription.service.ts`** (web): `Plan`, `EffectiveLimits`, `UsageResponse`, `assignSublabelPlan`.
+7. **`subscription.service.ts`** (web): `Plan`, `EffectiveLimits`, `UsageResponse`.
 8. **`plan-limit.service.ts`** (web): new `case`.
 9. **`label-subscription.component`**: usage var, meter, over-limit warning, plan card row.
 10. **`upgrade-plan-modal.component`**: plan card row, `limitMessage`, `freeUpAction`.
 11. **`plan-management.component`**: form state, blank/to/from form helpers, HTML input + read-only display.
-12. **`sublabels.component`**: override var, modal open/close/submit, HTML input row.
+12. **`sublabels.component`**: add a row to `limitOverrideFields`.
 13. **`spindly.app` Plan interface + landing card**: add field, add list item (always shown, `formatLimit` returns `'Unlimited'` text — not ∞).
-14. **Lock utility** (countable entity limits only): create `src/utils/xUtils.ts` with `getLockedXIds` / `isXLocked`. Add `locked` flag to API responses. Block `update` and `delete` with 403 on locked records; leave archive/deactivate open. Frontend: status badge, hide Edit+Delete, amber banner in detail/form.
+14. **Lock utility** (countable entity limits only): create `src/utils/xUtils.ts` with `getLockedXIds` / `isXLocked`. Add `locked` flag to API responses. Block all writes with 403 on locked records, including sub-resources, and leave one escape hatch open. Check the limit on every creation path, imports included. Frontend: status badge, hide Edit, amber banner in detail/form.
 
 ---
 

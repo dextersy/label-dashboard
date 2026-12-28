@@ -197,11 +197,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.saving = false;
         this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and product deleted from WooCommerce.' : 'Product excluded from syncs.');
       },
-      error: () => {
+      error: (error) => {
         this.syncToggleStep = 'idle';
         this.syncEnabled = true; // revert toggle
         this.saving = false;
-        this.notificationService.showError('Failed to update sync settings.');
+        this.notificationService.showError(error.error?.error || 'Failed to update sync settings.');
       },
     });
   }
@@ -343,11 +343,11 @@ export class ProductIntegrationsTabComponent implements OnInit, OnDestroy {
         this.saving = false;
         this.notificationService.showSuccess(deleteFromChannel ? 'Sync disabled and item deleted from Loyverse.' : 'Product excluded from Loyverse syncs.');
       },
-      error: () => {
+      error: (error) => {
         this.loySyncToggleStep = 'idle';
         this.loySyncEnabled = true;
         this.saving = false;
-        this.notificationService.showError('Failed to update Loyverse sync settings.');
+        this.notificationService.showError(error.error?.error || 'Failed to update Loyverse sync settings.');
       },
     });
   }

@@ -13,8 +13,8 @@ import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
 import { forkJoin, of } from 'rxjs';
-import { escapeHtml } from '../../../utils/escape-html';
 import { PlanLimitService } from '../../../services/plan-limit.service';
+import { escapeHtml } from '../../../utils/escape-html';
 
 const VISIBLE_CHIP_COUNT = 4;
 
@@ -120,7 +120,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         return this.sanitizer.bypassSecurityTrustHtml(
           `<div style="display:flex;align-items:center;gap:8px;">
             ${thumbHtml}
-            <span>${parts.join(' · ')}</span>
+            <span>${parts.map(escapeHtml).join(' · ')}</span>
           </div>`
         );
       }
@@ -189,11 +189,13 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         icon: 'coins',
         label: 'Add Earning',
         handler: (item: Product) => this.router.navigate(['/merch/sales'], { queryParams: { add: 'earning', product_id: item.id } }),
+        hidden: (item: Product) => !!item.locked,
       },
       {
         icon: 'receipt',
         label: 'Add Expense',
         handler: (item: Product) => this.router.navigate(['/merch/sales'], { queryParams: { add: 'expense', product_id: item.id } }),
+        hidden: (item: Product) => !!item.locked,
       },
       {
         icon: 'trash',
@@ -473,10 +475,17 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
             this.syncDeleteProduct = null;
             this.loadProducts();
           },
-          error: () => { this.syncDeleteLoading = false; }
+          error: () => {
+            this.syncDeleteLoading = false;
+            this.notificationService.showError('Failed to delete product. Please try again.');
+          }
         });
       },
-      error: () => { this.syncDeleteLoading = false; }
+      // The product is kept when a store listing could not be deleted, so the delete can be retried
+      error: (error) => {
+        this.syncDeleteLoading = false;
+        this.notificationService.showError(`${error.error?.error || 'Could not delete the store listing.'} The product was not deleted.`);
+      }
     });
   }
 

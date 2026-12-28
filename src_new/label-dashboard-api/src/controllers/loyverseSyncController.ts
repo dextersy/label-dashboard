@@ -34,6 +34,7 @@ import {
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { pushProductImagesToLoyverse } from '../utils/inventorySync';
 import { sendWebhookErrorNotification } from '../utils/emailService';
+import { excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -1004,7 +1005,7 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
 
     const [dashboardProducts, dashboardCategories] = await Promise.all([
       Product.findAll({
-        where: { brand_id: brandId } as any,
+        where: { brand_id: brandId, status: { [Op.ne]: 'archived' } } as any,
         include: [
           { model: ProductImage, as: 'images', attributes: ['id', 'path', 'sort_order'], separate: true, order: [['sort_order', 'ASC']] },
           { model: ProductCategory, as: 'categories', attributes: ['id', 'name', 'color', 'loyverse_id'], through: { attributes: [] } },
@@ -1052,7 +1053,7 @@ export const getLoyverseSyncPreview = async (req: AuthRequest, res: Response) =>
 
     return res.json({
       warnings,
-      products: matchProducts(filteredDashProducts, filteredLoyItems),
+      products: await excludeLockedFromPreview(brandId, matchProducts(filteredDashProducts, filteredLoyItems), warnings),
       categories: matchCategories(filteredDashCategories, filteredLoyCategories),
     });
   } catch (err: any) {
@@ -1222,8 +1223,22 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
       });
     };
 
+    // Locked (over plan limit) and archived products must not be synced or pushed
+    const unsyncable = await getUnsyncableProductIds(brandId);
+    const requestedIds: number[] = [
+      ...matched_products.map((m: any) => m.dashboard_product_id),
+      ...dashboard_products_to_push,
+    ].map(Number);
+    const lockedCount = requestedIds.filter((id) => unsyncable.locked.has(id)).length;
+    if (lockedCount > 0) {
+      results.errors.push(`Skipped ${lockedCount} locked product(s): your plan's merch product limit has been reached. Upgrade your plan or delete other products to unlock them.`);
+    }
+    const isSyncable = (id: any) => !unsyncable.locked.has(Number(id)) && !unsyncable.archived.has(Number(id));
+    const syncableMatches = matched_products.filter((m: any) => isSyncable(m.dashboard_product_id));
+    const syncablePushes = dashboard_products_to_push.filter(isSyncable);
+
     // Sync matched products (fill-only per field, skip conflicts)
-    for (const match of matched_products) {
+    for (const match of syncableMatches) {
       try {
         const loyItem = loyItemsMap.get(match.loyverse_item_id);
         if (!loyItem) {
@@ -1525,7 +1540,14 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     }
 
     // Import Loyverse-only items
-    for (const loyItemId of loyverse_products_to_import) {
+    // Imports create products, so they stop once the plan's merch product limit is reached
+    const slots = await getRemainingProductSlots(brandId);
+    let slotsUsed = 0;
+    for (const [index, loyItemId] of loyverse_products_to_import.entries()) {
+      if (slots && slotsUsed >= slots.remaining) {
+        results.errors.push(`Skipped importing ${loyverse_products_to_import.length - index} product(s): your plan's limit of ${slots.limit} merch products has been reached. Upgrade your plan or delete products to free up slots.`);
+        break;
+      }
       try {
         const loyItem = loyItemsMap.get(loyItemId);
         if (!loyItem) {
@@ -1564,6 +1586,8 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
           await syncVariantsFromLoyverse(created, loyItem, t);
         });
+        // The product exists from here on, even if its image fails below
+        slotsUsed++;
 
         // Download image
         if (loyItem.image_url) {
@@ -1581,7 +1605,7 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
     }
 
     // Push dashboard-only products to Loyverse
-    for (const productId of dashboard_products_to_push) {
+    for (const productId of syncablePushes) {
       try {
         const dp = await fetchProductWithDetails(productId);
         if (!dp) continue;
@@ -1741,20 +1765,25 @@ export const updateProductLoyverseSettings = async (req: AuthRequest, res: Respo
     const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
     if (!product) return res.status(404).json({ error: 'Product not found' });
 
-    // If turning off sync AND delete_from_channel is requested, delete from Loyverse first
+    // If turning off sync AND delete_from_channel is requested, delete from Loyverse first.
+    // On failure nothing is saved, so the product keeps its link and the delete can be retried.
     if (sync_to_loyverse === false && delete_from_channel === true && (product as any).loyverse_id) {
+      const brand = await Brand.findByPk(brandId);
+      const { loyverse_enabled, loyverse_api_key } = (brand ?? {}) as any;
+      if (!loyverse_enabled || !loyverse_api_key) {
+        return res.status(400).json({ error: 'Loyverse is not connected, so the product cannot be deleted from it.' });
+      }
       try {
-        const brand = await Brand.findByPk(brandId);
-        if (brand && (brand as any).loyverse_enabled) {
-          const apiKey: string | undefined = (brand as any).loyverse_api_key;
-          if (apiKey) {
-            await loyverseRequest(apiKey, 'DELETE', `/items/${(product as any).loyverse_id}`);
-            (product as any).loyverse_id = null;
-          }
+        const result = await loyverseRequest(loyverse_api_key, 'DELETE', `/items/${(product as any).loyverse_id}`);
+        // 404: the item is already gone
+        if (result.status !== 404 && (result.status < 200 || result.status >= 300)) {
+          throw new Error(`HTTP ${result.status}`);
         }
       } catch (delErr) {
-        console.warn('[updateProductLoyverseSettings] delete from Loyverse failed (non-fatal):', delErr);
+        console.warn('[updateProductLoyverseSettings] delete from Loyverse failed:', delErr);
+        return res.status(502).json({ error: 'Could not delete the product from Loyverse. Please try again.' });
       }
+      (product as any).loyverse_id = null;
     }
 
     const syncBeingSwitchedOn = sync_to_loyverse === true && !(product as any).sync_to_loyverse;

@@ -294,7 +294,8 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   private readonly CIRCLE_CIRCUMFERENCE = 2 * Math.PI * 15.9;
 
   usageCircleDash(used: number, limit: number): string {
-    const pct = Math.min(1, used / limit);
+    // A limit of 0 is always fully used (avoids 0/0 = NaN, which breaks the ring)
+    const pct = limit > 0 ? Math.min(1, used / limit) : 1;
     const filled = pct * this.CIRCLE_CIRCUMFERENCE;
     return `${filled} ${this.CIRCLE_CIRCUMFERENCE - filled}`;
   }

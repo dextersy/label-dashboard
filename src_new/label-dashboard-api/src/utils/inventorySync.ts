@@ -434,6 +434,8 @@ export async function pushInventoryToChannels(
 
     if (await isProductLocked(productId, (product as any).brand_id)) {
       console.log(`[inventorySync] product ${productId} is locked (plan limit exceeded), skipping inventory push`);
+      // Remembered so pushMissedStock can send the stock once the product is unlocked
+      await product.update({ stock_push_pending: true });
       return;
     }
 
@@ -725,6 +727,7 @@ export async function pushVariantChangesToWooCommerce(
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;
@@ -790,6 +793,7 @@ export async function pushVariantChangesToLoyverse(
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -885,6 +889,7 @@ export async function pushProductCategoriesToWooCommerce(productId: number): Pro
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;
@@ -933,6 +938,7 @@ export async function pushProductCategoriesToLoyverse(productId: number): Promis
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -1005,6 +1011,7 @@ export async function pushProductImagesToLoyverse(productId: number): Promise<vo
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_loyverse) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const loyProductId: string | undefined = (product as any).loyverse_id;
     if (!loyProductId) return;
@@ -1118,6 +1125,7 @@ export async function pushProductImagesToWooCommerce(productId: number): Promise
     const product = await Product.findByPk(productId);
     if (!product) return;
     if (!(product as any).sync_to_woocommerce) return;
+    if (await isProductLocked(productId, (product as any).brand_id)) return;
 
     const wcProductId = (product as any).woocommerce_id;
     if (!wcProductId) return;

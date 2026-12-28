@@ -147,7 +147,7 @@
                 class="form-select form-select-sm"
                 [ngModel]="effectiveLocationId"
                 (ngModelChange)="onInventoryLocationChange($event)"
-                [disabled]="saving || loadingLocations"
+                [disabled]="saving || loadingLocations || locked"
               >
                 <option [ngValue]="null">Brand default location</option>
                 @for (loc of locations; track loc.id) {
@@ -237,7 +237,7 @@
                 <button
                   class="btn btn-sm btn-primary"
                   (click)="saveAdvancedSettings()"
-                  [disabled]="savingAdvanced"
+                  [disabled]="savingAdvanced || locked"
                 >
                   {{ savingAdvanced ? 'Saving…' : 'Save advanced settings' }}
                 </button>
@@ -372,7 +372,7 @@
                 class="form-select form-select-sm"
                 [ngModel]="effectiveLoyLocationId"
                 (ngModelChange)="onLoyInventoryLocationChange($event)"
-                [disabled]="saving || loadingLocations"
+                [disabled]="saving || loadingLocations || locked"
               >
                 <option [ngValue]="null">Brand default location</option>
                 @for (loc of locations; track loc.id) {

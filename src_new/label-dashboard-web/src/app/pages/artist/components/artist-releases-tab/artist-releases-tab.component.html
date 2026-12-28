@@ -305,7 +305,10 @@
            class="tw-flex tw-items-center tw-gap-3 tw-p-3 tw-border tw-border-gray-200 tw-rounded-lg tw-cursor-pointer hover:tw-bg-gray-50 tw-transition-colors"
            (click)="navigateToProduct(product)">
         <div class="tw-flex-1 tw-min-w-0">
-          <div class="tw-font-medium tw-truncate">{{ product.name }}</div>
+          <div class="tw-font-medium tw-truncate" [class.tw-text-gray-400]="product.locked" [class.tw-italic]="product.locked">
+            {{ product.name }}
+            <app-icon *ngIf="product.locked" name="lock" [size]="11" class="tw-ml-1 tw-text-amber-600" title="Locked — your plan's merch product limit has been reached" />
+          </div>
           <div class="tw-text-xs tw-text-muted" *ngIf="product.sku">SKU: {{ product.sku }}</div>
         </div>
         <span *ngIf="product.price != null" class="tw-text-sm tw-font-medium tw-flex-shrink-0">{{ product.price.toFixed(2) }}</span>

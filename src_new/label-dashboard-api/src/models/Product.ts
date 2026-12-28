@@ -18,6 +18,7 @@ interface ProductAttributes {
   sync_to_woocommerce?: boolean;
   woocommerce_inventory_location_id?: number | null;
   track_inventory?: boolean;
+  stock_push_pending?: boolean;
   loyverse_id?: string | null;
   sync_to_loyverse?: boolean;
   loyverse_inventory_location_id?: number | null;
@@ -46,6 +47,7 @@ class Product extends Model<ProductAttributes, ProductCreationAttributes> implem
   public sync_to_woocommerce?: boolean;
   public woocommerce_inventory_location_id?: number | null;
   public track_inventory?: boolean;
+  public stock_push_pending?: boolean;
   public loyverse_id?: string | null;
   public sync_to_loyverse?: boolean;
   public loyverse_inventory_location_id?: number | null;
@@ -138,6 +140,12 @@ Product.init(
       allowNull: false,
       defaultValue: false,
     },
+    // Stock changed while the product was locked; see utils/missedStock.ts
+    stock_push_pending: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     loyverse_id: {
       type: DataTypes.STRING(255),
       allowNull: true,
@@ -197,7 +205,7 @@ Product.init(
       {
         unique: true,
         fields: ['brand_id', 'sku'],
-        where: { sku: { [Op.ne]: null } },
+        where: { sku: { [Op.ne]: null }, status: { [Op.ne]: 'archived' } },
         name: 'product_brand_sku_unique',
       },
     ],

@@ -100,6 +100,7 @@ All pushes are fire-and-forget, best-effort (errors don't fail main response).
 | PUT `/products/:id/variants/:vid` | WC + Loyverse | Full structural (attrs changed); field-only (sku/price/status) otherwise |
 | DELETE `/products/:id/variants/:vid` | WC + Loyverse | Full structural push |
 | POST `/webhooks/woocommerce/:brandId` | Loyverse only | Inventory decrement (skipWooCommerce prevents loop) |
+| Locked product unlocks (plan/override change, product deleted) | WC + Loyverse | Stock missed while locked (`pushMissedStock`, driven by `stock_push_pending`) |
 | POST `/webhooks/loyverse/:brandId` | WooCommerce only | Absolute inventory set (skipLoyverse prevents loop) |
 
 Push routing in `pushInventoryToChannels()` (`inventorySync.ts`). Guards: `track_inventory`, `sync_to_woocommerce`/`sync_to_loyverse`, `locationId` match, `skipWooCommerce`/`skipLoyverse` flags.
