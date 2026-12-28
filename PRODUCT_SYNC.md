@@ -74,6 +74,10 @@ In-sync = all three arrays empty. UI uses `isMatchInSync(fieldSummary)` in `merc
 - WC returns `sale_price: ""` for scheduled sales — causes persistent `fills_to_wc` on `original_price`. Expected WC behavior, no workaround.
 - WC tags: stored as JSON string in `product.woocommerce_tags`. Always call `parseTags()` when reading from `getProduct`.
 
+## Product Limit Locking and Shopee
+
+Shopee follows the locked-product rules in `PLAN_LIMITS.md`: locked products are left out of the preview and Sync Now, settings and push routes use the `productLock` middleware (turning sync off stays allowed), order webhooks still adjust stock and `pushMissedStock` sends it after unlock, and deleting a product clears its Shopee link.
+
 ## Product Images in Sync
 
 - `ProductImage.is_primary` — partial unique index `UNIQUE (product_id) WHERE is_primary = true`.

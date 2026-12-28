@@ -17,6 +17,7 @@ import {
   ProductInventory,
   ProductImage,
 } from '../models/index';
+import { excludeLockedFromPreview, getUnsyncableProductIds } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -619,9 +620,10 @@ export const getShopeePreview = async (req: AuthRequest, res: Response) => {
     const warnings: string[] = [];
     if (truncated) warnings.push(`Only the first ${SHOPEE_MAX_ITEMS} Shopee items were loaded.`);
 
-    const result = matchProducts(
-      dashboardProducts.map((p) => (p as any).toJSON()),
-      shopeeItems,
+    const result = await excludeLockedFromPreview(
+      brandId,
+      matchProducts(dashboardProducts.map((p) => (p as any).toJSON()), shopeeItems),
+      warnings,
     );
 
     return res.json({
@@ -661,8 +663,17 @@ export const executeShopeeSync = async (req: AuthRequest, res: Response) => {
     let products_pushed = 0;
     const errors: string[] = [];
 
+    // Locked (over plan limit) and archived products must not be synced or pushed
+    const unsyncable = await getUnsyncableProductIds(brandId);
+    const lockedCount = [...matched_products.map((m: any) => m.dashboard_product_id), ...dashboard_products_to_push]
+      .filter((id) => unsyncable.locked.has(Number(id))).length;
+    if (lockedCount > 0) {
+      errors.push(`Skipped ${lockedCount} locked product(s): your plan's merch product limit has been reached. Upgrade your plan or delete other products to unlock them.`);
+    }
+    const isSyncable = (id: any) => !unsyncable.locked.has(Number(id)) && !unsyncable.archived.has(Number(id));
+
     // Link matched products (store shopee_id and enable sync)
-    for (const pair of matched_products) {
+    for (const pair of matched_products.filter((m) => isSyncable(m.dashboard_product_id))) {
       try {
         const product = await Product.findOne({ where: { id: pair.dashboard_product_id, brand_id: brandId } });
         if (!product) continue;
@@ -674,7 +685,7 @@ export const executeShopeeSync = async (req: AuthRequest, res: Response) => {
     }
 
     // Push dashboard-only products to Shopee
-    for (const productId of dashboard_products_to_push) {
+    for (const productId of dashboard_products_to_push.filter(isSyncable)) {
       try {
         const product = await Product.findOne({ where: { id: productId, brand_id: brandId } });
         if (!product) continue;
@@ -734,17 +745,18 @@ export const updateProductShopeeSettings = async (req: AuthRequest, res: Respons
     if (shopee_days_to_ship !== undefined) updateData.shopee_days_to_ship = shopee_days_to_ship ?? null;
     if (track_inventory !== undefined) updateData.track_inventory = track_inventory;
 
-    // If disabling sync and delete_from_channel, delete item from Shopee
+    // Delete first: if Shopee refuses, keep the link so the listing isn't orphaned.
     if (sync_to_shopee === false && delete_from_channel && (product as any).shopee_id) {
-      try {
-        const brand = await Brand.findByPk(brandId);
-        if (brand && (brand as any).shopee_enabled && (brand as any).shopee_shop_id) {
-          await shopeeRequest(brand, 'POST', '/api/v2/product/delete_item', {
-            item_id_list: [Number((product as any).shopee_id)],
-          });
-        }
-      } catch (deleteErr) {
-        console.warn('[shopeeSync] delete item from Shopee failed (non-fatal):', deleteErr);
+      const brand = await Brand.findByPk(brandId);
+      if (!brand || !(brand as any).shopee_enabled || !(brand as any).shopee_shop_id) {
+        return res.status(422).json({ error: 'Shopee is not connected, so the item could not be deleted.' });
+      }
+      const result = await shopeeRequest(brand, 'POST', '/api/v2/product/delete_item', {
+        item_id: Number((product as any).shopee_id),
+      });
+      if (result.status !== 200 || result.body.error) {
+        console.warn('[shopeeSync] delete_item failed:', result.body);
+        return res.status(502).json({ error: `Shopee: ${result.body.message || result.body.error || 'delete failed'}` });
       }
       updateData.shopee_id = null;
     }
@@ -891,7 +903,7 @@ export async function pushInventoryToShopee(
   });
 
   if (result.status !== 200 || result.body.error) {
-    console.warn(`[inventorySync] Shopee update_stock failed (${result.status}):`, result.body);
+    throw new Error(`Shopee update_stock failed (${result.status}): ${result.body.message || result.body.error}`);
   } else {
     console.log(`[inventorySync] Shopee update_stock ok (${result.status}) for product ${(product as any).id}`);
   }

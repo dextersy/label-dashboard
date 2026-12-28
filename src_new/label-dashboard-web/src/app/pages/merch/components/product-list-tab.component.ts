@@ -12,6 +12,7 @@ import { NotificationService } from '../../../services/notification.service';
 import { AuthService } from '../../../services/auth.service';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
+import { ShopeeSyncService } from '../../../services/shopee-sync.service';
 import { firstValueFrom } from 'rxjs';
 import { AdminService } from '../../../services/admin.service';
 import { PlanLimitService } from '../../../services/plan-limit.service';
@@ -156,6 +157,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   syncDeleteProduct: Product | null = null;
   deleteFromWoocommerce = false;
   deleteFromLoyverse = false;
+  deleteFromShopee = false;
   syncDeleteLoading = false;
 
   constructor(
@@ -167,6 +169,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private shopeeSyncService: ShopeeSyncService,
     private ngZone: NgZone,
     private planLimitService: PlanLimitService,
     private adminService: AdminService,
@@ -426,11 +429,13 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
   async deleteProduct(product: Product): Promise<void> {
     const isSyncedToWoo = !!product.woocommerce_id;
     const isSyncedToLoyverse = !!product.loyverse_id;
+    const isSyncedToShopee = !!product.shopee_id;
 
-    if (isSyncedToWoo || isSyncedToLoyverse) {
+    if (isSyncedToWoo || isSyncedToLoyverse || isSyncedToShopee) {
       this.syncDeleteProduct = product;
       this.deleteFromWoocommerce = false;
       this.deleteFromLoyverse = false;
+      this.deleteFromShopee = false;
       this.showSyncDeleteModal = true;
       return;
     }
@@ -463,6 +468,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     try {
       const deleteWoo = this.deleteFromWoocommerce && !!product.woocommerce_id;
       const deleteLoyverse = this.deleteFromLoyverse && !!product.loyverse_id;
+      const deleteShopee = this.deleteFromShopee && !!product.shopee_id;
 
       // A store listing cannot be restored, so check every selected store before deleting from any
       if (deleteWoo || deleteLoyverse) {
@@ -485,6 +491,10 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
         await firstValueFrom(this.loyverseSyncService.disableSync(product.id, true));
         removed.push('Loyverse');
       }
+      if (deleteShopee) {
+        await firstValueFrom(this.shopeeSyncService.disableSync(product.id, true));
+        removed.push('Shopee');
+      }
       await firstValueFrom(this.productService.deleteProduct(product.id));
 
       this.cancelSyncDeleteModal();
@@ -501,6 +511,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
           ...product,
           woocommerce_id: removed.includes('WooCommerce') ? null : product.woocommerce_id,
           loyverse_id: removed.includes('Loyverse') ? null : product.loyverse_id,
+          shopee_id: removed.includes('Shopee') ? null : product.shopee_id,
         };
         this.productService.invalidateProduct(product.id);
         this.loadProducts();
@@ -518,6 +529,7 @@ export class ProductListTabComponent implements OnInit, OnDestroy {
     const names: string[] = [];
     if (this.syncDeleteProduct?.woocommerce_id) names.push('WooCommerce');
     if (this.syncDeleteProduct?.loyverse_id) names.push('Loyverse');
+    if (this.syncDeleteProduct?.shopee_id) names.push('Shopee');
     return names.join(' and ');
   }
 }

@@ -28,6 +28,7 @@ import {
 import { pushInventoryToChannels } from '../utils/inventorySync';
 import { sendOutOfStockNotification, sendWebhookErrorNotification } from '../utils/emailService';
 import { resolveVariantLabel } from '../utils/merchUtils';
+import { isProductLocked } from '../utils/productUtils';
 
 interface AuthRequest extends Request {
   user: { id: number; brand_id: number; is_admin: boolean };
@@ -495,7 +496,16 @@ export const handleShopeeWebhook = async (req: Request, res: Response) => {
           });
           if (saleTransactions.length === 0) return;
 
+          // A deleted (archived) product holds no stock. Restoring it would leave stock nobody can move.
+          const archived = await Product.findAll({
+            where: { id: saleTransactions.map((s: any) => s.product_id), status: 'archived' } as any,
+            attributes: ['id'],
+            transaction: t,
+          });
+          const archivedIds = new Set(archived.map((p: any) => p.id));
+
           for (const saleTx of saleTransactions) {
+            if (archivedIds.has((saleTx as any).product_id)) continue;
             const restoreQty = Math.abs((saleTx as any).quantity_change);
             if (restoreQty <= 0) continue;
 
@@ -659,7 +669,9 @@ export const handleShopeeWebhook = async (req: Request, res: Response) => {
           where: { shopee_id: itemId, brand_id: brandId } as any,
         });
 
-        if (product) {
+        if (product && await isProductLocked((product as any).id, brandId)) {
+          console.log(`[shopeeWebhook] ITEM item_id=${itemId}: product ${(product as any).id} is locked, status not changed`);
+        } else if (product) {
           if (itemStatus === 'BANNED' || itemStatus === 'DELETED') {
             await (product as any).update({ status: 'inactive' });
             console.log(`[shopeeWebhook] ITEM item_id=${itemId}: set product ${(product as any).id} to inactive`);
