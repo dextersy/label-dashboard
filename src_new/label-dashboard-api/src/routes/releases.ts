@@ -19,6 +19,7 @@ import {
   autoscanLinks
 } from '../controllers/releaseController';
 import {
+  getMyTasks,
   getReleaseTasks,
   getAssignableUsers,
   createReleaseTask,
@@ -57,6 +58,9 @@ router.get('/generate-catalog-number', generateCatalogNumber);
 
 // Discography — paginated, sorted, filtered release list for label view
 router.get('/discography', requireAdmin, getDiscography);
+
+// Tasks assigned to the user, across releases (must be before /:id routes)
+router.get('/my-tasks', getMyTasks);
 
 // Release CRUD operations
 router.get('/', getReleases);
