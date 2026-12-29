@@ -139,8 +139,10 @@ app.post('/chat/reset', async (req, res) => {
 });
 
 // ─── POST /generate ───
-// One-off text generation for the dashboard API (press releases). The API passes on
-// the login token of the admin who asked, and does the rate limiting.
+// One-off text generation for the dashboard API (press releases). The API decides who may use it, on the
+// route that calls this, and does the rate limiting. This only checks that the login token it passes on
+// is valid, and Claude's lookups use that token, so they see no more than that user can.
+// It must therefore stay unreachable from outside: see HOST and deploy/nginx-ai-chat.conf.
 
 const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI process
 let activeGenerations = 0;
@@ -150,9 +152,6 @@ app.post('/generate', async (req, res) => {
   const user = await fetchUserContext(token);
   if (!user) {
     return res.status(401).json({ error: 'Could not verify the login token' });
-  }
-  if (!user.isAdmin) {
-    return res.status(403).json({ error: 'Admin access required' });
   }
   const { prompt } = req.body;
   if (typeof prompt !== 'string' || !prompt.trim()) {
