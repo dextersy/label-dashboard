@@ -148,6 +148,66 @@
   }
 }
 
+// --- Notice about the log, in both sizes ---
+.ai-chat-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 8px 24px 28px;
+
+  &__icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--brand-color-adjusted, #3b82f6);
+    color: var(--brand-color-text, #fff);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+    font-size: 22px;
+  }
+
+  &__title {
+    font-size: 20px;
+    font-weight: 600;
+    color: #1e293b;
+    margin: 0 0 12px;
+  }
+
+  &__text {
+    font-size: 14px;
+    line-height: 1.55;
+    color: #475569;
+    margin: 0 0 12px;
+  }
+
+  &__accept {
+    border: none;
+    border-radius: 8px;
+    background: var(--brand-color-adjusted, #3b82f6);
+    color: var(--brand-color-text, #fff);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 20px;
+    margin: 8px 0 14px;
+    cursor: pointer;
+
+    &:hover {
+      filter: brightness(0.93);
+    }
+  }
+
+  &__link {
+    font-size: 13px;
+    color: #475569;
+    text-decoration: underline;
+  }
+}
+
 // Suggestion chips (horizontal, pill-shaped)
 .ai-chat-chip {
   display: inline-flex;

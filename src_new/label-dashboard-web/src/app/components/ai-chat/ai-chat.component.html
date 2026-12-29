@@ -1,3 +1,22 @@
+<!-- Shown instead of the chat until it is accepted -->
+<ng-template #notice>
+  <div class="ai-chat-notice">
+    <div class="ai-chat-notice__icon">
+      <i class="fa-solid fa-user-shield"></i>
+    </div>
+    <h3 class="ai-chat-notice__title">Before you start</h3>
+    <p class="ai-chat-notice__text">
+      To help us improve Ask Spindly, we keep an anonymous log of the latest 200 questions and answers.
+      We don't record who asked.
+    </p>
+    <p class="ai-chat-notice__text">
+      The text can include details such as artist names or amounts, so please leave out anything confidential.
+    </p>
+    <button class="ai-chat-notice__accept" (click)="acceptNotice()">Accept and continue</button>
+    <a class="ai-chat-notice__link" href="https://spindly.app/privacy#ask-spindly" target="_blank" rel="noopener">Read the privacy policy</a>
+  </div>
+</ng-template>
+
 <!-- Fullscreen view (claude.ai style) -->
 <div class="ai-chat-fullscreen" *ngIf="isFullscreen">
 
@@ -8,7 +27,7 @@
       <span>Ask Spindly</span>
     </div>
     <div class="ai-chat-fs-topbar__actions">
-      <button (click)="resetChat()" title="New conversation" class="ai-chat-fs-topbar__btn">
+      <button *ngIf="chatService.noticeAccepted" (click)="resetChat()" title="New conversation" class="ai-chat-fs-topbar__btn">
         <i class="fa-solid fa-rotate-right"></i>
       </button>
       <button (click)="minimizeToWidget()" title="Minimize to widget" class="ai-chat-fs-topbar__btn">
@@ -20,8 +39,12 @@
     </div>
   </div>
 
+  <div *ngIf="!chatService.noticeAccepted" class="ai-chat-fs-empty-state">
+    <ng-container *ngTemplateOutlet="notice"></ng-container>
+  </div>
+
   <!-- Empty state: centered vertically -->
-  <div *ngIf="messages.length === 0 && !isStreaming" class="ai-chat-fs-empty-state">
+  <div *ngIf="chatService.noticeAccepted && messages.length === 0 && !isStreaming" class="ai-chat-fs-empty-state">
     <div class="ai-chat-fs-empty-state__center">
       <div class="ai-chat-fs-empty-state__icon">
         <i class="fa-solid fa-wand-magic-sparkles"></i>
@@ -72,7 +95,7 @@
   </div>
 
   <!-- Conversation state: messages + bottom input -->
-  <ng-container *ngIf="messages.length > 0 || isStreaming">
+  <ng-container *ngIf="chatService.noticeAccepted && (messages.length > 0 || isStreaming)">
     <!-- Scrollable messages area -->
     <div class="ai-chat-fs-messages-area" #messagesContainer>
       <div class="ai-chat-fs-messages-col">
@@ -131,8 +154,17 @@
 <!-- Widget panel (small, bottom-left) -->
 <div class="ai-chat-panel" *ngIf="isOpen && !isFullscreen">
 
+  <div *ngIf="!chatService.noticeAccepted" class="ai-chat-landing">
+    <div class="ai-chat-landing__header">
+      <button class="ai-chat-landing__close" (click)="minimizeWidget()" title="Close">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <ng-container *ngTemplateOutlet="notice"></ng-container>
+  </div>
+
   <!-- Widget landing state -->
-  <div *ngIf="isLandingVisible" class="ai-chat-landing">
+  <div *ngIf="chatService.noticeAccepted && isLandingVisible" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
       <button class="ai-chat-landing__close" (click)="dismissLanding()" title="Dismiss">
         <i class="fa-solid fa-xmark"></i>
@@ -164,7 +196,7 @@
   </div>
 
   <!-- Widget chat state -->
-  <div *ngIf="!isLandingVisible" class="ai-chat-conversation">
+  <div *ngIf="chatService.noticeAccepted && !isLandingVisible" class="ai-chat-conversation">
     <!-- Header -->
     <div class="ai-chat-header">
       <div class="ai-chat-header__title">

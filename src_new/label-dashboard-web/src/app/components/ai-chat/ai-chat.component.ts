@@ -210,6 +210,12 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
+  acceptNotice(): void {
+    this.chatService.acceptNotice();
+    this.shouldScrollToBottom = true;
+    setTimeout(() => this.focusInput(), 100);
+  }
+
   startChat(): void {
     this.isLandingVisible = false;
     setTimeout(() => this.focusInput(), 100);

@@ -37,6 +37,19 @@ export class AiChatService {
     return !!user?.is_admin && user.brand_id === AI_CHAT_BRAND_ID;
   }
 
+  /** Whether this user accepted that questions and answers are logged. Kept after logout. */
+  private get noticeKey(): string {
+    return `ai_chat_notice_accepted_${this.authService.currentUserValue?.id}`;
+  }
+
+  get noticeAccepted(): boolean {
+    return localStorage.getItem(this.noticeKey) === 'true';
+  }
+
+  acceptNotice(): void {
+    localStorage.setItem(this.noticeKey, 'true');
+  }
+
   toggleChat(): void {
     this.toggleSubject.next();
   }
@@ -97,6 +110,7 @@ export class AiChatService {
 
   async sendMessage(content: string): Promise<void> {
     if (this.streamingSubject.value) return; // Already processing
+    if (!this.noticeAccepted) return;
 
     const token = this.authService.getToken();
     if (!token) return;
@@ -119,7 +133,7 @@ export class AiChatService {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ message: content, sessionId: this.sessionId, context: this.getContext() }),
+        body: JSON.stringify({ message: content, sessionId: this.sessionId, context: this.getContext(), noticeAccepted: true }),
         signal: abort.signal
       });
 

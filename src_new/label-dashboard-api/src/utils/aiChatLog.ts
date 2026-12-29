@@ -1,0 +1,69 @@
+import { literal, Op } from 'sequelize';
+import { AiChatLog, Brand } from '../models';
+
+const MAX_PAIRS = 200; // also stated in the chat's notice and the privacy policy
+
+/** Removes what points to the user. Other names, such as artists, stay, because questions are about them. */
+export function anonymize(text: string, user: any, brandName = ''): string {
+  let result = text
+    .replace(/[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi, '[email]')
+    // Phone, account and card numbers. Amounts have commas or decimals, and dates have fewer digits.
+    .replace(/(?<![\d.,])\+?\d(?:[ ()-]{0,2}\d){8,}(?![\d,]|\.\d)/g, '[number]');
+
+  const replaceWord = (word: string | null | undefined, replacement: string) => {
+    const trimmed = (word || '').trim();
+    if (trimmed.length < 2) return;
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    result = result.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'), replacement);
+  };
+  replaceWord(brandName, '[label]');
+  replaceWord([user.first_name, user.last_name].filter(Boolean).join(' '), '[user]');
+  for (const name of [user.username, user.first_name, user.last_name]) replaceWord(name, '[user]');
+  return result;
+}
+
+/** Reads the full answer from the chat's server-sent events. Returns null if the reply was cut off. */
+export function readAnswer(events: string): string | null {
+  let answer = '';
+  let done = false;
+  for (const line of events.split('\n\n')) {
+    if (!line.startsWith('data: ')) continue;
+    const event = JSON.parse(line.substring(6));
+    if (event.type === 'text') answer += event.content;
+    else if (event.type === 'error') answer += `${answer ? '\n\n' : ''}[Error] ${event.content}`;
+    else if (event.type === 'navigate') answer += `\n\n[Link to ${event.path}]`;
+    else if (event.type === 'done') done = true;
+  }
+  return done ? answer.trim() : null;
+}
+
+async function save(question: string, answer: string, user: any): Promise<void> {
+  const brand = await Brand.findByPk(user.brand_id, { attributes: ['id', 'brand_name'] });
+  const saved = await AiChatLog.create({
+    logged_on: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }),
+    question: anonymize(question.trim(), user, brand?.brand_name),
+    answer: anonymize(answer, user, brand?.brand_name),
+  });
+  // Only the day is known, so within the oldest day it is random which ones go
+  const extra = await AiChatLog.findAll({
+    attributes: ['id'],
+    where: { id: { [Op.ne]: saved.id } },
+    order: [['logged_on', 'DESC'], literal('random()')],
+    offset: MAX_PAIRS - 1,
+  });
+  if (extra.length) await AiChatLog.destroy({ where: { id: extra.map(row => row.id) } });
+}
+
+let lastSave: Promise<void> = Promise.resolve();
+
+/** Saves a question and answer without who asked, and keeps only the latest ones. */
+export function logChat(question: string, events: string, user: any): void {
+  // One at a time, or two that finish together would each remove entries to make room for both
+  lastSave = lastSave.then(async () => {
+    const answer = readAnswer(events);
+    if (answer) await save(question, answer, user);
+  }).catch(error => {
+    // Not the text or the user
+    console.error('Could not save to the AI chat log:', error.message);
+  });
+}
