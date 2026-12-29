@@ -206,6 +206,14 @@
     color: #475569;
     text-decoration: underline;
   }
+
+  &__footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 24px;
+  }
 }
 
 // Suggestion chips (horizontal, pill-shaped)

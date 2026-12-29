@@ -14,6 +14,13 @@
     </p>
     <button class="ai-chat-notice__accept" (click)="acceptNotice()">Accept and continue</button>
     <a class="ai-chat-notice__link" href="https://spindly.app/privacy#ask-spindly" target="_blank" rel="noopener">Read the privacy policy</a>
+    <div class="ai-chat-notice__footer">
+      <label class="ai-chat-autoshow-toggle">
+        <input type="checkbox" [checked]="neverAutoShow" (change)="toggleNeverAutoShow()">
+        <span>Don't show on app load</span>
+      </label>
+      <button class="ai-chat-fs-dismiss" (click)="dismiss()">Not now</button>
+    </div>
   </div>
 </ng-template>
 
@@ -156,7 +163,7 @@
 
   <div *ngIf="!chatService.noticeAccepted" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
-      <button class="ai-chat-landing__close" (click)="minimizeWidget()" title="Close">
+      <button class="ai-chat-landing__close" (click)="dismiss()" title="Close">
         <i class="fa-solid fa-xmark"></i>
       </button>
     </div>
