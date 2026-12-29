@@ -115,8 +115,8 @@ app.post('/chat', async (req, res) => {
     res.on('close', () => { if (!res.writableEnded) conversation.cancel(); });
     await conversation.send(`<dashboard>\n${describeContext(context, user)}\n</dashboard>\n\n${message}`, token, write);
   }
-  // Not the message itself, because it can contain private information
-  console.log(`[Chat] ${page ? 'Linked' : 'Replied'} to user ${user.id} in ${Date.now() - startedAt}ms`);
+  // Not the message, because it can contain private information, or the user, because the API's chat log is anonymous
+  console.log(`[Chat] ${page ? 'Linked' : 'Replied'} in ${Date.now() - startedAt}ms`);
   write({ type: 'done' });
   res.end();
 });

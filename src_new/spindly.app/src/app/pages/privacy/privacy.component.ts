@@ -1,3 +1,4 @@
+import { ViewportScroller } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Meta, Title } from '@angular/platform-browser';
@@ -10,7 +11,9 @@ import { Meta, Title } from '@angular/platform-browser';
 export class PrivacyComponent implements OnInit {
   lastUpdated = 'December 2026';
 
-  constructor(private titleService: Title, private meta: Meta) {}
+  constructor(private titleService: Title, private meta: Meta, scroller: ViewportScroller) {
+    scroller.setOffset([0, 80]); // so links to a section don't put its heading behind the menu bar
+  }
 
   ngOnInit(): void {
     this.titleService.setTitle('Privacy Policy | Spindly');

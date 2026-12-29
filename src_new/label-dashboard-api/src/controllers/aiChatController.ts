@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { getAiServiceUrl } from '../utils/aiService';
+import { logChat } from '../utils/aiChatLog';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -18,8 +19,11 @@ export const requireAiChatAccess = (req: AuthRequest, res: Response, next: NextF
   next();
 };
 
-/** Passes a request on to ai-chat-service, which only this server can reach, and its reply back as it arrives. */
-const forwardTo = (path: string) => async (req: AuthRequest, res: Response) => {
+/**
+ * Passes a request on to ai-chat-service, which only this server can reach, and its reply back as it arrives.
+ * With onReply, the complete reply is also passed to that.
+ */
+const forwardTo = (path: string, onReply?: (req: AuthRequest, reply: string) => void) => async (req: AuthRequest, res: Response) => {
   // Stop Claude when the user leaves or starts over
   const abort = new AbortController();
   res.on('close', () => abort.abort());
@@ -39,7 +43,14 @@ const forwardTo = (path: string) => async (req: AuthRequest, res: Response) => {
       if (value) res.setHeader(header, value);
     }
     res.flushHeaders();
-    await pipeline(Readable.fromWeb(reply.body as any), res);
+    const chunks: Buffer[] = [];
+    await pipeline(Readable.fromWeb(reply.body as any), async function* (source) {
+      for await (const chunk of source) {
+        if (onReply && reply.ok) chunks.push(Buffer.from(chunk));
+        yield chunk;
+      }
+    }, res);
+    if (onReply && reply.ok) onReply(req, Buffer.concat(chunks).toString('utf8'));
   } catch (error: any) {
     if (abort.signal.aborted) return;
     console.error(`AI chat request to ${getAiServiceUrl()} failed:`, error.cause?.message || error.message);
@@ -48,5 +59,8 @@ const forwardTo = (path: string) => async (req: AuthRequest, res: Response) => {
   }
 };
 
-export const sendChatMessage = forwardTo('/chat');
+// Only for users who accepted the notice about it, so not for a dashboard tab that was opened before there was one
+export const sendChatMessage = forwardTo('/chat', (req, reply) => {
+  if (req.body.noticeAccepted === true) logChat(req.body.message, reply, req.user);
+});
 export const resetChat = forwardTo('/chat/reset');
