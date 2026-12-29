@@ -17,6 +17,7 @@ import {
   processLabelAutoPayouts,
   processPendingDowngrades,
 } from '../controllers/systemController';
+import { saveSongAudioAnalysis } from '../controllers/songAudioAnalysisController';
 import { getProductSyncConflicts } from '../controllers/productSyncCheckerController';
 import {
   getSSLDomains,
@@ -66,6 +67,9 @@ router.post('/process-artist-payouts', processArtistPayouts);
 router.post('/process-label-autopayouts', processLabelAutoPayouts);
 router.post('/process-pending-downgrades', processPendingDowngrades);
 router.get('/product-sync-conflicts', getProductSyncConflicts);
+
+// Results from the song-audio-analysis Lambda
+router.post('/song-audio-analysis', saveSongAudioAnalysis);
 
 // SSL domain management endpoints
 router.get('/ssl-domains', getSSLDomains);
