@@ -25,7 +25,7 @@ export class AiChatService {
   private chatUrl = `${environment.apiUrl}/ai-chat`;
   private sessionId: string | null = null;
 
-  /** Set by the chat, so the navbar button only glimmers while it is closed */
+  /** Set by the chat, so the navbar button only twinkles while it is closed */
   isOpen = false;
 
   /** Emits when the navbar button is clicked to toggle the chat */
