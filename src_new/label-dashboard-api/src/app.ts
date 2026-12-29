@@ -68,7 +68,7 @@ const configureCors = () => {
     credentials: true, // Allow cookies if needed in the future
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'ngrok-skip-browser-warning'],
-    exposedHeaders: ['Content-Length', 'X-Request-Id', 'Content-Disposition'],
+    exposedHeaders: ['Content-Length', 'X-Request-Id', 'Content-Disposition', 'X-Session-Id'],
     maxAge: 600 // Cache preflight requests for 10 minutes
   });
 };
@@ -207,6 +207,7 @@ const startServer = async () => {
       { name: 'scanner', path: './routes/scanner' },
       { name: 'notifications', path: './routes/notifications' },
       { name: 'pressCampaign', path: './routes/pressCampaign' },
+      { name: 'aiChat', path: './routes/aiChat' },
       { name: 'deliveryAddresses', path: './routes/deliveryAddresses' },
       { name: 'subscription', path: './routes/subscription' },
       { name: 'releaseTaskTemplates', path: './routes/releaseTaskTemplates' },
@@ -276,6 +277,7 @@ const startServer = async () => {
     const scannerRoutes = routes.scanner;
     const notificationRoutes = routes.notifications;
     const pressCampaignRoutes = routes.pressCampaign;
+    const aiChatRoutes = routes.aiChat;
     const deliveryAddressRoutes = routes.deliveryAddresses;
     const subscriptionRoutes = routes.subscription;
     const releaseTaskTemplateRoutes = routes.releaseTaskTemplates;
@@ -310,6 +312,7 @@ const startServer = async () => {
     app.use('/api/songwriters', songwriterRoutes);
     app.use('/api/sync-licensing', syncLicensingRoutes);
     app.use('/api/press-campaigns', pressCampaignRoutes);
+    app.use('/api/ai-chat', aiChatRoutes);
     app.use('/api/delivery-addresses', deliveryAddressRoutes);
     app.use('/api/subscription', subscriptionRoutes);
     app.use('/api/release-task-templates', releaseTaskTemplateRoutes);
@@ -369,6 +372,12 @@ const startServer = async () => {
       }
       server = https.createServer(httpsOptions, app);
       port = HTTPS_PORT;
+
+      // ai-chat-service looks things up over localhost, which the certificate isn't valid for,
+      // so also accept plain HTTP from this server only
+      http.createServer(app)
+        .on('error', err => console.error(`❌ Local HTTP on port ${HTTP_PORT} failed, so AI features will not work:`, err.message))
+        .listen(Number(HTTP_PORT), '127.0.0.1', () => console.log(`🏠 Also on http://127.0.0.1:${HTTP_PORT} for this server only`));
     } else {
       console.log("🔓 No key & certificate. Using HTTP..");
       server = http.createServer(app);
