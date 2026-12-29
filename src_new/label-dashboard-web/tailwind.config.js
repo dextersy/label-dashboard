@@ -31,7 +31,7 @@ module.exports = {
       },
       fontFamily: {
         sans: ['"Source Sans 3"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
-        display: ['"Syne"', '"Inter"', '-apple-system', 'sans-serif'], // page titles only, see .page-title
+        display: ['"Syne"', '"Inter"', '-apple-system', 'sans-serif'], // page and modal titles only, see .page-title in styles.scss
         heading: ['"Plus Jakarta Sans"', '"Inter"', '-apple-system', 'sans-serif'],
       },
       borderRadius: {

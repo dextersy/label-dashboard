@@ -8,7 +8,7 @@ This document describes the design system conventions used in the Angular fronte
 
 A light version of spindly.app's style in each label's own color. The rules are in `src/styles.scss` ("SHARED LOOK") and `src/styles/components.scss`. **Never use Spindly's own teal, yellow or pink in the dashboard.**
 
-It is set on `.main-panel`, so it only applies to pages inside the dashboard. Login, invites, public pages (tickets, EPK, fundraisers, press kits), modals, the navbar and printed pages keep the plain look. Don't copy it there.
+It is set on `.main-panel`, so it only applies to pages inside the dashboard. Login, invites, public pages (tickets, EPK, fundraisers, press kits), modals, the navbar and printed pages keep the plain look (modal titles do use the headline font). Don't copy it there.
 
 ### Background
 
@@ -47,6 +47,7 @@ The hand-drawn records (`src/assets/img/records-drawing.png`) are only for Ask S
 - **Base size:** `13px` globally
 
 - **Page titles:** `"Syne"`, fallback `"Inter"` — use the `.page-title` class (Tailwind token: `tw-font-display`)
+- **Modal titles:** also `"Syne"` — see below
 
 ### Page Title
 
@@ -56,7 +57,13 @@ The hand-drawn records (`src/assets/img/records-drawing.png`) are only for Ask S
 
 `.page-title` sets the font, weight (750) and letter-spacing (-0.02em). The size comes from the tag or a utility. Don't add a font-weight or font-family on top, and write titles in normal sentence case.
 
-Use it once per page, for the page's own title. **Don't use it** for card titles, section headings, modal titles, tables, forms, buttons, body text or amounts. It is a class, not a style on every `h1`/`h2`, because those tags are also used for balances and plan names. Syne is wide, so check long titles on a phone.
+Use it once per page, for the page's own title. **Don't use it** for card titles, section headings, tables, forms, buttons, body text or amounts. It is a class, not a style on every `h1`/`h2`, because those tags are also used for balances and plan names. Syne is wide, so check long titles on a phone.
+
+### Modal Title
+
+`<h5 class="modal-title">` (or `h4`) already uses Syne. For a modal title that can't use `.modal-title`, add `.dialog-title`, which only sets the font, weight and letter-spacing. As with page titles, don't add a font-weight or font-family on top.
+
+If `.modal-title` is a `<div>` with a small label above the title, the div keeps the normal font: put `.dialog-title` on the title itself.
 
 ### Tab Section Heading
 
@@ -134,7 +141,7 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 |-------|------|
 | `tw-font-sans` | "Source Sans 3" (body) |
 | `tw-font-heading` | "Inter" (headings) |
-| `tw-font-display` | "Syne" (page titles only — use `.page-title`) |
+| `tw-font-display` | "Syne" (page and modal titles only — use `.page-title` or `.modal-title`) |
 
 ### Border radius tokens
 | Class | Value | Use |

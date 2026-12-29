@@ -881,8 +881,11 @@ h6 {
   color: #6b7280;
 }
 
-/* The title of a page. Not for card titles, section headings, tables, forms or amounts. */
-.page-title {
+/* The title of a page or a modal. Not for card titles, section headings, tables, forms or amounts.
+   Modal headings get it from .modal-title; .dialog-title is for modals that don't use that class. */
+.page-title,
+.dialog-title,
+:is(h4, h5).modal-title {
   @apply tw-font-display;
   font-weight: 750;
   letter-spacing: -0.02em;

@@ -28,7 +28,7 @@
           }">
             <app-icon [name]="(data?.type === 'danger' || data?.type === 'warning') ? 'warning' : 'info'" iconOnly />
           </span>
-          <h5 class="cd-modal-title" id="confirmation-dialog-title">{{ data?.title }}</h5>
+          <h5 class="cd-modal-title dialog-title" id="confirmation-dialog-title">{{ data?.title }}</h5>
         </div>
         <button type="button" class="cd-close-btn" (click)="onCancel()" aria-label="Close">&#x2715;</button>
       </div>
