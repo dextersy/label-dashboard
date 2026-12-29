@@ -3,12 +3,15 @@ import { AiChatLog, Brand } from '../models';
 
 const MAX_PAIRS = 200; // also stated in the chat's notice and the privacy policy
 
+// Phone, account and card numbers: 9 or more digits, also in groups such as 0917-123-4567 or 0917.123.4567.
+// Not amounts (commas between digits, or 1 or 2 decimals). Dates have fewer digits.
+const LONG_NUMBER = /(?<!\d|\d[.,])\+?\d(?:(?:[\s()\-\u2010-\u2015\u2212]{0,3}|\.(?=\d{3}|\d{2}\.\d))\d){8,}(?!\d|[.,]\d)/g;
+
 /** Removes what points to the user. Other names, such as artists, stay, because questions are about them. */
 export function anonymize(text: string, user: any, brandName = ''): string {
   let result = text
     .replace(/[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi, '[email]')
-    // Phone, account and card numbers. Amounts have commas or decimals, and dates have fewer digits.
-    .replace(/(?<![\d.,])\+?\d(?:[ ()-]{0,2}\d){8,}(?![\d,]|\.\d)/g, '[number]');
+    .replace(LONG_NUMBER, '[number]');
 
   const replaceWord = (word: string | null | undefined, replacement: string) => {
     const trimmed = (word || '').trim();
@@ -19,6 +22,10 @@ export function anonymize(text: string, user: any, brandName = ''): string {
   replaceWord(brandName, '[label]');
   replaceWord([user.first_name, user.last_name].filter(Boolean).join(' '), '[user]');
   for (const name of [user.username, user.first_name, user.last_name]) replaceWord(name, '[user]');
+  // People also use one part of a longer name. Parts such as "de" are too common to replace.
+  for (const part of `${user.first_name || ''} ${user.last_name || ''}`.split(/[\s-]+/)) {
+    if (part.length > 2) replaceWord(part, '[user]');
+  }
   return result;
 }
 
