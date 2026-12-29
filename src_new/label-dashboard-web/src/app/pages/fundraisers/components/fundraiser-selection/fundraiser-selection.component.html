@@ -21,7 +21,7 @@
       <div class="switcher-info" *ngIf="selectedFundraiser">
         <div class="switcher-title">{{ selectedFundraiser.title }}</div>
         <div class="switcher-meta">
-          <app-icon name="currency" class="tw-mr-1" />{{ formatCurrency(selectedFundraiser.totalRaised) }} raised
+          ₱{{ formatCurrency(selectedFundraiser.totalRaised) }} raised
           <span *ngIf="selectedFundraiser.donationCount" class="tw-ml-2">
             · <app-icon name="users" class="tw-mr-1" />{{ selectedFundraiser.donationCount }} donors
           </span>
@@ -111,7 +111,7 @@
           <div class="di-info">
             <div class="di-title">{{ fundraiser.title }}</div>
             <div class="di-meta">
-              <app-icon name="currency" class="tw-mr-1" />{{ formatCurrency(fundraiser.totalRaised) }} raised
+              ₱{{ formatCurrency(fundraiser.totalRaised) }} raised
             </div>
           </div>
           <!-- Status -->
