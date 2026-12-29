@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { claudeEnv, killClaude, lookupArgs, spawnClaude } from './claude-cli';
+import { claudeEnv, killClaude, lookupArgs, spawnClaude, withoutFileMentions } from './claude-cli';
 import { describeLookups } from './lookups';
 import { buildSystemPrompt, canOpenPage, UserContext } from './system-prompt';
 
@@ -91,7 +91,7 @@ export class Conversation {
         },
       };
       if (!this.proc) this.start();
-      this.proc!.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: message } }) + '\n');
+      this.proc!.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: withoutFileMentions(message) } }) + '\n');
     });
   }
 

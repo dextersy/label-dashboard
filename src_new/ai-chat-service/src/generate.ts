@@ -1,5 +1,5 @@
 import os from 'os';
-import { claudeEnv, killClaude, lookupArgs, spawnClaude } from './claude-cli';
+import { claudeEnv, killClaude, lookupArgs, spawnClaude, withoutFileMentions } from './claude-cli';
 
 const TIMEOUT_MS = 120 * 1000;
 
@@ -17,7 +17,7 @@ const SYSTEM_PROMPT =
  *
  * The prompt contains user-entered text (bios, liner notes, instructions), so Claude gets no
  * built-in tools or local settings, only the read-only lookups in mcp-server.ts. The prompt goes
- * in through stdin rather than a shell command.
+ * in through stdin rather than a shell command, without file mentions that the CLI would expand.
  */
 export function generateText(prompt: string, apiBaseUrl: string, token: string): Promise<string> {
   const args = [
@@ -68,6 +68,6 @@ export function generateText(prompt: string, apiBaseUrl: string, token: string):
       resolve(output.result.trim().replace(/^```\w*\s*\n/, '').replace(/\n```$/, '').trim());
     });
 
-    proc.stdin.end(prompt);
+    proc.stdin.end(withoutFileMentions(prompt));
   });
 }

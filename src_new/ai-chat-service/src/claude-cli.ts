@@ -9,6 +9,8 @@ const MCP_SERVER_ARGS = __filename.endsWith('.ts')
 /**
  * The only thing Claude can do is look up what lookups.ts allows. It gets no built-in tools (such as
  * Bash) or local settings, because its input contains user-entered text. Keep it that way.
+ *
+ * These options don't cover files mentioned in the prompt itself. See claudeEnv() and withoutFileMentions().
  */
 export function lookupArgs(lookupSet: 'press' | 'chat'): string[] {
   // The token is passed by variable name, because other users on the server can see command lines
@@ -43,7 +45,18 @@ export function claudeEnv(apiBaseUrl: string, token: string): NodeJS.ProcessEnv 
   delete env.CLAUDE_CODE_ENTRYPOINT;
   // An empty key in .env means "use the claude login"
   if (!env.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY;
+  // Otherwise the CLI adds the contents of any file mentioned as "@/some/path" to the prompt, even without tools
+  env.CLAUDE_CODE_DISABLE_ATTACHMENTS = '1';
+  env.CLAUDE_CODE_DISABLE_FILE_MENTIONS = '1';
   return env;
+}
+
+/**
+ * Separates the "@" from paths, so the CLI doesn't see a file mention. A second layer for claudeEnv(), in case
+ * the server's CLI version ignores those settings. Emails and @handles stay as they are.
+ */
+export function withoutFileMentions(prompt: string): string {
+  return prompt.replace(/@(?=["'~.]|\S*[/\\])/g, '@ ');
 }
 
 /**
