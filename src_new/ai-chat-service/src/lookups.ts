@@ -147,6 +147,29 @@ const eventSummary = (e: Data): Data => ({
   ...pick(e, ['id', 'title', 'venue', 'status', 'buy_shortlink']), when: when(e.date_and_time),
 });
 
+// The API only knows these with a capital, and ignores others
+const statusFilter = (status: string | undefined): string =>
+  (status ? `&status=${encodeURIComponent(status[0].toUpperCase() + status.slice(1).toLowerCase())}` : '');
+
+const onlyNewest = (pagination: Data, rows: Data[] = []): Data => (pagination?.total > rows.length
+  ? { warning: `Only the newest ${rows.length} of ${pagination.total} were checked. Say so.` } : {});
+
+const campaignSummary = (c: Data): Data => ({
+  ...pick(c, ['id', 'title', 'status']), type: c.campaign_type, draft_created_on: day(c.createdAt),
+  release: c.release?.title, event: c.event?.title, has_press_release: !!plainText(c.writeup),
+});
+
+const pitchSummary = (p: Data): Data => ({
+  ...pick(p, ['id', 'title', 'status']), draft_created_on: day(p.createdAt),
+  created_by: [p.creator?.first_name, p.creator?.last_name].filter(Boolean).join(' '),
+});
+
+/** The text of a press release, which is saved as HTML */
+const plainText = (html: Data): string => String(html || '')
+  .replace(/<(?:br|\/p|\/li|\/h\d|\/blockquote)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+  .replace(/\n{3,}/g, '\n\n').trim();
+
 /** For the chat. It answers the user's own questions, so it can include money, but no bank details, buyers, lyrics or PINs. */
 const CHAT_LOOKUPS: Lookup[] = [
   {
@@ -391,6 +414,59 @@ const CHAT_LOOKUPS: Lookup[] = [
     label: 'fundraisers',
     path: /^fundraisers$/,
     select: ({ fundraisers }) => list(fundraisers || [], f => pick(f, ['id', 'title', 'status', 'totalRaised', 'donationCount'])),
+  },
+  {
+    usage: 'press-campaigns?search=&status=: press campaigns (press releases) with their IDs, newest first. status is Draft, Published or Sent (admins)',
+    label: 'press campaigns',
+    path: /^press-campaigns$/,
+    params: ['search', 'status'],
+    request: ({ status }) => `press-campaigns?limit=50${statusFilter(status)}`,
+    select: ({ campaigns, pagination }, { search }) => ({
+      // The API's own search is case-sensitive and only covers titles
+      ...list((campaigns || []).filter((c: Data) => matches(search, c.title, c.artist?.name, c.release?.title, c.event?.title)), campaignSummary),
+      ...onlyNewest(pagination, campaigns),
+    }),
+  },
+  {
+    usage: 'press-campaigns/<id>: a press campaign\'s press release text, artists, links, and which files it has (admins)',
+    label: 'the press campaign',
+    path: /^press-campaigns\/(\d+)$/,
+    select: ({ campaign }) => ({
+      ...campaignSummary(campaign || {}),
+      artists: names(campaign?.release?.artists || [campaign?.artist].filter(Boolean)),
+      press_release: plainText(campaign?.writeup).substring(0, 10000),
+      links: (campaign?.links || []).map((l: Data) => pick(l, ['label', 'url'])),
+      has_cover_art: !!(campaign?.cover_art || campaign?.release?.cover_art || campaign?.event?.poster_url),
+      has_mp3: !!campaign?.mp3_file,
+      photos: (campaign?.artistPhotos || []).length,
+    }),
+  },
+  {
+    usage: 'sync-licensing?search=&status=: sync licensing pitches with their IDs and songs, newest first. status is Draft or Sent. When a pitch was sent isn't recorded (admins)',
+    label: 'sync licensing pitches',
+    path: /^sync-licensing$/,
+    params: ['search', 'status'],
+    request: ({ status }) => `sync-licensing?limit=50${/^deleted$/i.test(status || '') ? '' : statusFilter(status)}`,
+    select: ({ pitches, pagination }, { search }) => ({
+      ...list(
+        (pitches || []).filter((p: Data) => matches(search, p.title, p.description, ...(p.songs || []).flatMap((s: Data) => [s.title, ...names(s.release?.artists)]))),
+        p => ({ ...pitchSummary(p), songs: (p.songs || []).map((s: Data) => s.title) }),
+      ),
+      ...onlyNewest(pagination, pitches),
+    }),
+  },
+  {
+    usage: 'sync-licensing/<id>: a pitch\'s description, and its songs with artist, release, and whether each has lyrics and a master file (admins)',
+    label: 'the pitch',
+    path: /^sync-licensing\/(\d+)$/,
+    // The API still returns deleted pitches, which the dashboard doesn't show
+    select: ({ pitch }) => (pitch?.status === 'Deleted' ? { status: 'Deleted' } : {
+      ...pitchSummary(pitch || {}), description: pitch?.description,
+      songs: (pitch?.songs || []).map((s: Data) => ({
+        ...pick(s, ['title', 'isrc', 'ai_summary']), artists: names(s.release?.artists), release: s.release?.title,
+        has_lyrics: !!s.lyrics, has_master: !!s.audio_file,
+      })),
+    }),
   },
 ];
 
