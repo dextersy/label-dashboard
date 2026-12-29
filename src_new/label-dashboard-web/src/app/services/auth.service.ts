@@ -148,7 +148,6 @@ export class AuthService {
     sessionStorage.removeItem('ai_chat_messages');
     sessionStorage.removeItem('ai_chat_dismissed');
     localStorage.removeItem('ai_chat_dismissed_until');
-    localStorage.removeItem('ai_chat_never_autoshow');
     this.currentUserSubject.next(null);
   }
 

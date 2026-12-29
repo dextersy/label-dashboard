@@ -10,7 +10,7 @@ import { AuthService } from '../../services/auth.service';
 import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.component';
 
 const STORAGE_KEY_DISMISSED_UNTIL = 'ai_chat_dismissed_until';
-const STORAGE_KEY_NEVER_AUTOSHOW = 'ai_chat_never_autoshow';
+const STORAGE_KEY_NEVER_AUTOSHOW = 'ai_chat_never_autoshow'; // + user ID. Kept after logout.
 
 // No images or HTML: replies can quote user-entered data, and an image could send figures to another site
 const markdown = new Marked({
@@ -39,7 +39,6 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   inputMessage = '';
   messages: ChatMessage[] = [];
   isStreaming = false;
-  neverAutoShow = false;
   private subscriptions: Subscription[] = [];
   private shouldScrollToBottom = false;
   private hasAutoOpened = false;
@@ -53,6 +52,14 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   get isOpen(): boolean {
     return this.viewMode !== 'closed';
+  }
+
+  private get neverAutoShowKey(): string {
+    return `${STORAGE_KEY_NEVER_AUTOSHOW}_${this.authService.currentUserValue?.id}`;
+  }
+
+  get neverAutoShow(): boolean {
+    return localStorage.getItem(this.neverAutoShowKey) === 'true';
   }
 
   get isFullscreen(): boolean {
@@ -70,8 +77,6 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   ngOnInit(): void {
-    this.neverAutoShow = localStorage.getItem(STORAGE_KEY_NEVER_AUTOSHOW) === 'true';
-
     this.subscriptions.push(
       this.chatService.messages$.subscribe(msgs => {
         this.messages = msgs;
@@ -187,11 +192,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   toggleNeverAutoShow(): void {
-    this.neverAutoShow = !this.neverAutoShow;
     if (this.neverAutoShow) {
-      localStorage.setItem(STORAGE_KEY_NEVER_AUTOSHOW, 'true');
+      localStorage.removeItem(this.neverAutoShowKey);
     } else {
-      localStorage.removeItem(STORAGE_KEY_NEVER_AUTOSHOW);
+      localStorage.setItem(this.neverAutoShowKey, 'true');
     }
   }
 
