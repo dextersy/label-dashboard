@@ -27,7 +27,7 @@ module.exports = {
       env: {
         PORT: 4010,
         NODE_ENV: 'production',
-        API_BASE_URL: 'http://localhost:3000/api',
+        API_BASE_URL: 'http://127.0.0.1:3000/api',
       },
       watch: false,
       max_memory_restart: '512M',

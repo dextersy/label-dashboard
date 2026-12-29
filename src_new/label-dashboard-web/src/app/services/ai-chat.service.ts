@@ -15,14 +15,14 @@ export interface ChatMessage {
   status?: string; // What the assistant is doing at the moment, e.g. "Checking earnings"
 }
 
-// Temporary toggle: AI chat is only for admins of this brand. The same check is in ai-chat-service.
+// Temporary toggle: AI chat is only for admins of this brand. The API enforces the same check in aiChatController.ts.
 const AI_CHAT_BRAND_ID = 1;
 
 @Injectable({
   providedIn: 'root'
 })
 export class AiChatService {
-  private chatUrl = environment.aiChatUrl || 'http://localhost:4000';
+  private chatUrl = `${environment.apiUrl}/ai-chat`;
   private sessionId: string | null = null;
 
   /** Emits when the navbar button is clicked to toggle the chat */
@@ -110,7 +110,7 @@ export class AiChatService {
     const abort = new AbortController();
     this.abort = abort;
     try {
-      const response = await fetch(`${this.chatUrl}/chat`, {
+      const response = await fetch(this.chatUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -181,7 +181,7 @@ export class AiChatService {
     this.abort?.abort();
     if (this.sessionId && this.lastToken) {
       // On logout the token is already cleared, so use the one the chat was started with
-      fetch(`${this.chatUrl}/chat/reset`, {
+      fetch(`${this.chatUrl}/reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${this.lastToken}` },
         body: JSON.stringify({ sessionId: this.sessionId })

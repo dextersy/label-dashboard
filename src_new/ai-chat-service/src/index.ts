@@ -2,25 +2,18 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import express from 'express';
-import cors from 'cors';
 import { closeAll, getConversation, forget, makeRoom, removeOldSessions, ChatEvent } from './conversations';
 import { generateText } from './generate';
 import { describeContext, findPage, UserContext } from './system-prompt';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
-// Local only by default: a web server on this machine forwards /chat
-const HOST = process.env.HOST || '127.0.0.1';
-const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
+// Only the dashboard API uses this service, and it runs on the same server. The API decides who may use the
+// chat and press releases; here, any valid login is accepted. So never make this reachable from outside.
+const HOST = '127.0.0.1';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3000/api';
 
-app.use(cors({
-  exposedHeaders: ['X-Session-Id']
-}));
 app.use(express.json({ limit: '1mb' }));
-
-// Temporary toggle: AI chat is only for admins of this brand. The dashboard hides the button
-// with the same check in ai-chat.service.ts.
-const AI_CHAT_BRAND_ID = 1;
 
 const MAX_MESSAGE_LENGTH = 4000;
 // All chats and press releases share one Claude login, so nobody should use it all up
@@ -75,9 +68,6 @@ app.post('/chat', async (req, res) => {
   if (!user) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
-  if (!user.isAdmin || user.brandId !== AI_CHAT_BRAND_ID) {
-    return res.status(403).json({ error: 'AI chat is not available for your account' });
-  }
   if (typeof message !== 'string' || !message.trim()) {
     return res.status(400).json({ error: 'No message provided' });
   }
@@ -111,6 +101,10 @@ app.post('/chat', async (req, res) => {
     if (!res.writableEnded && !res.destroyed) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
 
+  // Web servers in between close a connection that is quiet for too long. The dashboard ignores these.
+  const keepAlive = setInterval(() => res.write(': waiting\n\n'), 15 * 1000);
+  res.on('close', () => clearInterval(keepAlive));
+
   const startedAt = Date.now();
   if (page) {
     write({ type: 'text', content: 'Here you go:' });
@@ -142,7 +136,6 @@ app.post('/chat/reset', async (req, res) => {
 // One-off text generation for the dashboard API (press releases). The API decides who may use it, on the
 // route that calls this, and does the rate limiting. This only checks that the login token it passes on
 // is valid, and Claude's lookups use that token, so they see no more than that user can.
-// It must therefore stay unreachable from outside: see HOST and deploy/nginx-ai-chat.conf.
 
 const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI process
 let activeGenerations = 0;

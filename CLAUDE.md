@@ -253,14 +253,15 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Claude has no built-in tools, only the read-only lookups in `src/lookups.ts`, which use the user's own token. Never give it Bash or open-ended API access: its input contains user-entered text. API responses include bank accounts, ticket buyers, lyrics and brand credentials, so each lookup lists the fields it returns; keep it that way when adding one. Press releases get their own, smaller set, because their text is published.
 - The Claude CLI adds the contents of files mentioned as `@/path` to a prompt by itself, even with no tools. `claudeEnv()` turns this off and `withoutFileMentions()` breaks up the mentions, so send every prompt through both. After updating the CLI on the server, run `node check-file-mentions.js` in the service's folder (locally: `npm run check:files`).
 - If the lookup tool can't start, press releases are still written, just without the lookups.
-- The service listens on 127.0.0.1. Browsers reach `/chat` through a proxy (`deploy/nginx-ai-chat.conf`), which must not forward `/generate`.
+- The service only listens on 127.0.0.1 and has no access rules of its own, so never expose it. Everything goes through the API, chat included (`/api/ai-chat`, `aiChatController.ts`). Its lookups also use localhost: when the API runs on HTTPS, it accepts plain HTTP on 127.0.0.1:`HTTP_PORT` as well, because the certificate isn't valid for localhost.
+- The production web server is Apache, not nginx.
 - The root `deploy.sh` builds the service, then calls its own `deploy.sh`, so its server steps live only there. It runs after the sites are live so a failure can't leave them in maintenance mode.
 
 ### AI Chat Service — Chat
 - `src/conversations.ts` keeps one Claude process open per active conversation, because starting one is slow. It holds the token it was started with, so a new login starts a new process. Closed processes are resumed from Claude's session file, which is deleted when the conversation is reset or forgotten.
 - Conversations are in memory, so the service needs a single process. After a restart the chat has forgotten earlier messages, although the browser still shows them.
 - Chat and press releases share one Claude login and its usage limits. Hence the hourly limit per user, and `findPage()`, which answers simple "take me to…" requests without Claude. A personal Claude plan isn't meant to power a product for others, so check Anthropic's terms before widening access.
-- It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both `ai-chat-service/src/index.ts` (enforced) and `ai-chat.service.ts` (hides the UI).
+- It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both the API's `aiChatController.ts` (enforced) and `ai-chat.service.ts` (hides the UI).
 - The rules and page list are in `chat-workspace/CLAUDE.md`. The service adds it to the system prompt at startup, because Claude mostly ignored it when it was only auto-loaded; restart after editing. Lookups add up amounts in code, since Claude makes mistakes with long lists.
 
 ### Superadmin — User IDs, Not Email

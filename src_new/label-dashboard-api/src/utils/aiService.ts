@@ -1,11 +1,14 @@
 import axios from 'axios';
 
+/** ai-chat-service, which only listens on this server */
+export const getAiServiceUrl = (): string => process.env.AI_SERVICE_URL || 'http://127.0.0.1:4000';
+
 /**
  * Generates text with ai-chat-service (Claude), which runs on the same server as the API.
  * It checks the user's login token itself, so pass on the Authorization header of the request.
  */
 export async function generateAiText(prompt: string, authorization: string | undefined): Promise<string> {
-  const serviceUrl = process.env.AI_SERVICE_URL || 'http://127.0.0.1:4000';
+  const serviceUrl = getAiServiceUrl();
   try {
     const response = await axios.post(
       `${serviceUrl}/generate`,

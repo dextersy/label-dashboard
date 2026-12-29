@@ -7,7 +7,7 @@
 
 import { LOOKUPS, parseLookup } from './lookups';
 
-const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:3000/api';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:3000/api';
 const AUTH_TOKEN = process.env.AUTH_TOKEN || '';
 const FOR_CHAT = process.env.LOOKUP_SET === 'chat';
 const LOOKUP_SET = FOR_CHAT ? LOOKUPS.chat : LOOKUPS.press;
