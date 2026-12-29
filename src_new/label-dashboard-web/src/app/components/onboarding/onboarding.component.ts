@@ -164,7 +164,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
 
     // For mobile, use smart positioning to keep tooltip visible
     if (isMobile) {
-      const estimatedTooltipHeight = 200; // Approximate tooltip height
+      const estimatedTooltipHeight = this.currentStep?.graphic ? 350 : 200; // Approximate tooltip height
       const spaceBelow = viewportHeight - rect.bottom;
 
       // If element is in bottom half and there's not enough space below, position above
@@ -203,7 +203,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
           transform: 'translateX(-50%)'
         };
       case 'left': {
-        const estimatedHeight = 220;
+        const estimatedHeight = this.currentStep?.graphic ? 350 : 220;
         const centerY = rect.top + rect.height / 2;
         const rawTop = centerY - estimatedHeight / 2;
         const clampedTop = Math.max(padding, Math.min(rawTop, viewportHeight - estimatedHeight - padding));
@@ -214,7 +214,7 @@ export class OnboardingComponent implements OnInit, OnDestroy {
         };
       }
       case 'right': {
-        const estimatedHeight = 220;
+        const estimatedHeight = this.currentStep?.graphic ? 350 : 220;
         const centerY = rect.top + rect.height / 2;
         const rawTop = centerY - estimatedHeight / 2;
         const clampedTop = Math.max(padding, Math.min(rawTop, viewportHeight - estimatedHeight - padding));

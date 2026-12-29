@@ -37,6 +37,10 @@ The hand-drawn records (`src/assets/img/records-drawing.png`) are only for Ask S
 - Keep the file in the component's SCSS, so that it is only loaded when full screen opens.
 - Don't use it on dashboard pages, in the small chat widget, in modals or on public pages.
 
+### Onboarding drawings
+
+The drawings in the onboarding tours (`onboarding.component`) follow the same style: sketched lines in the label color with light tints, on a dotted strip above the title. Use the `line`, `tint`, `solid`, `paper` and `thin` classes instead of your own colors, and `filter="url(#onboardingSketch)"` for the hand-drawn look. Everything must also look finished without animations (`prefers-reduced-motion`).
+
 ---
 
 ## Typography
