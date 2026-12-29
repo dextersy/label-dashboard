@@ -220,10 +220,9 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   navigateTo(path: string): void {
+    // Close the chat so the page is visible, and set the 24h cooldown. The conversation is kept.
+    this.dismiss();
     this.router.navigateByUrl(path);
-    // When clicking a link, collapse to widget and set 24h cooldown
-    this.viewMode = 'widget';
-    localStorage.setItem(STORAGE_KEY_DISMISSED_UNTIL, String(Date.now() + 24 * 60 * 60 * 1000));
   }
 
   resetChat(): void {
