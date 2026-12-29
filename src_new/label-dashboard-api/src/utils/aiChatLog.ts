@@ -1,7 +1,7 @@
 import { literal, Op } from 'sequelize';
 import { AiChatLog, Brand } from '../models';
 
-const MAX_PAIRS = 200; // also stated in the chat's notice and the privacy policy
+export const MAX_PAIRS = 200; // also stated in the chat's notice and the privacy policy
 
 // Phone, account and card numbers: 9 or more digits, also in groups such as 0917-123-4567 or 0917.123.4567.
 // Not amounts (commas between digits, or 1 or 2 decimals). Dates have fewer digits.

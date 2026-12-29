@@ -2,7 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { getAiServiceUrl } from '../utils/aiService';
-import { logChat } from '../utils/aiChatLog';
+import { AiChatLog } from '../models';
+import { logChat, MAX_PAIRS } from '../utils/aiChatLog';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -64,3 +65,17 @@ export const sendChatMessage = forwardTo('/chat', (req, reply) => {
   if (req.body.noticeAccepted === true) logChat(req.body.message, reply, req.user);
 });
 export const resetChat = forwardTo('/chat/reset');
+
+// GET /ai-chat/log (superadmin)
+export const getChatLog = async (req: AuthRequest, res: Response) => {
+  try {
+    const entries = await AiChatLog.findAll({
+      attributes: ['id', 'logged_on', 'question', 'answer'],
+      order: [['logged_on', 'DESC'], ['id', 'ASC']], // the IDs are random, so this only keeps the order the same
+    });
+    res.json({ entries, limit: MAX_PAIRS });
+  } catch (error) {
+    console.error('Get AI chat log error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};

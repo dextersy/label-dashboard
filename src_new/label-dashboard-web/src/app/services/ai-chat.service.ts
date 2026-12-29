@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { Router } from '@angular/router';
 import { ArtistStateService } from './artist-state.service';
 import { AuthService } from './auth.service';
@@ -13,6 +14,13 @@ export interface ChatMessage {
   timestamp: Date;
   navigatePath?: string; // If the assistant suggests navigation
   status?: string; // What the assistant is doing at the moment, e.g. "Checking earnings"
+}
+
+export interface AiChatLogEntry {
+  id: string;
+  logged_on: string; // only the day
+  question: string;
+  answer: string;
 }
 
 // Temporary toggle: AI chat is only for admins of this brand. The API enforces the same check in aiChatController.ts.
@@ -35,6 +43,11 @@ export class AiChatService {
   get isEnabled(): boolean {
     const user = this.authService.currentUserValue;
     return !!user?.is_admin && user.brand_id === AI_CHAT_BRAND_ID;
+  }
+
+  /** Superadmins only */
+  getLog(): Observable<{ entries: AiChatLogEntry[]; limit: number }> {
+    return this.http.get<{ entries: AiChatLogEntry[]; limit: number }>(`${this.chatUrl}/log`);
   }
 
   /** Whether this user accepted that questions and answers are logged. Kept after logout. */
@@ -64,6 +77,7 @@ export class AiChatService {
   private abort: AbortController | null = null;
 
   constructor(
+    private http: HttpClient,
     private authService: AuthService,
     private router: Router,
     private artistStateService: ArtistStateService,
