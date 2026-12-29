@@ -26,7 +26,7 @@ export async function getAccessibleReleaseIds(user: any, ...permissions: ArtistP
 }
 
 /** The admin's own label and its direct sublabels. */
-async function getAdminBrandIds(user: any): Promise<number[]> {
+export async function getAdminBrandIds(user: any): Promise<number[]> {
   const children = await Brand.findAll({ where: { parent_brand: user.brand_id }, attributes: ['id'] });
   return [user.brand_id, ...children.map(brand => brand.id)];
 }

@@ -138,6 +138,11 @@ const dateRange = ({ start_date, end_date }: Params): string =>
 const reportRange = ({ start_date, end_date }: Params): string =>
   `start_date=${start_date || '2000-01-01'}&end_date=${end_date || new Date().toISOString().substring(0, 10)}`;
 
+const taskSummary = (t: Data): Data => ({
+  ...pick(t, ['title', 'notes', 'due_date', 'status']),
+  ...(t.status !== 'done' && t.due_date && t.due_date < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) ? { overdue: true } : {}),
+});
+
 const eventSummary = (e: Data): Data => ({
   ...pick(e, ['id', 'title', 'venue', 'status', 'buy_shortlink']), when: when(e.date_and_time),
 });
@@ -250,6 +255,21 @@ const CHAT_LOOKUPS: Lookup[] = [
     label: 'release earnings',
     path: /^releases\/(\d+)\/earnings$/,
     select: body => ({ title: body.release_title, ...totals(body.earnings || [], { by_type: r => r.type, by_month: month }) }),
+  },
+  {
+    usage: 'tasks: unfinished release tasks assigned to the user, soonest due first',
+    label: 'your tasks',
+    path: /^tasks$/,
+    request: () => 'releases/my-tasks',
+    select: ({ tasks }) => list(tasks || [], t => ({ ...taskSummary(t), release: pick(t.release, ['id', 'title', 'release_date']) })),
+  },
+  {
+    usage: 'releases/<id>/tasks: everyone\'s tasks for a release, with who they are assigned to',
+    label: 'release tasks',
+    path: /^releases\/(\d+)\/tasks$/,
+    select: ({ tasks }) => list(tasks || [], t => ({
+      ...taskSummary(t), assigned_to: t.assignedUser && [t.assignedUser.first_name, t.assignedUser.last_name].filter(Boolean).join(' '),
+    })),
   },
   {
     usage: 'events?search=&when=: events with their IDs. when is upcoming or past',

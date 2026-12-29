@@ -54,7 +54,7 @@ A mark in brackets at the end shows who can open a page. No mark means everyone:
 ### Music
 - `/music/releases`: the selected artist's releases
 - `/music/releases/new`: create a release
-- `/music/releases/edit/:id`: view or edit a release, its tracks and credits
+- `/music/releases/edit/:id`: view or edit a release, its tracks and credits, and its tasks (in the Tasks tab)
 
 ### Financial (selected artist)
 - `/financial/summary`: balance and financial summary

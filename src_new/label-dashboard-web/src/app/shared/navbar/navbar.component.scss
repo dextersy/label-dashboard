@@ -260,6 +260,38 @@
   }
 }
 
+/* A light sweeps over the closed chat's button every 6 seconds, as a reminder that it is there */
+@media (prefers-reduced-motion: no-preference) {
+  .navbar-ai-btn--glimmer {
+    position: relative;
+    overflow: hidden;
+
+    i {
+      animation: aiIconGlimmer 6s ease-in-out infinite;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+      transform: translateX(-100%);
+      animation: aiButtonSweep 6s ease-in-out infinite;
+      pointer-events: none;
+    }
+  }
+}
+
+@keyframes aiButtonSweep {
+  0%, 82% { transform: translateX(-100%); }
+  96%, 100% { transform: translateX(100%); }
+}
+
+@keyframes aiIconGlimmer {
+  0%, 84%, 100% { transform: none; color: inherit; }
+  91% { transform: scale(1.2) rotate(-8deg); color: #fff; }
+}
+
 /* User menu (rightmost, trigger + dropdown) */
 .user-menu {
   position: relative;
