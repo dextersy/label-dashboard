@@ -16,25 +16,25 @@ import { authenticateToken, requireAdmin } from '../middleware/auth';
 
 const router = Router();
 
-// Admins only: donations include the donors' contact details
-router.use(authenticateToken, requireAdmin);
+// All routes require authentication
+router.use(authenticateToken);
 
 // Fundraiser CRUD operations
-router.get('/', getFundraisers);
-router.post('/', upload.single('poster'), createFundraiser);
+router.get('/', requireAdmin, getFundraisers);
+router.post('/', requireAdmin, upload.single('poster'), createFundraiser);
 
 // Donation operations (specific routes before /:id)
-router.get('/donations', getDonations);
-router.get('/donations/summary', getDonationSummary);
+router.get('/donations', requireAdmin, getDonations);
+router.get('/donations/summary', requireAdmin, getDonationSummary);
 
 // Fundraiser CRUD operations with :id (these must come after specific routes)
-router.get('/:id', getFundraiser);
-router.put('/:id', upload.single('poster'), updateFundraiser);
+router.get('/:id', requireAdmin, getFundraiser);
+router.put('/:id', requireAdmin, upload.single('poster'), updateFundraiser);
 
 // Fundraiser status operations
-router.post('/:id/publish', publishFundraiser);
-router.post('/:id/unpublish', unpublishFundraiser);
-router.post('/:id/close', closeFundraiser);
-router.post('/:id/reopen', reopenFundraiser);
+router.post('/:id/publish', requireAdmin, publishFundraiser);
+router.post('/:id/unpublish', requireAdmin, unpublishFundraiser);
+router.post('/:id/close', requireAdmin, closeFundraiser);
+router.post('/:id/reopen', requireAdmin, reopenFundraiser);
 
 export default router;
