@@ -179,8 +179,9 @@
   border: none;
   color: #94a3b8;
   font-size: 13px;
+  line-height: 20px;
   cursor: pointer;
-  padding: 4px 0;
+  padding: 0;
 
   &:hover {
     color: #64748b;
@@ -387,10 +388,10 @@
     resize: none;
     border: none;
     outline: none;
-    padding: 4px 0;
+    padding: 8px 0; // one line is as tall as the send button, so they line up
     font-size: 15px;
     font-family: inherit;
-    line-height: 1.5;
+    line-height: 24px;
     max-height: 150px;
     background: transparent;
 
@@ -431,14 +432,15 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
+  line-height: 20px;
   color: #94a3b8;
   cursor: pointer;
-  margin-top: 8px;
 
   input[type="checkbox"] {
     accent-color: var(--brand-color-adjusted, #3b82f6);
     width: 16px;
     height: 16px;
+    margin: 0;
     cursor: pointer;
   }
 }
