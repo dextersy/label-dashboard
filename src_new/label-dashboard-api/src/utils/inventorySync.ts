@@ -340,8 +340,7 @@ async function updateLoyverseItem(
  * Set a Loyverse variant's price, including its per-store prices, which take
  * precedence over default_price in the Loyverse POS.
  */
-function withLoyversePrice(loyVariant: any, dashboardPrice: number | string): any {
-  const price = Number(dashboardPrice); // DECIMAL columns are read as strings
+function withLoyversePrice(loyVariant: any, price: number): any {
   return {
     ...loyVariant,
     default_pricing_type: 'FIXED',
