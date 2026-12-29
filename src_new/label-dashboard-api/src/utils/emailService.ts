@@ -214,6 +214,17 @@ export const processTemplate = (template: string, data: Record<string, any>): st
     ...data,
   };
 
+  // Optional sections: %SHOW_X%...%/SHOW_X% is kept when show_x is true and removed when false.
+  // Don't hide them with <!-- -->, since comments inside the section would end it early.
+  for (const [key, value] of Object.entries(dataWithSupport)) {
+    if (typeof value !== 'boolean') continue;
+    const name = key.toUpperCase();
+    processedTemplate = processedTemplate.replace(
+      new RegExp(`%${name}%([\\s\\S]*?)%/${name}%`, 'g'),
+      (_match, content) => (value ? content : '')
+    );
+  }
+
   // Replace all %VARIABLE% placeholders with actual values
   for (const [key, value] of Object.entries(dataWithSupport)) {
     const placeholder = `%${key.toUpperCase()}%`;
