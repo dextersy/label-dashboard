@@ -3,24 +3,14 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { Marked } from 'marked';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
 import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
 import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.component';
+import { renderChatMarkdown } from '../../utils/chat-markdown';
 
 const STORAGE_KEY_DISMISSED_UNTIL = 'ai_chat_dismissed_until';
 const STORAGE_KEY_NEVER_AUTOSHOW = 'ai_chat_never_autoshow'; // + user ID. Kept after logout.
-
-// No images or HTML: replies can quote user-entered data, and an image could send figures to another site
-const markdown = new Marked({
-  breaks: true,
-  gfm: true,
-  renderer: {
-    html: ({ text }) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;'),
-    image: ({ text }) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-  }
-});
 
 @Component({
   selector: 'app-ai-chat',
@@ -81,10 +71,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     return this.isStreaming && msg === this.messages[this.messages.length - 1] && msg.role === 'assistant' && (!msg.content || !!msg.status);
   }
 
-  /** Returns plain HTML so [innerHTML] sanitizes it: replies can quote user-entered data */
-  renderMarkdown(content: string): string {
-    return markdown.parse(content) as string;
-  }
+  renderMarkdown = renderChatMarkdown;
 
   ngOnInit(): void {
     this.subscriptions.push(
