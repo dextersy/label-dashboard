@@ -153,7 +153,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
       newB.toString(16).padStart(2, '0');
   }
 
-  // Get artist profile photo URL
+  // Get artist profile photo URL, or an empty string if there is none
   getArtistProfilePhoto(): string {
     if (this.selectedArtist?.profilePhotoImage?.path) {
       return this.selectedArtist.profilePhotoImage.path;
@@ -163,7 +163,11 @@ export class NavbarComponent implements OnInit, OnDestroy {
         ? this.selectedArtist.profile_photo
         : `${environment.apiUrl}/uploads/artists/${this.selectedArtist.profile_photo}`;
     }
-    return 'assets/img/placeholder.jpg';
+    return '';
+  }
+
+  getArtistInitials(name: string): string {
+    return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
   }
 
   // Workspace methods
