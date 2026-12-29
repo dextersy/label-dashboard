@@ -442,7 +442,7 @@ const CHAT_LOOKUPS: Lookup[] = [
     }),
   },
   {
-    usage: 'sync-licensing?search=&status=: sync licensing pitches with their IDs and songs, newest first. status is Draft or Sent. When a pitch was sent isn't recorded (admins)',
+    usage: 'sync-licensing?search=&status=: sync licensing pitches with their IDs and songs, newest first. status is Draft or Sent. The date a pitch was sent is not recorded (admins)',
     label: 'sync licensing pitches',
     path: /^sync-licensing$/,
     params: ['search', 'status'],
