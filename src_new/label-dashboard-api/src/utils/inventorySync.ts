@@ -269,6 +269,13 @@ function loyversePost(apiKey: string, path: string, body: object): Promise<{ sta
   });
 }
 
+/** Optional Loyverse item fields to send back when set, since an update clears them if left out. */
+const LOYVERSE_PRESERVED_FIELDS = [
+  'description', 'reference_id', 'option1_name', 'option2_name', 'option3_name',
+  'sold_by_weight', 'is_composite', 'components', 'primary_supplier_id',
+  'tax_ids', 'modifiers_ids', 'form', 'color',
+];
+
 /** Last queued update per Loyverse item, so updates to the same item run one at a time. */
 const loyverseItemQueue = new Map<string, Promise<unknown>>();
 
@@ -295,17 +302,19 @@ async function updateLoyverseItem(
     const payload: Record<string, any> = {
       id: itemId,
       item_name: loyItem.item_name,
-      description: loyItem.description ?? '',
-      reference_id: loyItem.reference_id ?? null,
       category_id: loyItem.category_id ?? null,
       track_stock: loyItem.track_stock === true,
       variants: loyItem.variants ?? [],
     };
-    // Loyverse requires these when variants have option values
-    for (const key of ['option1_name', 'option2_name', 'option3_name']) {
-      if (loyItem[key]) payload[key] = loyItem[key];
+    for (const key of LOYVERSE_PRESERVED_FIELDS) {
+      if (loyItem[key] != null) payload[key] = loyItem[key];
     }
+    if (loyItem.is_composite) payload.use_production = loyItem.use_production === true;
     Object.assign(payload, getChanges(loyItem));
+
+    // Text fields may not be empty; leaving them out clears them
+    if (!payload.description) delete payload.description;
+    if (!payload.reference_id) delete payload.reference_id;
 
     // Loyverse rejects these on items that do not track stock
     if (!payload.track_stock) {
@@ -331,7 +340,8 @@ async function updateLoyverseItem(
  * Set a Loyverse variant's price, including its per-store prices, which take
  * precedence over default_price in the Loyverse POS.
  */
-function withLoyversePrice(loyVariant: any, price: number): any {
+function withLoyversePrice(loyVariant: any, dashboardPrice: number | string): any {
+  const price = Number(dashboardPrice); // DECIMAL columns are read as strings
   return {
     ...loyVariant,
     default_pricing_type: 'FIXED',
@@ -709,7 +719,8 @@ export async function pushProductChangesToLoyverse(
           if (lv !== target) return lv;
           const updated = withLoyversePrice(lv, productPrice);
           if (changes.sku) updated.sku = loyTruncate(changes.sku, LOY_MAX_SKU_LEN);
-          if ('barcode' in changes) updated.barcode = changes.barcode ?? null;
+          if (changes.barcode) updated.barcode = changes.barcode;
+          else if ('barcode' in changes) delete updated.barcode;
           return updated;
         });
       }
