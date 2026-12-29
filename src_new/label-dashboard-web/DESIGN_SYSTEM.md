@@ -4,12 +4,59 @@ This document describes the design system conventions used in the Angular fronte
 
 ---
 
+## Shared look
+
+A light version of spindly.app's style in each label's own color. The rules are in `src/styles.scss` ("SHARED LOOK") and `src/styles/components.scss`. **Never use Spindly's own teal, yellow or pink in the dashboard.**
+
+It is set on `.main-panel`, so it only applies to pages inside the dashboard. Login, invites, public pages (tickets, EPK, fundraisers, press kits), modals, the navbar and printed pages keep the plain look. Don't copy it there.
+
+### Background
+
+`.main-panel` has a near-white background (`--page-bg`), a dot every 28px and a soft glow at the top right. Pages get it automatically: don't add dots or a glow to a page, card or modal.
+
+- **Anything with a border needs a solid background**, or the dots show through it. This includes dashed "Add" buttons, upload areas and empty states. Use `#ffffff`, not `transparent` or a see-through color.
+- To gray out a card, fade its content (`> * { opacity: 0.5 }`), not the card.
+- For a sticky bar that should blend in with the page, use `background: var(--page-bg)`, not white.
+- Sections that only become cards from a certain width (`sm:tw-bg-white`, `sm:`/`md:`/`lg:tw-shadow-card`) have no padding below it. `styles.scss` gives them a white background there that extends 6px past their edges.
+
+### Icon tile
+
+`.icon-tile` is a tilted square in the label color with an icon in `--brand-color-text`. Set its width, height and font size where it is used.
+
+```html
+<span class="icon-tile" style="width: 32px; height: 32px;"><app-icon name="music" iconOnly /></span>
+```
+
+Use it for one main icon that stands for a place or for Ask Spindly: the workspace icon in the sidebar, and the icons in Ask Spindly's full screen. **Don't use it** for menu items, buttons, table rows, lists of icons or status icons.
+
+### Drawing
+
+The hand-drawn records (`src/assets/img/records-drawing.png`) are only for Ask Spindly's full screen. The PNG is a CSS mask over the label color, so its own color doesn't matter.
+
+- It must never be behind text. It fades during a conversation, and is hidden where there is no free corner: conversations below 1200px wide, and small phones.
+- Keep the file in the component's SCSS, so that it is only loaded when full screen opens.
+- Don't use it on dashboard pages, in the small chat widget, in modals or on public pages.
+
+---
+
 ## Typography
 
 ### Fonts
 - **Body:** `"Source Sans 3"`, fallback `-apple-system, BlinkMacSystemFont, "Segoe UI"` — Tailwind token: `tw-font-sans`
 - **Headings:** `"Inter"`, fallback `-apple-system, BlinkMacSystemFont, "Segoe UI"` — Tailwind token: `tw-font-heading`
 - **Base size:** `13px` globally
+
+- **Page titles:** `"Syne"`, fallback `"Inter"` — use the `.page-title` class (Tailwind token: `tw-font-display`)
+
+### Page Title
+
+```html
+<h3 class="page-title tw-mb-2"><app-icon name="settings" class="tw-mr-2" /> Users &amp; Access</h3>
+```
+
+`.page-title` sets the font, weight (750) and letter-spacing (-0.02em). The size comes from the tag or a utility. Don't add a font-weight or font-family on top, and write titles in normal sentence case.
+
+Use it once per page, for the page's own title. **Don't use it** for card titles, section headings, modal titles, tables, forms, buttons, body text or amounts. It is a class, not a style on every `h1`/`h2`, because those tags are also used for balances and plan names. Syne is wide, so check long titles on a phone.
 
 ### Tab Section Heading
 
@@ -87,12 +134,13 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 |-------|------|
 | `tw-font-sans` | "Source Sans 3" (body) |
 | `tw-font-heading` | "Inter" (headings) |
+| `tw-font-display` | "Syne" (page titles only — use `.page-title`) |
 
 ### Border radius tokens
 | Class | Value | Use |
 |-------|-------|-----|
-| `tw-rounded-card` | `12px` | Cards |
-| `tw-rounded-card-mobile` | `8px` | Cards on mobile |
+| `tw-rounded-card` | `14px` on dashboard pages, `12px` elsewhere | Cards |
+| `tw-rounded-card-mobile` | `14px` on dashboard pages, `8px` elsewhere | Cards on mobile |
 | `tw-rounded-input` | `8px` | Inputs, selects |
 | `tw-rounded-btn` | `8px` | Buttons |
 | `tw-rounded-badge` | `12px` | Badges, chips |
@@ -100,7 +148,7 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 ### Box shadow tokens
 | Class | Use |
 |-------|-----|
-| `tw-shadow-card` | Default card shadow |
+| `tw-shadow-card` | Default card shadow. On dashboard pages it includes the 1px border |
 | `tw-shadow-card-hover` | Card hover lift |
 | `tw-shadow-dropdown` | Dropdowns, popovers |
 | `tw-shadow-modal` | Modal overlay |
@@ -139,6 +187,8 @@ The system is **multi-brand**: all primary actions use CSS custom properties so 
 |-------|----------|-------|
 | `--brand-color` | `#3b82f6` | Primary buttons, active states, focus rings |
 | `--brand-color-text` | `#ffffff` | Text on primary button background |
+| `--brand-color-adjusted` | `#3b82f6` | The label color, darkened if it is almost white. Backgrounds of tiles and buttons |
+| `--brand-color-strong` | `#3b82f6` | The label color, darkened if its contrast with white is below 3:1. Fine lines (dots, card borders) and large headline text. Too light for small text |
 
 ### Semantic colors
 Prefer the Tailwind semantic classes above (`tw-text-danger`, `tw-text-muted`, etc.) over raw hex values in new code. Raw hex is acceptable in component SCSS files where Tailwind utilities are not practical.
@@ -180,8 +230,9 @@ Defined in `src/styles/components.scss`.
 </div>
 ```
 
-- `border: none`, `border-radius: 12px` (mobile: `8px`)
-- Box shadow: subtle `rgba(0,0,0,0.02–0.04)`
+- `border-radius: 14px`, a 1px border in the label color at 14%, and a soft shadow in the label color at 6%
+- All three come from `tw-rounded-card` and `tw-shadow-card`, so use those (or `var(--card-radius)` and `var(--card-shadow)` in SCSS) instead of your own values. The border is part of the shadow, so don't add another `border`
+- Outside `.main-panel` (login, public pages, modals), the same classes give the older plain card
 - Hover: slight lift (`translateY(-0.5px)`) + deeper shadow
 - `overflow: hidden` — required for search bar panel to bleed edge-to-edge
 

@@ -53,8 +53,8 @@
   // Mobile donation card layout
   .donation-card {
     background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05);
+    border-radius: var(--card-radius, 12px);
+    box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05));
     padding: 14px 16px;
     margin-bottom: 10px;
 

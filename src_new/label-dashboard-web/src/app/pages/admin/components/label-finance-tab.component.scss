@@ -75,8 +75,8 @@
 // Combined Financial Summary Card
 .financial-summary-card {
   background: #fff;
-  border: 1px solid #eee;
-  border-radius: 12px;
+  border: 1px solid var(--card-border-color, #eee);
+  border-radius: var(--card-radius, 12px);
   padding: 0.75rem;
   display: flex;
   flex-direction: row;
@@ -110,10 +110,10 @@
 
   // "Paid out" success-tinted card
   &.financial-item--paid-out {
-    @apply tw-bg-success/10;
+    background: color-mix(in srgb, #16a34a 10%, #ffffff);
 
     &:hover {
-      @apply tw-bg-success/15;
+      background: color-mix(in srgb, #16a34a 15%, #ffffff);
     }
   }
 }
@@ -180,7 +180,7 @@
   @apply tw-flex tw-items-center tw-justify-center tw-w-full tw-text-muted tw-rounded-btn tw-font-medium;
   padding: 11px 16px;
   font-size: 0.875rem;
-  background: transparent;
+  background: #ffffff;
   border: 1.5px dashed;
   @apply tw-border-border-subtle;
   cursor: pointer;

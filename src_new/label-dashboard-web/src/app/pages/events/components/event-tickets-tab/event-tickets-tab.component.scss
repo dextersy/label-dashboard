@@ -21,8 +21,8 @@
   // Stats summary card
   .ticket-stats {
     background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.07), 0 0 0 1px rgba(0,0,0,0.04);
+    border-radius: var(--card-radius, 12px);
+    box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.07), 0 0 0 1px rgba(0,0,0,0.04));
     padding: 16px 20px 12px;
     margin-bottom: 16px;
 
@@ -252,8 +252,8 @@
   // Mobile ticket card layout
   .ticket-card {
     background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05);
+    border-radius: var(--card-radius, 12px);
+    box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05));
     padding: 14px 16px;
     margin-bottom: 10px;
 

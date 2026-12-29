@@ -39,8 +39,8 @@
 
   // ── Sidebar cards ──────────────────────────────────────────────────────
   .sidebar-card {
-    border: 1px solid #eee;
-    border-radius: 12px;
+    border: 1px solid var(--card-border-color, #eee);
+    border-radius: var(--card-radius, 12px);
     padding: 14px 16px;
     background: #ffffff;
 

@@ -1,10 +1,10 @@
 <!-- Shown instead of the chat until it is accepted -->
 <ng-template #notice>
   <div class="ai-chat-notice">
-    <div class="ai-chat-notice__icon">
+    <div class="ai-chat-notice__icon" [class.icon-tile]="isFullscreen">
       <i class="fa-solid fa-user-shield"></i>
     </div>
-    <h3 class="ai-chat-notice__title">Before you start</h3>
+    <h3 class="ai-chat-notice__title" [class.page-title]="isFullscreen">Before you start</h3>
     <p class="ai-chat-notice__text">
       To help us improve Ask Spindly, we keep a log of recent questions and answers.
       We don't record who asked.
@@ -26,6 +26,7 @@
 
 <!-- Fullscreen view (claude.ai style) -->
 <div class="ai-chat-fullscreen" *ngIf="isFullscreen">
+  <div class="ai-chat-fs-records" [class.ai-chat-fs-records--aside]="chatService.noticeAccepted && (messages.length > 0 || isStreaming)" aria-hidden="true"></div>
 
   <!-- Top bar: branding left, actions right -->
   <div class="ai-chat-fs-topbar">
@@ -53,10 +54,10 @@
   <!-- Empty state: centered vertically -->
   <div *ngIf="chatService.noticeAccepted && messages.length === 0 && !isStreaming" class="ai-chat-fs-empty-state">
     <div class="ai-chat-fs-empty-state__center">
-      <div class="ai-chat-fs-empty-state__icon">
+      <div class="ai-chat-fs-empty-state__icon icon-tile">
         <i class="fa-solid fa-wand-magic-sparkles"></i>
       </div>
-      <h2 class="ai-chat-fs-empty-state__title">What would you like to do?</h2>
+      <h2 class="ai-chat-fs-empty-state__title page-title">What would you <span>like to do?</span></h2>
 
       <!-- Input box (centered) -->
       <div class="ai-chat-fs-input ai-chat-fs-input--centered">
@@ -107,7 +108,7 @@
     <div class="ai-chat-fs-messages-area" #messagesContainer>
       <div class="ai-chat-fs-messages-col">
         <div *ngFor="let msg of messages" class="ai-chat-fs-msg" [class.ai-chat-fs-msg--user]="msg.role === 'user'" [class.ai-chat-fs-msg--assistant]="msg.role === 'assistant'">
-          <div class="ai-chat-fs-msg__icon" *ngIf="msg.role === 'assistant'">
+          <div class="ai-chat-fs-msg__icon icon-tile" *ngIf="msg.role === 'assistant'">
             <i class="fa-solid fa-wand-magic-sparkles"></i>
           </div>
           <div class="ai-chat-fs-msg__body">

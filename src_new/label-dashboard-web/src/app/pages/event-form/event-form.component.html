@@ -7,7 +7,7 @@
         <app-icon name="chevron-left" />
       </button>
       <div class="new-event-title-block">
-        <h1 class="new-event-title">New event</h1>
+        <h1 class="new-event-title page-title">New event</h1>
         <p class="new-event-subtitle">Fill in the details below</p>
       </div>
     </div>
@@ -231,7 +231,7 @@
             <!-- URL Slug (draft only) -->
             <div class="tw-mb-5" *ngIf="isEventDraft()">
               <p class="ef-section-label">URL slug</p>
-              <div class="tw-flex tw-items-stretch tw-border tw-rounded-md tw-overflow-hidden tw-transition-colors"
+              <div class="tw-flex tw-items-stretch tw-bg-white tw-border tw-rounded-md tw-overflow-hidden tw-transition-colors"
                 [class.tw-border-gray-200]="slugLocked"
                 [class.tw-border-gray-300]="!slugLocked"
                 [class.focus-within:tw-border-blue-400]="!slugLocked">

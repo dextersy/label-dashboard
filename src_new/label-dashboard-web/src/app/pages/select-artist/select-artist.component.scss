@@ -7,7 +7,6 @@
 .select-artist-header {
   .select-title {
     font-size: 2rem;
-    font-weight: 600;
     color: var(--text-primary, #1a1a2e);
     margin-bottom: 0.5rem;
   }
@@ -84,8 +83,9 @@
   gap: 1rem;
   padding: 1.25rem;
   background: var(--card-bg, #ffffff);
-  border-radius: 12px;
-  border: 1px solid var(--border-color, #e9ecef);
+  border-radius: var(--card-radius);
+  border: 1px solid var(--card-border-color);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 6%, transparent);
   cursor: pointer;
   transition: all 0.2s ease;
 
@@ -109,9 +109,9 @@
     transform: translateY(0);
   }
 
-  // Inactive: grayed out and italic text
+  // Inactive: grayed out and italic text. Fade the content, not the card: the page background would show through.
   &--inactive {
-    opacity: 0.55;
+    > * { opacity: 0.55; }
 
     .artist-name,
     .artist-members {
@@ -126,7 +126,7 @@
 
   // Locked: grayed out, not interactive feel
   &--locked {
-    opacity: 0.5;
+    > * { opacity: 0.5; }
     cursor: default;
 
     .artist-photo,
@@ -137,7 +137,7 @@
     &:hover {
       transform: none;
       box-shadow: none;
-      border-color: var(--border-color, #e9ecef);
+      border-color: var(--card-border-color);
     }
   }
 }
@@ -223,15 +223,14 @@
 .add-artist-card {
   border-style: dashed;
   border-width: 2px;
-  background: transparent;
 
   .artist-photo-placeholder.add-icon {
     background: var(--bg-secondary, #f8f9fa);
-    color: var(--brand-color, #667eea);
+    color: var(--brand-color-strong, #667eea);
   }
 
   .artist-name {
-    color: var(--brand-color, #667eea);
+    color: var(--brand-color-strong, #667eea);
   }
 
   &:hover {

@@ -48,6 +48,18 @@
 }
 
 /* ----------------------------------------------------------------- */
+/* ICON TILE — tilted square in the label color. Set the size and    */
+/* font-size where it is used.                                       */
+/* ----------------------------------------------------------------- */
+.icon-tile {
+  @apply tw-flex tw-items-center tw-justify-center tw-shrink-0;
+  border-radius: 26%;
+  background: var(--brand-color-adjusted, #3b82f6);
+  color: var(--brand-color-text, #ffffff);
+  transform: rotate(-5deg);
+}
+
+/* ----------------------------------------------------------------- */
 /* FORM GROUP                                                         */
 /* ----------------------------------------------------------------- */
 .form-group {
@@ -186,7 +198,8 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   @apply tw-inline-flex tw-items-center tw-justify-center tw-font-medium tw-text-center
          tw-whitespace-nowrap tw-cursor-pointer tw-py-3 tw-px-6
          tw-rounded-btn tw-no-underline tw-select-none tw-mb-0
-         tw-bg-transparent tw-text-[#374151] tw-align-middle;
+         tw-text-[#374151] tw-align-middle;
+  background-color: var(--btn-secondary-bg, transparent);
   font-size: 15px;
   line-height: 1.5;
   border: 1px solid #d1d5db;

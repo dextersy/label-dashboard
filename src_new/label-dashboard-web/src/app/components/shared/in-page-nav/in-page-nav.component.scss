@@ -63,7 +63,7 @@
     &.active:focus-visible {
       color: var(--brand-color-adjusted, #3b82f6);
       border-left-color: var(--brand-color-adjusted, #3b82f6);
-      background: rgba(0, 0, 0, 0.05);
+      background: color-mix(in srgb, #000000 5%, var(--page-bg, #ffffff));
     }
 
     &:disabled {
