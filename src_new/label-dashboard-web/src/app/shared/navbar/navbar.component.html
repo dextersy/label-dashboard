@@ -18,7 +18,9 @@
       <div class="navbar-context-icons">
         <!-- Artist icon - shown when on artist/music/financial routes -->
         <div class="context-icon" *ngIf="shouldShowArtistSelection() && selectedArtist" (click)="openArtistModal()">
-          <img [src]="getArtistProfilePhoto()" [alt]="selectedArtist.name" class="context-avatar">
+          <img *ngIf="getArtistProfilePhoto() as photoUrl" [src]="photoUrl" [alt]="selectedArtist.name" class="context-avatar">
+          <div *ngIf="!getArtistProfilePhoto()" class="context-avatar context-avatar--initials"
+               role="img" [attr.aria-label]="selectedArtist.name">{{ getArtistInitials(selectedArtist.name) }}</div>
         </div>
       </div>
     </div>
@@ -40,6 +42,11 @@
 
     <!-- Right group: Notification Bell + User menu -->
     <div class="navbar-right-group">
+
+      <!-- AI Chat toggle -->
+      <button *ngIf="aiChatService.isEnabled" class="navbar-ai-btn" [class.navbar-ai-btn--twinkle]="!aiChatService.isOpen" (click)="toggleAiChat()" title="Ask Spindly">
+        <i class="fa-solid fa-wand-magic-sparkles"></i>
+      </button>
 
       <!-- Notification Bell -->
       <app-notification-bell *ngIf="isLoggedIn"></app-notification-bell>

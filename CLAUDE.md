@@ -28,6 +28,7 @@ Multi-brand label management system. Components:
 3. **Dashboard** (`src_new/label-dashboard-web/`) — Angular frontend
 4. **Ticketing App** (`src_new/ticketing-app/`) — Angular 17 organizer portal (port 4201)
 5. **Spindly.app** (`src_new/spindly.app/`) — Angular marketing site
+6. **AI chat service** (`src_new/ai-chat-service/`) — Express wrapper around the Claude CLI, for the chat and press releases; runs under PM2 on the API's server
 
 ## Project Aliases
 - **"spindly.app"** / **"Spindly"** → `src_new/spindly.app/` (never ticketing-app)
@@ -128,6 +129,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
 19. **Notifications = push + email**: Whenever changing notification copy (title, subject, body), always update **both** in-app/push notifications (`createNotificationsForUsers`) **and** email subject/body (`sendBrandedEmail` switch + template). Never update one without checking the other.
+20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access or response changed, update the chat in the same PR. Pages go in `src_new/ai-chat-service/chat-workspace/CLAUDE.md` under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)`, `(press)`, `(fundraisers)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access, and drops links to pages that aren't on the list. Endpoints go in `CHAT_LOOKUPS` in `src/lookups.ts`, with the `label` shown while it is looked up.
 
 ## Angular Frontend Reference
 
@@ -242,8 +244,26 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - In `deploy.sh`, add a new parallel build to `BUILD_NAMES`, `BUILD_LOGS` and `BUILD_PIDS`, or its failure is ignored.
 
 ### Deploy — Selecting Projects
-- `deploy.yml` runs the root `deploy.sh` only when every project is ticked. Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
+- `deploy.yml` runs the root `deploy.sh` only when every project is ticked (the AI chat service may be left out). Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
 - Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+
+### AI Chat Service — Press Releases
+- Press release drafts go API → `generateAiText()` (`utils/aiService.ts`) → `POST /generate` on `ai-chat-service`, which runs the Claude CLI. Song summaries and pitch recommendations still use Groq.
+- The API passes on the user's login token, and the service checks it with `API_BASE_URL/auth/me`. Who may generate text is decided only by the guards on the API route that calls `generateAiText()`; `/generate` accepts any valid login. `AI_SERVICE_URL` (API) must match the service's `PORT`; both default to 4000, production uses 4010. Neither `.env` is deployed; create them on the server by hand. The server also needs the Claude CLI installed and logged in (or `ANTHROPIC_API_KEY`).
+- Claude has no built-in tools, only the read-only lookups in `src/lookups.ts`, which use the user's own token. Never give it Bash or open-ended API access: its input contains user-entered text. API responses include bank accounts, ticket buyers, lyrics and brand credentials, so each lookup lists the fields it returns; keep it that way when adding one. Press releases get their own, smaller set, because their text is published.
+- The Claude CLI adds the contents of files mentioned as `@/path` to a prompt by itself, even with no tools. `claudeEnv()` turns this off and `withoutFileMentions()` breaks up the mentions, so send every prompt through both. After updating the CLI on the server, run `node check-file-mentions.js` in the service's folder (locally: `npm run check:files`).
+- If the lookup tool can't start, press releases are still written, just without the lookups.
+- The service only listens on 127.0.0.1 and has no access rules of its own, so never expose it. Everything goes through the API, chat included (`/api/ai-chat`, `aiChatController.ts`). Its lookups also use localhost: when the API runs on HTTPS, it accepts plain HTTP on 127.0.0.1:`HTTP_PORT` as well, because the certificate isn't valid for localhost.
+- The production web server is Apache, not nginx.
+- The root `deploy.sh` builds the service, then calls its own `deploy.sh`, so its server steps live only there. It runs after the sites are live so a failure can't leave them in maintenance mode.
+
+### AI Chat Service — Chat
+- `src/conversations.ts` keeps one Claude process open per active conversation, because starting one is slow. It holds the token it was started with, so a new login starts a new process. Closed processes are resumed from Claude's session file, which is deleted when the conversation is reset or forgotten.
+- Conversations are in memory, so the service needs a single process. After a restart the chat has forgotten earlier messages, although the browser still shows them.
+- Chat and press releases share one Claude login and its usage limits. Hence the hourly limit per user, and `findPage()`, which answers simple "take me to…" requests without Claude. A personal Claude plan isn't meant to power a product for others, so check Anthropic's terms before widening access.
+- It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both the API's `aiChatController.ts` (enforced) and `ai-chat.service.ts` (hides the UI).
+- **Chat log**: the API saves each brand's latest 200 questions and answers in `ai_chat_log` (`utils/aiChatLog.ts`), only for users who accepted the chat's current notice. Superadmins read the log of the brand they are logged in to at `/admin/tools/ai-chat-log`. Never add a user, conversation, exact time or sequential ID to it, and don't log the user per message elsewhere, since entries could then be matched to people. If what is kept changes, update the notice in `ai-chat.component.html` and the Ask Spindly section of spindly.app's privacy policy, and raise `NOTICE_VERSION` in both `utils/aiChatLog.ts` and `ai-chat.service.ts` so that users are asked again.
+- The rules and page list are in `chat-workspace/CLAUDE.md`. The service adds it to the system prompt at startup, because Claude mostly ignored it when it was only auto-loaded; restart after editing. Lookups add up amounts in code, since Claude makes mistakes with long lists.
 
 ### Superadmin — User IDs, Not Email
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.

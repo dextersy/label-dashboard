@@ -20,6 +20,7 @@ import ArtistImage from './ArtistImage';
 import ArtistDocument from './ArtistDocument';
 import ArtistAccess from './ArtistAccess';
 import Domain from './Domain';
+import AiChatLog from './AiChatLog';
 import LoginAttempt from './LoginAttempt';
 import EmailAttempt from './EmailAttempt';
 import LabelPaymentMethod from './LabelPaymentMethod';
@@ -597,6 +598,7 @@ export {
   ArtistDocument,
   ArtistAccess,
   Domain,
+  AiChatLog,
   LoginAttempt,
   EmailAttempt,
   LabelPaymentMethod,

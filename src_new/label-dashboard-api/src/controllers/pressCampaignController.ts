@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
-import Groq from 'groq-sdk';
+import { AiServiceBusyError, generateAiText } from '../utils/aiService';
 import {
   PressCampaign,
   PressCampaignArtistPhoto,
@@ -1642,12 +1642,12 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.release) {
       const r = enriched.release;
-      parts.push(`\nRelease information:`);
+      parts.push(`\nRelease information (release ID ${r.id}):`);
       parts.push(`- Title: ${r.title}`);
       if (r.release_date) parts.push(`- Release date: ${new Date(r.release_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
       if (r.liner_notes) parts.push(`- Liner notes / description: ${r.liner_notes}`);
       if (r.artists?.length) {
-        parts.push(`- Artists: ${r.artists.map((a: any) => a.name).join(', ')}`);
+        parts.push(`- Artists: ${r.artists.map((a: any) => `${a.name} (artist ID ${a.id})`).join(', ')}`);
         for (const artist of r.artists) {
           if (artist.bio) parts.push(`- ${artist.name} bio: ${artist.bio}`);
         }
@@ -1663,7 +1663,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.event) {
       const e = enriched.event;
-      parts.push(`\nEvent information:`);
+      parts.push(`\nEvent information (event ID ${e.id}):`);
       parts.push(`- Event: ${e.title}`);
       if (e.date_and_time) parts.push(`- Date: ${new Date(e.date_and_time).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
       if (e.venue) parts.push(`- Venue: ${e.venue}`);
@@ -1673,7 +1673,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.artist) {
       const a = enriched.artist;
-      parts.push(`\nArtist: ${a.name}`);
+      parts.push(`\nArtist: ${a.name} (artist ID ${a.id})`);
       if (a.bio) parts.push(`Artist bio: ${a.bio}`);
     }
 
@@ -1690,7 +1690,8 @@ export const generateWriteup = async (req: Request, res: Response) => {
       isUpcoming = new Date(enriched.event.date_and_time) > new Date();
     }
 
-    parts.push(`\nWrite a compelling press release for this campaign. Important rules:
+    parts.push(`\nWrite a compelling press release for this campaign. If it helps, first look up more background, such as the artist's bio and past releases, who wrote the songs, or the event's details. Important rules:
+- Never mention IDs, ticket sales, money (other than ticket prices) or anything else internal.
 - Use only these HTML tags: <p>, <strong>, <em>. No lists, no blockquotes.
 - Every paragraph must be wrapped in <p> tags.
 - Use <strong> for artist names and key phrases.
@@ -1701,19 +1702,14 @@ export const generateWriteup = async (req: Request, res: Response) => {
 - Do not include a subject line, "FOR IMMEDIATE RELEASE" header, catalog numbers, or any markdown — just the formatted HTML body paragraphs.
 - Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming === null ? 'The release or event date is unknown, so the CTA must NOT claim that anything is already out, upcoming or available for pre-save. Invite readers to follow the artist for updates instead.' : isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return res.status(500).json({ error: 'AI generation is not configured. Set GROQ_API_KEY.' });
-
-    const groq = new Groq({ apiKey });
-    const completion = await groq.chat.completions.create({
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-      messages: [{ role: 'user', content: parts.join('\n') }],
-      temperature: 0.7,
-    });
-    const text = completion.choices[0]?.message?.content || '';
+    const text = await generateAiText(parts.join('\n'), req.headers.authorization);
 
     return res.json({ writeup: text });
   } catch (error: any) {
+    if (error instanceof AiServiceBusyError) {
+      // Not 503 or 429: the dashboard reloads the page for the first, and shows its own message for the second
+      return res.status(409).json({ error: 'The assistant is busy. Please wait a minute and try again.' });
+    }
     console.error('Error generating writeup:', error);
     res.status(500).json({ error: 'Failed to generate writeup' });
   }

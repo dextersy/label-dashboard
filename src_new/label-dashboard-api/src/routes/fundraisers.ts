@@ -26,6 +26,7 @@ const manager = requireFundraiserRole('manager');
 const owner = requireFundraiserRole('owner');
 
 // Fundraiser CRUD operations
+// Not requireAdmin: collaborators can be non-admins. The handler only returns what the caller may see.
 router.get('/', getFundraisers);
 router.post('/', requireAdmin, upload.single('poster'), createFundraiser);
 

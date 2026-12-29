@@ -836,7 +836,8 @@ export const buyTicket = async (req: Request, res: Response) => {
             days: (event as any).days || []
           },
           {
-            brand_name: event.brand?.brand_name
+            brand_name: event.brand?.brand_name,
+            brand_color: event.brand?.brand_color
           },
           event.brand_id,
           emailRecommendations,

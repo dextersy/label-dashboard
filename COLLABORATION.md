@@ -66,6 +66,10 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 - Always add error handlers to `removeCollaborator` and `removeBrandCollaborator` HTTP calls
 - Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — accept generic `event_title` parameter that works for all entity types
 
+## AI Chat
+
+The chat (`src_new/ai-chat-service`) must know who can open the pages. For a new entity type, add its mark to `PAGE_LINE`, `UserContext` and `accessOf()` (`src/system-prompt.ts`), fill it from `/auth/me` in `src/index.ts`, and mark the pages in `chat-workspace/CLAUDE.md`. List endpoints also return shared items, so their lookups should add `...shared(item)`.
+
 ## Invite Hash URL Pattern
 
 - User invite: `/[entity]-invite?hash=...`
