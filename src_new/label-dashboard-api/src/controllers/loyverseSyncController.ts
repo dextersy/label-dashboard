@@ -33,6 +33,7 @@ import {
 } from '../models/index';
 import { uploadToS3, getS3PublicUrl } from '../utils/s3Service';
 import { pushProductImagesToLoyverse } from '../utils/inventorySync';
+import { LOY_MAX_NAME_LEN, LOY_MAX_SKU_LEN, loyTruncate, toLoyverseDescription } from '../utils/loyverseText';
 import { sendWebhookErrorNotification } from '../utils/emailService';
 import { claimProductSlot, excludeLockedFromPreview, getRemainingProductSlots, getUnsyncableProductIds, ProductLimitReachedError } from '../utils/productUtils';
 
@@ -338,23 +339,6 @@ function fieldStatus(dashVal: any, loyVal: any): 'fill_dashboard' | 'fill_loyver
   return 'conflict';
 }
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]*>/g, '').trim();
-}
-
-/** Normalize a description for comparison — strip HTML, decode entities, collapse whitespace. */
-function normalizeDescription(html: string): string {
-  return stripHtml(html
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&apos;/g, "'").replace(/&nbsp;/g, ' '),
-  ).replace(/\s+/g, ' ');
-}
-
-/** Strip HTML from a dashboard description before sending to Loyverse (plain text only). */
-function toPlainText(html: string): string {
-  return normalizeDescription(html);
-}
-
 interface FieldSummary {
   conflicts: string[];
   fills_to_dashboard: string[];
@@ -422,7 +406,7 @@ function computeProductFieldSummary(dp: any, loyItem: any): FieldSummary {
     { key: 'name', dashVal: dp.name, loyVal: loyItem.item_name },
     { key: 'sku', dashVal: dp.sku, loyVal: getLoyverseItemSku(loyItem) },
     { key: 'price', dashVal: dpPrice, loyVal: loyPriceStr },
-    { key: 'description', dashVal: dp.description ? normalizeDescription(dp.description) : null, loyVal: loyItem.description ? normalizeDescription(loyItem.description) : null },
+    { key: 'description', dashVal: dp.description ? toLoyverseDescription(dp.description) : null, loyVal: loyItem.description ? toLoyverseDescription(loyItem.description) : null },
   ];
 
   for (const { key, dashVal, loyVal } of fields) {
@@ -687,14 +671,6 @@ async function getInventoryQty(productId: number, locationId: number, variantId:
 // Loyverse item payload builder
 // ---------------------------------------------------------------------------
 
-const LOY_MAX_SKU_LEN = 40;
-const LOY_MAX_NAME_LEN = 64;
-
-/** Truncate a string to Loyverse's field-length limits. */
-function loyTruncate(value: string, maxLen: number): string {
-  return value.length <= maxLen ? value : value.slice(0, maxLen);
-}
-
 /**
  * Ensure all variant SKUs within a payload are unique and ≤ 40 chars.
  * If duplicates exist after truncation, append a numeric suffix (-1, -2, …).
@@ -759,7 +735,7 @@ function matchLoyverseVariant(loyv: any, dpVariants: any[], loyIdx: number): any
 function buildLoyverseItemPayload(product: any, existingLoyverseId?: string | null): object {
   const payload: any = {
     item_name: loyTruncate(product.name ?? '', LOY_MAX_NAME_LEN),
-    description: product.description ? toPlainText(product.description) : '',
+    description: product.description ? toLoyverseDescription(product.description) : '',
     reference_id: product.sku ?? '',
   };
 
@@ -1270,9 +1246,9 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
           if (priceStatus === 'fill_dashboard') { dp.price = loyPrice; dashChanged = true; }
           // price conflicts/fills to loyverse handled in variant sync below
 
-          const descStatus = fieldStatus(dp.description ? normalizeDescription(dp.description) : null, loyItem.description ? normalizeDescription(loyItem.description) : null);
+          const descStatus = fieldStatus(dp.description ? toLoyverseDescription(dp.description) : null, loyItem.description ? toLoyverseDescription(loyItem.description) : null);
           if (descStatus === 'fill_dashboard') { dp.description = loyItem.description ?? null; dashChanged = true; }
-          else if (descStatus === 'fill_loyverse' || descStatus === 'conflict') { loyChanges.description = dp.description ? toPlainText(dp.description) : ''; }
+          else if (descStatus === 'fill_loyverse' || descStatus === 'conflict') { loyChanges.description = dp.description ? toLoyverseDescription(dp.description) : ''; }
 
           if (!(dp as any).loyverse_id) { (dp as any).loyverse_id = loyItem.id; dashChanged = true; }
           if (!(dp as any).sync_to_loyverse) { (dp as any).sync_to_loyverse = true; dashChanged = true; }

@@ -17,6 +17,7 @@ import ProductAttributeValue from '../models/ProductAttributeValue';
 import ProductAttribute from '../models/ProductAttribute';
 import ProductVariantAttribute from '../models/ProductVariantAttribute';
 import { isProductLocked } from './productUtils';
+import { LOY_MAX_NAME_LEN, LOY_MAX_SKU_LEN, loyTruncate, toLoyverseDescription } from './loyverseText';
 import Brand from '../models/Brand';
 import Location from '../models/Location';
 import ProductInventory from '../models/ProductInventory';
@@ -268,6 +269,79 @@ function loyversePost(apiKey: string, path: string, body: object): Promise<{ sta
   });
 }
 
+/** Last queued update per Loyverse item, so updates to the same item run one at a time. */
+const loyverseItemQueue = new Map<string, Promise<unknown>>();
+
+/**
+ * Change some fields of a Loyverse item and keep the rest.
+ *
+ * POST /items replaces the whole item: any field left out is cleared. This reads the
+ * current item, applies `getChanges` on top, and posts the result. Updates to the same
+ * item are queued, because saving a product triggers several pushes at once and one could
+ * otherwise write back values it read before another push changed them.
+ *
+ * Returns the response of the failed read if the item could not be fetched.
+ */
+async function updateLoyverseItem(
+  apiKey: string,
+  itemId: string,
+  getChanges: (loyItem: any) => Record<string, any>,
+): Promise<{ status: number; body: any }> {
+  const run = async () => {
+    const current = await loyverseGet(apiKey, `/items/${itemId}`);
+    if (current.status !== 200) return current;
+    const loyItem = current.body;
+
+    const payload: Record<string, any> = {
+      id: itemId,
+      item_name: loyItem.item_name,
+      description: loyItem.description ?? '',
+      reference_id: loyItem.reference_id ?? null,
+      category_id: loyItem.category_id ?? null,
+      track_stock: loyItem.track_stock === true,
+      variants: loyItem.variants ?? [],
+    };
+    // Loyverse requires these when variants have option values
+    for (const key of ['option1_name', 'option2_name', 'option3_name']) {
+      if (loyItem[key]) payload[key] = loyItem[key];
+    }
+    Object.assign(payload, getChanges(loyItem));
+
+    // Loyverse rejects these on items that do not track stock
+    if (!payload.track_stock) {
+      payload.variants = payload.variants.map(({ purchase_cost, ...variant }: any) => ({
+        ...variant,
+        stores: (variant.stores ?? []).map(({ low_stock, ...store }: any) => store),
+      }));
+    }
+    return loyversePost(apiKey, '/items', payload);
+  };
+
+  const previous = loyverseItemQueue.get(itemId) ?? Promise.resolve();
+  const update = previous.then(run, run);
+  loyverseItemQueue.set(itemId, update);
+  try {
+    return await update;
+  } finally {
+    if (loyverseItemQueue.get(itemId) === update) loyverseItemQueue.delete(itemId);
+  }
+}
+
+/**
+ * Set a Loyverse variant's price, including its per-store prices, which take
+ * precedence over default_price in the Loyverse POS.
+ */
+function withLoyversePrice(loyVariant: any, price: number): any {
+  return {
+    ...loyVariant,
+    default_pricing_type: 'FIXED',
+    default_price: price,
+    stores: Array.isArray(loyVariant.stores)
+      ? loyVariant.stores.map((s: any) => ({ ...s, pricing_type: 'FIXED', price }))
+      : loyVariant.stores,
+  };
+}
+
 /**
  * Push the new quantity for a product (or variant) to Loyverse.
  * No-op if the brand has Loyverse disabled or the product is not synced.
@@ -332,12 +406,7 @@ async function pushToLoyverse(
   // enable it first — otherwise the inventory POST will be rejected with INVALID_VALUE.
   if (!loyItem.track_stock) {
     console.log(`[inventorySync] Loyverse item ${loyProductId} has track_stock=false, enabling before inventory push`);
-    const enableResult = await loyversePost(apiKey, '/items', {
-      id: loyProductId,
-      item_name: loyItem.item_name,
-      track_stock: true,
-      variants: loyItem.variants,
-    });
+    const enableResult = await updateLoyverseItem(apiKey, loyProductId, () => ({ track_stock: true }));
     if (enableResult.status < 200 || enableResult.status >= 300) {
       console.warn(`[inventorySync] failed to enable track_stock on Loyverse item ${loyProductId} (${enableResult.status}), skipping inventory push`);
       return false;
@@ -585,7 +654,8 @@ export async function pushProductChangesToWooCommerce(
 
 /**
  * Push changed product fields to Loyverse (best-effort, non-blocking).
- * Only sends the fields present in `changes` — does not touch other Loyverse fields.
+ * Fields that are not in `changes` keep their Loyverse value, except price and
+ * track_stock, which always follow the dashboard.
  * No-op if the product is not linked to Loyverse or sync is disabled.
  * Price lives on Loyverse variants, not the item. For non-variant products,
  * the product price is pushed via the product's linked variant records. For
@@ -613,55 +683,38 @@ export async function pushProductChangesToLoyverse(
     const apiKey: string | undefined = (brand as any).loyverse_api_key;
     if (!apiKey) return;
 
-    const payload: Record<string, any> = { id: loyProductId };
-    // item_name is always required by Loyverse on POST /items
-    payload.item_name = 'name' in changes ? changes.name : product.name;
-    if ('description' in changes) payload.description = changes.description ?? '';
-    if ('sku' in changes) payload.reference_id = changes.sku ?? '';
+    const allVariants: any[] = await ProductVariant.findAll({ where: { product_id: productId } });
 
-    // Always include track_stock and category_id — Loyverse resets them to defaults
-    // if omitted from a POST /items update, same as buildLoyverseItemPayload does.
-    payload.track_stock = !!(product as any).track_inventory;
-    const categoryRows = await ProductProductCategory.findAll({
-      where: { product_id: productId },
-      include: [{ model: ProductCategory, as: 'category', attributes: ['loyverse_id'] }],
-    });
-    const firstLoyverseCategory = (categoryRows as any[]).map((r) => r.category).find((c: any) => c?.loyverse_id);
-    payload.category_id = firstLoyverseCategory ? firstLoyverseCategory.loyverse_id : null;
+    console.log(`[inventorySync] pushing product fields to Loyverse item ${loyProductId}:`, Object.keys(changes));
+    const result = await updateLoyverseItem(apiKey, loyProductId, (loyItem) => {
+      const payload: Record<string, any> = {
+        item_name: loyTruncate(changes.name ?? product.name ?? '', LOY_MAX_NAME_LEN),
+        track_stock: !!(product as any).track_inventory,
+      };
+      if ('description' in changes) payload.description = toLoyverseDescription(changes.description);
+      if ('sku' in changes) payload.reference_id = changes.sku ?? '';
 
-    // Loyverse requires variants on every POST /items — omitting them clears them.
-    // For non-variant products, always send the single default variant with the current price
-    // (using changes.price if price changed, otherwise the stored product price).
-    // For variant products, include all variants with their current price_override.
-    const allVariants = await ProductVariant.findAll({ where: { product_id: productId } });
-    if ((product as any).has_variants) {
-      payload.variants = allVariants
-        .filter((v: any) => v.loyverse_id)
-        .map((v: any) => ({
-          variant_id: v.loyverse_id,
-          default_pricing_type: 'FIXED',
-          default_price: v.price_override ?? (product as any).price ?? 0,
-        }));
-    } else {
-      let firstVariant = allVariants[0] as any;
-      // If there's no local variant row with a loyverse_id, fetch the existing Loyverse item
-      // to retrieve the variant_id — without it Loyverse creates a new variant on every POST.
-      if (!firstVariant?.loyverse_id) {
-        const getResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
-        if (getResult.status === 200 && getResult.body?.variants?.length > 0) {
-          firstVariant = { loyverse_id: getResult.body.variants[0].variant_id };
-        }
+      const loyVariants: any[] = loyItem.variants ?? [];
+      const productPrice = ('price' in changes ? changes.price : (product as any).price) ?? 0;
+      if ((product as any).has_variants) {
+        payload.variants = loyVariants.map((lv) => {
+          const variant = allVariants.find((v) => v.loyverse_id === lv.variant_id);
+          return variant ? withLoyversePrice(lv, variant.price_override ?? productPrice) : lv;
+        });
+      } else {
+        // Simple products live on a single default variant, which may not be linked locally
+        const linkedId = allVariants[0]?.loyverse_id;
+        const target = loyVariants.find((lv) => lv.variant_id === linkedId) ?? loyVariants[0];
+        payload.variants = loyVariants.map((lv) => {
+          if (lv !== target) return lv;
+          const updated = withLoyversePrice(lv, productPrice);
+          if (changes.sku) updated.sku = loyTruncate(changes.sku, LOY_MAX_SKU_LEN);
+          if ('barcode' in changes) updated.barcode = changes.barcode ?? null;
+          return updated;
+        });
       }
-      const newPrice = 'price' in changes ? (changes.price ?? 0) : ((product as any).price ?? 0);
-      const varPayload: any = { default_pricing_type: 'FIXED', default_price: newPrice };
-      if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
-      const newBarcode = 'barcode' in changes ? changes.barcode : (product as any).barcode;
-      if (newBarcode) varPayload.barcode = newBarcode;
-      payload.variants = [varPayload];
-    }
-
-    console.log(`[inventorySync] pushing product fields to Loyverse item ${loyProductId}:`, Object.keys(payload).filter(k => k !== 'id'));
-    const result = await loyversePost(apiKey, '/items', payload);
+      return payload;
+    });
     if (result.status === 404) {
       console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
       (product as any).loyverse_id = null;
@@ -820,22 +873,6 @@ export async function pushVariantChangesToLoyverse(
     const apiKey: string | undefined = (brand as any).loyverse_api_key;
     if (!apiKey) return;
 
-    // Fetch category for the item payload (Loyverse resets it if omitted)
-    const categoryRows = await ProductProductCategory.findAll({
-      where: { product_id: productId },
-      include: [{ model: ProductCategory, as: 'category', attributes: ['loyverse_id'] }],
-    });
-    const firstLoyverseCategory = (categoryRows as any[]).map((r) => r.category).find((c: any) => c?.loyverse_id);
-
-    // Fetch the current item from Loyverse — we must POST back its full variants array
-    // unchanged (Loyverse rejects payloads that add or remove variants from option-based items).
-    const itemResult = await loyverseGet(apiKey, `/items/${loyProductId}`);
-    if (itemResult.status !== 200 || !itemResult.body?.variants?.length) {
-      console.warn(`[inventorySync] could not fetch Loyverse item ${loyProductId} for variant price update (${itemResult.status}), skipping`);
-      return;
-    }
-    const loyItem = itemResult.body;
-
     // Build a lookup of loyverse_id -> current DB price from our variant records
     const allVariants = await ProductVariant.findAll({ where: { product_id: productId } });
     const priceByLoyverseId: Record<string, number> = {};
@@ -845,32 +882,14 @@ export async function pushVariantChangesToLoyverse(
       }
     }
 
-    // Start from the full Loyverse variants array and only update prices where we have a match.
-    // Update both default_price and per-store prices (stores[].price) — store prices take
-    // precedence over default_price in the Loyverse POS.
-    const updatedVariants = loyItem.variants.map((lv: any) => {
-      if (!(lv.variant_id in priceByLoyverseId)) return lv;
-      const newPrice = priceByLoyverseId[lv.variant_id];
-      const updatedStores = Array.isArray(lv.stores)
-        ? lv.stores.map((s: any) => ({ ...s, pricing_type: 'FIXED', price: newPrice }))
-        : lv.stores;
-      return { ...lv, default_pricing_type: 'FIXED', default_price: newPrice, stores: updatedStores };
-    });
-
-    const payload: Record<string, any> = {
-      id: loyProductId,
-      item_name: loyItem.item_name,
-      track_stock: loyItem.track_stock,
-      category_id: loyItem.category_id ?? null,
-      variants: updatedVariants,
-    };
-    // Carry over option names — Loyverse requires these when variants have option values
-    if (loyItem.option1_name) payload.option1_name = loyItem.option1_name;
-    if (loyItem.option2_name) payload.option2_name = loyItem.option2_name;
-    if (loyItem.option3_name) payload.option3_name = loyItem.option3_name;
-
+    // Keep every existing variant — Loyverse rejects payloads that add or remove
+    // variants from option-based items — and only update prices where we have a match.
     console.log(`[inventorySync] pushing variant ${variantId} price to Loyverse item ${loyProductId}`);
-    const result = await loyversePost(apiKey, '/items', payload);
+    const result = await updateLoyverseItem(apiKey, loyProductId, (loyItem) => ({
+      variants: (loyItem.variants ?? []).map((lv: any) => (
+        lv.variant_id in priceByLoyverseId ? withLoyversePrice(lv, priceByLoyverseId[lv.variant_id]) : lv
+      )),
+    }));
     if (result.status === 404) {
       console.warn(`[inventorySync] clearing stale loyverse_id from product ${productId}`);
       (product as any).loyverse_id = null;
@@ -971,37 +990,10 @@ export async function pushProductCategoriesToLoyverse(productId: number): Promis
     });
     const firstLoyverseCategory = (categoryRows as any[]).map((r) => r.category).find((c: any) => c?.loyverse_id);
 
-    // Loyverse requires variants on every POST /items — omitting them clears them.
-    const variants = await ProductVariant.findAll({ where: { product_id: productId } });
-    let loyverseVariants: any[];
-    if ((product as any).has_variants) {
-      loyverseVariants = variants
-        .filter((v: any) => v.loyverse_id)
-        .map((v: any) => ({
-          variant_id: v.loyverse_id,
-          default_pricing_type: 'FIXED',
-          default_price: v.price_override ?? (product as any).price ?? 0,
-        }));
-    } else {
-      const firstVariant = variants[0] as any;
-      const varPayload: any = {
-        default_pricing_type: 'FIXED',
-        default_price: (product as any).price ?? 0,
-      };
-      if (firstVariant?.loyverse_id) varPayload.variant_id = firstVariant.loyverse_id;
-      loyverseVariants = [varPayload];
-    }
+    const categoryId: string | null = firstLoyverseCategory?.loyverse_id ?? null;
 
-    const payload: Record<string, any> = {
-      id: loyProductId,
-      item_name: product.name,
-      track_stock: !!(product as any).track_inventory,
-      category_id: firstLoyverseCategory ? firstLoyverseCategory.loyverse_id : null,
-      variants: loyverseVariants,
-    };
-
-    console.log(`[inventorySync] pushing category to Loyverse item ${loyProductId}: ${payload.category_id ?? 'none'}`);
-    const result = await loyversePost(apiKey, '/items', payload);
+    console.log(`[inventorySync] pushing category to Loyverse item ${loyProductId}: ${categoryId ?? 'none'}`);
+    const result = await updateLoyverseItem(apiKey, loyProductId, () => ({ category_id: categoryId }));
     if (result.status < 200 || result.status >= 300) {
       console.warn(`[inventorySync] Loyverse item category POST failed (${result.status}):`, result.body);
       if (result.status === 404) {
@@ -1425,7 +1417,7 @@ export async function pushFullProductToLoyverse(productId: number): Promise<void
     const payload: any = {
       id: loyProductId,
       item_name: dp.name ?? '',
-      description: dp.description ?? '',
+      description: toLoyverseDescription(dp.description),
       reference_id: dp.sku ?? '',
       track_stock: loyItem.track_stock,
       category_id: linkedCategory?.loyverse_id ?? loyItem.category_id ?? null,
