@@ -143,6 +143,11 @@ export class AuthService {
     localStorage.removeItem('currentUser');
     // Clear temp auth data to prevent stale data issues
     this.clearTempAuthData();
+    // Clear AI chat session data for a fresh start on next login
+    sessionStorage.removeItem('ai_chat_session_id');
+    sessionStorage.removeItem('ai_chat_messages');
+    sessionStorage.removeItem('ai_chat_dismissed');
+    localStorage.removeItem('ai_chat_dismissed_until');
     this.currentUserSubject.next(null);
   }
 
