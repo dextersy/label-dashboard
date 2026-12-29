@@ -26,6 +26,9 @@ export interface AiChatLogEntry {
 // Temporary toggle: AI chat is only for admins of this brand. The API enforces the same check in aiChatController.ts.
 const AI_CHAT_BRAND_ID = 1;
 
+// Raise this when the notice about the log changes, so that users are asked again. Same as in the API's aiChatLog.ts.
+const NOTICE_VERSION = 2;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -45,7 +48,7 @@ export class AiChatService {
     return !!user?.is_admin && user.brand_id === AI_CHAT_BRAND_ID;
   }
 
-  /** Superadmins only */
+  /** Superadmins only. The log of the brand they are logged in to. */
   getLog(): Observable<{ entries: AiChatLogEntry[]; limit: number }> {
     return this.http.get<{ entries: AiChatLogEntry[]; limit: number }>(`${this.chatUrl}/log`);
   }
@@ -56,11 +59,11 @@ export class AiChatService {
   }
 
   get noticeAccepted(): boolean {
-    return localStorage.getItem(this.noticeKey) === 'true';
+    return localStorage.getItem(this.noticeKey) === String(NOTICE_VERSION);
   }
 
   acceptNotice(): void {
-    localStorage.setItem(this.noticeKey, 'true');
+    localStorage.setItem(this.noticeKey, String(NOTICE_VERSION));
   }
 
   toggleChat(): void {
@@ -147,7 +150,7 @@ export class AiChatService {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ message: content, sessionId: this.sessionId, context: this.getContext(), noticeAccepted: true }),
+        body: JSON.stringify({ message: content, sessionId: this.sessionId, context: this.getContext(), noticeVersion: NOTICE_VERSION }),
         signal: abort.signal
       });
 

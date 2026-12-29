@@ -3,7 +3,7 @@ import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { getAiServiceUrl } from '../utils/aiService';
 import { AiChatLog } from '../models';
-import { logChat, MAX_PAIRS } from '../utils/aiChatLog';
+import { logChat, MAX_PAIRS, NOTICE_VERSION } from '../utils/aiChatLog';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -60,17 +60,18 @@ const forwardTo = (path: string, onReply?: (req: AuthRequest, reply: string) => 
   }
 };
 
-// Only for users who accepted the notice about it, so not for a dashboard tab that was opened before there was one
+// Only for users who accepted the current notice about it, so not for a dashboard tab that still has an older one
 export const sendChatMessage = forwardTo('/chat', (req, reply) => {
-  if (req.body.noticeAccepted === true) logChat(req.body.message, reply, req.user);
+  if (req.body.noticeVersion === NOTICE_VERSION) logChat(req.body.message, reply, req.user);
 });
 export const resetChat = forwardTo('/chat/reset');
 
-// GET /ai-chat/log (superadmin)
+// GET /ai-chat/log (superadmin). Only the log of the brand they are logged in to.
 export const getChatLog = async (req: AuthRequest, res: Response) => {
   try {
     const entries = await AiChatLog.findAll({
       attributes: ['id', 'logged_on', 'question', 'answer'],
+      where: { brand_id: req.user.brand_id },
       order: [['logged_on', 'DESC'], ['id', 'ASC']], // the IDs are random, so this only keeps the order the same
     });
     res.json({ entries, limit: MAX_PAIRS });
