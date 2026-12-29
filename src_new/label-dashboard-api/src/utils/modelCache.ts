@@ -6,79 +6,18 @@
  *   2. Downloads the .pb file.
  *   3. Converts it to TF.js GraphModel format (model.json + .bin shard)
  *      using convertFrozenGraph() — no Python required.
- *   4. Serves the converted files via a local HTTP server on 127.0.0.1:27182.
+ *   4. Loads the converted files straight from disk.
  *
- * Subsequent process startups skip download+conversion and serve from disk.
+ * Subsequent process startups skip download+conversion.
  * Total footprint: ~26 MB for 7 mood classifiers.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as http from 'http';
 import { convertFrozenGraph } from './convertEssentiaModel';
 
 const CACHE_DIR = path.join(__dirname, '../../model-cache');
 const CONVERTED_DIR = path.join(CACHE_DIR, 'converted');
-const SERVER_PORT = 27182;
-
-let server: http.Server | null = null;
-let serverStarted = false;
-
-// ── Local file server ─────────────────────────────────────────────────────────
-
-function ensureServer(): Promise<void> {
-  if (serverStarted) return Promise.resolve();
-
-  fs.mkdirSync(CONVERTED_DIR, { recursive: true });
-
-  return new Promise((resolve, reject) => {
-    server = http.createServer((req, res) => {
-      // Safety: prevent path traversal
-      const urlPath = (req.url || '/').replace(/\.\./g, '');
-      const filePath = path.join(CONVERTED_DIR, urlPath);
-
-      if (!filePath.startsWith(CONVERTED_DIR) || !fs.existsSync(filePath)) {
-        res.writeHead(404);
-        res.end();
-        return;
-      }
-
-      const contentType = filePath.endsWith('.json')
-        ? 'application/json'
-        : 'application/octet-stream';
-
-      try {
-        const data = fs.readFileSync(filePath);
-        res.writeHead(200, {
-          'Content-Type': contentType,
-          'Content-Length': data.length,
-          'Connection': 'close',
-        });
-        res.end(data);
-      } catch (err) {
-        console.error('[modelCache] File read error:', err);
-        res.writeHead(500);
-        res.end();
-      }
-    });
-
-    server.listen(SERVER_PORT, '127.0.0.1', () => {
-      serverStarted = true;
-      console.log(`[modelCache] Model server started on port ${SERVER_PORT}.`);
-      resolve();
-    });
-
-    server.on('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'EADDRINUSE') {
-        console.warn(`[modelCache] Port ${SERVER_PORT} already in use — reusing existing server. NOTE: if the existing server is stale, kill it and restart.`);
-        serverStarted = true;
-        resolve();
-      } else {
-        reject(err);
-      }
-    });
-  });
-}
 
 // ── Download helpers ──────────────────────────────────────────────────────────
 
@@ -133,15 +72,24 @@ async function downloadAndConvertModel(essentiaMetaUrl: string): Promise<string>
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /**
- * Returns a local HTTP URL for the given Essentia metadata JSON URL.
+ * Returns a TF.js IOHandler that reads the model for the given Essentia metadata JSON URL from disk.
  * On first call, downloads the .pb and converts to TF.js format.
- * Subsequent calls return immediately from disk cache.
  */
-export async function getCachedModelUrl(essentiaMetaUrl: string): Promise<string> {
-  await ensureServer();
-  const metaName = path.basename(essentiaMetaUrl, '.json');
-  await downloadAndConvertModel(essentiaMetaUrl);
-  return `http://127.0.0.1:${SERVER_PORT}/${metaName}/model.json`;
+export async function getCachedModelHandler(essentiaMetaUrl: string): Promise<{ load: () => Promise<any> }> {
+  fs.mkdirSync(CONVERTED_DIR, { recursive: true });
+  const dir = await downloadAndConvertModel(essentiaMetaUrl);
+  return {
+    load: async () => {
+      const { weightsManifest, ...model } = JSON.parse(await fs.promises.readFile(path.join(dir, 'model.json'), 'utf8'));
+      const files: string[] = weightsManifest.flatMap((group: any) => group.paths);
+      const weights = Buffer.concat(await Promise.all(files.map(file => fs.promises.readFile(path.join(dir, file)))));
+      return {
+        ...model,
+        weightSpecs: weightsManifest.flatMap((group: any) => group.weights),
+        weightData: weights.buffer.slice(weights.byteOffset, weights.byteOffset + weights.byteLength),
+      };
+    },
+  };
 }
 
 /**
@@ -149,6 +97,6 @@ export async function getCachedModelUrl(essentiaMetaUrl: string): Promise<string
  * Call at application startup to avoid first-request latency.
  */
 export async function prewarmModels(essentiaMetaUrls: string[]): Promise<void> {
-  await ensureServer();
+  fs.mkdirSync(CONVERTED_DIR, { recursive: true });
   await Promise.all(essentiaMetaUrls.map(url => downloadAndConvertModel(url)));
 }

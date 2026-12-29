@@ -849,7 +849,9 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
     enqueueAudioExtraction(async () => {
       console.log(`[audioFeatures] Starting extraction for song ${songId}`);
       const save = async (updates: any) => { await Song.findByPk(songId).then(s => s?.update(updates)); };
-      for (const part of ['dsp', 'mood'] as const) {
+      // Mood needs about 300 MB. AUDIO_MOOD_ANALYSIS=off skips it on servers that can't spare that.
+      const parts = process.env.AUDIO_MOOD_ANALYSIS === 'off' ? (['dsp'] as const) : (['dsp', 'mood'] as const);
+      for (const part of parts) {
         try {
           await analyseAudioFile({ part, filePath: analysisPath, totalSeconds: duration }, async (result) => {
             if (result.type === 'mood') {

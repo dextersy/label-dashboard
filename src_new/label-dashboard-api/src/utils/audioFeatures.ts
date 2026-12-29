@@ -1,5 +1,5 @@
 import { Readable } from 'stream';
-import { getCachedModelUrl, prewarmModels } from './modelCache';
+import { getCachedModelHandler, prewarmModels } from './modelCache';
 
 const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path;
 const ffprobePath = require('@ffprobe-installer/ffprobe').path;
@@ -56,8 +56,7 @@ async function getEssentia(): Promise<{ essentia: any; wasmModule: any }> {
 
 async function getMoodModel(tf: any, mood: string): Promise<any> {
   if (moodModelCache.has(mood)) return moodModelCache.get(mood);
-  const localUrl = await getCachedModelUrl(MOOD_MODEL_URLS[mood as keyof MoodScores]);
-  const model = await tf.loadGraphModel(localUrl);
+  const model = await tf.loadGraphModel(await getCachedModelHandler(MOOD_MODEL_URLS[mood as keyof MoodScores]));
   moodModelCache.set(mood, model);
   return model;
 }
