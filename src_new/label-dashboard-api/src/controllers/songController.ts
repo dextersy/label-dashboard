@@ -9,7 +9,7 @@ async function getChildBrandIds(brandId: number): Promise<number[]> {
 }
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
-import { dspToSongFields, enqueueAudioExtraction, isAnalysedByLambda, readAudioDuration } from '../utils/audioFeatures';
+import { dspToSongFields, enqueueAudioExtraction, isAnalysedByLambda, readWavDuration } from '../utils/audioFeatures';
 import { analyseAudioFile } from '../utils/audioAnalysis';
 import { newTempPath, removeTempFile } from '../utils/uploadTemp';
 import { generateSongSummaryBackground } from '../utils/songAI';
@@ -807,7 +807,7 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
 
     // Extract duration via ffprobe — fast (header read only, no decoding).
     // Saved before the response so the frontend can display it immediately.
-    const duration = await readAudioDuration(wavPath);
+    const duration = await readWavDuration(wavPath);
 
     const songUpdates: any = {
       audio_file: fileName,

@@ -18,7 +18,7 @@ import {
 } from '../controllers/songController';
 import { authenticateToken } from '../middleware/auth';
 import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
-import { rejectWhenMasterUploadsBusy, withMasterUploadSlot } from '../middleware/masterUploads';
+import { rejectWhenMasterUploadsBusy, requireFreeTempSpace, withMasterUploadSlot } from '../middleware/masterUploads';
 import { tempDiskStorage } from '../utils/uploadTemp';
 
 // Configure multer for audio file uploads (masters)
@@ -71,7 +71,7 @@ router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), ad
 router.put('/release/:releaseId/reorder', reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', rejectWhenMasterUploadsBusy, answerUploadSpaceCheck, withMasterUploadSlot(upload.single('audio'), uploadAudio));
+router.post('/:id/audio', rejectWhenMasterUploadsBusy, answerUploadSpaceCheck, requireFreeTempSpace, withMasterUploadSlot(upload.single('audio'), uploadAudio));
 
 // Stream audio file
 router.get('/:id/audio', streamAudio);

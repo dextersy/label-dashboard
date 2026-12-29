@@ -290,22 +290,23 @@ export async function extractMoodScores(audio: string | Buffer): Promise<MoodSco
 // ── Duration via ffprobe ──────────────────────────────────────────────────────
 
 /**
- * Read the duration in seconds of any audio file using ffprobe.
- * Handles all WAV variants (standard, broadcast WAV, RF64) and other formats.
+ * Read the duration in seconds of an uploaded WAV using ffprobe.
+ * Handles all WAV variants (standard, broadcast WAV, RF64). Never let ffprobe guess the format: a
+ * disguised playlist could make it open other files.
  * Returns null if ffprobe fails or duration is unavailable.
  */
-export function readAudioDuration(filePath: string): Promise<number | null> {
+export function readWavDuration(filePath: string): Promise<number | null> {
   return new Promise((resolve) => {
-    ffmpeg(filePath).ffprobe((err: any, data: any) => {
+    ffmpeg(filePath).ffprobe(['-f', 'wav'], (err: any, data: any) => {
       if (err) {
-        console.error('[readAudioDuration] ffprobe error:', err?.message ?? err);
+        console.error('[readWavDuration] ffprobe error:', err?.message ?? err);
         resolve(null);
         return;
       }
       const raw = data?.format?.duration;
       const seconds = parseFloat(raw);
       if (!isFinite(seconds)) {
-        console.warn('[readAudioDuration] duration not finite, raw value:', raw);
+        console.warn('[readWavDuration] duration not finite, raw value:', raw);
         resolve(null);
         return;
       }
