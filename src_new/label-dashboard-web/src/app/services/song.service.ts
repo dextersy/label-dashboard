@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpEvent, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { PlanLimitService } from './plan-limit.service';
 
 export interface SongCollaborator {
   id?: number;
@@ -71,7 +72,7 @@ export interface SongFormData {
 export class SongService {
   private baseUrl = environment.apiUrl;
 
-  constructor(private http: HttpClient) { }
+  constructor(private http: HttpClient, private planLimitService: PlanLimitService) { }
 
   private getAuthHeaders(): HttpHeaders {
     const token = localStorage.getItem('auth_token');
@@ -129,14 +130,13 @@ export class SongService {
       'Authorization': token ? `Bearer ${token}` : ''
     });
 
-    return this.http.post<{ message: string; audio_file: string; audio_file_size: number; audio_file_mp3?: string; audio_file_mp3_size?: number; duration: number | null }>(
-      `${this.baseUrl}/songs/${songId}/audio`,
-      formData,
-      {
+    const url = `${this.baseUrl}/songs/${songId}/audio`;
+    return this.planLimitService.uploadIfSpace('POST', url, formData,
+      this.http.post<{ message: string; audio_file: string; audio_file_size: number; audio_file_mp3?: string; audio_file_mp3_size?: number; duration: number | null }>(url, formData, {
         headers,
         reportProgress: true,
         observe: 'events'
-      }
+      })
     );
   }
 

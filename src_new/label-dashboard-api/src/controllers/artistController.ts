@@ -16,6 +16,7 @@ import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../servic
 import { isArtistLocked, getLockedArtistIds, getLockedArtistIdsForBrands } from '../utils/artistUtils';
 
 const unlinkAsync = promisify(fs.unlink);
+import { canAccessArtist } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -190,7 +191,10 @@ export const getArtist = async (req: AuthRequest, res: Response) => {
     }
 
     const locked = await isArtistLocked(artist, artist.brand_id);
-    res.json({ artist, locked });
+    const artistJson = artist.toJSON() as any;
+    if (!(await canAccessArtist(req.user, artistId, 'can_view_payments'))) artistJson.payments = [];
+    if (!(await canAccessArtist(req.user, artistId, 'can_view_royalties'))) artistJson.royalties = [];
+    res.json({ artist: artistJson, locked });
   } catch (error) {
     console.error('Get artist error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -720,7 +724,7 @@ export const setSelectedArtist = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    if (!artist) {
+    if (!artist || !(await canAccessArtist(req.user, artist.id))) {
       return res.status(404).json({ error: 'Artist not found' });
     }
 
@@ -1486,6 +1490,8 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Artist not found' });
     }
 
+    const canViewFinances = await canAccessArtist(req.user, artistId, 'can_view_royalties');
+
     // Get releases for this artist with royalty information
     const releases = await Release.findAll({
       include: [
@@ -1588,9 +1594,9 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
         download_royalty_type: releaseArtist.download_royalty_type,
         physical_royalty_percentage: releaseArtist.physical_royalty_percentage,
         physical_royalty_type: releaseArtist.physical_royalty_type,
-        recuperable_expense_balance: recuperableExpenseSum,
-        total_earnings: totalEarnings,
-        total_royalties: totalRoyalties,
+        recuperable_expense_balance: canViewFinances ? recuperableExpenseSum : null,
+        total_earnings: canViewFinances ? totalEarnings : null,
+        total_royalties: canViewFinances ? totalRoyalties : null,
         artists: release.artists?.map((artist: any) => ({
           artist_id: artist.id,
           name: artist.name,

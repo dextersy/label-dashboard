@@ -92,6 +92,15 @@ JWT, role-based (Admin, Artist, Team Member). `ArtistAccess` model for per-artis
 ### Brand access on `/brands/:brandId` routes
 Every authenticated `/:brandId` route needs a brand check as well as `requireAdmin`. Use `requireOwnBrand` (`middleware/auth.ts`) by default, or `requireOwnOrChildBrand` (`middleware/brandAccess.ts`) for things a parent label manages from its Sublabels page (feature toggles, fee settings, domain verification). Superadmins pass both. Payout and payment routes check access in their controllers.
 
+### Artist access
+Admins may only reach artists, releases and songs in their own label or its direct sublabels. Any Your Scene organizer is an admin of their own sub-brand, so `is_admin` alone never proves access.
+
+Non-admins may only reach artists they have accepted access to, releases with at least one of those artists, and songs on those releases. A brand check alone is not enough.
+- `artists`, `releases`, `songs` and `financial` routes guard the IDs in their paths with `router.param()` (`middleware/artistAccess.ts`), so new routes there are covered if they use the same param names (`:id`, `:releaseId`, `:artist_id`). In another router, register the guards yourself.
+- Lists, searches, and IDs in the query or body are **not** covered. Use `requireQueryArtistAccess` or `requireBodyAccess`, or filter with `getAccessibleArtistIds` / `getAccessibleReleaseIds` (`utils/artistAccess.ts`).
+- Payments, payout settings and payment methods need `can_view_payments`; earnings, expenses and royalties (merch included) need `can_view_royalties`; balances need both.
+- Only admins set royalty splits. The release form still sends splits for non-admins, but the API ignores them: existing artists keep theirs and new ones start at 0%.
+
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
 - `POST /auth/ticketing/login` — authenticates only users belonging to ticketing parent or its sub-brands
@@ -240,3 +249,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
 - If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.
 - `ADMIN_EMAIL` is only the recipient for system alerts.
+
+
+### Brand — Only a Few Fields in JSON
+- When a brand is turned into JSON, including inside other records, `Brand.get()` keeps only `JSON_FIELDS` (`models/Brand.ts`). If an endpoint needs another field, name it in that response instead of extending the list: many of these responses go to non-admins.
+- Read other fields from the model instance, never from `toJSON()` or `get({ plain: true })`, where they are missing. `raw: true` queries skip the model, so list their `attributes`.

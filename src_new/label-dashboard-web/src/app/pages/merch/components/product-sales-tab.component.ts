@@ -89,9 +89,9 @@ export class ProductSalesTabComponent implements OnInit, OnDestroy {
         this.totalExpenses = expensesResult.total_expenses;
         this.loading = false;
       },
-      error: () => {
+      error: (error) => {
         this.loading = false;
-        this.notificationService.showError('Failed to load sales data');
+        this.notificationService.showError(error.status === 403 ? error.error?.error : 'Failed to load sales data');
       },
     });
   }

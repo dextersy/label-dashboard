@@ -39,6 +39,7 @@ function convertWavToMp3(wavBuffer: Buffer): Promise<Buffer> {
     outputStream.on('error', (err: Error) => reject(err));
   });
 }
+import { getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -1179,6 +1180,14 @@ export const searchSongsInBrand = async (req: AuthRequest, res: Response) => {
 
     if (excludeSongIds.length > 0) {
       whereClause.id = { [Op.notIn]: excludeSongIds };
+    }
+
+    if (!req.user.is_admin) {
+      const links = await ReleaseSong.findAll({
+        where: { release_id: { [Op.in]: await getAccessibleReleaseIds(req.user) } },
+        attributes: ['song_id']
+      });
+      whereClause.id = { ...whereClause.id, [Op.in]: links.map((rs: any) => rs.song_id) };
     }
 
     const songs = await Song.findAll({

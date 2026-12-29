@@ -80,7 +80,8 @@ function buildConflictEmailHtml(brand: BrandConflictReport): string {
       lines.push(`
         <div style="background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;padding:10px 14px;
                     margin:16px 0;font-size:13px;color:#991b1b;">
-          <strong>${platformLabel} check failed:</strong> ${escapeHtml(p.error)}
+          <strong>${platformLabel} check failed:</strong> ${escapeHtml(p.error)}<br>
+          Some products were not checked. Make sure the store is online and its connection details are still valid.
         </div>
       `);
     }
@@ -371,14 +372,18 @@ export const handler: Handler<ScheduledEvent, LambdaResponse> = async (_event) =
     const inventoryConflicts = brand.platforms.reduce((s, p) => s + p.inventory_conflicts.length, 0);
     totalConflicts += productConflicts + inventoryConflicts + countLockedConflicts(brand);
 
-    if (!brand.has_conflicts) continue;
+    // A failed check must be reported too: otherwise silence would look like everything is in sync
+    const checkFailed = brand.platforms.some((p) => p.error);
+    if (!brand.has_conflicts && !checkFailed) continue;
     if (brand.admin_emails.length === 0) {
-      console.warn(`Brand ${brand.brand_id} has conflicts but no admin emails configured — skipping.`);
+      console.warn(`Brand ${brand.brand_id} has issues but no admin emails configured — skipping.`);
       continue;
     }
 
     const html = buildConflictEmailHtml(brand);
-    const subject = `Product sync conflicts detected for ${brand.brand_name}`;
+    const subject = brand.has_conflicts
+      ? `Product sync conflicts detected for ${brand.brand_name}`
+      : `Product sync check failed for ${brand.brand_name}`;
 
     try {
       await transporter.sendMail({
@@ -399,6 +404,7 @@ export const handler: Handler<ScheduledEvent, LambdaResponse> = async (_event) =
     checked_at: data.checked_at,
     brands_checked: data.brands.length,
     brands_with_conflicts: data.brands.filter((b) => b.has_conflicts).length,
+    brands_with_failed_checks: data.brands.filter((b) => b.platforms.some((p) => p.error)).length,
     total_conflicts: totalConflicts,
     email_reports_sent: emailsSent,
     duration_ms: data.duration_ms,
