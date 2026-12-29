@@ -30,11 +30,21 @@ const markdown = new Marked({
   styleUrls: ['./ai-chat.component.scss']
 })
 export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
-  @ViewChild('messagesContainer') messagesContainer!: ElementRef;
+  /** Set again each time the chat is opened or changes size, so that it starts at the latest message */
+  @ViewChild('messagesContainer') set messagesContainerRef(container: ElementRef | undefined) {
+    this.messagesContainer = container;
+    this.shouldScrollToBottom = true;
+  }
+  private messagesContainer?: ElementRef;
   @ViewChild('messageInput') messageInput!: ElementRef;
 
   /** 'closed' = FAB only, 'widget' = small panel, 'fullscreen' = overlay */
-  viewMode: 'closed' | 'widget' | 'fullscreen' = 'closed';
+  private currentViewMode: 'closed' | 'widget' | 'fullscreen' = 'closed';
+  get viewMode() { return this.currentViewMode; }
+  set viewMode(mode: 'closed' | 'widget' | 'fullscreen') {
+    this.currentViewMode = mode;
+    this.chatService.isOpen = mode !== 'closed';
+  }
   isLandingVisible = true;
   inputMessage = '';
   messages: ChatMessage[] = [];
@@ -133,6 +143,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   ngOnDestroy(): void {
     this.subscriptions.forEach(s => s.unsubscribe());
+    this.chatService.isOpen = false;
   }
 
   private tryAutoOpen(): void {
