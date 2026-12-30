@@ -98,15 +98,15 @@
   }
 
   &:focus-visible {
-    box-shadow: 0 0 0 3px rgba(var(--brand-color-rgb, 102, 126, 234), 0.3);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #667eea) 30%, transparent);
   }
 
   &.active {
-    border-color: var(--brand-color, #667eea);
+    border-color: var(--brand-color-adjusted, #667eea);
     background: var(--brand-color-tint-8, rgba(102, 126, 234, 0.08));
 
     .feature-icon i {
-      color: var(--brand-color, #667eea);
+      color: var(--brand-color-adjusted, #667eea);
     }
 
     .feature-name {
@@ -137,8 +137,8 @@
   width: 1.25rem;
   height: 1.25rem;
   border-radius: 50%;
-  background: var(--brand-color, #667eea);
-  color: #fff;
+  background: var(--brand-color-adjusted, #667eea);
+  color: var(--brand-color-text, #fff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -216,13 +216,13 @@
 }
 
 .btn-primary {
-  color: #fff;
-  background-color: var(--brand-color, #3b82f6);
-  border-color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-text, #fff);
+  background-color: var(--brand-color-adjusted, #3b82f6);
+  border-color: var(--brand-color-adjusted, #3b82f6);
 
   &:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
-    border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
+    background-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 82%, #000000);
+    border-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 82%, #000000);
   }
 }
 
