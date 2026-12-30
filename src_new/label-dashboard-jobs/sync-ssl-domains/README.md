@@ -33,6 +33,17 @@ This Lambda function automatically:
 - **Does NOT add domains** - New domains must be added manually via admin interface
 - **Does NOT trigger immediate renewal** - Just updates the renewal script for next scheduled renewal
 
+## Safeguards
+
+The run stops with an error if:
+- the SSL renewal script is missing or lists no domains (checked first, before anything can change)
+- two or more domains, and more than half of them, don't point to the frontend server
+- two or more domains, and more than half of them, would be removed or set to 'Unverified' in the later steps
+
+A failed DNS lookup (timeout, DNS server error) leaves the domain as it is.
+
+After changing domains or settings, run once with `DRY_RUN=true` and check the report.
+
 ## How It Works
 
 The backend API handles all domain verification and SSH operations:
@@ -152,6 +163,8 @@ The Lambda orchestrates the workflow:
 | `API_BASE_URL` | Backend API base URL (e.g., https://api.yourdomain.com) | ✅ | - |
 | `API_USERNAME` | System user email for API authentication (is_system_user=true, brand_id=NULL) | ✅ | - |
 | `API_PASSWORD` | System user password for API authentication | ✅ | - |
+| `DRY_RUN` | `true` only reports what would change (needs an API with `/ssl-domains/preview`) | ❌ | `false` |
+| `PROTECTED_DOMAINS` | Comma-separated names never removed from the SSL script. List every name on the certificate that isn't in the dashboard, such as the API's own domain | ❌ | - |
 
 **Note**: All SSH configuration, SSL script paths, and frontend IP are now configured on the backend API server, not in the Lambda.
 

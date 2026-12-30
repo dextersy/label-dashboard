@@ -21,6 +21,7 @@ import { getSongsWithoutMood, saveSongMood } from '../controllers/songAudioAnaly
 import { getProductSyncConflicts } from '../controllers/productSyncCheckerController';
 import {
   getSSLDomains,
+  previewSSLDomains,
   getSSLCertDomains,
   removeSSLDomain,
   setDomainUnverified
@@ -74,6 +75,7 @@ router.post('/song-mood', saveSongMood);
 
 // SSL domain management endpoints
 router.get('/ssl-domains', getSSLDomains);
+router.get('/ssl-domains/preview', previewSSLDomains);
 router.get('/ssl-cert-domains', getSSLCertDomains);
 router.post('/ssl-domain/remove', removeSSLDomain);
 router.post('/domain/set-unverified', setDomainUnverified);
