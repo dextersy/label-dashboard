@@ -17,9 +17,7 @@ export interface PaymentArtist {
         <div class="modal-content">
           <div class="modal-header">
             <h4 class="modal-title">Confirm Payment</h4>
-            <button type="button" class="btn-secondary" (click)="cancel.emit()">
-              <app-icon name="x" />
-            </button>
+            <button type="button" class="btn-close" (click)="cancel.emit()" aria-label="Close"></button>
           </div>
           <div class="modal-body">
             <div class="alert alert-info">
