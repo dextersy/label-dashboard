@@ -30,12 +30,7 @@
     <div *ngIf="!loading" class="fundraiser-form-content">
       <!-- Form Section -->
       <div class="form-section">
-        <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-          <h3 class="tw-mb-0">Fundraiser Details</h3>
-          <span class="badge bg-secondary" *ngIf="isFundraiserDraft()">Draft</span>
-          <span class="badge bg-success" *ngIf="isFundraiserPublished()">Published</span>
-          <span class="badge bg-dark" *ngIf="isFundraiserClosed()">Closed</span>
-        </div>
+        <h3 class="tw-mb-2">Fundraiser Details</h3>
         <p>Basic fundraiser information displayed on the donation page</p>
 
         <!-- Public Link (shown for published/closed fundraisers) -->
@@ -43,25 +38,27 @@
           <label class="tw-label tw-font-semibold tw-mb-2">
             <app-icon name="link" class="tw-mr-1" /> Public Donation Link
           </label>
-          <div class="tw-flex tw-flex-wrap tw-gap-2 tw-items-center">
+          <div class="tw-flex tw-items-center tw-gap-2">
             <input
               type="text"
-              class="tw-input tw-w-full md:tw-flex-1 md:tw-min-w-0"
+              class="tw-input tw-flex-1 tw-min-w-0"
               [value]="getPublicFundraiserUrl()"
               readonly>
             <button
               type="button"
-              class="btn-secondary tw-flex tw-items-center tw-gap-1 tw-shrink-0"
+              class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
               (click)="copyPublicLink()"
               title="Copy link to clipboard">
-              <app-icon name="copy" /> Copy
+              <app-icon name="copy" class="tw-text-sm" iconOnly />
+              <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">Copy</span>
             </button>
             <button
               type="button"
-              class="btn-secondary tw-flex tw-items-center tw-gap-1 tw-shrink-0"
+              class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
               (click)="downloadFundraiserQR()"
               title="Download QR Code">
-              <app-icon name="qr-code" /> QR Code
+              <app-icon name="qr-code" class="tw-text-sm" iconOnly />
+              <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">QR Code</span>
             </button>
           </div>
           <small class="form-text tw-text-muted">

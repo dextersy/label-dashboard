@@ -9,10 +9,10 @@ import { buildSystemPrompt, canOpenPage, UserContext } from './system-prompt';
 
 /**
  * Chat conversations. Each has its own Claude process, which stays open between messages so that
- * follow-ups skip the startup. A process takes about 130 MB (plus the lookup server), so only a few
+ * follow-ups skip the startup. A process takes about 130 MB (plus the lookup server), so only two
  * stay open. A closed one is resumed from Claude's own session file.
  */
-const MAX_OPEN = 4;
+const MAX_OPEN = 2;
 const CLOSE_AFTER_MS = 5 * 60 * 1000;
 const FORGET_AFTER_MS = 2 * 60 * 60 * 1000;
 const TURN_TIMEOUT_MS = 90 * 1000;

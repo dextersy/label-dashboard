@@ -19,6 +19,7 @@ interface MenuItem {
   icon?: string;
   title: string;
   adminOnly: boolean;
+  superadminOnly?: boolean;
   /** If true, visible to any event-access collaborator (non-admin viewer or manager) */
   eventAccessVisible?: boolean;
   children?: MenuItem[];
@@ -255,7 +256,8 @@ export class SidebarComponent implements OnInit, OnDestroy {
               adminOnly: true,
               children: [
                 { route: '/admin/tools/email-logs', title: 'Email Logs', adminOnly: true },
-                { route: '/admin/tools/bulk-add-earnings', title: 'Bulk Add Earnings', adminOnly: true }
+                { route: '/admin/tools/bulk-add-earnings', title: 'Bulk Add Earnings', adminOnly: true },
+                { route: '/admin/tools/ai-chat-log', title: 'Ask Spindly Log', adminOnly: true, superadminOnly: true }
               ]
             }
           ]
@@ -772,6 +774,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
   }
 
   shouldShowMenuItem(item: any): boolean {
+    if (item.superadminOnly && !this.authService.isSuperadmin()) return false;
     if (!item.adminOnly) return true;
     if (this.isAdmin) return true;
     // Non-admin event collaborators (any role) can see items flagged as eventAccessVisible

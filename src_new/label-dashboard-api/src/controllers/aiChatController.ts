@@ -2,6 +2,8 @@ import { Request, Response, NextFunction } from 'express';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { getAiServiceUrl } from '../utils/aiService';
+import { AiChatLog } from '../models';
+import { logChat, MAX_PAIRS, NOTICE_VERSION } from '../utils/aiChatLog';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -18,8 +20,11 @@ export const requireAiChatAccess = (req: AuthRequest, res: Response, next: NextF
   next();
 };
 
-/** Passes a request on to ai-chat-service, which only this server can reach, and its reply back as it arrives. */
-const forwardTo = (path: string) => async (req: AuthRequest, res: Response) => {
+/**
+ * Passes a request on to ai-chat-service, which only this server can reach, and its reply back as it arrives.
+ * With onReply, the complete reply is also passed to that.
+ */
+const forwardTo = (path: string, onReply?: (req: AuthRequest, reply: string) => void) => async (req: AuthRequest, res: Response) => {
   // Stop Claude when the user leaves or starts over
   const abort = new AbortController();
   res.on('close', () => abort.abort());
@@ -39,7 +44,14 @@ const forwardTo = (path: string) => async (req: AuthRequest, res: Response) => {
       if (value) res.setHeader(header, value);
     }
     res.flushHeaders();
-    await pipeline(Readable.fromWeb(reply.body as any), res);
+    const chunks: Buffer[] = [];
+    await pipeline(Readable.fromWeb(reply.body as any), async function* (source) {
+      for await (const chunk of source) {
+        if (onReply && reply.ok) chunks.push(Buffer.from(chunk));
+        yield chunk;
+      }
+    }, res);
+    if (onReply && reply.ok) onReply(req, Buffer.concat(chunks).toString('utf8'));
   } catch (error: any) {
     if (abort.signal.aborted) return;
     console.error(`AI chat request to ${getAiServiceUrl()} failed:`, error.cause?.message || error.message);
@@ -48,5 +60,23 @@ const forwardTo = (path: string) => async (req: AuthRequest, res: Response) => {
   }
 };
 
-export const sendChatMessage = forwardTo('/chat');
+// Only for users who accepted the current notice about it, so not for a dashboard tab that still has an older one
+export const sendChatMessage = forwardTo('/chat', (req, reply) => {
+  if (req.body.noticeVersion === NOTICE_VERSION) logChat(req.body.message, reply, req.user);
+});
 export const resetChat = forwardTo('/chat/reset');
+
+// GET /ai-chat/log (superadmin). Only the log of the brand they are logged in to.
+export const getChatLog = async (req: AuthRequest, res: Response) => {
+  try {
+    const entries = await AiChatLog.findAll({
+      attributes: ['id', 'logged_on', 'question', 'answer'],
+      where: { brand_id: req.user.brand_id },
+      order: [['logged_on', 'DESC'], ['id', 'ASC']], // the IDs are random, so this only keeps the order the same
+    });
+    res.json({ entries, limit: MAX_PAIRS });
+  } catch (error) {
+    console.error('Get AI chat log error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};

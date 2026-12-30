@@ -1,0 +1,88 @@
+.log-entry {
+  & + & {
+    border-top: 1px solid #edf0f3;
+  }
+
+  &__toggle {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    padding: 14px 20px;
+    border: none;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: #f8f9fa;
+    }
+  }
+
+  &__question {
+    font-size: 14px;
+    line-height: 1.5;
+    color: #2d3748;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+
+  &__arrow {
+    flex-shrink: 0;
+    margin-top: 5px;
+    color: #6b7280;
+    transition: transform 0.15s;
+
+    &--open {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__answer {
+    margin: 0 20px 18px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: #f8f9fa;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #4a5568;
+    overflow-wrap: anywhere;
+    overflow-x: auto;
+
+    // The answer's HTML doesn't get this component's scope
+    ::ng-deep {
+      p, ul, ol, table, pre {
+        margin: 0 0 10px;
+      }
+
+      > :last-child {
+        margin-bottom: 0;
+      }
+
+      ul, ol {
+        padding-left: 22px;
+      }
+
+      ul {
+        list-style: disc;
+      }
+
+      ol {
+        list-style: decimal;
+      }
+
+      h1, h2, h3, h4, h5, h6 {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 12px 0 6px;
+      }
+
+      th, td {
+        padding: 4px 12px 4px 0;
+        text-align: left;
+      }
+    }
+  }
+}
