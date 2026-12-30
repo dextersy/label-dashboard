@@ -25,17 +25,18 @@ module.exports = {
         // A value equal to the old default was most likely never chosen, so follow the plan. Kept as they are:
         // - labels without a parent, because no other label could turn a feature back on for them
         // - labels without a plan
-        // - sublabels, for labels that have active ones
+        // Sublabels are off by default, so that feature is only kept for labels that have active ones.
         await run(`
           UPDATE brand SET ${column} = NULL
           WHERE ${column} = ${defaultValue}
-            AND parent_brand IS NOT NULL
-            AND EXISTS (SELECT 1 FROM brand_plan bp WHERE bp.brand_id = brand.id)
-            ${column === 'feature_sublabels'
-              ? 'AND NOT EXISTS (SELECT 1 FROM brand child WHERE child.parent_brand = brand.id AND child.is_active)'
-              : ''}
+            AND ${column === 'feature_sublabels'
+              ? 'NOT EXISTS (SELECT 1 FROM brand child WHERE child.parent_brand = brand.id AND child.is_active)'
+              : `parent_brand IS NOT NULL
+                AND EXISTS (SELECT 1 FROM brand_plan bp WHERE bp.brand_id = brand.id)`}
         `);
       }
+
+      await run('ALTER TABLE plan ALTER COLUMN feature_sublabels SET DEFAULT FALSE');
 
       for (const column of NEW_COLUMNS) {
         await queryInterface.addColumn('brand', column, { type: Sequelize.BOOLEAN, allowNull: true }, { transaction });
@@ -48,6 +49,7 @@ module.exports = {
   async down(queryInterface) {
     await queryInterface.sequelize.transaction(async (transaction) => {
       for (const column of NEW_COLUMNS) await queryInterface.removeColumn('brand', column, { transaction });
+      await queryInterface.sequelize.query('ALTER TABLE plan ALTER COLUMN feature_sublabels SET DEFAULT TRUE', { transaction });
       for (const [column, defaultValue] of Object.entries(DEFAULTS)) {
         await queryInterface.sequelize.query(
           `UPDATE brand SET ${column} = ${defaultValue} WHERE ${column} IS NULL`, { transaction });

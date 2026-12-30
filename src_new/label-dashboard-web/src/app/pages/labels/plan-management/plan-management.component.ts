@@ -81,7 +81,7 @@ function blankForm(): PlanFormState {
     default_merch_fee_revenue_type: 'net',
     feature_music_workspace: true,
     feature_campaigns_workspace: true,
-    feature_sublabels: true,
+    feature_sublabels: false,
     feature_artist_profiles: true,
     feature_music_releases: true,
     feature_press_campaigns: true,
