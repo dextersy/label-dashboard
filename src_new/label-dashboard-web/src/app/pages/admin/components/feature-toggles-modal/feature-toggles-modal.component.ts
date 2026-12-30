@@ -24,7 +24,10 @@ export class FeatureTogglesModalComponent implements OnChanges {
   readonly features: { key: keyof FeatureToggles; icon: string; name: string; description: string }[] = [
     { key: 'feature_artist_profiles', icon: 'headphones', name: 'Artist Profiles', description: 'Artist info, gallery, EPK, and team management' },
     { key: 'feature_music_releases', icon: 'music', name: 'Music Distribution', description: 'Music distribution, financial reports, and discography' },
-    { key: 'feature_campaigns_workspace', icon: 'bullhorn', name: 'Campaigns Workspace', description: 'Events and fundraisers' },
+    { key: 'feature_events', icon: 'ticket', name: 'Events', description: 'Events, ticket sales, and add-ons' },
+    { key: 'feature_fundraisers', icon: 'heart', name: 'Fundraisers', description: 'Fundraisers and donations' },
+    { key: 'feature_press_campaigns', icon: 'newspaper', name: 'Press Campaigns', description: 'Press releases and media outreach' },
+    { key: 'feature_sync_licensing', icon: 'film', name: 'Sync Licensing', description: 'Song pitches. Also needs Artist Profiles or Music Distribution' },
     { key: 'feature_merch_workspace', icon: 'shopping-bag', name: 'Merch Workspace', description: 'Merchandise products and earnings' },
     { key: 'feature_sublabels', icon: 'tags', name: 'Sublabels', description: 'Sublabels management in Labels workspace' }
   ];

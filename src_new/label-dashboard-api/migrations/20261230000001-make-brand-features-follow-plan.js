@@ -10,9 +10,12 @@ const DEFAULTS = {
   feature_music_releases: true,
 };
 
+// Until now these were only on the plan, and not enforced
+const NEW_COLUMNS = ['feature_events', 'feature_fundraisers', 'feature_press_campaigns', 'feature_sync_licensing'];
+
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
-  async up(queryInterface) {
+  async up(queryInterface, Sequelize) {
     await queryInterface.sequelize.transaction(async (transaction) => {
       const run = (sql) => queryInterface.sequelize.query(sql, { transaction });
 
@@ -33,11 +36,18 @@ module.exports = {
               : ''}
         `);
       }
+
+      for (const column of NEW_COLUMNS) {
+        await queryInterface.addColumn('brand', column, { type: Sequelize.BOOLEAN, allowNull: true }, { transaction });
+        // Labels whose campaigns workspace was kept on above also keep everything in it
+        await run(`UPDATE brand SET ${column} = TRUE WHERE feature_campaigns_workspace`);
+      }
     });
   },
 
   async down(queryInterface) {
     await queryInterface.sequelize.transaction(async (transaction) => {
+      for (const column of NEW_COLUMNS) await queryInterface.removeColumn('brand', column, { transaction });
       for (const [column, defaultValue] of Object.entries(DEFAULTS)) {
         await queryInterface.sequelize.query(
           `UPDATE brand SET ${column} = ${defaultValue} WHERE ${column} IS NULL`, { transaction });

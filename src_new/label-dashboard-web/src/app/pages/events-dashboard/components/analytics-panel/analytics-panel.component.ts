@@ -20,6 +20,8 @@ interface ChartBar {
 export class AnalyticsPanelComponent {
   @Input() eventSales: EventSales[] = [];
   @Input() fundraiserDonations: FundraiserDonations[] = [];
+  @Input() showEvents = true;
+  @Input() showFundraisers = true;
 
   activeFilter: TimeFilter = 'all';
 

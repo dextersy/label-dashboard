@@ -42,9 +42,10 @@ Each plan field has a corresponding `override_limit_*` column. All of them are s
 `plan.feature_*` says what a plan includes. `brand.feature_*` is only an override set by the parent label (Toggle Features on its Sublabels page): `true`, `false`, or `null` to follow the plan. Never read `brand.feature_*` directly; use `getEffectiveFeatures(brand)` (`utils/brandFeatures.ts`). The brand-by-domain endpoints return the effective values, which the dashboard uses.
 
 - A label can't change its own overrides, or it could give itself features its plan leaves out. Only its parent label or a superadmin can.
-- `feature_music_workspace` has no toggle: it is worked out from artist profiles and music releases when those are saved.
+- `feature_music_workspace` and `feature_campaigns_workspace` have no toggle: each is on when any of its features is (`WORKSPACE_FEATURES`). As an override, only `false` matters (set at organizer signup), and saving any toggle clears it. A plan without the workspace doesn't include its features.
+- Sync licensing also needs the music workspace.
 - These features only hide things in the dashboard, except creating sublabels, which the API also checks.
-- `feature_press_campaigns`, `feature_sync_licensing`, `feature_events` and `feature_fundraisers` exist only on the plan and are not enforced yet.
+- Turning off events doesn't affect the ticketing app. Non-admins still see the events, fundraisers and press campaigns shared with them, which can be another label's.
 
 ---
 

@@ -162,6 +162,7 @@ export class EventsDashboardComponent implements OnInit {
 
     this.http.get<CampaignsDashboardData>(`${environment.apiUrl}/dashboard/events`).subscribe({
       next: (data) => {
+        this.hideDisabledFeatures(data);
         this.dashboardData = data;
         this.loading = false;
         this.loadTodayEventDetails(data.upcomingEvents);
@@ -172,6 +173,26 @@ export class EventsDashboardComponent implements OnInit {
         this.loading = false;
       }
     });
+  }
+
+  isFeatureOn(feature: 'feature_events' | 'feature_fundraisers' | 'feature_press_campaigns' | 'feature_sync_licensing'): boolean {
+    // Others see the events they were given access to, which can be another label's
+    if (feature === 'feature_events' && !this.dashboardData?.user.isAdmin) return true;
+    return this.brandService.getCurrentBrandSettings()?.[feature] !== false;
+  }
+
+  private hideDisabledFeatures(data: CampaignsDashboardData): void {
+    const features = this.brandService.getCurrentBrandSettings();
+    if (features?.feature_events === false && data.user.isAdmin) {
+      data.upcomingEvents = [];
+      data.eventSales = [];
+    }
+    if (features?.feature_fundraisers === false) {
+      data.ongoingFundraisers = { items: [], total: 0 };
+      data.fundraiserDonations = [];
+    }
+    if (features?.feature_press_campaigns === false) data.recentPressCampaigns = [];
+    if (features?.feature_sync_licensing === false) data.recentSyncPitches = [];
   }
 
   get userFirstName(): string {

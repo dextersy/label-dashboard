@@ -134,7 +134,10 @@ export interface EmailLog {
 export interface FeatureToggles {
   feature_artist_profiles: boolean | null;
   feature_music_releases: boolean | null;
-  feature_campaigns_workspace: boolean | null;
+  feature_events: boolean | null;
+  feature_fundraisers: boolean | null;
+  feature_press_campaigns: boolean | null;
+  feature_sync_licensing: boolean | null;
   feature_merch_workspace: boolean | null;
   feature_sublabels: boolean | null;
 }

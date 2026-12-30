@@ -18,7 +18,7 @@
   <!-- ─────────────────────────────────────────────────────── -->
   <!-- ZONE 1: HERO STRIP                                      -->
   <!-- ─────────────────────────────────────────────────────── -->
-  <div class="hero-strip tw-relative tw-bg-cover tw-bg-center"
+  <div *ngIf="isFeatureOn('feature_events')" class="hero-strip tw-relative tw-bg-cover tw-bg-center"
        [style.background-image]="dashboardData.upcomingEvents?.[0]?.poster_url ? 'url(' + dashboardData.upcomingEvents[0].poster_url + ')' : null"
        [style.background-color]="!dashboardData.upcomingEvents?.[0]?.poster_url ? '#f9fafb' : null"
        style="border-bottom: 0.5px solid #e5e7eb;">
@@ -320,7 +320,7 @@
     <div class="tw-grid tw-grid-cols-2 sm:tw-grid-cols-3 tw-gap-2">
 
       <!-- Events combined card -->
-      <div class="tw-col-span-2 sm:tw-col-span-1 tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-overflow-hidden">
+      <div *ngIf="isFeatureOn('feature_events')" class="tw-col-span-2 sm:tw-col-span-1 tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-overflow-hidden">
         <a routerLink="/campaigns/events/details"
            class="tw-no-underline tw-flex tw-flex-1 tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
           <div class="tw-text-lg tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0"><app-icon name="calendar" /></div>
@@ -341,7 +341,7 @@
       </div>
 
       <!-- Fundraisers combined card -->
-      <div class="tw-col-span-2 sm:tw-col-span-1 tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-overflow-hidden">
+      <div *ngIf="isFeatureOn('feature_fundraisers')" class="tw-col-span-2 sm:tw-col-span-1 tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-overflow-hidden">
         <a routerLink="/campaigns/fundraisers/details"
            class="tw-no-underline tw-flex tw-flex-1 tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
           <div class="tw-text-lg tw-opacity-70 tw-text-success tw-flex-shrink-0"><app-icon name="heart" /></div>
@@ -362,8 +362,8 @@
       </div>
 
       <!-- Press campaigns + Sync pitches (two cards sharing one grid column) -->
-      <div class="tw-col-span-2 sm:tw-col-span-1 tw-flex tw-gap-2">
-        <a routerLink="/campaigns/press"
+      <div *ngIf="isFeatureOn('feature_press_campaigns') || isFeatureOn('feature_sync_licensing')" class="tw-col-span-2 sm:tw-col-span-1 tw-flex tw-gap-2">
+        <a *ngIf="isFeatureOn('feature_press_campaigns')" routerLink="/campaigns/press"
            class="tw-no-underline tw-flex tw-flex-1 tw-min-w-0 tw-items-center tw-gap-3 tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-px-4 tw-py-3 hover:tw-shadow-md tw-transition-shadow">
           <div class="tw-text-lg tw-opacity-70 tw-text-[#7c3aed] tw-flex-shrink-0"><app-icon name="newspaper" /></div>
           <div class="tw-min-w-0">
@@ -371,7 +371,7 @@
             <div class="tw-text-[11px] tw-leading-tight" style="color:#999;">Active campaigns</div>
           </div>
         </a>
-        <a routerLink="/campaigns/sync-licensing"
+        <a *ngIf="isFeatureOn('feature_sync_licensing')" routerLink="/campaigns/sync-licensing"
            class="tw-no-underline tw-flex tw-flex-1 tw-min-w-0 tw-items-center tw-gap-3 tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-px-4 tw-py-3 hover:tw-shadow-md tw-transition-shadow">
           <div class="tw-text-lg tw-opacity-70 tw-text-[#0d9488] tw-flex-shrink-0"><app-icon name="film" /></div>
           <div class="tw-min-w-0">
@@ -395,7 +395,7 @@
     <div *ngIf="!dashboardData.upcomingEvents?.length && !dashboardData.ongoingFundraisers?.items?.length && !dashboardData.recentPressCampaigns?.length && !dashboardData.recentSyncPitches?.length"
          class="tw-py-8 tw-text-sm tw-text-gray-400">
       No campaigns yet.
-      <a routerLink="/campaigns/events/new" class="tw-text-[var(--brand-color,#667eea)]">Create one?</a>
+      <a *ngIf="isFeatureOn('feature_events')" routerLink="/campaigns/events/new" class="tw-text-[var(--brand-color,#667eea)]">Create one?</a>
     </div>
 
     <!-- Card grid: 1 col mobile, 5 col desktop -->
@@ -493,16 +493,16 @@
 
     <!-- Create actions -->
     <div class="tw-grid tw-grid-cols-2 sm:tw-grid-cols-4 tw-gap-3 tw-mt-5">
-      <a routerLink="/campaigns/events/new" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
+      <a *ngIf="isFeatureOn('feature_events')" routerLink="/campaigns/events/new" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
         <app-icon name="calendar" /><span>Create an event</span>
       </a>
-      <a routerLink="/campaigns/fundraisers/new" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
+      <a *ngIf="isFeatureOn('feature_fundraisers')" routerLink="/campaigns/fundraisers/new" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
         <app-icon name="heart" /><span>Start a fundraiser</span>
       </a>
-      <a routerLink="/campaigns/press" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
+      <a *ngIf="isFeatureOn('feature_press_campaigns')" routerLink="/campaigns/press" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
         <app-icon name="newspaper" /><span>New press campaign</span>
       </a>
-      <a routerLink="/campaigns/sync-licensing" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
+      <a *ngIf="isFeatureOn('feature_sync_licensing')" routerLink="/campaigns/sync-licensing" class="btn btn-secondary tw-no-underline tw-flex tw-flex-col sm:tw-flex-row tw-items-center tw-justify-center tw-gap-1 sm:tw-gap-2">
         <app-icon name="film" /><span>New sync pitch</span>
       </a>
     </div>
@@ -510,10 +510,12 @@
   </div>
 
   <!-- Analytics -->
-  <div class="tw-px-4 tw-pb-8 sm:tw-px-8" style="max-width: 1100px; margin: 0 auto;">
+  <div *ngIf="isFeatureOn('feature_events') || isFeatureOn('feature_fundraisers')" class="tw-px-4 tw-pb-8 sm:tw-px-8" style="max-width: 1100px; margin: 0 auto;">
     <app-analytics-panel
       [eventSales]="dashboardData.eventSales"
-      [fundraiserDonations]="dashboardData.fundraiserDonations">
+      [fundraiserDonations]="dashboardData.fundraiserDonations"
+      [showEvents]="isFeatureOn('feature_events')"
+      [showFundraisers]="isFeatureOn('feature_fundraisers')">
     </app-analytics-panel>
   </div>
 

@@ -1855,7 +1855,8 @@ export const getBrandByDomain = async (req: Request, res: Response) => {
           'id', 'brand_name', 'logo_url', 'brand_color', 'brand_website',
           'favicon_url', 'release_submission_url', 'catalog_prefix',
           'feature_music_workspace', 'feature_campaigns_workspace', 'feature_merch_workspace', 'feature_sublabels',
-          'feature_artist_profiles', 'feature_music_releases', 'artist_custom_fields'
+          'feature_artist_profiles', 'feature_music_releases', 'feature_events', 'feature_fundraisers', 'feature_press_campaigns', 'feature_sync_licensing',
+          'artist_custom_fields'
         ]
       }]
     });

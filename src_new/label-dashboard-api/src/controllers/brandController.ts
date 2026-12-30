@@ -13,7 +13,7 @@ import dns from 'dns';
 import { promisify } from 'util';
 import { createSubdomainARecord, deleteSubdomainARecord } from '../utils/dnsService';
 import { addDomainToSSL, removeDomainFromSSL, triggerLegoRun, shouldAutoAddToSSL, logSSLOperation, isMeltRecordsSubdomain } from '../utils/sslManagementService';
-import { getEffectiveFeatures, getFeatureOverrides, getPlanFeatures } from '../utils/brandFeatures';
+import { getEffectiveFeatures, getFeatureOverrides, getPlanFeatures, WORKSPACES, WORKSPACE_FEATURES } from '../utils/brandFeatures';
 import { isSuperAdmin } from '../utils/superadmin';
 import { clearOriginsCache } from '../middleware/csrf';
 import { registerWebhookForBrand } from './woocommerceWebhookController';
@@ -49,7 +49,8 @@ export const getBrandByDomain = async (req: Request, res: Response) => {
           'favicon_url', 'paymongo_wallet_id', 'payment_processing_fee_for_payouts',
           'release_submission_url', 'catalog_prefix',
           'feature_music_workspace', 'feature_campaigns_workspace', 'feature_merch_workspace', 'feature_sublabels',
-          'feature_artist_profiles', 'feature_music_releases', 'artist_custom_fields'
+          'feature_artist_profiles', 'feature_music_releases', 'feature_events', 'feature_fundraisers', 'feature_press_campaigns', 'feature_sync_licensing',
+          'artist_custom_fields'
         ]
       }]
     });
@@ -623,9 +624,11 @@ export const updateFeeSettings = async (req: Request, res: Response) => {
   }
 };
 
-// The music workspace has no toggle of its own: it follows artist profiles and music releases
 const TOGGLEABLE_FEATURES = [
-  'feature_artist_profiles', 'feature_music_releases', 'feature_campaigns_workspace', 'feature_merch_workspace', 'feature_sublabels',
+  ...WORKSPACE_FEATURES.feature_music_workspace,
+  ...WORKSPACE_FEATURES.feature_campaigns_workspace,
+  'feature_merch_workspace',
+  'feature_sublabels',
 ] as const;
 
 type FeatureToggles<T> = Record<typeof TOGGLEABLE_FEATURES[number], T>;
@@ -634,19 +637,16 @@ const pickToggles = <T>(features: FeatureToggles<T>) =>
   Object.fromEntries(TOGGLEABLE_FEATURES.map(feature => [feature, features[feature]])) as FeatureToggles<T>;
 
 const getFeatureToggleSettings = async (brand: Brand) => {
-  const plan = await getPlanFeatures(brand.id);
-  const planToggles = pickToggles<boolean>(plan);
+  const plan = pickToggles<boolean>(await getPlanFeatures(brand.id));
   const overrides = getFeatureOverrides(brand);
   const toggles = pickToggles<boolean | null>(overrides);
 
-  // Without the music workspace, neither of its features can be used
-  if (!plan.feature_music_workspace) {
-    planToggles.feature_artist_profiles = planToggles.feature_music_releases = false;
+  // When a whole workspace is off, none of its features can be used
+  for (const workspace of WORKSPACES) {
+    if (overrides[workspace] !== false) continue;
+    for (const feature of WORKSPACE_FEATURES[workspace]) toggles[feature] = false;
   }
-  if (overrides.feature_music_workspace === false) {
-    toggles.feature_artist_profiles = toggles.feature_music_releases = false;
-  }
-  return { overrides: toggles, plan: planToggles };
+  return { overrides: toggles, plan };
 };
 
 export const getFeatureToggles = async (req: Request, res: Response) => {
@@ -690,11 +690,8 @@ export const updateFeatureToggles = async (req: Request, res: Response) => {
       overrides[feature] = value;
     }
 
-    const music = [overrides.feature_artist_profiles, overrides.feature_music_releases];
-    await brand.update({
-      ...overrides,
-      feature_music_workspace: music.includes(true) ? true : music.includes(null) ? null : false,
-    });
+    // The workspaces now follow their features
+    await brand.update({ ...overrides, feature_music_workspace: null, feature_campaigns_workspace: null });
 
     res.json(await getFeatureToggleSettings(brand));
 

@@ -31,6 +31,10 @@ interface BrandAttributes {
   feature_sublabels?: boolean | null;
   feature_artist_profiles?: boolean | null;
   feature_music_releases?: boolean | null;
+  feature_events?: boolean | null;
+  feature_fundraisers?: boolean | null;
+  feature_press_campaigns?: boolean | null;
+  feature_sync_licensing?: boolean | null;
   artist_custom_fields?: object;
   about_us?: string;
   send_artist_balance_reminders?: boolean;
@@ -96,6 +100,10 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public feature_sublabels?: boolean | null;
   public feature_artist_profiles?: boolean | null;
   public feature_music_releases?: boolean | null;
+  public feature_events?: boolean | null;
+  public feature_fundraisers?: boolean | null;
+  public feature_press_campaigns?: boolean | null;
+  public feature_sync_licensing?: boolean | null;
   public artist_custom_fields?: object;
   public about_us?: string;
   public send_artist_balance_reminders?: boolean;
@@ -334,6 +342,22 @@ Brand.init(
       allowNull: true,
     },
     feature_music_releases: {
+      type: DataTypes.BOOLEAN,
+      allowNull: true,
+    },
+    feature_events: {
+      type: DataTypes.BOOLEAN,
+      allowNull: true,
+    },
+    feature_fundraisers: {
+      type: DataTypes.BOOLEAN,
+      allowNull: true,
+    },
+    feature_press_campaigns: {
+      type: DataTypes.BOOLEAN,
+      allowNull: true,
+    },
+    feature_sync_licensing: {
       type: DataTypes.BOOLEAN,
       allowNull: true,
     },

@@ -79,6 +79,8 @@ export class SidebarComponent implements OnInit, OnDestroy {
   featureMusicWorkspace: boolean = true;
   featureArtistProfiles: boolean = true;
   featureMusicReleases: boolean = true;
+  // Only applies to admins: others see what was shared with them, which can be another label's
+  private hiddenCampaignRoutes = new Set<string>();
 
   // Workspace switch modal
   showWorkspaceSwitchModal = false;
@@ -326,7 +328,7 @@ export class SidebarComponent implements OnInit, OnDestroy {
               id: 'campaigns-top-level',
               items: campaignsSection.items
                 .filter(item => {
-                  if (item.route === '/campaigns/sync-licensing' && !this.featureMusicWorkspace) return false;
+                  if (this.isAdmin && this.hiddenCampaignRoutes.has(item.route)) return false;
                   // Non-admins only see items shared with them through collaboration
                   return this.shouldShowMenuItem(item);
                 })
@@ -600,6 +602,12 @@ export class SidebarComponent implements OnInit, OnDestroy {
     this.featureMusicWorkspace = settings.feature_music_workspace !== false;
     this.featureArtistProfiles = settings.feature_artist_profiles !== false;
     this.featureMusicReleases = settings.feature_music_releases !== false;
+    this.hiddenCampaignRoutes = new Set([
+      settings.feature_events === false ? '/campaigns/events' : '',
+      settings.feature_fundraisers === false ? '/campaigns/fundraisers' : '',
+      settings.feature_press_campaigns === false ? '/campaigns/press' : '',
+      settings.feature_sync_licensing === false ? '/campaigns/sync-licensing' : ''
+    ]);
 
     // Refresh available workspaces (feature flags may affect which workspaces are visible)
     this.availableWorkspaceInfos = this.workspaceService.getAvailableWorkspaceInfos(this.isAdmin);
