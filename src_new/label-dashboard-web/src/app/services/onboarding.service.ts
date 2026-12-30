@@ -43,6 +43,15 @@ export class OnboardingService {
   public showOnboarding$ = this.showOnboardingSubject.asObservable();
   public currentStep$ = this.currentStepSubject.asObservable();
 
+  /**
+   * True from the moment a wizard is due until nothing is showing or about to show, including the
+   * pauses before the first wizard and between the Welcome and workspace wizards, when
+   * showOnboarding$ is false. Anything that opens by itself should wait for this to be false.
+   */
+  private onboardingActiveSubject = new BehaviorSubject<boolean>(false);
+  public onboardingActive$ = this.onboardingActiveSubject.pipe(distinctUntilChanged());
+  private showTimer?: ReturnType<typeof setTimeout>;
+
   private steps: OnboardingStep[] = [];
   private wizards: OnboardingWizard[] = [];
   private isMobile = false;
@@ -95,7 +104,7 @@ export class OnboardingService {
     // so if the user is already sitting on a workspace (loaded from localStorage),
     // no new emission fires and maybeStartWorkspaceWizard would never be called.
     if (this.steps.length === 0) {
-      setTimeout(() => this.maybeStartWorkspaceWizard(this.workspaceService.currentWorkspace), 1500);
+      this.scheduleWorkspaceWizard(() => this.workspaceService.currentWorkspace);
       return;
     }
 
@@ -106,9 +115,29 @@ export class OnboardingService {
     }
 
     // Small delay to ensure DOM is ready
-    setTimeout(() => {
+    this.showAfter(1000);
+  }
+
+  /** Show the wizard that was just set up, after a delay */
+  private showAfter(delay: number): void {
+    this.onboardingActiveSubject.next(true);
+    clearTimeout(this.showTimer);
+    this.showTimer = setTimeout(() => {
+      this.showTimer = undefined;
       this.showOnboardingSubject.next(true);
-    }, 1000);
+    }, delay);
+  }
+
+  /** Start a workspace wizard after a pause, if the user still needs it */
+  private scheduleWorkspaceWizard(getWorkspace: () => WorkspaceType): void {
+    this.onboardingActiveSubject.next(true);
+    setTimeout(() => {
+      this.maybeStartWorkspaceWizard(getWorkspace());
+      // Nothing left to show
+      if (!this.showOnboardingSubject.value && !this.showTimer) {
+        this.onboardingActiveSubject.next(false);
+      }
+    }, 1500);
   }
 
   private isWizardComplete(wizardId: string): boolean {
@@ -207,9 +236,7 @@ export class OnboardingService {
       this.sidebarService.openSidebar();
     }
 
-    setTimeout(() => {
-      this.showOnboardingSubject.next(true);
-    }, 600);
+    this.showAfter(600);
   }
 
   /**
@@ -890,7 +917,9 @@ export class OnboardingService {
       const landingWorkspace = (currentWorkspace && currentWorkspace !== 'admin')
         ? currentWorkspace
         : (this.availableWorkspaces[0] ?? 'music');
-      setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
+      this.scheduleWorkspaceWizard(() => landingWorkspace);
+    } else {
+      this.onboardingActiveSubject.next(false);
     }
   }
 
@@ -906,6 +935,7 @@ export class OnboardingService {
     this.wizards = [];
     this.showOnboardingSubject.next(false);
     this.currentStepSubject.next(0);
+    this.onboardingActiveSubject.next(false);
 
     if (this.isMobile) {
       this.sidebarService.closeSidebar();
@@ -937,8 +967,12 @@ export class OnboardingService {
         : (this.availableWorkspaces[0] ?? 'music');
       this.workspaceService.setWorkspace(landingWorkspace);
       this.router.navigate([this.workspaceService.getWorkspaceLandingUrl(landingWorkspace)]);
-      setTimeout(() => this.maybeStartWorkspaceWizard(landingWorkspace), 1500);
-    } else if (completedWizardId) {
+      this.scheduleWorkspaceWizard(() => landingWorkspace);
+      return;
+    }
+
+    this.onboardingActiveSubject.next(false);
+    if (completedWizardId) {
       // Workspace wizard: return to the workspace's default landing page so the user
       // isn't left on whatever deep page the last step navigated to.
       const workspace = completedWizardId as WorkspaceType;
