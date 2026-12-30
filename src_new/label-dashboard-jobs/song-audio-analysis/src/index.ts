@@ -9,7 +9,11 @@ interface JobEvent {
   limit?: number;
 }
 
-const s3 = new S3Client({});
+// The same names as in the API: Lambda doesn't allow setting AWS_ACCESS_KEY_ID. Without them, the function's role is used
+const { S3_ACCESS_KEY, S3_SECRET_KEY } = process.env;
+const s3 = new S3Client(S3_ACCESS_KEY && S3_SECRET_KEY
+  ? { credentials: { accessKeyId: S3_ACCESS_KEY, secretAccessKey: S3_SECRET_KEY } }
+  : {});
 
 // The API makes 192 kbps MP3s, so this is enough for the part that is analysed
 const MAX_BYTES = (MAX_SECONDS + 10) * (192_000 / 8);
