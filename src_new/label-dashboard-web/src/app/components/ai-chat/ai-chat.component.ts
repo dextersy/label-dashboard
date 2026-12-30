@@ -42,6 +42,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   private subscriptions: Subscription[] = [];
   private shouldScrollToBottom = false;
   private hasAutoOpened = false;
+  private autoOpenTimer?: ReturnType<typeof setTimeout>;
 
   constructor(
     public chatService: AiChatService,
@@ -87,11 +88,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       })
     );
 
-    // Listen for onboarding completion to auto-open chat
+    // Auto-open only when no onboarding is showing or about to show. Emits the current state
+    // right away, so this also covers a page refresh when onboarding is already done.
     this.subscriptions.push(
-      this.onboardingService.showOnboarding$.subscribe(show => {
-        if (!show && !this.hasAutoOpened) {
-          // Onboarding just finished (or wasn't needed) — try auto-open
+      this.onboardingService.onboardingActive$.subscribe(active => {
+        if (active) {
+          this.cancelAutoOpen();
+        } else {
           this.tryAutoOpen();
         }
       })
@@ -115,10 +118,6 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
         }
       })
     );
-
-    // If onboarding is not currently showing, try auto-open immediately
-    // (handles page refresh when already logged in and onboarding completed)
-    this.tryAutoOpen();
   }
 
   ngAfterViewChecked(): void {
@@ -130,11 +129,17 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   ngOnDestroy(): void {
     this.subscriptions.forEach(s => s.unsubscribe());
+    this.cancelAutoOpen();
     this.chatService.isOpen = false;
   }
 
+  private cancelAutoOpen(): void {
+    clearTimeout(this.autoOpenTimer);
+    this.autoOpenTimer = undefined;
+  }
+
   private tryAutoOpen(): void {
-    if (this.hasAutoOpened || this.isOpen) return;
+    if (this.hasAutoOpened || this.autoOpenTimer || this.isOpen) return;
     if (this.neverAutoShow) {
       this.hasAutoOpened = true;
       return;
@@ -147,10 +152,10 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       return;
     }
 
-    this.hasAutoOpened = true;
-
     // Brief delay so the user sees the dashboard before the overlay appears
-    setTimeout(() => {
+    this.autoOpenTimer = setTimeout(() => {
+      this.autoOpenTimer = undefined;
+      this.hasAutoOpened = true;
       if (this.viewMode === 'closed') {
         this.viewMode = 'fullscreen';
       }

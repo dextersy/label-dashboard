@@ -815,6 +815,7 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
       // Without a new MP3, clear the old one: it belongs to the replaced master
       audio_file_mp3: mp3FileName ?? null,
       audio_file_mp3_size: mp3FileSize ?? null,
+      audio_mood: null, // same here. The song-audio-analysis Lambda fills in missing moods
       ...(duration !== null ? { duration } : {})
     };
 

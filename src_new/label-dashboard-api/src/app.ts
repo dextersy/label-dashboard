@@ -106,9 +106,11 @@ const startServer = async () => {
     );
 
     // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
-    prewarmAudioModels().catch(err =>
-      console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
-    );
+    if (process.env.AUDIO_MOOD_ANALYSIS !== 'off') {
+      prewarmAudioModels().catch(err =>
+        console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
+      );
+    }
 
     // Rehydrate event-close payout schedules from database, then keep re-checking
     // every 24h so events beyond the ~24-day setTimeout limit get scheduled
