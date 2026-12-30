@@ -231,6 +231,8 @@ export class OnboardingService {
     if (!this.authService.isLoggedIn()) return;
     // Don't interrupt a currently-running wizard
     if (this.showOnboardingSubject.value) return;
+    // Don't replace a Welcome wizard that is about to show. The workspace's own wizard follows it.
+    if (this.showTimer && this.wizards[0]?.id === 'welcome') return;
     // Admin workspace is covered inside the Welcome wizard — no separate wizard
     if (workspace === 'admin') return;
     // Already seen this workspace wizard
