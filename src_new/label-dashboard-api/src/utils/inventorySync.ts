@@ -389,10 +389,6 @@ async function pushToLoyverse(
       where: { id: variantId, product_id: (product as any).id },
     });
     loyVariantId = variant ? (variant as any).loyverse_id ?? null : null;
-    if (!loyVariantId) {
-      console.warn(`[inventorySync] variant ${variantId} has no loyverse_id, skipping Loyverse push`);
-      return true;
-    }
   } else {
     // Simple product: use the first variant's loyverse_id
     const firstVariant = await ProductVariant.findOne({
@@ -430,13 +426,16 @@ async function pushToLoyverse(
       const matched = sku
         ? loyItem.variants.find((v: any) => v.sku && v.sku === sku)
         : null;
-      if (matched) {
+      const alreadyLinked = matched && await ProductVariant.findOne({
+        where: { product_id: (product as any).id, loyverse_id: matched.variant_id },
+      });
+      if (matched && !alreadyLinked) {
         loyVariantId = matched.variant_id;
         // Store it so future pushes take the fast path
         await (variant as any).update({ loyverse_id: loyVariantId });
         console.log(`[inventorySync] resolved loyverse_id for variant ${variantId} by SKU match: ${loyVariantId}`);
       } else {
-        console.warn(`[inventorySync] variant ${variantId} has no loyverse_id and no SKU match against Loyverse item, skipping`);
+        console.warn(`[inventorySync] variant ${variantId} has no loyverse_id and no unlinked Loyverse variant with the same SKU, skipping`);
         return true;
       }
     } else {
