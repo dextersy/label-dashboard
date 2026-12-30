@@ -13,6 +13,7 @@ scripts/inc/config.php
 src_new/label-dashboard-api/.env
 src_new/label-dashboard-api/dist
 src_new/label-dashboard-api/model-cache/
+src_new/label-dashboard-api/upload-tmp/
 **/node_modules
 **/.env.prod
 **/dist-prod
