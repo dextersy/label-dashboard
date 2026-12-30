@@ -280,3 +280,9 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Essentia and TF.js must only run in `audioAnalysisWorker.ts` (a child process): their memory is not given back and they block the event loop. `AUDIO_MOOD_ANALYSIS=off` in the API `.env` skips mood scoring, which needs about 300 MB.
 - Master uploads answer `409 UPLOADS_BUSY` when all slots (`MAX_MASTER_UPLOADS`, default 2, one per label) are taken, and `SongService.uploadAudio` retries. Don't use 503 or 429: the dashboard's interceptor shows those as a lost connection or an error.
 - Slots and queues are held in API memory, so they need a single API process. Songs waiting for analysis are lost on a restart.
+
+### Song Audio Analysis Lambda (Mood)
+- The API works out tempo, key etc. right after an upload. With `AUDIO_MOOD_ANALYSIS=off`, mood is left to `label-dashboard-jobs/song-audio-analysis`, which runs once a day: it gets songs with an MP3 but no `audio_mood` from `/api/system/songs-without-mood` and posts each result to `/api/system/song-mood`.
+- So `audio_mood` must be cleared whenever a song's audio changes, or the old mood stays.
+- The job has its own copy of `extractMoodScores()` in the API's `utils/audioFeatures.ts`, on WASM instead of ffmpeg and tfjs-node (too large for a Lambda zip). Change both together and compare their results on stereo, mono and 48 kHz files.
+- The function must exist in AWS before the jobs are deployed: `deploy.sh` only updates code, and a missing function fails the deploy.

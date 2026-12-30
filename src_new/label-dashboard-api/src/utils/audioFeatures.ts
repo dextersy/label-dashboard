@@ -168,6 +168,7 @@ export async function extractDSPFeatures(
 
 /**
  * Run the MusiCNN mood detection pipeline on audio (file path or buffer).
+ * label-dashboard-jobs/song-audio-analysis has its own copy of this: change both together.
  * Requires @tensorflow/tfjs and network access to fetch Essentia's hosted models
  * (models are cached in memory after first load).
  *
