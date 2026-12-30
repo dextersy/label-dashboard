@@ -274,3 +274,9 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Brand — Only a Few Fields in JSON
 - When a brand is turned into JSON, including inside other records, `Brand.get()` keeps only `JSON_FIELDS` (`models/Brand.ts`). If an endpoint needs another field, name it in that response instead of extending the list: many of these responses go to non-admins.
 - Read other fields from the model instance, never from `toJSON()` or `get({ plain: true })`, where they are missing. `raw: true` queries skip the model, so list their `attributes`.
+
+### Large Uploads — Never in Memory
+- The API server has 512 MB of RAM. Use `tempDiskStorage` (`utils/uploadTemp.ts`) for anything large, stream it, and delete it with `removeTempFile`. Queued background jobs must hold file paths, not buffers.
+- Essentia and TF.js must only run in `audioAnalysisWorker.ts` (a child process): their memory is not given back and they block the event loop. `AUDIO_MOOD_ANALYSIS=off` in the API `.env` skips mood scoring, which needs about 300 MB.
+- Master uploads answer `409 UPLOADS_BUSY` when all slots (`MAX_MASTER_UPLOADS`, default 2, one per label) are taken, and `SongService.uploadAudio` retries. Don't use 503 or 429: the dashboard's interceptor shows those as a lost connection or an error.
+- Slots and queues are held in API memory, so they need a single API process. Songs waiting for analysis are lost on a restart.

@@ -1,8 +1,5 @@
 import { Readable } from 'stream';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { getCachedModelUrl, prewarmModels } from './modelCache';
+import { getCachedModelHandler, prewarmModels } from './modelCache';
 
 const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path;
 const ffprobePath = require('@ffprobe-installer/ffprobe').path;
@@ -59,8 +56,7 @@ async function getEssentia(): Promise<{ essentia: any; wasmModule: any }> {
 
 async function getMoodModel(tf: any, mood: string): Promise<any> {
   if (moodModelCache.has(mood)) return moodModelCache.get(mood);
-  const localUrl = await getCachedModelUrl(MOOD_MODEL_URLS[mood as keyof MoodScores]);
-  const model = await tf.loadGraphModel(localUrl);
+  const model = await tf.loadGraphModel(await getCachedModelHandler(MOOD_MODEL_URLS[mood as keyof MoodScores]));
   moodModelCache.set(mood, model);
   return model;
 }
@@ -77,15 +73,15 @@ export async function prewarmAudioModels(): Promise<void> {
 // ── Audio conversion ──────────────────────────────────────────────────────────
 
 /**
- * Convert any ffmpeg-readable audio buffer to mono float32 PCM at the given sample rate.
+ * Convert any ffmpeg-readable audio (file path or buffer) to mono float32 PCM at the given sample rate.
  * Caps at maxSeconds to keep memory usage bounded.
  */
-function toPCM(audioBuffer: Buffer, maxSeconds = 60, sampleRate = 44100): Promise<Float32Array> {
+function toPCM(audio: string | Buffer, maxSeconds = 60, sampleRate = 44100, startSeconds = 0): Promise<Float32Array> {
   return new Promise((resolve, reject) => {
-    const inputStream = Readable.from(audioBuffer);
     const chunks: Buffer[] = [];
 
-    const command = ffmpeg(inputStream)
+    const command = ffmpeg(typeof audio === 'string' ? audio : Readable.from(audio))
+      .seekInput(startSeconds)
       .outputOptions(['-f f32le', '-ac 1', `-ar ${sampleRate}`, `-t ${maxSeconds}`])
       .on('error', reject);
 
@@ -102,17 +98,26 @@ function toPCM(audioBuffer: Buffer, maxSeconds = 60, sampleRate = 44100): Promis
 // ── DSP feature extraction (Essentia algorithms) ──────────────────────────────
 
 /**
- * Extract musical features from an audio buffer using Essentia.js DSP algorithms.
+ * Extract musical features from audio (file path or buffer) using Essentia.js DSP algorithms.
  * All algorithms fail gracefully — partial results are still returned.
+ *
+ * Memory use grows with maxSeconds (about 60 MB for 60 seconds, 185 MB for 300). If the song's
+ * totalSeconds is known and longer than that, the middle of the song is analysed, not its intro.
  */
-export async function extractDSPFeatures(audioBuffer: Buffer): Promise<Omit<AudioFeatures, 'mood'>> {
+export async function extractDSPFeatures(
+  audio: string | Buffer,
+  { maxSeconds = 300, totalSeconds = null }: { maxSeconds?: number; totalSeconds?: number | null } = {}
+): Promise<Omit<AudioFeatures, 'mood'>> {
   const { essentia } = await getEssentia();
   const sampleRate = 44100;
-  const pcm = await toPCM(audioBuffer, 300, sampleRate);
+  const startSeconds = Math.max(0, ((totalSeconds ?? 0) - maxSeconds) / 2);
+  const pcm = await toPCM(audio, maxSeconds, sampleRate, startSeconds);
+  const analysedSeconds = pcm.length / sampleRate;
   const features: Omit<AudioFeatures, 'mood'> = {};
 
-  // Duration from PCM length
-  features.duration = Math.round(pcm.length / sampleRate);
+  // The PCM only shows the duration if it wasn't cut off at maxSeconds
+  if (totalSeconds) features.duration = totalSeconds;
+  else if (analysedSeconds < maxSeconds - 0.5) features.duration = Math.round(analysedSeconds);
 
   const vec = essentia.arrayToVector(pcm);
 
@@ -133,7 +138,10 @@ export async function extractDSPFeatures(audioBuffer: Buffer): Promise<Omit<Audi
   }
 
   try {
-    features.energy = essentia.Energy(vec).energy;
+    // Energy is a sum over all samples. Scale it to the first 300 seconds, as for songs analysed
+    // before maxSeconds existed, so that values stay comparable between songs.
+    const scale = totalSeconds && analysedSeconds > 0 ? Math.max(1, Math.min(totalSeconds, 300) / analysedSeconds) : 1;
+    features.energy = essentia.Energy(vec).energy * scale;
   } catch (e) {
     console.error('[audioFeatures] Energy failed:', e);
   }
@@ -159,7 +167,7 @@ export async function extractDSPFeatures(audioBuffer: Buffer): Promise<Omit<Audi
 // ── Mood detection (MusiCNN + classifier models) ──────────────────────────────
 
 /**
- * Run the MusiCNN mood detection pipeline on an audio buffer.
+ * Run the MusiCNN mood detection pipeline on audio (file path or buffer).
  * Requires @tensorflow/tfjs and network access to fetch Essentia's hosted models
  * (models are cached in memory after first load).
  *
@@ -172,14 +180,14 @@ export async function extractDSPFeatures(audioBuffer: Buffer): Promise<Omit<Audi
  *      (each classifier embeds MusiCNN internally; no separate MusiCNN step needed)
  *   5. Average patch outputs → probability 0-1 per mood
  */
-export async function extractMoodScores(audioBuffer: Buffer): Promise<MoodScores> {
+export async function extractMoodScores(audio: string | Buffer): Promise<MoodScores> {
   try { require('@tensorflow/tfjs-node'); } catch { /* native backend unavailable, fall back to pure JS */ }
   const tf = require('@tensorflow/tfjs');
   const { EssentiaModel } = require('essentia.js');
   const { wasmModule } = await getEssentia();
 
   // MusiCNN requires 16kHz mono input
-  const pcm16k = await toPCM(audioBuffer, 60, 16000);
+  const pcm16k = await toPCM(audio, 60, 16000);
 
   // Extract mel-spectrogram patches frame by frame.
   // computeFrameWise() is broken in essentia.js 0.1.3 on Node.js (FrameGenerator crash).
@@ -259,40 +267,34 @@ export async function extractMoodScores(audioBuffer: Buffer): Promise<MoodScores
 // ── Duration via ffprobe ──────────────────────────────────────────────────────
 
 /**
- * Extract duration in seconds from any audio buffer using ffprobe.
- * Handles all WAV variants (standard, broadcast WAV, RF64) and other formats.
+ * Read the duration in seconds of an uploaded WAV using ffprobe.
+ * Handles all WAV variants (standard, broadcast WAV, RF64). Never let ffprobe guess the format: a
+ * disguised playlist could make it open other files.
  * Returns null if ffprobe fails or duration is unavailable.
  */
-export async function extractDurationFromWav(buffer: Buffer): Promise<number | null> {
-  const tmpFile = path.join(os.tmpdir(), `duration-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
-  try {
-    await fs.promises.writeFile(tmpFile, buffer);
-    return await new Promise((resolve) => {
-      ffmpeg(tmpFile).ffprobe((err: any, data: any) => {
-        if (err) {
-          console.error('[extractDuration] ffprobe error:', err?.message ?? err);
-          resolve(null);
-          return;
-        }
-        const raw = data?.format?.duration;
-        const seconds = parseFloat(raw);
-        if (!isFinite(seconds)) {
-          console.warn('[extractDuration] duration not finite, raw value:', raw);
-          resolve(null);
-          return;
-        }
-        resolve(Math.round(seconds));
-      });
+export function readWavDuration(filePath: string): Promise<number | null> {
+  return new Promise((resolve) => {
+    ffmpeg(filePath).ffprobe(['-f', 'wav'], (err: any, data: any) => {
+      if (err) {
+        console.error('[readWavDuration] ffprobe error:', err?.message ?? err);
+        resolve(null);
+        return;
+      }
+      const raw = data?.format?.duration;
+      const seconds = parseFloat(raw);
+      if (!isFinite(seconds)) {
+        console.warn('[readWavDuration] duration not finite, raw value:', raw);
+        resolve(null);
+        return;
+      }
+      resolve(Math.round(seconds));
     });
-  } finally {
-    fs.promises.unlink(tmpFile).catch(() => {});
-  }
+  });
 }
 
 // ── Serial queue ──────────────────────────────────────────────────────────────
-// TF.js CPU ops are synchronous-heavy and block the event loop. Run at most one
-// full audio-feature job at a time to prevent the server from hanging when
-// multiple masters are uploaded in quick succession.
+// Each audio-feature job needs a lot of memory and CPU, so run at most one at a time.
+// Queued jobs must hold file paths, never file contents.
 
 let _extractionQueue: Promise<void> = Promise.resolve();
 
