@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
 import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
+import { IconComponent } from '../shared/icon/icon.component';
 import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.component';
 import { renderChatMarkdown } from '../../utils/chat-markdown';
 
@@ -15,7 +16,7 @@ const STORAGE_KEY_NEVER_AUTOSHOW = 'ai_chat_never_autoshow'; // + user ID. Kept 
 @Component({
   selector: 'app-ai-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule, VinylSpinnerComponent],
+  imports: [CommonModule, FormsModule, IconComponent, VinylSpinnerComponent],
   templateUrl: './ai-chat.component.html',
   styleUrls: ['./ai-chat.component.scss']
 })

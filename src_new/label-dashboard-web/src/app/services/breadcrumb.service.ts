@@ -91,7 +91,7 @@ export class BreadcrumbService {
     // Labels section
     '/labels': { label: 'Labels', icon: 'tags' },
     '/labels/dashboard': { label: 'Dashboard', icon: 'chart-bar', parent: '/labels' },
-    '/labels/discography': { label: 'Discography', icon: 'music', parent: '/labels' },
+    '/labels/discography': { label: 'Discography', icon: 'disc', parent: '/labels' },
     '/labels/earnings': { label: 'Financials', icon: 'coins', parent: '/labels' },
     '/labels/sublabels': { label: 'Sublabels', icon: 'layers', parent: '/labels' },
     '/labels/setup': { label: 'Settings', icon: 'settings', parent: '/labels' },

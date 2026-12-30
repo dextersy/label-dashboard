@@ -2,7 +2,7 @@
 <ng-template #notice>
   <div class="ai-chat-notice">
     <div class="ai-chat-notice__icon icon-tile">
-      <i class="fa-solid fa-user-shield"></i>
+      <app-icon name="shield" iconOnly />
     </div>
     <h3 class="ai-chat-notice__title page-title">Before you start</h3>
     <p class="ai-chat-notice__text">
@@ -31,18 +31,18 @@
   <!-- Top bar: branding left, actions right -->
   <div class="ai-chat-fs-topbar">
     <div class="ai-chat-fs-topbar__brand">
-      <i class="fa-solid fa-wand-magic-sparkles"></i>
+      <app-icon name="magic-wand" iconOnly />
       <span>Ask Spindly</span>
     </div>
     <div class="ai-chat-fs-topbar__actions">
       <button *ngIf="chatService.noticeAccepted" (click)="resetChat()" title="New conversation" class="ai-chat-fs-topbar__btn">
-        <i class="fa-solid fa-rotate-right"></i>
+        <app-icon name="refresh" iconOnly />
       </button>
       <button (click)="minimizeToWidget()" title="Minimize to widget" class="ai-chat-fs-topbar__btn">
-        <i class="fa-solid fa-window-restore"></i>
+        <app-icon name="window-restore" iconOnly />
       </button>
       <button (click)="dismiss()" title="Close" class="ai-chat-fs-topbar__btn">
-        <i class="fa-solid fa-xmark"></i>
+        <app-icon name="x" iconOnly />
       </button>
     </div>
   </div>
@@ -55,7 +55,7 @@
   <div *ngIf="chatService.noticeAccepted && messages.length === 0 && !isStreaming" class="ai-chat-fs-empty-state">
     <div class="ai-chat-fs-empty-state__center">
       <div class="ai-chat-fs-empty-state__icon icon-tile">
-        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <app-icon name="magic-wand" iconOnly />
       </div>
       <h2 class="ai-chat-fs-empty-state__title page-title">What would you <span>like to do?</span></h2>
 
@@ -74,20 +74,20 @@
           (click)="sendMessage()"
           [disabled]="isStreaming || !inputMessage.trim()"
           title="Send">
-          <i class="fa-solid fa-paper-plane"></i>
+          <app-icon name="paper-plane" iconOnly />
         </button>
       </div>
 
       <!-- Suggestion chips -->
       <div class="ai-chat-fs-empty-state__suggestions">
         <button class="ai-chat-chip" (click)="chatService.sendMessage('Show me my latest earnings')">
-          <i class="fa-solid fa-chart-line"></i> View latest earnings
+          <app-icon name="chart-line" iconOnly /> View latest earnings
         </button>
         <button class="ai-chat-chip" (click)="chatService.sendMessage('Show me upcoming events')">
-          <i class="fa-solid fa-calendar"></i> Upcoming events
+          <app-icon name="calendar" iconOnly /> Upcoming events
         </button>
         <button class="ai-chat-chip" (click)="chatService.sendMessage('Take me to my releases')">
-          <i class="fa-solid fa-music"></i> Go to releases
+          <app-icon name="music" iconOnly /> Go to releases
         </button>
       </div>
 
@@ -109,7 +109,7 @@
       <div class="ai-chat-fs-messages-col">
         <div *ngFor="let msg of messages" class="ai-chat-fs-msg" [class.ai-chat-fs-msg--user]="msg.role === 'user'" [class.ai-chat-fs-msg--assistant]="msg.role === 'assistant'">
           <div class="ai-chat-fs-msg__icon icon-tile" *ngIf="msg.role === 'assistant'">
-            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <app-icon name="magic-wand" iconOnly />
           </div>
           <div class="ai-chat-fs-msg__body">
             <div *ngIf="msg.role === 'user'" class="ai-chat-fs-msg__content">{{ msg.content }}</div>
@@ -119,7 +119,7 @@
               *ngIf="msg.navigatePath"
               class="ai-chat-message__nav-btn"
               (click)="navigateTo(msg.navigatePath!)">
-              <i class="fa-solid fa-arrow-right"></i> Go to page
+              <app-icon name="arrow-right" iconOnly /> Go to page
             </button>
           </div>
         </div>
@@ -144,7 +144,7 @@
             (click)="sendMessage()"
             [disabled]="isStreaming || !inputMessage.trim()"
             title="Send">
-            <i class="fa-solid fa-paper-plane"></i>
+            <app-icon name="paper-plane" iconOnly />
           </button>
         </div>
         <div class="ai-chat-fs-input-footer">
@@ -165,7 +165,7 @@
   <div *ngIf="!chatService.noticeAccepted" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
       <button class="ai-chat-landing__close" (click)="dismiss()" title="Close">
-        <i class="fa-solid fa-xmark"></i>
+        <app-icon name="x" iconOnly />
       </button>
     </div>
     <ng-container *ngTemplateOutlet="notice"></ng-container>
@@ -175,12 +175,12 @@
   <div *ngIf="chatService.noticeAccepted && isLandingVisible" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
       <button class="ai-chat-landing__close" (click)="dismissLanding()" title="Dismiss">
-        <i class="fa-solid fa-xmark"></i>
+        <app-icon name="x" iconOnly />
       </button>
     </div>
     <div class="ai-chat-landing__body">
       <div class="ai-chat-landing__icon icon-tile">
-        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <app-icon name="magic-wand" iconOnly />
       </div>
       <h3 class="ai-chat-landing__title page-title">What would you <span>like to do?</span></h3>
       <p class="ai-chat-landing__subtitle">
@@ -188,16 +188,16 @@
       </p>
       <div class="ai-chat-landing__suggestions">
         <button class="ai-chat-suggestion" (click)="startChat(); chatService.sendMessage('Show me my latest earnings')">
-          <i class="fa-solid fa-chart-line"></i> View latest earnings
+          <app-icon name="chart-line" iconOnly /> View latest earnings
         </button>
         <button class="ai-chat-suggestion" (click)="startChat(); chatService.sendMessage('Show me upcoming events')">
-          <i class="fa-solid fa-calendar"></i> Upcoming events
+          <app-icon name="calendar" iconOnly /> Upcoming events
         </button>
         <button class="ai-chat-suggestion" (click)="startChat(); chatService.sendMessage('Take me to my releases')">
-          <i class="fa-solid fa-music"></i> Go to releases
+          <app-icon name="music" iconOnly /> Go to releases
         </button>
         <button class="ai-chat-suggestion" (click)="startChat()">
-          <i class="fa-solid fa-keyboard"></i> Type my own question
+          <app-icon name="keyboard" iconOnly /> Type my own question
         </button>
       </div>
     </div>
@@ -208,18 +208,18 @@
     <!-- Header -->
     <div class="ai-chat-header">
       <div class="ai-chat-header__title">
-        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <app-icon name="magic-wand" iconOnly />
         <span>Ask Spindly</span>
       </div>
       <div class="ai-chat-header__actions">
         <button (click)="resetChat()" title="New conversation" class="ai-chat-header__btn">
-          <i class="fa-solid fa-rotate-right"></i>
+          <app-icon name="refresh" iconOnly />
         </button>
         <button (click)="maximize()" title="Fullscreen" class="ai-chat-header__btn">
-          <i class="fa-solid fa-expand"></i>
+          <app-icon name="expand" iconOnly />
         </button>
         <button (click)="minimizeWidget()" title="Minimize" class="ai-chat-header__btn">
-          <i class="fa-solid fa-minus"></i>
+          <app-icon name="minus" iconOnly />
         </button>
       </div>
     </div>
@@ -239,7 +239,7 @@
             *ngIf="msg.navigatePath"
             class="ai-chat-message__nav-btn"
             (click)="navigateTo(msg.navigatePath!)">
-            <i class="fa-solid fa-arrow-right"></i> Go to page
+            <app-icon name="arrow-right" iconOnly /> Go to page
           </button>
         </div>
       </div>
@@ -261,7 +261,7 @@
         (click)="sendMessage()"
         [disabled]="isStreaming || !inputMessage.trim()"
         title="Send">
-        <i class="fa-solid fa-paper-plane"></i>
+        <app-icon name="paper-plane" iconOnly />
       </button>
     </div>
   </div>

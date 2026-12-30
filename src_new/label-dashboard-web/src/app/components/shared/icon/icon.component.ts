@@ -1,4 +1,4 @@
-import { Component, Input, HostBinding, OnChanges, inject, booleanAttribute } from '@angular/core';
+import { Component, Input, HostBinding, OnChanges, inject, booleanAttribute, isDevMode } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ICON_REGISTRY } from './icon.registry';
@@ -43,6 +43,7 @@ export class IconComponent implements OnChanges {
   ngOnChanges(): void {
     const inner = ICON_REGISTRY[this.name];
     if (!inner) {
+      if (this.name && isDevMode()) console.warn(`<app-icon>: there is no icon named "${this.name}"`);
       this.html = '';
       return;
     }

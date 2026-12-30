@@ -655,7 +655,7 @@
                   Pay
                 </button>
                 <button type="button" class="btn-secondary btn-sm tw-flex-1" (click)="downloadInvoice()" [disabled]="downloadingInvoice">
-                  <app-icon [name]="downloadingInvoice ? 'loader' : 'download'" iconOnly />
+                  <app-icon [name]="downloadingInvoice ? 'spinner' : 'download'" [class.tw-animate-spin]="downloadingInvoice" iconOnly />
                   {{ downloadingInvoice ? 'Downloading…' : 'Invoice' }}
                 </button>
               </div>
@@ -669,7 +669,7 @@
                 <span class="tw-text-sm tw-font-semibold">Paid in Full</span>
               </div>
               <button type="button" class="btn-secondary btn-sm tw-mt-1" (click)="downloadInvoice()" [disabled]="downloadingInvoice" title="Download Invoice PDF">
-                <app-icon [name]="downloadingInvoice ? 'loader' : 'download'" iconOnly />
+                <app-icon [name]="downloadingInvoice ? 'spinner' : 'download'" [class.tw-animate-spin]="downloadingInvoice" iconOnly />
                 {{ downloadingInvoice ? 'Downloading…' : 'Download Invoice' }}
               </button>
               <a routerLink="/admin/subscription" [queryParams]="{tab: 'billing-details'}" class="tw-text-xs tw-text-muted hover:tw-underline tw-mt-1 tw-block">Update billing details</a>

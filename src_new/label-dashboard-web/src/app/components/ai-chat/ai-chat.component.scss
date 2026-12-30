@@ -117,7 +117,7 @@
     font-weight: 600;
     color: #1e293b;
 
-    i {
+    app-icon {
       color: var(--brand-color-adjusted, #3b82f6);
       font-size: 18px;
     }
@@ -273,7 +273,7 @@
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 
-  i {
+  app-icon {
     color: var(--brand-color-adjusted, #3b82f6);
     font-size: 12px;
   }
@@ -665,7 +665,7 @@
   text-align: left;
   transition: border-color 0.15s, background 0.15s;
 
-  i {
+  app-icon {
     color: var(--brand-color-adjusted, #3b82f6);
     font-size: 14px;
     width: 18px;
@@ -683,7 +683,7 @@
     font-size: 15px;
     border-radius: 12px;
 
-    i {
+    app-icon {
       font-size: 16px;
       width: 22px;
     }
@@ -715,7 +715,7 @@
     font-size: 14px;
     font-weight: 600;
 
-    i { font-size: 16px; }
+    app-icon { font-size: 16px; }
   }
 
   &__actions {

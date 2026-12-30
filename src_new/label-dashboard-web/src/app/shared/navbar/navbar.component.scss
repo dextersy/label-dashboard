@@ -280,12 +280,12 @@
     }
 
     &::before {
-      top: calc(50% - 11px);
-      left: calc(50% - 13px);
+      top: calc(50% - 12px);
+      left: calc(50% - 10px);
     }
 
     &::after {
-      top: calc(50% - 2px);
+      top: calc(50% - 5px);
       left: calc(50% - 1px);
       animation-delay: 0.35s;
     }
