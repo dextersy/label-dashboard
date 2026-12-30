@@ -313,7 +313,7 @@
 }
 
 .ql-editor {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-family: var(--font-body) !important;
   font-size: 14px !important;
   line-height: 1.5 !important;
   min-height: 100px !important;
@@ -325,13 +325,26 @@
 /* LOGIN STYLES FROM ORIGINAL PHP              */
 /* =========================================== */
 
+/* The dashboard, and the pages for signing in and accepting invites, use the body font of spindly.app. Public
+   pages keep Inter. On :root because modals are moved to <body>. DM Sans has no peso sign: it comes from Inter,
+   so keep Inter right after it. */
+:root {
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+:root:has(.main-panel, app-login, app-google-callback, app-forgot-password, app-reset-password, app-set-profile,
+  app-admin-setup, app-admin-access, app-invite, app-admin-invite, app-event-invite, app-event-brand-collab-invite) {
+  --font-body: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: 'DM Sans';
+}
+
 /* BASIC */
 html {
   font-size: 14px;
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
   height: 100vh;
   margin: 0;
@@ -846,7 +859,7 @@ app-root {
 
 /* Modern Heading Styles */
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   line-height: 1.3;
   margin-top: 0;

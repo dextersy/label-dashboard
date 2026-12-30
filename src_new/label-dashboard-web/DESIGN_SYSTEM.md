@@ -50,8 +50,9 @@ The drawings in the onboarding tours (`onboarding.component`) follow the same st
 ## Typography
 
 ### Fonts
-- **Body:** `"Source Sans 3"`, fallback `-apple-system, BlinkMacSystemFont, "Segoe UI"` — Tailwind token: `tw-font-sans`
-- **Headings:** `"Inter"`, fallback `-apple-system, BlinkMacSystemFont, "Segoe UI"` — Tailwind token: `tw-font-heading`
+- **Text and headings:** `"DM Sans"`, the body font of spindly.app, in the dashboard and on the pages for signing in and accepting invites. Public pages use `"Inter"`. Both come from `var(--font-body)` in `styles.scss`: use that in SCSS, never a font name.
+- `tw-font-heading` is also DM Sans in the dashboard, and `"Plus Jakarta Sans"` on public pages.
+- DM Sans has no ₱ sign, so it comes from Inter, the next font in the list. It also has no fixed-width digits: `tabular-nums` has no effect.
 - **Base size:** `13px` globally
 
 - **Page titles:** `"Syne"`, fallback `"Inter"` — use the `.page-title` class (Tailwind token: `tw-font-display`)
@@ -147,8 +148,8 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 ### Font family classes
 | Class | Font |
 |-------|------|
-| `tw-font-sans` | "Source Sans 3" (body) |
-| `tw-font-heading` | "Inter" (headings) |
+| `tw-font-sans` | `var(--font-body)`: "DM Sans", or "Inter" on public pages |
+| `tw-font-heading` | "DM Sans", or "Plus Jakarta Sans" on public pages |
 | `tw-font-display` | "Syne" (page and modal titles only — use `.page-title` or `.modal-title`) |
 
 ### Border radius tokens

@@ -30,9 +30,9 @@ module.exports = {
         'border-default': '#dee2e6',
       },
       fontFamily: {
-        sans: ['"Source Sans 3"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        sans: ['var(--font-body)'], // set in styles.scss
         display: ['"Syne"', '"Inter"', '-apple-system', 'sans-serif'], // page and modal titles only, see .page-title in styles.scss
-        heading: ['"Plus Jakarta Sans"', '"Inter"', '-apple-system', 'sans-serif'],
+        heading: ['var(--font-heading, "Plus Jakarta Sans")', '"Inter"', '-apple-system', 'sans-serif'],
       },
       borderRadius: {
         // The variables are set on .main-panel in styles.scss. Login, public pages and modals use the fallbacks.
