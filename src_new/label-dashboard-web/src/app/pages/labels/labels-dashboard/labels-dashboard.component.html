@@ -299,7 +299,7 @@
           <app-icon name="chevron-right" iconOnly class="tw-text-muted tw-flex-shrink-0" />
         </a>
 
-        <a routerLink="/labels/sublabels"
+        <a *ngIf="featureSublabels" routerLink="/labels/sublabels"
            class="tw-flex tw-items-center tw-gap-3 tw-py-3 tw-no-underline hover:tw-bg-gray-50 tw-transition-colors tw-rounded"
            style="border-bottom: 0.5px solid #e5e7eb;">
           <div class="tw-flex-shrink-0 tw-w-[34px] tw-h-[34px] tw-rounded-input tw-bg-gray-100 tw-flex tw-items-center tw-justify-center tw-text-gray-500">

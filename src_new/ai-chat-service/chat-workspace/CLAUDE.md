@@ -112,7 +112,7 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/labels/dashboard`: label overview (admin)
 - `/labels/discography`: all of the label's releases (admin)
 - `/labels/earnings`: label financials (admin)
-- `/labels/sublabels`: sublabels, their features and fees (admin)
+- `/labels/sublabels`: add sublabels, and manage their features and fees (admin)
 - `/labels/setup`: label settings: general, domains, catalog, payments, artist registration fields (admin)
 - `/labels/reports/music-earnings`: earnings report (admin)
 - `/labels/reports/artist-balances`: artist balances report (admin)

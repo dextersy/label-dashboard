@@ -13,6 +13,7 @@ import dns from 'dns';
 import { promisify } from 'util';
 import { createSubdomainARecord, deleteSubdomainARecord } from '../utils/dnsService';
 import { addDomainToSSL, removeDomainFromSSL, triggerLegoRun, shouldAutoAddToSSL, logSSLOperation, isMeltRecordsSubdomain } from '../utils/sslManagementService';
+import { isSuperAdmin } from '../utils/superadmin';
 import { clearOriginsCache } from '../middleware/csrf';
 import { registerWebhookForBrand } from './woocommerceWebhookController';
 import { registerWebhookForBrand as registerLoyverseWebhookForBrand } from './loyverseWebhookController';
@@ -680,6 +681,12 @@ export const updateFeatureToggles = async (req: Request, res: Response) => {
     }
     if (feature_music_releases !== undefined && typeof feature_music_releases !== 'boolean') {
       return res.status(400).json({ error: 'feature_music_releases must be a boolean' });
+    }
+
+    // Sublabels create live domains, so a label can't turn the feature on for itself
+    const user = (req as any).user;
+    if (feature_sublabels === true && brand.feature_sublabels === false && user.brand_id === brand.id && !isSuperAdmin(user)) {
+      return res.status(403).json({ error: 'You cannot turn on sublabels for your own label' });
     }
 
     await brand.update({
@@ -1985,18 +1992,32 @@ const createSublabelAsync = async (
   }
 };
 
+// Whether a subdomain already has DNS records, such as the API's own, which have no Domain row.
+// createSubdomainARecord() accepts an existing record, so a sublabel could otherwise claim it.
+const isSubdomainInDns = async (domainName: string): Promise<boolean> => {
+  try {
+    await dnsResolve4(domainName);
+    return true;
+  } catch (error: any) {
+    if (error.code === 'ENOTFOUND') return false;
+    if (error.code === 'ENODATA') return true; // has records of another type
+    throw error;
+  }
+};
+
 // Create Sublabel (now async)
 export const createSublabel = async (req: Request, res: Response) => {
   try {
     const { brandId } = req.params;
     const { brand_name, domain_name, subdomain_name } = req.body;
+    const superAdmin = isSuperAdmin((req as any).user);
 
     // Validate input
     if (!brand_name) {
       return res.status(400).json({ error: 'Brand name is required' });
     }
 
-    if (!subdomain_name && !domain_name) {
+    if (!subdomain_name && (!domain_name || !superAdmin)) {
       return res.status(400).json({ error: 'Subdomain name is required' });
     }
 
@@ -2029,6 +2050,9 @@ export const createSublabel = async (req: Request, res: Response) => {
     if (!parentBrand) {
       return res.status(404).json({ error: 'Parent brand not found' });
     }
+    if (parentBrand.feature_sublabels === false && !superAdmin) {
+      return res.status(403).json({ error: 'Sublabels are not enabled for this label' });
+    }
 
     // Check if brand name already exists
     const existingBrandName = await Brand.findOne({ where: { brand_name: brand_name.trim() } });
@@ -2042,6 +2066,9 @@ export const createSublabel = async (req: Request, res: Response) => {
     });
     if (existingDomain) {
       return res.status(409).json({ error: 'Domain already exists' });
+    }
+    if (!superAdmin && await isSubdomainInDns(finalDomainName)) {
+      return res.status(409).json({ error: 'That subdomain is not available. Please choose another one.' });
     }
 
     // Start async sublabel creation process
