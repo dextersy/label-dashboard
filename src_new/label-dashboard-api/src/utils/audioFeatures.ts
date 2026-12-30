@@ -164,33 +164,11 @@ export async function extractDSPFeatures(
   return features;
 }
 
-/** The Song fields to update with DSP results. Empty without a tempo, which means the extraction failed. */
-export function dspToSongFields(dsp: Omit<AudioFeatures, 'mood'>): Record<string, number | string | null> {
-  if (!dsp.bpm) return {};
-  return {
-    tempo: dsp.bpm,
-    audio_key: dsp.key ?? null,
-    audio_scale: dsp.scale ?? null,
-    audio_key_strength: dsp.keyStrength ?? null,
-    audio_energy: dsp.energy ?? null,
-    audio_danceability: dsp.danceability ?? null,
-    audio_dynamic_complexity: dsp.dynamicComplexity ?? null,
-    audio_loudness: dsp.loudness ?? null,
-  };
-}
-
-/**
- * With AUDIO_ANALYSIS=lambda, new masters are analysed by label-dashboard-jobs/song-audio-analysis.
- * That job has its own copy of the analysis in this file: change both together.
- */
-export function isAnalysedByLambda(): boolean {
-  return process.env.AUDIO_ANALYSIS === 'lambda';
-}
-
 // ── Mood detection (MusiCNN + classifier models) ──────────────────────────────
 
 /**
  * Run the MusiCNN mood detection pipeline on audio (file path or buffer).
+ * label-dashboard-jobs/song-audio-analysis has its own copy of this: change both together.
  * Requires @tensorflow/tfjs and network access to fetch Essentia's hosted models
  * (models are cached in memory after first load).
  *

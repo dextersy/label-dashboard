@@ -19,7 +19,7 @@ import {
   csrfProtection,
   requireJsonContentType
 } from './middleware/csrf';
-import { isAnalysedByLambda, prewarmAudioModels } from './utils/audioFeatures';
+import { prewarmAudioModels } from './utils/audioFeatures';
 import { clearUploadTemp } from './utils/uploadTemp';
 import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
@@ -106,7 +106,7 @@ const startServer = async () => {
     );
 
     // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
-    if (!isAnalysedByLambda()) {
+    if (process.env.AUDIO_MOOD_ANALYSIS !== 'off') {
       prewarmAudioModels().catch(err =>
         console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
       );

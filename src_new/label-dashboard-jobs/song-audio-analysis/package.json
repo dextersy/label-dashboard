@@ -1,7 +1,7 @@
 {
   "name": "song-audio-analysis-lambda",
   "version": "1.0.0",
-  "description": "AWS Lambda function that analyses new song masters (tempo, key, mood) and saves the results through the System API",
+  "description": "AWS Lambda function that scores the mood of songs once a day and saves the results through the System API",
   "main": "dist/index.js",
   "scripts": {
     "typecheck": "tsc --noEmit",

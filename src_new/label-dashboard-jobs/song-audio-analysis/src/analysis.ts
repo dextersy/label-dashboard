@@ -1,7 +1,6 @@
 /**
- * The same analysis as label-dashboard-api/src/utils/audioFeatures.ts, which the API runs itself when
- * AUDIO_ANALYSIS is not "lambda". Change both together, or songs can no longer be compared. The only
- * difference: to save memory, the API uses 60 seconds of the song for the DSP features, not 300.
+ * The same analysis as extractMoodScores() in label-dashboard-api/src/utils/audioFeatures.ts.
+ * Change both together, or songs can no longer be compared.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -10,57 +9,13 @@ import { loadGraphModel, GraphModel } from '@tensorflow/tfjs-converter';
 import { setWasmPaths } from '@tensorflow/tfjs-backend-wasm';
 import { MonoAudio, resample } from './audio';
 
-const { EssentiaWASM, Essentia, EssentiaModel } = require('essentia.js');
-
-export interface DspFeatures {
-  bpm?: number;
-  key?: string;
-  scale?: string;
-  keyStrength?: number;
-  energy?: number;
-  danceability?: number;
-  dynamicComplexity?: number;
-  loudness?: number;
-}
+const { EssentiaWASM, EssentiaModel } = require('essentia.js');
 
 const MOODS = ['happy', 'sad', 'aggressive', 'relaxed', 'party'] as const;
 export type MoodScores = Record<(typeof MOODS)[number], number>;
 
 /** Seconds of the song needed by the analysis. */
-export const MAX_SECONDS = 300;
-
-const essentia = new Essentia(EssentiaWASM);
-
-export function extractDspFeatures(audio: MonoAudio): DspFeatures {
-  const features: DspFeatures = {};
-  const vector = essentia.arrayToVector(resample(audio, 44100, MAX_SECONDS));
-  const run = (name: string, algorithm: () => void) => {
-    try {
-      algorithm();
-    } catch (err) {
-      console.error(`[analysis] ${name} failed:`, err);
-    }
-  };
-  try {
-    run('PercivalBpmEstimator', () => { features.bpm = Math.round(essentia.PercivalBpmEstimator(vector).bpm); });
-    run('KeyExtractor', () => {
-      const { key, scale, strength } = essentia.KeyExtractor(vector);
-      Object.assign(features, { key, scale, keyStrength: strength });
-    });
-    run('Energy', () => { features.energy = essentia.Energy(vector).energy; });
-    run('Danceability', () => { features.danceability = essentia.Danceability(vector).danceability; });
-    run('DynamicComplexity', () => {
-      const { dynamicComplexity, loudness } = essentia.DynamicComplexity(vector);
-      Object.assign(features, { dynamicComplexity, loudness });
-    });
-  } finally {
-    vector.delete();
-  }
-  if (Object.keys(features).length === 0) throw new Error('No audio features could be extracted');
-  return features;
-}
-
-// ── Mood (MusiCNN classifiers) ────────────────────────────────────────────────
+export const MAX_SECONDS = 60;
 
 let models: Promise<Map<string, GraphModel>> | null = null;
 
@@ -101,7 +56,7 @@ function selectPatches(frames: number[][], patchSize: number, melBands: number):
 }
 
 export async function extractMoodScores(audio: MonoAudio): Promise<MoodScores> {
-  const pcm = resample(audio, 16000, 60);
+  const pcm = resample(audio, 16000, MAX_SECONDS);
 
   // Frame by frame, because computeFrameWise() is broken in essentia.js 0.1.3 on Node.js
   const extractor = new EssentiaModel.EssentiaTFInputExtractor(EssentiaWASM, 'musicnn');

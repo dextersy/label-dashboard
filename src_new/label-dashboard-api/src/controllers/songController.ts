@@ -9,7 +9,7 @@ async function getChildBrandIds(brandId: number): Promise<number[]> {
 }
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { checkStorageLimitForBrand } from '../services/subscriptionService';
-import { dspToSongFields, enqueueAudioExtraction, isAnalysedByLambda, readWavDuration } from '../utils/audioFeatures';
+import { enqueueAudioExtraction, readWavDuration } from '../utils/audioFeatures';
 import { analyseAudioFile } from '../utils/audioAnalysis';
 import { newTempPath, removeTempFile } from '../utils/uploadTemp';
 import { generateSongSummaryBackground } from '../utils/songAI';
@@ -815,6 +815,7 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
       // Without a new MP3, clear the old one: it belongs to the replaced master
       audio_file_mp3: mp3FileName ?? null,
       audio_file_mp3_size: mp3FileSize ?? null,
+      audio_mood: null, // same here. The song-audio-analysis Lambda fills in missing moods
       ...(duration !== null ? { duration } : {})
     };
 
@@ -842,9 +843,6 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
       return;
     }
 
-    // The new MP3 in S3 starts the song-audio-analysis Lambda, which saves its results through the System API
-    if (isAnalysedByLambda()) return;
-
     // Analyse the MP3 in the background, so that waiting songs only take up a few MB of disk each
     const analysisPath = mp3Path;
     mp3Path = null; // now deleted by the job
@@ -862,7 +860,17 @@ export const uploadAudio = async (req: AuthRequest, res: Response) => {
               return save({ audio_mood: result.data });
             }
             const dsp = result.data;
-            const updates: any = dspToSongFields(dsp);
+            const updates: any = {};
+            if (dsp.bpm) {
+              updates.tempo = dsp.bpm;
+              updates.audio_key = dsp.key ?? null;
+              updates.audio_scale = dsp.scale ?? null;
+              updates.audio_key_strength = dsp.keyStrength ?? null;
+              updates.audio_energy = dsp.energy ?? null;
+              updates.audio_danceability = dsp.danceability ?? null;
+              updates.audio_dynamic_complexity = dsp.dynamicComplexity ?? null;
+              updates.audio_loudness = dsp.loudness ?? null;
+            }
             if (dsp.duration) updates.duration = dsp.duration;
             if (Object.keys(updates).length > 0) await save(updates);
           });
