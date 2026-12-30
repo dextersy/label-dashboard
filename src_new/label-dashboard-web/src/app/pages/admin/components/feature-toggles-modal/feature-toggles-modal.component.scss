@@ -87,18 +87,7 @@
   border: 2px solid #dee2e6;
   border-radius: 0.5rem;
   background: #fff;
-  cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
-  outline: none;
-
-  &:hover {
-    border-color: #adb5bd;
-    background: #f8f9fa;
-  }
-
-  &:focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #667eea) 30%, transparent);
-  }
 
   &.active {
     border-color: var(--brand-color-adjusted, #667eea);

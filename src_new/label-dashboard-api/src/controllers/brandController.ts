@@ -13,6 +13,7 @@ import dns from 'dns';
 import { promisify } from 'util';
 import { createSubdomainARecord, deleteSubdomainARecord } from '../utils/dnsService';
 import { addDomainToSSL, removeDomainFromSSL, triggerLegoRun, shouldAutoAddToSSL, logSSLOperation, isMeltRecordsSubdomain } from '../utils/sslManagementService';
+import { getEffectiveFeatures, getFeatureOverrides, getPlanFeatures } from '../utils/brandFeatures';
 import { isSuperAdmin } from '../utils/superadmin';
 import { clearOriginsCache } from '../middleware/csrf';
 import { registerWebhookForBrand } from './woocommerceWebhookController';
@@ -73,12 +74,7 @@ export const getBrandByDomain = async (req: Request, res: Response) => {
         favicon_url: brand.favicon_url,
         release_submission_url: brand.release_submission_url,
         catalog_prefix: brand.catalog_prefix || 'REL',
-        feature_music_workspace: brand.feature_music_workspace == null ? true : Boolean(brand.feature_music_workspace),
-        feature_campaigns_workspace: brand.feature_campaigns_workspace == null ? true : Boolean(brand.feature_campaigns_workspace),
-        feature_merch_workspace: Boolean(brand.feature_merch_workspace),
-        feature_sublabels: brand.feature_sublabels == null ? true : Boolean(brand.feature_sublabels),
-        feature_artist_profiles: brand.feature_artist_profiles == null ? true : Boolean(brand.feature_artist_profiles),
-        feature_music_releases: brand.feature_music_releases == null ? true : Boolean(brand.feature_music_releases),
+        ...await getEffectiveFeatures(brand),
         is_ticketing_parent: ticketingParentBrandId !== null && brand.id === ticketingParentBrandId,
         artist_custom_fields: brand.artist_custom_fields || []
       }
@@ -627,24 +623,41 @@ export const updateFeeSettings = async (req: Request, res: Response) => {
   }
 };
 
+// The music workspace has no toggle of its own: it follows artist profiles and music releases
+const TOGGLEABLE_FEATURES = [
+  'feature_artist_profiles', 'feature_music_releases', 'feature_campaigns_workspace', 'feature_merch_workspace', 'feature_sublabels',
+] as const;
+
+type FeatureToggles<T> = Record<typeof TOGGLEABLE_FEATURES[number], T>;
+
+const pickToggles = <T>(features: FeatureToggles<T>) =>
+  Object.fromEntries(TOGGLEABLE_FEATURES.map(feature => [feature, features[feature]])) as FeatureToggles<T>;
+
+const getFeatureToggleSettings = async (brand: Brand) => {
+  const plan = await getPlanFeatures(brand.id);
+  const planToggles = pickToggles<boolean>(plan);
+  const overrides = getFeatureOverrides(brand);
+  const toggles = pickToggles<boolean | null>(overrides);
+
+  // Without the music workspace, neither of its features can be used
+  if (!plan.feature_music_workspace) {
+    planToggles.feature_artist_profiles = planToggles.feature_music_releases = false;
+  }
+  if (overrides.feature_music_workspace === false) {
+    toggles.feature_artist_profiles = toggles.feature_music_releases = false;
+  }
+  return { overrides: toggles, plan: planToggles };
+};
+
 export const getFeatureToggles = async (req: Request, res: Response) => {
   try {
-    const { brandId } = req.params;
-
-    const brand = await Brand.findByPk(brandId as string);
+    const brand = await Brand.findByPk(req.params.brandId as string);
 
     if (!brand) {
       return res.status(404).json({ error: 'Brand not found' });
     }
 
-    res.json({
-      feature_music_workspace: brand.feature_music_workspace == null ? true : Boolean(brand.feature_music_workspace),
-      feature_campaigns_workspace: brand.feature_campaigns_workspace == null ? true : Boolean(brand.feature_campaigns_workspace),
-      feature_merch_workspace: Boolean(brand.feature_merch_workspace),
-      feature_sublabels: brand.feature_sublabels == null ? true : Boolean(brand.feature_sublabels),
-      feature_artist_profiles: brand.feature_artist_profiles == null ? true : Boolean(brand.feature_artist_profiles),
-      feature_music_releases: brand.feature_music_releases == null ? true : Boolean(brand.feature_music_releases)
-    });
+    res.json(await getFeatureToggleSettings(brand));
 
   } catch (error) {
     console.error('Error fetching feature toggles:', error);
@@ -652,63 +665,38 @@ export const getFeatureToggles = async (req: Request, res: Response) => {
   }
 };
 
+// Sets a label's overrides: true or false, or null to follow its plan. Fields left out keep their value.
 export const updateFeatureToggles = async (req: Request, res: Response) => {
   try {
-    const { brandId } = req.params;
-    const { feature_music_workspace, feature_campaigns_workspace, feature_merch_workspace, feature_sublabels, feature_artist_profiles, feature_music_releases } = req.body;
-
-    const brand = await Brand.findByPk(brandId as string);
+    const user = (req as any).user;
+    const brand = await Brand.findByPk(req.params.brandId as string);
 
     if (!brand) {
       return res.status(404).json({ error: 'Brand not found' });
     }
 
-    // Validate that values are booleans
-    if (feature_music_workspace !== undefined && typeof feature_music_workspace !== 'boolean') {
-      return res.status(400).json({ error: 'feature_music_workspace must be a boolean' });
-    }
-    if (feature_campaigns_workspace !== undefined && typeof feature_campaigns_workspace !== 'boolean') {
-      return res.status(400).json({ error: 'feature_campaigns_workspace must be a boolean' });
-    }
-    if (feature_merch_workspace !== undefined && typeof feature_merch_workspace !== 'boolean') {
-      return res.status(400).json({ error: 'feature_merch_workspace must be a boolean' });
-    }
-    if (feature_sublabels !== undefined && typeof feature_sublabels !== 'boolean') {
-      return res.status(400).json({ error: 'feature_sublabels must be a boolean' });
-    }
-    if (feature_artist_profiles !== undefined && typeof feature_artist_profiles !== 'boolean') {
-      return res.status(400).json({ error: 'feature_artist_profiles must be a boolean' });
-    }
-    if (feature_music_releases !== undefined && typeof feature_music_releases !== 'boolean') {
-      return res.status(400).json({ error: 'feature_music_releases must be a boolean' });
+    // Otherwise a label could give itself features that its plan doesn't include
+    if (user.brand_id === brand.id && !isSuperAdmin(user)) {
+      return res.status(403).json({ error: 'Only your parent label can change your features' });
     }
 
-    // Sublabels create live domains, so a label can't turn the feature on for itself
-    const user = (req as any).user;
-    if (feature_sublabels === true && brand.feature_sublabels === false && user.brand_id === brand.id && !isSuperAdmin(user)) {
-      return res.status(403).json({ error: 'You cannot turn on sublabels for your own label' });
+    const { overrides } = await getFeatureToggleSettings(brand);
+    for (const feature of TOGGLEABLE_FEATURES) {
+      const value = req.body[feature];
+      if (value === undefined) continue;
+      if (value !== null && typeof value !== 'boolean') {
+        return res.status(400).json({ error: `${feature} must be true, false or null` });
+      }
+      overrides[feature] = value;
     }
 
+    const music = [overrides.feature_artist_profiles, overrides.feature_music_releases];
     await brand.update({
-      feature_music_workspace: feature_music_workspace !== undefined ? feature_music_workspace : brand.feature_music_workspace,
-      feature_campaigns_workspace: feature_campaigns_workspace !== undefined ? feature_campaigns_workspace : brand.feature_campaigns_workspace,
-      feature_merch_workspace: feature_merch_workspace !== undefined ? feature_merch_workspace : brand.feature_merch_workspace,
-      feature_sublabels: feature_sublabels !== undefined ? feature_sublabels : brand.feature_sublabels,
-      feature_artist_profiles: feature_artist_profiles !== undefined ? feature_artist_profiles : brand.feature_artist_profiles,
-      feature_music_releases: feature_music_releases !== undefined ? feature_music_releases : brand.feature_music_releases
+      ...overrides,
+      feature_music_workspace: music.includes(true) ? true : music.includes(null) ? null : false,
     });
 
-    await brand.reload();
-
-    res.json({
-      message: 'Feature toggles updated successfully',
-      feature_music_workspace: brand.feature_music_workspace !== false,
-      feature_campaigns_workspace: brand.feature_campaigns_workspace !== false,
-      feature_merch_workspace: Boolean(brand.feature_merch_workspace),
-      feature_sublabels: brand.feature_sublabels !== false,
-      feature_artist_profiles: brand.feature_artist_profiles !== false,
-      feature_music_releases: brand.feature_music_releases !== false
-    });
+    res.json(await getFeatureToggleSettings(brand));
 
   } catch (error) {
     console.error('Error updating feature toggles:', error);
@@ -2050,7 +2038,7 @@ export const createSublabel = async (req: Request, res: Response) => {
     if (!parentBrand) {
       return res.status(404).json({ error: 'Parent brand not found' });
     }
-    if (parentBrand.feature_sublabels === false && !superAdmin) {
+    if (!superAdmin && !(await getEffectiveFeatures(parentBrand)).feature_sublabels) {
       return res.status(403).json({ error: 'Sublabels are not enabled for this label' });
     }
 

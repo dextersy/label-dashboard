@@ -1,0 +1,49 @@
+'use strict';
+
+// brand.feature_* becomes an override: true/false set by the parent label, NULL = follow the plan.
+const DEFAULTS = {
+  feature_music_workspace: true,
+  feature_campaigns_workspace: true,
+  feature_merch_workspace: false,
+  feature_sublabels: true,
+  feature_artist_profiles: true,
+  feature_music_releases: true,
+};
+
+/** @type {import('sequelize-cli').Migration} */
+module.exports = {
+  async up(queryInterface) {
+    await queryInterface.sequelize.transaction(async (transaction) => {
+      const run = (sql) => queryInterface.sequelize.query(sql, { transaction });
+
+      for (const [column, defaultValue] of Object.entries(DEFAULTS)) {
+        await run(`ALTER TABLE brand ALTER COLUMN ${column} DROP NOT NULL, ALTER COLUMN ${column} DROP DEFAULT`);
+
+        // A value equal to the old default was most likely never chosen, so follow the plan. Kept as they are:
+        // - labels without a parent, because no other label could turn a feature back on for them
+        // - labels without a plan
+        // - sublabels, for labels that have active ones
+        await run(`
+          UPDATE brand SET ${column} = NULL
+          WHERE ${column} = ${defaultValue}
+            AND parent_brand IS NOT NULL
+            AND EXISTS (SELECT 1 FROM brand_plan bp WHERE bp.brand_id = brand.id)
+            ${column === 'feature_sublabels'
+              ? 'AND NOT EXISTS (SELECT 1 FROM brand child WHERE child.parent_brand = brand.id AND child.is_active)'
+              : ''}
+        `);
+      }
+    });
+  },
+
+  async down(queryInterface) {
+    await queryInterface.sequelize.transaction(async (transaction) => {
+      for (const [column, defaultValue] of Object.entries(DEFAULTS)) {
+        await queryInterface.sequelize.query(
+          `UPDATE brand SET ${column} = ${defaultValue} WHERE ${column} IS NULL`, { transaction });
+        await queryInterface.sequelize.query(
+          `ALTER TABLE brand ALTER COLUMN ${column} SET DEFAULT ${defaultValue}, ALTER COLUMN ${column} SET NOT NULL`, { transaction });
+      }
+    });
+  },
+};

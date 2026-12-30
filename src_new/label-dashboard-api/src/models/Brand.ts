@@ -25,12 +25,12 @@ interface BrandAttributes {
   merch_transaction_fixed_fee?: number | null;
   merch_revenue_percentage_fee?: number | null;
   merch_fee_revenue_type?: 'net' | 'gross' | null;
-  feature_music_workspace?: boolean;
-  feature_merch_workspace?: boolean;
-  feature_campaigns_workspace?: boolean;
-  feature_sublabels?: boolean;
-  feature_artist_profiles?: boolean;
-  feature_music_releases?: boolean;
+  feature_music_workspace?: boolean | null;
+  feature_merch_workspace?: boolean | null;
+  feature_campaigns_workspace?: boolean | null;
+  feature_sublabels?: boolean | null;
+  feature_artist_profiles?: boolean | null;
+  feature_music_releases?: boolean | null;
   artist_custom_fields?: object;
   about_us?: string;
   send_artist_balance_reminders?: boolean;
@@ -90,12 +90,12 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
   public merch_transaction_fixed_fee?: number | null;
   public merch_revenue_percentage_fee?: number | null;
   public merch_fee_revenue_type?: 'net' | 'gross' | null;
-  public feature_music_workspace?: boolean;
-  public feature_merch_workspace?: boolean;
-  public feature_campaigns_workspace?: boolean;
-  public feature_sublabels?: boolean;
-  public feature_artist_profiles?: boolean;
-  public feature_music_releases?: boolean;
+  public feature_music_workspace?: boolean | null;
+  public feature_merch_workspace?: boolean | null;
+  public feature_campaigns_workspace?: boolean | null;
+  public feature_sublabels?: boolean | null;
+  public feature_artist_profiles?: boolean | null;
+  public feature_music_releases?: boolean | null;
   public artist_custom_fields?: object;
   public about_us?: string;
   public send_artist_balance_reminders?: boolean;
@@ -312,35 +312,30 @@ Brand.init(
       type: DataTypes.ENUM('net', 'gross'),
       allowNull: true,
     },
+    // Overrides set by the parent label; null = follow the plan. Read them with getEffectiveFeatures().
     feature_music_workspace: {
       type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
+      allowNull: true,
     },
     feature_merch_workspace: {
       type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: false,
+      allowNull: true,
     },
     feature_campaigns_workspace: {
       type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
+      allowNull: true,
     },
     feature_sublabels: {
       type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
+      allowNull: true,
     },
     feature_artist_profiles: {
       type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
+      allowNull: true,
     },
     feature_music_releases: {
       type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
+      allowNull: true,
     },
     artist_custom_fields: {
       type: DataTypes.JSON,
