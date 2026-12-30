@@ -233,6 +233,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Deploy — Lambda Jobs Skipped Without AWS (PR #113)
 - Only `label-dashboard-jobs` needs the AWS CLI. In `deploy.yml` the AWS setup step has `continue-on-error`; if it fails, the run warns and passes `--skip-lambda` to `deploy.sh`.
 - Such a run is still **green** while the Lambda jobs keep their old code. Check for the "Lambda jobs skipped" warning when a release changes both the API and a job.
+- The repo is public, and so are its Actions logs. GitHub only hides values saved as its own secrets, and AWS Lambda commands print the function's passwords and keys. Always limit their output with `--query`.
 - Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
 
 ### Deploy — Server Path Validation (PR #114)
