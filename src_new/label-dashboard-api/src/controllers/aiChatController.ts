@@ -9,12 +9,12 @@ interface AuthRequest extends Request {
   user?: any;
 }
 
-// Temporary toggle: AI chat is only for admins of this brand. The dashboard hides the button
+// Temporary toggle: AI chat is only for admins of these brands. The dashboard hides the button
 // with the same check in ai-chat.service.ts.
-const AI_CHAT_BRAND_ID = 1;
+const AI_CHAT_BRAND_IDS = [1, 25];
 
 export const requireAiChatAccess = (req: AuthRequest, res: Response, next: NextFunction) => {
-  if (!req.user?.is_admin || req.user.brand_id !== AI_CHAT_BRAND_ID) {
+  if (!req.user?.is_admin || !AI_CHAT_BRAND_IDS.includes(req.user.brand_id)) {
     return res.status(403).json({ error: 'AI chat is not available for your account' });
   }
   next();
