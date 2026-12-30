@@ -18,7 +18,7 @@
     </div>
 
     <!-- Main Content -->
-    <div *ngIf="selectedFundraiser">
+    <div *ngIf="selectedFundraiser && !loading">
       <div *ngIf="activeTab === 'donations'">
         <app-fundraiser-donations-tab
           [selectedFundraiser]="selectedFundraiser"
@@ -46,7 +46,8 @@
       <div class="tw-p-8 tw-text-center">
         <app-icon name="heart" class="fa-4x tw-mb-3 tw-text-muted" iconOnly />
         <h4>No Fundraisers Available</h4>
-        <p class="tw-text-muted">No fundraisers found for your label. Create a new fundraiser to get started.</p>
+        <p class="tw-text-muted" *ngIf="!isAdmin">No fundraisers have been shared with you yet.</p>
+        <p class="tw-text-muted" *ngIf="isAdmin">No fundraisers found for your label. Create a new fundraiser to get started.</p>
         <button class="btn-primary" *ngIf="isAdmin" (click)="openCreateFundraiserModal()">
           <app-icon name="plus" class="tw-mr-1" />Create New Fundraiser
         </button>

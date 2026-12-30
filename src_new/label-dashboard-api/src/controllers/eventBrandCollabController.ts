@@ -21,6 +21,7 @@ export const listBrandCollaborators = async (req: AuthRequest, res: Response) =>
 
     const collabs = await EventBrandCollaboration.findAll({
       where: { event_id: eventId },
+      attributes: { exclude: ['invite_hash'] },
       include: [{ model: Brand, as: 'brand', attributes: ['id', 'brand_name', 'logo_url', 'brand_color'] }],
       order: [['createdAt', 'ASC']],
     });

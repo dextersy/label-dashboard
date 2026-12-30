@@ -334,6 +334,7 @@
 
 :root:has(.main-panel, app-login, app-google-callback, app-forgot-password, app-reset-password, app-set-profile,
   app-admin-setup, app-admin-access, app-invite, app-admin-invite, app-event-invite, app-event-brand-collab-invite,
+  app-fundraiser-invite, app-fundraiser-brand-collab-invite, app-press-campaign-invite, app-press-campaign-brand-collab-invite,
   app-domain-not-found) {
   --font-body: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-heading: 'DM Sans';

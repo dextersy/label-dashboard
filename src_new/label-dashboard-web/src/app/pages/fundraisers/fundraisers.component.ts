@@ -98,10 +98,9 @@ export class FundraisersComponent implements OnInit, OnDestroy {
             fundraiserToSelect = fundraisers[0];
           }
 
-          if (fundraiserToSelect) {
-            this.selectedFundraiser = fundraiserToSelect;
-            this.fundraiserService.setSelectedFundraiser(fundraiserToSelect);
-          }
+          // Clears a remembered selection that is no longer accessible
+          this.selectedFundraiser = fundraiserToSelect;
+          this.fundraiserService.setSelectedFundraiser(fundraiserToSelect);
 
           this.loading = false;
         },

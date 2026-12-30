@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import axios from 'axios';
-import { User, Brand, Domain, LoginAttempt, Plan, BrandPlan, EventAccess } from '../models';
+import { User, Brand, Domain, LoginAttempt, Plan, BrandPlan, EventAccess, PressCampaignAccess, FundraiserAccess } from '../models';
 import { sendEmail, sendLoginNotification, sendAdminFailedLoginAlert } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getBrandAdminUserIds } from '../utils/notificationService';
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
@@ -22,6 +22,22 @@ async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: 
     attributes: ['event_id', 'role'],
   });
   return rows.map(row => ({ event_id: row.event_id, role: row.role }));
+}
+
+async function getPressCampaignAccessForUser(userId: number): Promise<Array<{ campaign_id: number; role: 'viewer' | 'manager' }>> {
+  const rows = await PressCampaignAccess.findAll({
+    where: { user_id: userId, status: 'Accepted' },
+    attributes: ['campaign_id', 'role'],
+  });
+  return rows.map(row => ({ campaign_id: row.campaign_id, role: row.role }));
+}
+
+async function getFundraiserAccessForUser(userId: number): Promise<Array<{ fundraiser_id: number; role: 'viewer' | 'manager' }>> {
+  const rows = await FundraiserAccess.findAll({
+    where: { user_id: userId, status: 'Accepted' },
+    attributes: ['fundraiser_id', 'role'],
+  });
+  return rows.map(row => ({ fundraiser_id: row.fundraiser_id, role: row.role }));
 }
 
 
@@ -197,6 +213,8 @@ export const login = async (req: Request, res: Response) => {
     const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
+    const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
+    const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
 
     res.json({
       message: 'Login successful',
@@ -212,6 +230,8 @@ export const login = async (req: Request, res: Response) => {
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
+        press_campaign_access: pressCampaignAccess,
+        fundraiser_access: fundraiserAccess,
       }
     });
 
@@ -233,6 +253,8 @@ export const checkAuth = async (req: any, res: Response) => {
     const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
+    const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
+    const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
 
     res.json({
       user: {
@@ -246,6 +268,8 @@ export const checkAuth = async (req: any, res: Response) => {
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
+        press_campaign_access: pressCampaignAccess,
+        fundraiser_access: fundraiserAccess,
       }
     });
   } catch (error) {
@@ -1568,6 +1592,9 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
         is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed,
+        event_access: user.is_admin ? [] : await getEventAccessForUser(user.id),
+        press_campaign_access: user.is_admin ? [] : await getPressCampaignAccessForUser(user.id),
+        fundraiser_access: user.is_admin ? [] : await getFundraiserAccessForUser(user.id),
       }
     });
   } catch (error) {
@@ -1731,6 +1758,8 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
 
     const isSuperadmin = isSuperAdmin(user);
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
+    const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
+    const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
 
     return res.json({
       message: 'Login successful',
@@ -1746,6 +1775,8 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
         brand_id: entry.brandId,  // scoped to the target sublabel brand
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
+        press_campaign_access: pressCampaignAccess,
+        fundraiser_access: fundraiserAccess,
       }
     });
   } catch (error) {

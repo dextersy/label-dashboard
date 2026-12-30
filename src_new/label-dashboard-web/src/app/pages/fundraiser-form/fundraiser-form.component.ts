@@ -14,6 +14,7 @@ import { downloadQRCode } from '../../utils/qr-utils';
 import { FloatingActionBarComponent } from '../../components/shared/floating-action-bar/floating-action-bar.component';
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { HasUnsavedChanges } from '../../guards/unsaved-changes.guard';
+import { FundraiserAccessTabComponent } from './components/fundraiser-access-tab/fundraiser-access-tab.component';
 
 @Component({
   selector: 'app-fundraiser-form',
@@ -24,8 +25,10 @@ import { HasUnsavedChanges } from '../../guards/unsaved-changes.guard';
     BreadcrumbComponent,
     FundraiserSelectionComponent,
     QuillModule,
-    FloatingActionBarComponent
-, IconComponent],
+    FloatingActionBarComponent,
+    IconComponent,
+    FundraiserAccessTabComponent,
+  ],
   templateUrl: './fundraiser-form.component.html',
   styleUrl: './fundraiser-form.component.scss'
 })
@@ -94,21 +97,8 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
       // New fundraiser mode
       this.initializeNewFundraiser();
     } else {
-      // Edit mode - get fundraiser from FundraiserService
+      // Edit mode - the selected fundraiser is loaded once the list is in
       this.loadAvailableFundraisers();
-      this.subscriptions.add(
-        this.fundraiserService.selectedFundraiser$.subscribe(fundraiser => {
-          if (fundraiser) {
-            this.fundraiser = fundraiser;
-            this.fundraiserId = fundraiser.id;
-            this.loadFundraiser();
-          } else if (this.availableFundraisers.length > 0) {
-            // Auto-select first fundraiser if none selected
-            const firstFundraiser = this.availableFundraisers[0];
-            this.fundraiserService.setSelectedFundraiser(firstFundraiser);
-          }
-        })
-      );
     }
   }
 
@@ -117,19 +107,35 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
   }
 
   private loadAvailableFundraisers(): void {
+    this.loading = true;
     this.subscriptions.add(
       this.fundraiserService.getFundraisers().subscribe({
         next: (fundraisers) => {
+          this.loading = false;
           this.availableFundraisers = fundraisers;
-          // Check if there's a selected fundraiser from FundraiserService
-          const selectedFundraiser = this.fundraiserService.getSelectedFundraiser();
-          if (!selectedFundraiser && fundraisers.length > 0) {
-            this.fundraiserService.setSelectedFundraiser(fundraisers[0]);
+          // The remembered selection may no longer be accessible (deleted, access removed, other user)
+          const selectedId = this.fundraiserService.getSelectedFundraiser()?.id;
+          if (!fundraisers.some(f => f.id === selectedId)) {
+            this.fundraiserService.setSelectedFundraiser(fundraisers[0] ?? null);
           }
+          this.watchSelectedFundraiser();
         },
         error: (error) => {
+          this.loading = false;
           console.error('Error loading fundraisers:', error);
           this.notificationService.showError('Failed to load fundraisers');
+        }
+      })
+    );
+  }
+
+  private watchSelectedFundraiser(): void {
+    this.subscriptions.add(
+      this.fundraiserService.selectedFundraiser$.subscribe(fundraiser => {
+        if (fundraiser) {
+          this.fundraiser = fundraiser;
+          this.fundraiserId = fundraiser.id;
+          this.loadFundraiser();
         }
       })
     );
@@ -196,7 +202,7 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
           description: this.fundraiserData.description,
           poster_file: this.selectedPosterFile || undefined,
           poster_url: this.selectedPosterFile ? undefined : this.fundraiserData.poster_url,
-          status: status
+          status: this.isOwner ? status : undefined // only the owner can change the status
         });
 
     this.subscriptions.add(
@@ -451,8 +457,17 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
     return (this.fundraiser?.donationCount || 0) > 0;
   }
 
+  get isOwner(): boolean {
+    return this.isNewFundraiser || this.fundraiser?.user_role === 'owner';
+  }
+
+  /** Managers can edit the content. Closed fundraisers have no save action, only the owner's Reopen. */
+  get canEdit(): boolean {
+    return this.isOwner || (this.fundraiser?.user_role === 'manager' && !this.isFundraiserClosed());
+  }
+
   get isViewMode(): boolean {
-    return !this.isNewFundraiser && !this.isFundraiserDraft();
+    return !this.isNewFundraiser && (!this.isFundraiserDraft() || !this.canEdit);
   }
 
   startEditingField(field: string): void {
@@ -551,6 +566,8 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
 
   getPublicFundraiserUrl(): string {
     if (!this.fundraiser?.id) return '';
+    // The donation page only opens on the owning brand's domain, which may not be this one
+    if (!this.isOwner) return this.fundraiser.public_url || '';
     return `${window.location.origin}/public/fundraiser/${this.fundraiser.id}`;
   }
 

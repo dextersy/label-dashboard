@@ -72,8 +72,8 @@ export class WorkspaceService {
         workspaces.push('campaigns');
       }
       workspaces.push('labels');
-    } else if (this.authService.hasEventAccess()) {
-      // Non-admin users with event access get the campaigns workspace (events only)
+    } else if (this.authService.hasCampaignsAccess()) {
+      // Non-admin collaborators get the campaigns workspace (limited to the sections shared with them)
       workspaces.push('campaigns');
     }
 
@@ -88,13 +88,70 @@ export class WorkspaceService {
     switch (workspace) {
       case 'music': return '/dashboard';
       case 'merch': return '/merch/products';
-      case 'campaigns': return this.authService.isAdmin() ? '/campaigns/dashboard' : '/campaigns/events/tickets';
+      case 'campaigns': 
+        if (this.authService.isAdmin()) return '/campaigns/dashboard';
+        // Collaborators land on the first section that was shared with them
+        if (!this.authService.hasEventAccess()) {
+          if (this.authService.hasPressCampaignAccess()) return '/campaigns/press';
+          if (this.authService.hasFundraiserAccess()) return '/campaigns/fundraisers/details';
+        }
+        return '/campaigns/events/tickets';
       case 'labels': {
         const settings = this.brandService.getCurrentBrandSettings();
         return settings?.feature_music_workspace !== false ? '/labels/dashboard' : '/labels/earnings';
       }
       case 'admin': return '/admin/users';
       default: return '/dashboard';
+    }
+  }
+
+  /** Page to open after signing in (shared by password and Google login). May reset the stored workspace. */
+  resolveDefaultPage(isAdmin: boolean = false): string {
+    // Non-admin users with event, press campaign or fundraiser access are allowed in the campaigns workspace
+    const hasCampaignsAccess = this.authService.hasCampaignsAccess();
+
+    // If the stored workspace requires admin access but the user isn't admin (and has no campaigns access), reset to music
+    const strictlyAdminWorkspaces: WorkspaceType[] = ['labels', 'admin'];
+    const campaignsRequiresAdmin = !hasCampaignsAccess;
+    const blockedFromCampaigns = !isAdmin && campaignsRequiresAdmin && this.currentWorkspace === 'campaigns';
+    if (!isAdmin && (strictlyAdminWorkspaces.includes(this.currentWorkspace) || blockedFromCampaigns)) {
+      this.setWorkspace('music');
+    }
+
+    // If collaborator-only user (no music workspace needed), default them to campaigns
+    if (!isAdmin && hasCampaignsAccess) {
+      const settings = this.brandService.getCurrentBrandSettings();
+      if (settings?.feature_music_workspace === false || this.currentWorkspace === 'campaigns') {
+        return this.getWorkspaceLandingUrl('campaigns');
+      }
+    }
+
+    const settings = this.brandService.getCurrentBrandSettings();
+
+    // For non-admin users, check if the music workspace is enabled
+    if (!isAdmin && settings?.feature_music_workspace === false) {
+      return '/domain-not-found';
+    }
+
+    // If the current workspace is music but music is disabled, switch to the first available workspace
+    if (this.currentWorkspace === 'music' && settings?.feature_music_workspace === false) {
+      const availableWorkspaces = this.getAvailableWorkspaces(isAdmin);
+      if (availableWorkspaces.length > 0) {
+        this.setWorkspace(availableWorkspaces[0]);
+      }
+    }
+
+    switch (this.currentWorkspace) {
+      case 'music':
+        return '/dashboard';
+      case 'campaigns':
+        return '/campaigns/dashboard';
+      case 'labels':
+        return '/labels/dashboard';
+      case 'admin':
+        return '/admin/users';
+      default:
+        return '/dashboard';
     }
   }
 
@@ -111,8 +168,8 @@ export class WorkspaceService {
       return stored as WorkspaceType;
     }
 
-    // Default to campaigns for event-only collaborators (no stored preference yet)
-    if (this.authService.hasEventAccess() && !this.authService.isAdmin()) {
+    // Default to campaigns for campaign collaborators (no stored preference yet)
+    if (this.authService.hasCampaignsAccess() && !this.authService.isAdmin()) {
       return 'campaigns';
     }
 

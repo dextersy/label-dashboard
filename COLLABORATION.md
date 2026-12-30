@@ -25,7 +25,15 @@ Brand collab migrations: clean up ENUMs in `down()` with `DROP TYPE IF EXISTS`.
 
 ## Key Gotchas
 
-**`revokeCollaborator` cross-entity cleanup**: For placeholder users (no password), check all three access tables (`EventAccess`, `PressCampaignAccess`, `FundraiserAccess`) before deleting. Only delete if zero remaining records across all entity types. Deleting without checking breaks access for other entities the user was invited to.
+**`revokeCollaborator` cross-entity cleanup**: Always use `removePlaceholderUser()` (`utils/collaboratorUtils.ts`). It only deletes users that were purely invite placeholders: no password, Google sign-in, admin role or other access. A new entity type's access table must be added to its check.
+
+**Invite hashes are credentials**: `/accept` swaps a hash for a login token. Never return `invite_hash` from list endpoints.
+
+**`setupInviteProfile` is public**: reject it when `hasPassword(user)`, or an invite link can reset a real account's password.
+
+**Invite email**: match users with `findBrandUserByEmail()` (case-insensitive). `sendBrandedEmail` returns `false` on failure instead of throwing; pass it on as `email_sent`.
+
+**Ticketing sub-brands** are intentionally excluded from press campaign and fundraiser invites (search and invite endpoint). ticketing-app has no page for either.
 
 **`setupInviteProfile` stale JWT**: Call `await user.reload()` after `user.update(...)` before signing JWT — Sequelize `update` doesn't refresh the in-memory instance.
 
@@ -39,7 +47,7 @@ Both registered in `app.routes.ts` with no auth guard.
    - On `accepted`: store token + navigate to entity list page
 
 2. **`[entity]-brand-collab-invite`** — brand collab landing
-   - Requires login; redirects to `/login?redirect=...` if not authenticated
+   - Requires login; redirects to `/login?url=...` if not authenticated
    - GET `/api/[entity]-brand-collab/invite-info` → POST `/api/[entity]-brand-collab/accept`
    - Redirect after success: entity list page (never a parameterless detail route)
 
@@ -58,7 +66,32 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 - Always add error handlers to `removeCollaborator` and `removeBrandCollaborator` HTTP calls
 - Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — accept generic `event_title` parameter that works for all entity types
 
+## AI Chat
+
+The chat (`src_new/ai-chat-service`) must know who can open the pages. For a new entity type, add its mark to `PAGE_LINE`, `UserContext` and `accessOf()` (`src/system-prompt.ts`), fill it from `/auth/me` in `src/index.ts`, and mark the pages in `chat-workspace/CLAUDE.md`. List endpoints also return shared items, so their lookups should add `...shared(item)`.
+
 ## Invite Hash URL Pattern
 
 - User invite: `/[entity]-invite?hash=...`
 - Brand collab invite: `/[entity]-brand-collab-invite?hash=...`
+
+## Press Campaigns: What Collaborators Can See
+
+Access to a campaign does **not** grant access to its linked release, event or artist.
+
+- **Rule**: linked data shown to a collaborator = what the public press kit (`GET /press-campaigns/public/:slug`) exposes. `toPublicCampaign()` in `pressCampaignController.ts` builds both payloads. Anything not public is hidden; do not add new public endpoints for this.
+- **Drafts** have no public press kit, so all linked data (including IDs, and the AI writeup prompt) is withheld. Collaborators still see the campaign's own title, writeup, photos and links.
+- **Owner-only**: status, linked items, delete, WordPress, collaborator management. Status must stay owner-only: publishing a draft would expose the withheld data on the public page.
+- **Managers** can edit title, writeup, photos, links and use AI drafting. **Viewers** are read-only.
+- Every `/:id` route goes through `requirePressCampaignRole(minRole)` (`utils/pressCampaignAccess.ts`). Handlers use `req.campaignBrandId` (owning brand), never `req.user.brand_id`, for lookups, storage limits and S3 keys.
+- Non-admin users reach `/campaigns/press` via `press_campaign_access` on `/auth/me`; `campaignsAccessGuard`, sidebar, login redirect and `WorkspaceService` all read it.
+- A collaborator's writeup is sanitized on save (`sanitizeRichText`), because it is posted to the owner's WordPress site.
+
+## Fundraisers: What Collaborators Can See
+
+Same structure as press campaigns: `requireFundraiserRole(minRole)` (`utils/fundraiserAccess.ts`) guards every `/:id` route, handlers use `req.fundraiserBrandId`, and non-admins get in through `fundraiser_access` on `/auth/me`.
+
+- **Viewers** see the fundraiser, totals and donations. **Managers** can also edit title, description and poster. **Owner-only**: status, creating, collaborator management.
+- **Donor privacy**: collaborators see the same donor details as the owner's admins, except for anonymous donors, whose name, contact details and payment references are removed by the API (`toCollaboratorDonation`). Searching and sorting must not reveal them either.
+- `/fundraisers/donations` without a `fundraiser_id` covers the caller's own brand only (admins). Shared fundraisers must be requested by ID.
+- The public donation page only works on the owning brand's domain. Collaborators must use `public_url` from the API, not `window.location.origin`.

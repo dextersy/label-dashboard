@@ -14,6 +14,8 @@ export interface User {
   brand_id: number;
   onboarding_completed: boolean;
   event_access?: Array<{ event_id: number; role: 'viewer' | 'manager' }>;
+  press_campaign_access?: Array<{ campaign_id: number; role: 'viewer' | 'manager' }>;
+  fundraiser_access?: Array<{ fundraiser_id: number; role: 'viewer' | 'manager' }>;
 }
 
 export interface LoginResponse {
@@ -187,6 +189,19 @@ export class AuthService {
   hasEventAccess(): boolean {
     const user = this.currentUserValue;
     return !!(user?.event_access?.length);
+  }
+
+  hasPressCampaignAccess(): boolean {
+    return !!(this.currentUserValue?.press_campaign_access?.length);
+  }
+
+  hasFundraiserAccess(): boolean {
+    return !!(this.currentUserValue?.fundraiser_access?.length);
+  }
+
+  /** Non-admins who were invited to at least one item in the campaigns workspace */
+  hasCampaignsAccess(): boolean {
+    return this.hasEventAccess() || this.hasPressCampaignAccess() || this.hasFundraiserAccess();
   }
 
   getEventRole(eventId: number): 'viewer' | 'manager' | null {
