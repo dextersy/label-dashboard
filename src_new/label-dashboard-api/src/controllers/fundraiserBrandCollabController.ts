@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { FundraiserBrandCollaboration, Fundraiser, Brand, User } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotificationsForUsers } from '../utils/notificationService';
-import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { findBrandFrontendUrl } from '../utils/brandUtils';
 
 // The ticketing organizer app has no invite page or section for this feature, so its brands can't be invited
 const isTicketingBrand = (brand: any): boolean => {
@@ -65,6 +65,11 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
       return res.status(400).json({ error: 'This brand cannot be invited as a collaborator here' });
     }
 
+    const frontendUrl = await findBrandFrontendUrl(brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "This brand doesn't have a domain yet, so it can't be invited." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
 
     const [, created] = await FundraiserBrandCollaboration.findOrCreate({
@@ -86,7 +91,6 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
     });
 
     if (adminUsers.length > 0) {
-      const frontendUrl = await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/fundraiser-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
@@ -239,6 +243,9 @@ export const searchBrands = async (req: AuthRequest, res: Response) => {
       return res.json({ brands: [] });
     }
 
+    const fundraiser = await Fundraiser.findOne({ where: { id: fundraiserId, brand_id: req.user.brand_id }, attributes: ['id'] });
+    if (!fundraiser) return res.status(404).json({ error: 'Fundraiser not found' });
+
     const existingCollabs = await FundraiserBrandCollaboration.findAll({
       where: { fundraiser_id: fundraiserId },
       attributes: ['brand_id'],
@@ -284,6 +291,11 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     if (!collab) return res.status(404).json({ error: 'Brand collaborator not found' });
     if (collab.status === 'Accepted') return res.status(400).json({ error: 'Invite already accepted' });
 
+    const frontendUrl = await findBrandFrontendUrl(brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "This brand doesn't have a domain yet, so it can't be invited." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
     await collab.update({ invite_hash: inviteHash, status: 'Pending' });
 
@@ -297,7 +309,6 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     });
 
     if (adminUsers.length > 0) {
-      const frontendUrl = await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/fundraiser-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
