@@ -10,6 +10,7 @@ import { ConfirmationService } from '../../../services/confirmation.service';
 import { InPageNavComponent, InPageNavTab } from '../../../components/shared/in-page-nav/in-page-nav.component';
 import { FloatingActionBarComponent } from '../../../components/shared/floating-action-bar/floating-action-bar.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
+import { FeatureTogglesModalComponent } from '../../admin/components/feature-toggles-modal/feature-toggles-modal.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 
 @Component({
@@ -20,6 +21,7 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
     InPageNavComponent,
     FloatingActionBarComponent,
     BreadcrumbComponent,
+    FeatureTogglesModalComponent,
     IconComponent
   ],
   templateUrl: './label-setup.component.html',
@@ -37,6 +39,8 @@ export class LabelSetupComponent implements OnInit, OnDestroy, HasUnsavedChanges
   domains: Domain[] = [];
   newDomainName: string = '';
   showPaymongoWalletId: boolean = false;
+  canToggleFeatures = false;
+  showFeatureTogglesModal = false;
   domainVerificationState: DomainVerificationState = { inProgress: false, pendingDomain: '', pollCount: 0, maxPollCount: 60 };
   sublabelCreationState: SublabelCreationState = { inProgress: false, pendingName: '', pollCount: 0, maxPollCount: 60 };
   activeSection: 'brand-settings' | 'domains' = 'brand-settings';
@@ -107,11 +111,18 @@ export class LabelSetupComponent implements OnInit, OnDestroy, HasUnsavedChanges
     this.subscriptions.forEach(sub => sub.unsubscribe());
   }
 
+  onFeatureTogglesSaved(): void {
+    this.showFeatureTogglesModal = false;
+    // Updates the menus
+    this.brandService.refreshBrandSettings().subscribe({ error: () => {} });
+  }
+
   private loadBrandSettings(): void {
     this.loading = true;
     this.adminService.getBrandSettings().subscribe({
       next: (settings) => {
         this.brandSettings = settings;
+        this.canToggleFeatures = settings.parent_brand === null;
         this.editingSettings = { ...settings };
         this.savedSettings = { ...settings };
         this.customFields = settings.artist_custom_fields ? [...settings.artist_custom_fields] : [];

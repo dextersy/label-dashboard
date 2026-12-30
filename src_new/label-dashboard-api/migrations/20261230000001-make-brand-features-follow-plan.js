@@ -23,7 +23,7 @@ module.exports = {
         await run(`ALTER TABLE brand ALTER COLUMN ${column} DROP NOT NULL, ALTER COLUMN ${column} DROP DEFAULT`);
 
         // A value equal to the old default was most likely never chosen, so follow the plan. Kept as they are:
-        // - labels without a parent, because no other label could turn a feature back on for them
+        // - labels without a parent, because they choose their own features
         // - labels without a plan
         // Sublabels are off by default, so that feature is only kept for labels that have active ones.
         await run(`

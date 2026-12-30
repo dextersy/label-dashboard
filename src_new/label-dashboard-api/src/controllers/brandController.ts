@@ -675,8 +675,9 @@ export const updateFeatureToggles = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Brand not found' });
     }
 
-    // Otherwise a label could give itself features that its plan doesn't include
-    if (user.brand_id === brand.id && !isSuperAdmin(user)) {
+    // Otherwise a sublabel could give itself features that its plan doesn't include.
+    // Labels without a parent choose their own, since nobody else can.
+    if (user.brand_id === brand.id && brand.parent_brand && !isSuperAdmin(user)) {
       return res.status(403).json({ error: 'Only your parent label can change your features' });
     }
 
