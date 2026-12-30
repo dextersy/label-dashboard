@@ -1,7 +1,6 @@
-<div class="ipn-stick-sentinel" #stickSentinel aria-hidden="true"></div>
 <div class="ipn-layout" [class.ipn-stack]="stackLayout">
 
-  <div class="ipn-sidebar-wrap" [class.ipn-sidebar-wrap--stuck]="isStuck()" [class.ipn-sidebar-wrap--fade-right]="showRightFade" [class.ipn-sidebar-wrap--fade-left]="showLeftFade">
+  <div class="ipn-sidebar-wrap" [class.ipn-sidebar-wrap--fade-right]="showRightFade" [class.ipn-sidebar-wrap--fade-left]="showLeftFade">
     <span class="ipn-scroll-hint ipn-scroll-hint--left" *ngIf="showLeftFade">‹</span>
     <span class="ipn-scroll-hint ipn-scroll-hint--right" *ngIf="showRightFade">›</span>
   <nav class="ipn-sidebar" #sidebarEl (scroll)="onSidebarScroll()">
