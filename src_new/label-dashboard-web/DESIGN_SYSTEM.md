@@ -45,6 +45,8 @@ Full screen covers the navbar, so its top bar shows the label's logo (or its nam
 
 Pages that stand on their own, outside the dashboard (unknown domain, no workspace, invitation errors), show a large `<app-sketch name="lock">` above a `.page-title`. It is drawn in the label color, or gray when the label is unknown. Add new drawings to `sketch.component.ts`: loose lines that overlap at the ends, hatching and a light tint. Never use emoji as pictures.
 
+The maintenance page shown during a deploy (`maintenance.html` in the root of the repo) copies this look, because it can't load anything from the app. It reads the label's name and color from `brand_settings` in `localStorage`. Change both together.
+
 ### Onboarding drawings
 
 The drawings in the onboarding tours (`onboarding.component`) follow the same style: sketched lines in the label color with light tints, on a dotted strip above the title. Use the `line`, `tint`, `solid`, `paper` and `thin` classes instead of your own colors, and `filter="url(#onboardingSketch)"` for the hand-drawn look. Everything must also look finished without animations (`prefers-reduced-motion`).
