@@ -27,7 +27,7 @@ Brand collab migrations: clean up ENUMs in `down()` with `DROP TYPE IF EXISTS`.
 
 **`revokeCollaborator` cross-entity cleanup**: Always use `removePlaceholderUser()` (`utils/collaboratorUtils.ts`). It only deletes users that were purely invite placeholders: no password, Google sign-in, admin role or other access. A new entity type's access table must be added to its check.
 
-**Invite hashes are credentials**: `/accept` swaps a hash for a login token. Never return `invite_hash` from list endpoints.
+**Invite hashes are credentials**: `/accept` swaps a hash for a login token. Never return `invite_hash` from list endpoints. The email log is readable by admins too: `removeLinkTokens()` (`emailService.ts`) strips links with `hash=`, `token=`, `code=` or `link=`, so don't use another parameter name.
 
 **`setupInviteProfile` is public**: reject it when `hasPassword(user)`, or an invite link can reset a real account's password.
 
