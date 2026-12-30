@@ -55,7 +55,7 @@ module.exports = {
         'sidebar-collapsed-width': '86px',
         'mobile-nav-height': '72px',
         'card-pad': '20px',
-        'card-pad-mobile': '10px',
+        'card-pad-mobile': '16px',
         'grid-gap': '12px',
         'grid-gap-mobile': '8px',
       },

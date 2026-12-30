@@ -32,6 +32,11 @@
   }
 }
 
+/* Without a header above it. :where() lets tw-p-* and tw-pt-* on the body win. */
+:where(.card > .card-body:first-child) {
+  @apply tw-pt-card-pad;
+}
+
 @media (max-width: 768px) {
   .card {
     @apply tw-mb-6 tw-rounded-card-mobile;

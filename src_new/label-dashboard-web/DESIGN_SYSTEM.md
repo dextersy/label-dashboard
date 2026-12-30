@@ -17,7 +17,7 @@ It is set on `.main-panel`, so it only applies to pages inside the dashboard. As
 - **Anything with a border needs a solid background**, or the dots show through it. This includes dashed "Add" buttons, upload areas and empty states. Use `#ffffff`, not `transparent` or a see-through color.
 - To gray out a card, fade its content (`> * { opacity: 0.5 }`), not the card.
 - For a sticky bar that should blend in with the page, use `background: var(--page-bg)`, not white.
-- Sections that only become cards from a certain width (`sm:tw-bg-white`, `sm:`/`md:`/`lg:tw-shadow-card`) have no padding below it. `styles.scss` gives them a white background there that extends 6px past their edges.
+- Sections that only become cards from a certain width (`sm:tw-bg-white`, `sm:`/`md:`/`lg:tw-shadow-card`) are cards below it too: `styles.scss` gives them the card look and 16px of padding. Give their content only `sm:` padding, or it is padded twice. For content that must reach the edges, such as a cover photo, add `tw-p-0` to the section.
 
 ### Icon tile
 
@@ -169,7 +169,7 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 | Class | Value | Use |
 |-------|-------|-----|
 | `tw-px-card-pad` / `tw-py-card-pad` | `20px` | Card body padding |
-| `tw-px-card-pad-mobile` | `10px` | Card body padding on mobile |
+| `tw-px-card-pad-mobile` | `16px` | Card body padding on mobile |
 | `tw-gap-grid-gap` | `12px` | Grid column gap |
 | `tw-gap-grid-gap-mobile` | `8px` | Grid column gap on mobile |
 | `tw-h-navbar-height` | `50px` | Navbar height offset |

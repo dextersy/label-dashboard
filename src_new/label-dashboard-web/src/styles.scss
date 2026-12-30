@@ -808,24 +808,32 @@ app-root {
   }
 }
 
-/* Many sections are only cards from a certain width and have no padding below it. Without a background the
-   dots would be behind their text, so extend a white one past their edges, which doesn't move anything. */
+/* Many sections are only cards from a certain width and have no padding below it. Make them cards there too.
+   :where() lets a section's own tw-p-* classes win. */
 @mixin white-panel {
   background-color: #ffffff;
-  border-radius: 8px;
-  box-shadow: 0 0 0 6px #ffffff, 0 0 0 7px var(--card-border-color);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
 }
+
+@mixin panel-padding { padding: 16px; }
 
 @media (max-width: 575.98px) {
   .main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]) { @include white-panel; }
+  :where(.main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"])) { @include panel-padding; }
+
+  /* Narrower page margins, so that the padding of the cards doesn't make their content too narrow */
+  .main-panel .content:has(.artist-page, .financial-page, .admin-page, .billing-page) { padding-inline: 4px; } /* these add 10px */
 }
 
 @media (max-width: 767.98px) {
   .main-panel [class~="md:tw-shadow-card"] { @include white-panel; }
+  :where(.main-panel [class~="md:tw-shadow-card"]) { @include panel-padding; }
 }
 
 @media (max-width: 991.98px) {
   .main-panel [class~="lg:tw-shadow-card"] { @include white-panel; }
+  :where(.main-panel [class~="lg:tw-shadow-card"]) { @include panel-padding; }
 }
 
 /* Modern Heading Styles */
@@ -1585,6 +1593,7 @@ div .table tbody {
   box-shadow: none !important;
   border-radius: 0 !important;
   margin-bottom: 0 !important;
+  padding: 0 !important;
 }
 /* Tailwind responsive padding classes that narrow the table */
 .rf-expenses-modal-body app-paginated-table [class*="tw-px-card-pad"] {
