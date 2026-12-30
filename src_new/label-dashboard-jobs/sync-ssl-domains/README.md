@@ -164,7 +164,7 @@ These must be configured on the backend API server (not in Lambda):
 | `FRONTEND_IP` | IP address of the frontend server | ✅ | - |
 | `SSH_USER` | SSH username for frontend server | ❌ | `bitnami` |
 | `SSH_KEY_PATH` | Path to SSH private key on API server | ✅ | - |
-| `SSL_WRAPPER_PATH` | Path to SSL wrapper script on frontend | ❌ | `/tmp/ssl-renew-wrapper.sh` |
+| `SSL_WRAPPER_PATH` | Path to SSL wrapper script on frontend | ❌ | `/home/bitnami/ssl-renew-wrapper.sh` |
 | `REMOVE_SSL_SCRIPT_PATH` | Path to remove domain script on frontend | ❌ | `/home/bitnami/remove-ssl-domain.sh` |
 
 ### Email Notification Variables

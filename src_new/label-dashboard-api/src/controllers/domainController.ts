@@ -238,7 +238,7 @@ export const getSSLCertDomains = async (req: Request, res: Response) => {
   try {
     console.log('[API] Reading SSL certificate domains from frontend server...');
 
-    const sslWrapperPath = process.env.SSL_WRAPPER_PATH || '/tmp/ssl-renew-wrapper.sh';
+    const sslWrapperPath = process.env.SSL_WRAPPER_PATH || '/home/bitnami/ssl-renew-wrapper.sh';
 
     const result = await executeSSHCommand(
       `cat ${sslWrapperPath} | grep -oP '(?<=--domains=)[^\\s]+' || echo ""`

@@ -248,6 +248,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Deploy — Selecting Projects
 - `deploy.yml` runs the root `deploy.sh` only when every project is ticked (the AI chat service may be left out). Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
 - Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+- The certificate's domain list is only in `/home/bitnami/ssl-renew-wrapper.sh` on the frontend server, which cron runs as root. Never move it to `/tmp`: a restart wiped it there, and the `sync-ssl-domains` job then marked every domain `Unverified`. The path is written in both `*-ssl-domain.sh` scripts and the API (`SSL_WRAPPER_PATH`); change them together.
 
 ### AI Chat Service — Press Releases
 - Press release drafts go API → `generateAiText()` (`utils/aiService.ts`) → `POST /generate` on `ai-chat-service`, which runs the Claude CLI. Song summaries and pitch recommendations still use Groq.
