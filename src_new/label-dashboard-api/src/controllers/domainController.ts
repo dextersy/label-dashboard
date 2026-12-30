@@ -15,32 +15,18 @@ import path from 'path';
  */
 
 /**
- * Resolve domain to IP addresses
+ * Check a domain's DNS. 'unknown' means the lookup itself failed (timeout, DNS server
+ * error), which says nothing about where the domain points.
  */
-async function resolveDomainToIPs(domain: string): Promise<string[]> {
+async function checkDomainDNS(domain: string, frontendIP: string): Promise<'ok' | 'wrong' | 'unknown'> {
   try {
-    // Try to resolve A records (IPv4)
     const addresses = await dns.resolve4(domain);
-    return addresses;
+    return addresses.includes(frontendIP) ? 'ok' : 'wrong';
   } catch (error: any) {
-    // If domain doesn't resolve, return empty array
     console.log(`[DNS] Failed to resolve ${domain}: ${error.message}`);
-    return [];
+    // These two mean that the domain has no A record
+    return error.code === 'ENOTFOUND' || error.code === 'ENODATA' ? 'wrong' : 'unknown';
   }
-}
-
-/**
- * Check if domain points to frontend server
- */
-async function domainPointsToFrontend(domain: string, frontendIP: string): Promise<boolean> {
-  const resolvedIPs = await resolveDomainToIPs(domain);
-
-  if (resolvedIPs.length === 0) {
-    return false;
-  }
-
-  // Check if any of the resolved IPs match the frontend IP
-  return resolvedIPs.includes(frontendIP);
 }
 
 /**
@@ -49,7 +35,8 @@ async function domainPointsToFrontend(domain: string, frontendIP: string): Promi
  * This endpoint:
  * 1. Fetches ALL domains with status 'Connected' or 'No SSL' across ALL brands
  * 2. Verifies each domain's DNS points to the frontend server
- * 3. Updates domains that don't point to frontend to 'Unverified' status
+ * 3. Updates domains that don't point to frontend to 'Unverified' status (not in a preview),
+ *    unless most of them fail at once: then it answers 409 and changes nothing
  * 4. Returns only domains that point to the frontend server
  * 5. Returns frontend server IP for SSL script operations
  *
@@ -58,7 +45,7 @@ async function domainPointsToFrontend(domain: string, frontendIP: string): Promi
  * - 'No SSL': Domain is verified but doesn't have SSL yet (should be added)
  * - 'Unverified': Domain DNS doesn't point to frontend (automatically set)
  */
-export const getSSLDomains = async (req: Request, res: Response) => {
+const fetchSSLDomains = async (req: Request, res: Response, preview: boolean) => {
   try {
     console.log('[API] Fetching all domains that should have SSL...');
 
@@ -91,37 +78,45 @@ export const getSSLDomains = async (req: Request, res: Response) => {
 
     console.log(`[API] Found ${domains.length} domains in database with SSL-eligible status`);
 
-    // Verify DNS for each domain
+    // Check every domain before changing any of them
     const verifiedDomains: string[] = [];
-    const unverifiedDomains: string[] = [];
+    const domainsToUnverify: Domain[] = [];
 
     for (const domain of domains) {
-      console.log(`[DNS] Checking ${domain.domain_name}...`);
+      const result = await checkDomainDNS(domain.domain_name, frontendIP);
+      console.log(`[DNS] ${domain.domain_name}: ${result}`);
 
-      const pointsToFrontend = await domainPointsToFrontend(domain.domain_name, frontendIP);
-
-      if (pointsToFrontend) {
-        console.log(`[DNS] ✓ ${domain.domain_name} points to frontend`);
-        verifiedDomains.push(domain.domain_name);
+      // A failed lookup leaves the domain as it is
+      if (result === 'wrong') {
+        domainsToUnverify.push(domain);
       } else {
-        console.log(`[DNS] ✗ ${domain.domain_name} does NOT point to frontend`);
-        unverifiedDomains.push(domain.domain_name);
+        verifiedDomains.push(domain.domain_name);
+      }
+    }
+    const unverifiedDomains = domainsToUnverify.map(d => d.domain_name);
 
-        // Update domain status to 'Unverified'
-        try {
-          await Domain.update(
-            { status: 'Unverified' },
-            {
-              where: {
-                domain_name: domain.domain_name,
-                brand_id: domain.brand_id
-              }
+    // Most domains failing at once points to a wrong FRONTEND_IP or a DNS problem
+    if (unverifiedDomains.length >= 2 && unverifiedDomains.length > domains.length / 2) {
+      const error = `${unverifiedDomains.length} of ${domains.length} domains do not point to ${frontendIP}. Nothing was changed. Check FRONTEND_IP and DNS.`;
+      console.error(`[API] ${error}`);
+      auditLogger.logSystemAccess(req, 'ERROR_SSL_DOMAINS', { error });
+      return res.status(409).json({ error, unverified_domains: unverifiedDomains });
+    }
+
+    for (const domain of preview ? [] : domainsToUnverify) {
+      try {
+        await Domain.update(
+          { status: 'Unverified' },
+          {
+            where: {
+              domain_name: domain.domain_name,
+              brand_id: domain.brand_id
             }
-          );
-          console.log(`[DB] Updated ${domain.domain_name} status to 'Unverified'`);
-        } catch (updateError: any) {
-          console.error(`[DB] Failed to update ${domain.domain_name}:`, updateError.message);
-        }
+          }
+        );
+        console.log(`[DB] Updated ${domain.domain_name} status to 'Unverified'`);
+      } catch (updateError: any) {
+        console.error(`[DB] Failed to update ${domain.domain_name}:`, updateError.message);
       }
     }
 
@@ -153,6 +148,11 @@ export const getSSLDomains = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 };
+
+export const getSSLDomains = (req: Request, res: Response) => fetchSSLDomains(req, res, false);
+
+/** Same as getSSLDomains, but changes nothing. Used by the job's dry run. */
+export const previewSSLDomains = (req: Request, res: Response) => fetchSSLDomains(req, res, true);
 
 /**
  * Execute SSH command on frontend server
@@ -238,16 +238,18 @@ export const getSSLCertDomains = async (req: Request, res: Response) => {
   try {
     console.log('[API] Reading SSL certificate domains from frontend server...');
 
-    const sslWrapperPath = process.env.SSL_WRAPPER_PATH || '/tmp/ssl-renew-wrapper.sh';
+    const sslWrapperPath = process.env.SSL_WRAPPER_PATH || '/home/bitnami/ssl-renew-wrapper.sh';
 
     const result = await executeSSHCommand(
-      `cat ${sslWrapperPath} | grep -oP '(?<=--domains=)[^\\s]+' || echo ""`
+      // Fails if the file is missing or lists no domains. An empty answer would look
+      // like "no domains have SSL" and get all of them marked Unverified.
+      `grep -oP '(?<=--domains=)[^\\s]+' ${sslWrapperPath}`
     );
 
     if (!result.success) {
       console.error('[API] Failed to read SSL wrapper script:', result.error);
       return res.status(500).json({
-        error: 'Failed to read SSL certificate domains',
+        error: `No domains could be read from ${sslWrapperPath} on the frontend server`,
         details: result.error
       });
     }
