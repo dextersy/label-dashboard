@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
 import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
+import { BrandService } from '../../services/brand.service';
 import { IconComponent } from '../shared/icon/icon.component';
 import { VinylSpinnerComponent } from '../shared/vinyl-spinner/vinyl-spinner.component';
 import { renderChatMarkdown } from '../../utils/chat-markdown';
@@ -47,6 +48,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   constructor(
     public chatService: AiChatService,
+    public brandService: BrandService,
     private router: Router,
     private onboardingService: OnboardingService,
     private authService: AuthService

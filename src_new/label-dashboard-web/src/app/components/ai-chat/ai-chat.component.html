@@ -28,11 +28,17 @@
 <div class="ai-chat-fullscreen" *ngIf="isFullscreen">
   <div class="ai-chat-fs-records" [class.ai-chat-fs-records--aside]="chatService.noticeAccepted && (messages.length > 0 || isStreaming)" aria-hidden="true"></div>
 
-  <!-- Top bar: branding left, actions right -->
+  <!-- Top bar: label and title left, actions right. Looks like the navbar it covers, so that people can see which label they are in. -->
   <div class="ai-chat-fs-topbar">
     <div class="ai-chat-fs-topbar__brand">
-      <app-icon name="magic-wand" iconOnly />
-      <span>Ask Spindly</span>
+      <div *ngIf="brandService.brandSettings$ | async as brand" class="ai-chat-fs-topbar__label">
+        <img *ngIf="brand.logo_url; else labelName" [src]="brand.logo_url" [alt]="brand.name">
+        <ng-template #labelName><span>{{ brand.name }}</span></ng-template>
+      </div>
+      <div class="ai-chat-fs-topbar__title">
+        <app-icon name="magic-wand" iconOnly />
+        <span>Ask Spindly</span>
+      </div>
     </div>
     <div class="ai-chat-fs-topbar__actions">
       <button *ngIf="chatService.noticeAccepted" (click)="resetChat()" title="New conversation" class="ai-chat-fs-topbar__btn">
