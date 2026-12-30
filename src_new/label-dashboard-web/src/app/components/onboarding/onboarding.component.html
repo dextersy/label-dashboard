@@ -119,7 +119,7 @@
       <div class="button-row">
         <button
           *ngIf="canGoPrevious; else backSpacer"
-          class="btn-secondary"
+          class="btn-secondary btn-sm tw-gap-1.5"
           (click)="onPrevious()">
           <app-icon name="arrow-left" /> Back
         </button>
@@ -128,7 +128,7 @@
         <span class="step-number">{{ wizardStepIndex + 1 }} of {{ wizardTotalSteps }}</span>
 
         <button
-          class="btn-primary"
+          class="btn-primary btn-sm tw-gap-1.5"
           (click)="onNext()">
           {{ isLastStep ? 'Get Started' : 'Next' }}
           <app-icon name="arrow-right" iconOnly *ngIf="!isLastStep" />

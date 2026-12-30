@@ -66,7 +66,7 @@
             <label class="tw-label">Sale opens</label>
             <div class="input-group">
               <input type="datetime-local" class="tw-input" [(ngModel)]="ticketType.start_date">
-              <button type="button" class="btn-secondary btn-sm" [disabled]="!ticketType.start_date" (click)="clearEditTicketStartDate(ticketType)" title="Clear">
+              <button type="button" class="btn-icon btn-sm" [disabled]="!ticketType.start_date" (click)="clearEditTicketStartDate(ticketType)" title="Clear">
                 <app-icon name="x" iconOnly />
               </button>
             </div>
@@ -75,7 +75,7 @@
             <label class="tw-label">Sale closes</label>
             <div class="input-group">
               <input type="datetime-local" class="tw-input" [(ngModel)]="ticketType.end_date">
-              <button type="button" class="btn-secondary btn-sm" [disabled]="!ticketType.end_date" (click)="clearEditTicketEndDate(ticketType)" title="Clear">
+              <button type="button" class="btn-icon btn-sm" [disabled]="!ticketType.end_date" (click)="clearEditTicketEndDate(ticketType)" title="Clear">
                 <app-icon name="x" iconOnly />
               </button>
             </div>
@@ -168,12 +168,12 @@
       <!-- Actions -->
       <div class="tw-flex tw-items-center tw-justify-center tw-gap-0.5 tw-h-9 tw-border-t tw-border-gray-100 tw-bg-gray-50" *ngIf="isAdmin">
         <ng-container *ngIf="!ticketType.disabled">
-          <button type="button" class="btn-secondary btn-sm"
+          <button type="button" class="btn-icon btn-sm"
                   [disabled]="editingIndex !== null || showNewForm"
                   (click)="startEdit(i)" title="Edit ticket type">
             <app-icon name="edit" iconOnly />
           </button>
-          <button type="button" class="btn-secondary btn-sm"
+          <button type="button" class="btn-icon btn-sm"
                   [disabled]="editingIndex !== null || showNewForm"
                   (click)="toggleTicketTypeDisabled(ticketType, i)"
                   title="Disable ticket type">
@@ -187,7 +187,7 @@
             <app-icon name="trash" iconOnly />
           </button>
         </ng-container>
-        <button *ngIf="ticketType.disabled" type="button" class="btn-secondary btn-sm"
+        <button *ngIf="ticketType.disabled" type="button" class="btn-icon btn-sm"
                 [disabled]="editingIndex !== null || showNewForm"
                 (click)="toggleTicketTypeDisabled(ticketType, i)">
           <app-icon name="eye" iconOnly />
@@ -253,7 +253,7 @@
           <label class="tw-label">Sale opens</label>
           <div class="input-group">
             <input type="datetime-local" class="tw-input" [(ngModel)]="newTicketType.start_date">
-            <button type="button" class="btn-secondary btn-sm" [disabled]="!newTicketType.start_date" (click)="clearNewTicketStartDate()" title="Clear">
+            <button type="button" class="btn-icon btn-sm" [disabled]="!newTicketType.start_date" (click)="clearNewTicketStartDate()" title="Clear">
               <app-icon name="x" iconOnly />
             </button>
           </div>
@@ -262,7 +262,7 @@
           <label class="tw-label">Sale closes</label>
           <div class="input-group">
             <input type="datetime-local" class="tw-input" [(ngModel)]="newTicketType.end_date">
-            <button type="button" class="btn-secondary btn-sm" [disabled]="!newTicketType.end_date" (click)="clearNewTicketEndDate()" title="Clear">
+            <button type="button" class="btn-icon btn-sm" [disabled]="!newTicketType.end_date" (click)="clearNewTicketEndDate()" title="Clear">
               <app-icon name="x" iconOnly />
             </button>
           </div>

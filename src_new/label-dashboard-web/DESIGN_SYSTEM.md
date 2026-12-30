@@ -255,27 +255,42 @@ All defined in `src/styles/components.scss` as Bootstrap overrides.
 
 ### Variants
 
+There are four. Use one of these instead of styling a button with utilities or in a component's SCSS.
+
 | Class | Style | Use |
 |-------|-------|-----|
-| `.btn-primary` | Filled, brand color, shadow | Primary CTA |
-| `.btn-secondary` | White, no border, soft shadow | Secondary / neutral actions |
-| `.btn-danger` | Red border + red text, no fill | Destructive actions |
-| `.btn-ghost` | Transparent, text-only | Tertiary / inline actions |
-| `.btn-icon` | Transparent, no shadow | Icon-only buttons (search, close, etc.) |
+| `.btn-primary` | Filled in the label color, text in `--brand-color-text` | The main action. At most one per form, card header or modal |
+| `.btn-secondary` | White with a gray border | Everything next to the main action: Cancel, Edit, CSV, Copy |
+| `.btn-danger` | Filled red | Confirming something destructive |
+| `.btn-ghost` | Text only | Quiet actions, such as Refresh |
+
+`.btn-icon` is for buttons with only an icon. Add `.btn-danger` for a red one, such as delete in a table row.
+
+Bootstrap's `btn-outline-*`, `btn-light`, `btn-success` and `btn-link` don't exist here: a button with one of those has no style. A plain `.btn` does nothing either and can be left out.
 
 ### Sizes
 | Modifier | Notes |
 |----------|-------|
-| `.btn-sm` | `font-size: 13px`, smaller icon margin. On `.btn-icon`, reduces padding to `4px` for dense contexts (tables, lists) |
-| `.btn-lg` | `padding: 16px 32px`, `font-size: 15px` |
+| none | Forms, the floating action bar and the bottom of modals |
+| `.btn-sm` | Tables, card headers and next to an input. On `.btn-icon`, reduces padding to `4px` |
+| `.btn-xs` | Only next to a field label |
+| `.btn-lg` | Rarely needed |
 
 ### Rules
-- All buttons use `display: inline-flex; align-items: center`
-- Icons inside buttons use `margin-right: 8px` (sm: `6px`)
-- Hover: `translateY(-1px)` + deeper shadow
-- Disabled: `opacity: 0.5`, no transform, `cursor: not-allowed`
-- `.btn-icon` **always** overrides to `background: transparent !important; box-shadow: none !important`
-- If a fixed-square icon button is ever needed, add a `.btn-icon--square` modifier on top of `.btn-icon` rather than a new standalone class
+- **Disabled:** use the `disabled` attribute. The button keeps its color and size, and fades to 50%. Don't add another color for it.
+- Hover: `.btn-primary` and `.btn-danger` fade slightly, the others get a light gray background. No shadows and no movement.
+- Only override the width or layout of a button in a component, never its colors, padding or font.
+
+### Switch
+
+For picking one of a few options, such as a filter, a view or a billing cycle. The selected option is white with its text in the label color. Defined in `src/styles/components.scss`; add `--sm` in card and table headers.
+
+```html
+<div class="sub-tab-toggle sub-tab-toggle--sm" role="group" aria-label="View">
+  <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="view === 'grid'" (click)="view = 'grid'">Grid</button>
+  <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="view === 'list'" (click)="view = 'list'">List</button>
+</div>
+```
 
 ### Kebab Menu
 
@@ -308,16 +323,6 @@ this.dropdownPosition = {
 ```
 
 Close on document click (`@HostListener('document:click')`) and on scroll (`document.addEventListener('scroll', handler, true)`).
-
-### Blob accent (`.btn-primary` only)
-Primary buttons carry two decorative circular blobs via `::before` / `::after` — the same visual language used by primary quick-link cards and the Current Balance section.
-
-| Pseudo | Size | Position | Opacity |
-|--------|------|----------|---------|
-| `::before` | 70 × 70 px | `top: -25px; right: -15px` | `rgba(255,255,255,0.10)` |
-| `::after` | 40 × 40 px | `bottom: -12px; left: 12px` | `rgba(255,255,255,0.07)` |
-
-The button uses `position: relative; overflow: hidden` to clip the blobs. Both pseudo-elements have `pointer-events: none` so they never block clicks.
 
 ---
 

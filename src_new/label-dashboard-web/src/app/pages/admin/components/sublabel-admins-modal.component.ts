@@ -66,7 +66,7 @@ interface SublabelAdminUser {
                   <span *ngIf="!admin.has_pending_invite" class="status-badge status-success">Admin</span>
                   <button *ngIf="admin.has_pending_invite"
                           type="button"
-                          class="btn btn-sm btn-outline-secondary tw-py-0.5"
+                          class="btn btn-sm btn-secondary tw-py-0.5"
                           title="Resend invitation"
                           [disabled]="actionLoading === admin.id"
                           (click)="resendInvite(admin)">
@@ -74,7 +74,7 @@ interface SublabelAdminUser {
                     <app-icon *ngIf="actionLoading !== admin.id" name="envelope" />
                   </button>
                   <button type="button"
-                          class="btn btn-sm btn-outline-danger tw-py-0.5"
+                          class="btn btn-sm btn-icon btn-danger tw-py-0.5"
                           [title]="admin.has_pending_invite ? 'Cancel invitation' : 'Remove admin rights'"
                           [disabled]="actionLoading === admin.id"
                           (click)="removeAdmin(admin)">

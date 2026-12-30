@@ -501,19 +501,6 @@
   transition: width 0.35s ease;
 }
 
-// ── Create event CTA disabled state ──────────────────────────────────────────
-.ef-create-btn--disabled {
-  background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 12%, #e5e7eb) !important;
-  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #d1d5db) !important;
-  cursor: not-allowed !important;
-  box-shadow: none !important;
-}
-
-// ── Save changes button (always visible on published edit) ────────────────────
-.ef-save-btn {
-  // Inherits btn-primary styles; no extra modifier needed
-}
-
 /* Loading State */
 .loading-container {
   display: flex;

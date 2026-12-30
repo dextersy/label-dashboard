@@ -659,7 +659,7 @@
           <pre class="lyrics-text">{{ lyricsModalSong.lyrics }}</pre>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-outline-secondary btn-sm" (click)="copyLyrics()">
+          <button type="button" class="btn-secondary" (click)="copyLyrics()">
             <app-icon [name]="lyricsCopied ? 'check' : 'copy'" class="tw-mr-1" />
             {{ lyricsCopied ? 'Copied!' : 'Copy' }}
           </button>
@@ -750,8 +750,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-secondary btn-sm" (click)="closeAutoscanModal()">Cancel</button>
-          <button type="button" class="btn-primary btn-sm"
+          <button type="button" class="btn-secondary" (click)="closeAutoscanModal()">Cancel</button>
+          <button type="button" class="btn-primary"
                   (click)="applyAutoscanLinks()"
                   [disabled]="!hasAutoscanSelection()">
             <app-icon name="check" class="tw-mr-1" />Apply Selected

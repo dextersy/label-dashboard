@@ -77,7 +77,7 @@ export interface VenueLocationData {
                 <div class="col-md-4 text-end">
                   <button 
                     type="button" 
-                    class="btn btn-outline-primary btn-sm me-2"
+                    class="btn btn-secondary btn-sm me-2"
                     *ngIf="canGetDirections()"
                     (click)="getDirections()">
                     <app-icon name="map-pin" class="tw-mr-1" />

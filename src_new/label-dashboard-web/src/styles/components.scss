@@ -189,7 +189,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     color: var(--brand-color-text, #ffffff);
   }
   &:active:not(:disabled) { opacity: 0.8; }
-  &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; background: #9ca3af; border: none; }
+  &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; }
 
   i { margin-right: 8px; font-size: 14px; }
 }
@@ -218,7 +218,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
          tw-whitespace-nowrap tw-cursor-pointer tw-py-3 tw-px-6 tw-rounded-btn
          tw-no-underline tw-select-none tw-mb-0 tw-text-white tw-align-middle;
   background: #ef4444;
-  border: none;
+  border: 1px solid transparent;
   font-size: 15px;
   line-height: 1.5;
   touch-action: manipulation;
@@ -233,7 +233,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
 .btn-ghost {
   @apply tw-inline-flex tw-items-center tw-justify-center tw-font-medium
-         tw-bg-transparent tw-cursor-pointer tw-rounded-md tw-no-underline tw-select-none;
+         tw-bg-transparent tw-cursor-pointer tw-rounded-btn tw-no-underline tw-select-none;
   padding: 6px 12px;
   font-size: 14px;
   border: 1px solid transparent;
@@ -287,6 +287,74 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 .btn-icon.btn-danger {
   @apply tw-text-danger tw-bg-transparent;
   &:hover:not(:disabled) { color: #dc2626; background: rgba(239, 68, 68, 0.1); }
+}
+
+/* ----------------------------------------------------------------- */
+/* SWITCH — pick one of a few options, such as a filter or a view.    */
+/* Add --sm to the group in card and table headers.                   */
+/* ----------------------------------------------------------------- */
+.sub-tab-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  background: #f1f3f5;
+  border-radius: 10px;
+  padding: 4px;
+  border: 1px solid #e9ecef;
+}
+
+.sub-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 20px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #6c757d;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+  white-space: nowrap;
+
+  i { font-size: 13px; }
+
+  &:hover:not(.sub-tab-btn-active):not(:disabled) {
+    background: rgba(0, 0, 0, 0.05);
+    color: #343a40;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand-color-adjusted, #3b82f6);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &.sub-tab-btn-active {
+    background: #fff;
+    color: var(--brand-color-strong, #3b82f6);
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  }
+}
+
+.sub-tab-toggle--sm {
+  padding: 2px;
+  border-radius: 8px;
+
+  .sub-tab-btn {
+    padding: 3px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    border-radius: 6px;
+  }
 }
 
 /* ----------------------------------------------------------------- */

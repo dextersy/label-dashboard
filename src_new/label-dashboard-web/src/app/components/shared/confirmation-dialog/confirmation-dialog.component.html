@@ -68,15 +68,15 @@
       <!-- Footer -->
       <div class="cd-modal-footer">
         <button type="button"
-                class="cd-btn"
-                [ngClass]="data?.primaryAction === 'cancel' ? getCancelPrimaryClass() : 'cd-btn-cancel'"
+                
+                [ngClass]="data?.primaryAction === 'cancel' ? getCancelPrimaryClass() : 'btn-secondary'"
                 (click)="onCancel()">
           {{ data?.cancelText || 'No' }}
         </button>
         <button #confirmButton
                 type="button"
-                class="cd-btn"
-                [ngClass]="data?.primaryAction === 'cancel' ? 'cd-btn-cancel' : getConfirmClass()"
+                
+                [ngClass]="data?.primaryAction === 'cancel' ? 'btn-secondary' : getConfirmClass()"
                 (click)="onConfirm()">
           {{ data?.confirmText || 'Yes' }}
         </button>

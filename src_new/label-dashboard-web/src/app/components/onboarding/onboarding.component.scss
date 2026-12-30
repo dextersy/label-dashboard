@@ -175,47 +175,6 @@
         display: inline-block;
         min-width: 64px;
       }
-
-      button {
-        font-size: 12px;
-        padding: 6px 12px;
-        border-radius: 6px;
-        font-weight: 500;
-        transition: all 0.2s ease;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        white-space: nowrap;
-
-        i {
-          font-size: 11px;
-        }
-
-        &.btn-primary {
-          background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 85%, #000000);
-          border-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 85%, #000000);
-          color: var(--brand-color-text, #ffffff);
-
-          &:hover {
-            background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 70%, #000000);
-            border-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 70%, #000000);
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 30%, transparent);
-          }
-        }
-
-        &.btn-secondary {
-          border: 1px solid #dee2e6;
-          background: none;
-          color: #6c757d;
-
-          &:hover {
-            background: #f8f9fa;
-            border-color: #dee2e6;
-            color: #495057;
-          }
-        }
-      }
     }
 
     .skip-row {

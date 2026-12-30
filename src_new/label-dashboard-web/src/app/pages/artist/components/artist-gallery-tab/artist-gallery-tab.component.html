@@ -25,20 +25,20 @@
           <app-icon name="move" *ngIf="!savingReorder" />
           {{ reorderMode ? 'Done' : 'Reorder' }}
         </button>
-        <div class="release-filter-group" role="group">
+        <div class="sub-tab-toggle sub-tab-toggle--sm" role="group">
           <button type="button"
-                  class="release-filter-btn"
-                  [class.active]="epkFilter === 'all'"
+                  class="sub-tab-btn"
+                  [class.sub-tab-btn-active]="epkFilter === 'all'"
                   (click)="epkFilter = 'all'">All</button>
           <button type="button"
-                  class="release-filter-btn"
-                  [class.active]="epkFilter === 'visible'"
+                  class="sub-tab-btn"
+                  [class.sub-tab-btn-active]="epkFilter === 'visible'"
                   (click)="epkFilter = 'visible'">
             <app-icon name="globe" /> <span class="tw-hidden sm:tw-inline tw-ml-1">Visible in EPK</span>
           </button>
           <button type="button"
-                  class="release-filter-btn"
-                  [class.active]="epkFilter === 'hidden'"
+                  class="sub-tab-btn"
+                  [class.sub-tab-btn-active]="epkFilter === 'hidden'"
                   (click)="epkFilter = 'hidden'">
             <app-icon name="eye-off" /> <span class="tw-hidden sm:tw-inline tw-ml-1">Hidden from EPK</span>
           </button>
