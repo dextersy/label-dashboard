@@ -19,7 +19,7 @@
   font-weight: 700;
   line-height: 1.15;
   white-space: nowrap;
-  font-family: "Inter", sans-serif;
+  font-family: var(--font-body);
 }
 
 .fab-stat-divider {
@@ -190,7 +190,7 @@
   font-size: 17px;
   font-weight: 700;
   line-height: 1.2;
-  font-family: "Inter", sans-serif;
+  font-family: var(--font-body);
 
   @media (max-width: 575px) {
     font-size: 11px;
