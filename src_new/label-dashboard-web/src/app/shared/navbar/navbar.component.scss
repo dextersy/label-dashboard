@@ -451,6 +451,17 @@
       border: 2px solid rgba(255, 255, 255, 0.3);
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
     }
+
+    .context-avatar--initials {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--brand-color, #667eea);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+    }
   }
 }
 

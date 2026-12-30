@@ -126,9 +126,8 @@ export class OnboardingComponent implements OnInit, OnDestroy {
         setTimeout(() => this.updateHighlightPosition(retryCount + 1, finalizeTransition), 300);
       } else {
         console.warn(`Target element not found after retries: ${this.currentStep.targetElement}`);
-        if (finalizeTransition && this.isTransitioning) {
-          setTimeout(() => { this.isTransitioning = false; }, 50);
-        }
+        // Without a target the tooltip and its close button stay hidden, so don't leave the user behind the backdrop
+        this.onboardingService.closeUnfinished();
       }
       return;
     }
