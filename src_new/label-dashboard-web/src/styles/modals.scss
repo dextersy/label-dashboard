@@ -74,6 +74,12 @@ $mobile-nav-height: 220px;
 .modal-xl { max-width: 1140px; }
 
 /* -------- Close button -------- */
+/* The × is much smaller in DM Sans */
+.btn-close,
+.close {
+  font-family: 'Inter', sans-serif;
+}
+
 .btn-close {
   background: none;
   border: none;
@@ -85,8 +91,6 @@ $mobile-nav-height: 220px;
   line-height: 1;
   transition: color 0.15s ease-in-out, opacity 0.15s ease-in-out;
 
-  /* The × is much smaller in DM Sans */
-  &, span { font-family: 'Inter', sans-serif; }
   &::before { content: "×"; }
 
   &:hover,
