@@ -39,8 +39,8 @@
 
   // ── Sidebar cards ──────────────────────────────────────────────────────
   .sidebar-card {
-    border: 1px solid #eee;
-    border-radius: 12px;
+    border: 1px solid var(--card-border-color, #eee);
+    border-radius: var(--card-radius, 12px);
     padding: 14px 16px;
     background: #ffffff;
 
@@ -190,29 +190,6 @@
     ::ng-deep .ql-editor.ql-blank::before {
       color: #adb5bd !important;
       font-style: italic;
-    }
-  }
-
-  // ── Misc ──────────────────────────────────────────────────────────────
-  .btn-primary {
-    background: linear-gradient(135deg, var(--brand-color, #3b82f6) 0%, color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000) 100%);
-    border: none;
-    border-radius: 0.5rem;
-    padding: 0.75rem 2rem;
-    font-weight: 600;
-    transition: all 0.3s ease;
-    box-shadow: 0 2px 4px color-mix(in srgb, var(--brand-color, #3b82f6) 30%, transparent);
-
-    &:hover:not(:disabled) {
-      box-shadow: 0 4px 8px color-mix(in srgb, var(--brand-color, #3b82f6) 40%, transparent);
-      transform: translateY(-1px);
-    }
-
-    &:disabled {
-      background: #6c757d;
-      box-shadow: none;
-      transform: none;
-      cursor: not-allowed;
     }
   }
 

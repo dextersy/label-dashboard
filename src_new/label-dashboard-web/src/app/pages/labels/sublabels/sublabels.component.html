@@ -330,7 +330,7 @@
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" (click)="closeAssignPlanModal()">Cancel</button>
-        <button *ngIf="assignPlanUnchanged" type="button" class="btn btn-outline-secondary" [disabled]="assignPlanSubmitting"
+        <button *ngIf="assignPlanUnchanged" type="button" class="btn btn-secondary" [disabled]="assignPlanSubmitting"
                 title="Reactivates this plan, clears scheduled changes and stops PayPal billing" (click)="onAssignPlanSubmit(true)">
           Reassign Plan
         </button>

@@ -756,10 +756,6 @@ app-root {
   font-size: 14px;
 }
 
-.btn {
-  font-size: 14px;
-}
-
 .form-control {
   font-size: 14px;
 }
@@ -775,6 +771,61 @@ app-root {
 /* Specific overrides for components that might have larger fonts */
 .navbar-brand {
   font-size: 16px; /* Keep navbar brand slightly larger */
+}
+
+/* =========================================== */
+/* SHARED LOOK — dashboard pages only          */
+/* =========================================== */
+/* See "Shared look" in DESIGN_SYSTEM.md. Set on .main-panel, so that login pages, public pages
+   and modals moved to <body> keep the plain look. */
+.main-panel {
+  --page-bg: #fbfcfd;
+  --btn-secondary-bg: #ffffff; /* transparent elsewhere */
+  --card-radius: 14px;
+  --card-border-color: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 14%, transparent);
+  /* The border is part of the shadow so that it doesn't change the size of the card */
+  --card-shadow: 0 0 0 1px var(--card-border-color),
+                 0 6px 20px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 6%, transparent);
+  --card-shadow-hover: 0 0 0 1px var(--card-border-color),
+                       0 8px 24px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 11%, transparent);
+
+  background:
+    radial-gradient(circle min(800px, 120vw) at 100% 0, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 13%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    var(--page-bg);
+}
+
+/* Dialogs that are not moved to <body> */
+.main-panel :is(.modal, .modal-backdrop, .tw-modal-overlay, .tw-modal-dialog) {
+  --card-radius: initial;
+  --card-shadow: initial;
+  --card-shadow-hover: initial;
+}
+
+@media print {
+  .main-panel {
+    background: none;
+  }
+}
+
+/* Many sections are only cards from a certain width and have no padding below it. Without a background the
+   dots would be behind their text, so extend a white one past their edges, which doesn't move anything. */
+@mixin white-panel {
+  background-color: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 6px #ffffff, 0 0 0 7px var(--card-border-color);
+}
+
+@media (max-width: 575.98px) {
+  .main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]) { @include white-panel; }
+}
+
+@media (max-width: 767.98px) {
+  .main-panel [class~="md:tw-shadow-card"] { @include white-panel; }
+}
+
+@media (max-width: 991.98px) {
+  .main-panel [class~="lg:tw-shadow-card"] { @include white-panel; }
 }
 
 /* Modern Heading Styles */
@@ -824,6 +875,16 @@ h6 {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #6b7280;
+}
+
+/* The title of a page or a modal. Not for card titles, section headings, tables, forms or amounts.
+   Modal headings get it from .modal-title; .dialog-title is for modals that don't use that class. */
+.page-title,
+.dialog-title,
+:is(h4, h5).modal-title {
+  @apply tw-font-display;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 /* Card section headers — spacer between header and body */

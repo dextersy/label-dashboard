@@ -31,18 +31,20 @@ module.exports = {
       },
       fontFamily: {
         sans: ['"Source Sans 3"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        display: ['"Syne"', '"Inter"', '-apple-system', 'sans-serif'], // page and modal titles only, see .page-title in styles.scss
         heading: ['"Plus Jakarta Sans"', '"Inter"', '-apple-system', 'sans-serif'],
       },
       borderRadius: {
-        card: '12px',
-        'card-mobile': '8px',
+        // The variables are set on .main-panel in styles.scss. Login, public pages and modals use the fallbacks.
+        card: 'var(--card-radius, 12px)',
+        'card-mobile': 'var(--card-radius, 8px)',
         input: '8px',
         btn: '8px',
         badge: '12px',
       },
       boxShadow: {
-        card: '0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04)',
-        'card-hover': '0 2px 8px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)',
+        card: 'var(--card-shadow, 0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04))',
+        'card-hover': 'var(--card-shadow-hover, 0 2px 8px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06))',
         dropdown: '0 4px 16px rgba(0,0,0,0.1), 0 2px 4px rgba(0,0,0,0.06)',
         modal: '0 10px 40px rgba(0,0,0,0.3)',
         'focus-ring': '0 0 0 3px rgba(59,130,246,0.1)',

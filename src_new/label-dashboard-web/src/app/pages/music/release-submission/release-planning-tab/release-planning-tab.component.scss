@@ -59,7 +59,7 @@
   font-size: 11px;
   border: 1px dashed var(--border-color, #dee2e6);
   border-radius: 20px;
-  background: transparent;
+  background: #ffffff;
   color: var(--text-muted);
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
@@ -799,7 +799,6 @@
 
     h4 {
       font-size: 16px;
-      font-weight: 600;
     }
   }
 

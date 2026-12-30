@@ -26,7 +26,7 @@
             </a>
           }
           <div>
-            <h3 class="tw-mb-1">{{ product.name }}</h3>
+            <h3 class="page-title tw-mb-1">{{ product.name }}</h3>
             @if (product.sku) {
               <span class="tw-text-muted tw-text-sm tw-font-mono">{{ product.sku }}</span>
             }
@@ -37,13 +37,13 @@
         </div>
         @if (isAdmin && !product.locked) {
           <div class="tw-flex tw-flex-wrap tw-gap-2">
-            <button class="btn btn-sm btn-outline-secondary" routerLink="/merch/sales" [queryParams]="{ add: 'earning', product_id: product.id }">
+            <button class="btn btn-sm btn-secondary" routerLink="/merch/sales" [queryParams]="{ add: 'earning', product_id: product.id }">
               <app-icon name="coins" class="tw-mr-1" /> Add Earning
             </button>
-            <button class="btn btn-sm btn-outline-secondary" routerLink="/merch/sales" [queryParams]="{ add: 'expense', product_id: product.id }">
+            <button class="btn btn-sm btn-secondary" routerLink="/merch/sales" [queryParams]="{ add: 'expense', product_id: product.id }">
               <app-icon name="receipt" class="tw-mr-1" /> Add Expense
             </button>
-            <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
+            <button class="btn btn-sm btn-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
               <app-icon name="pencil" class="tw-mr-1" /> Edit
             </button>
           </div>
@@ -114,7 +114,7 @@
       <div class="tw-flex tw-justify-between tw-items-center tw-mb-4">
         <p class="pd-section-label tw-mb-0">Artist Splits</p>
         @if (isAdmin && !product.locked) {
-          <button class="btn btn-sm btn-outline-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
+          <button class="btn btn-sm btn-secondary" [routerLink]="['/merch/products', product.id, 'edit']">
             <app-icon name="pencil" class="tw-mr-1" /> Edit splits
           </button>
         }

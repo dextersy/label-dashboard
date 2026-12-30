@@ -77,7 +77,7 @@
                   <button class="btn btn-sm btn-danger" (click)="confirmUnsync(true)">Disable &amp; Delete from WooCommerce</button>
                 }
                 <button class="btn btn-sm btn-secondary" (click)="confirmUnsync(false)">Disable Sync Only</button>
-                <button class="btn btn-sm btn-light" (click)="syncEnabled = true; syncToggleStep = 'idle'">Cancel</button>
+                <button class="btn btn-sm btn-secondary" (click)="syncEnabled = true; syncToggleStep = 'idle'">Cancel</button>
               </div>
             </div>
           }
@@ -93,7 +93,7 @@
               <div class="tw-flex tw-gap-2 tw-flex-wrap">
                 <button class="btn btn-sm btn-primary" (click)="confirmLinkAndSync()">Link &amp; Enable Sync</button>
                 <button class="btn btn-sm btn-secondary" (click)="confirmCreateNewInWc()">Create New Product</button>
-                <button class="btn btn-sm btn-light" (click)="cancelSyncToggle()">Cancel</button>
+                <button class="btn btn-sm btn-secondary" (click)="cancelSyncToggle()">Cancel</button>
               </div>
             </div>
           }
@@ -316,7 +316,7 @@
                   <button class="btn btn-sm btn-danger" (click)="confirmLoyUnsync(true)">Disable &amp; Delete from Loyverse</button>
                 }
                 <button class="btn btn-sm btn-secondary" (click)="confirmLoyUnsync(false)">Disable Sync Only</button>
-                <button class="btn btn-sm btn-light" (click)="loySyncEnabled = true; loySyncToggleStep = 'idle'">Cancel</button>
+                <button class="btn btn-sm btn-secondary" (click)="loySyncEnabled = true; loySyncToggleStep = 'idle'">Cancel</button>
               </div>
             </div>
           }
@@ -332,7 +332,7 @@
               <div class="tw-flex tw-gap-2 tw-flex-wrap">
                 <button class="btn btn-sm btn-primary" (click)="confirmLoyLinkAndSync()">Link &amp; Enable Sync</button>
                 <button class="btn btn-sm btn-secondary" (click)="confirmCreateNewInLoyverse()">Create New Item</button>
-                <button class="btn btn-sm btn-light" (click)="cancelLoySyncToggle()">Cancel</button>
+                <button class="btn btn-sm btn-secondary" (click)="cancelLoySyncToggle()">Cancel</button>
               </div>
             </div>
           }
