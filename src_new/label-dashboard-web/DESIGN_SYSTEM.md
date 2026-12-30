@@ -37,6 +37,10 @@ The hand-drawn records (`src/assets/img/records-drawing.png`) are only for Ask S
 - Keep the file in the component's SCSS, so that it is only loaded when full screen opens.
 - Don't use it on dashboard pages, in the small chat widget, in modals or on public pages.
 
+### Ask Spindly's top bar
+
+Full screen covers the navbar, so its top bar shows the label's logo (or its name without one) on the same dark color as the navbar. Logos are made for that color and are often white, so don't put them on a light background.
+
 ### Onboarding drawings
 
 The drawings in the onboarding tours (`onboarding.component`) follow the same style: sketched lines in the label color with light tints, on a dotted strip above the title. Use the `line`, `tint`, `solid`, `paper` and `thin` classes instead of your own colors, and `filter="url(#onboardingSketch)"` for the hand-drawn look. Everything must also look finished without animations (`prefers-reduced-motion`).

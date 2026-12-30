@@ -106,40 +106,78 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 24px;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 15px;
   flex-shrink: 0;
+  // The same color as the navbar, because label logos are made for it (often white)
+  background: color-mix(in srgb, var(--brand-color, #333333) 55%, #000000);
+  color: #ffffff;
 
   &__brand {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
-    color: #1e293b;
+    min-width: 0;
+  }
 
-    app-icon {
-      color: var(--brand-color-adjusted, #3b82f6);
-      font-size: 18px;
+  &__label {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin-right: 14px;
+    padding-right: 14px;
+    border-right: 1px solid rgba(255, 255, 255, 0.3);
+    font-size: 15px;
+    font-weight: 700;
+
+    img {
+      height: 30px;
+      width: auto;
+      max-width: 120px;
+      object-fit: contain;
     }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 600;
+
+    app-icon { font-size: 17px; }
   }
 
   &__actions {
     display: flex;
+    flex-shrink: 0;
     gap: 4px;
   }
 
   &__btn {
     background: none;
     border: none;
-    color: #64748b;
+    color: rgba(255, 255, 255, 0.85);
     font-size: 15px;
     cursor: pointer;
     padding: 6px 10px;
     border-radius: 6px;
 
     &:hover {
-      color: #1e293b;
-      background: rgba(0, 0, 0, 0.06);
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: -2px;
     }
   }
 }
