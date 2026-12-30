@@ -156,7 +156,8 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Completion keys: `onboarding_wizard_welcome`, `onboarding_wizard_music`, `onboarding_wizard_merch`, etc. in `localStorage`.
 - `ALL_WIZARD_IDS` in `onboarding.service.ts` — the only place to update when adding a new wizard.
 - On page refresh: `availableWorkspaces` derived on-demand inside `maybeStartWorkspaceWizard` via `AuthService.isAdmin()` + `WorkspaceService.getAvailableWorkspaces()`.
-- **`distinctUntilChanged` + `skip(1)` gotcha**: workspace wizard after welcome completes is triggered by explicit `setTimeout(() => maybeStartWorkspaceWizard(currentWorkspace), 1500)`, not a workspace change event.
+- **`distinctUntilChanged` + `skip(1)` gotcha**: workspace wizard after welcome completes is triggered by `scheduleWorkspaceWizard()` (1.5s delay), not a workspace change event.
+- Anything that opens by itself (such as the AI chat) must wait for `onboardingActive$` to be false, not `showOnboarding$`, which is also false during the pauses before and between wizards.
 - **Tooltip flash**: `tooltipReady` flag + `visibility: hidden` on `.tooltip-hidden` suppresses until positioned. `slideIn` animation removed — conflicted with absolute positioning.
 
 ### Spindly.app Sign-In — Find Your Dashboard + Google
