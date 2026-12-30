@@ -170,10 +170,46 @@ textarea.form-control {
 /* ----------------------------------------------------------------- */
 /* BUTTONS                                                            */
 /* ----------------------------------------------------------------- */
+/* The label-colored version. Only when the dashboard is open, so that public pages keep the fallbacks below. */
+/* On :root because modals are moved to <body>. */
+:root:has(.main-panel) {
+  --btn-strong: var(--brand-color-strong, #3b82f6);
+
+  --btn-weight: 700;
+  --btn-hover-opacity: 1; /* darker instead of see-through */
+  --btn-primary-shadow: 0 2px 6px color-mix(in srgb, var(--btn-strong) 22%, transparent);
+  --btn-primary-hover-bg: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 86%, #000000);
+  --btn-primary-hover-shadow: 0 4px 12px color-mix(in srgb, var(--btn-strong) 32%, transparent);
+
+  --btn-secondary-weight: 600;
+  --btn-secondary-color: color-mix(in srgb, var(--btn-strong) 65%, #111827); /* dark enough for small text */
+  --btn-secondary-border: color-mix(in srgb, var(--btn-strong) 30%, #ffffff);
+  --btn-secondary-hover-bg: color-mix(in srgb, var(--btn-strong) 7%, #ffffff);
+  --btn-secondary-hover-border: color-mix(in srgb, var(--btn-strong) 60%, #ffffff);
+  --btn-secondary-active-bg: color-mix(in srgb, var(--btn-strong) 14%, #ffffff);
+
+  --btn-danger-hover-bg: #dc2626;
+  --btn-quiet-hover-bg: color-mix(in srgb, var(--btn-strong) 9%, transparent);
+
+  :is(.btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon) {
+    &:focus-visible {
+      outline: 2px solid var(--btn-strong);
+      outline-offset: 2px;
+    }
+
+    app-icon { transition: transform 0.15s ease; }
+
+    /* The tilt of the icon tiles */
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      &:hover:not(:disabled) app-icon:not(.tw-animate-spin, .fa-spin) { transform: rotate(-8deg); }
+    }
+  }
+}
+
 $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
 .btn-primary {
-  @apply tw-inline-flex tw-items-center tw-justify-center tw-font-semibold tw-text-center
+  @apply tw-inline-flex tw-items-center tw-justify-center tw-text-center
          tw-whitespace-nowrap tw-cursor-pointer tw-border tw-border-transparent
          tw-py-3 tw-px-6 tw-rounded-btn tw-no-underline tw-select-none tw-mb-0
          tw-align-middle;
@@ -182,39 +218,49 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   touch-action: manipulation;
   color: var(--brand-color-text, #ffffff);
   background: var(--brand-color-adjusted, #3b82f6);
-  transition: opacity 0.2s ease;
+  font-weight: var(--btn-weight, 600);
+  box-shadow: var(--btn-primary-shadow, none);
+  transition: opacity 0.2s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 
   &:hover:not(:disabled) {
-    opacity: 0.9;
+    opacity: var(--btn-hover-opacity, 0.9);
+    background-color: var(--btn-primary-hover-bg, var(--brand-color-adjusted, #3b82f6));
+    box-shadow: var(--btn-primary-hover-shadow, none);
     color: var(--brand-color-text, #ffffff);
   }
   &:active:not(:disabled) { opacity: 0.8; }
-  &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; }
+  &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed tw-shadow-none; }
 
   i { margin-right: 8px; font-size: 14px; }
 }
 
 .btn-secondary {
-  @apply tw-inline-flex tw-items-center tw-justify-center tw-font-medium tw-text-center
+  @apply tw-inline-flex tw-items-center tw-justify-center tw-text-center
          tw-whitespace-nowrap tw-cursor-pointer tw-py-3 tw-px-6
          tw-rounded-btn tw-no-underline tw-select-none tw-mb-0
-         tw-text-[#374151] tw-align-middle;
+         tw-align-middle;
+  color: var(--btn-secondary-color, #374151);
+  font-weight: var(--btn-secondary-weight, 500);
   background-color: var(--btn-secondary-bg, transparent);
   font-size: 15px;
   line-height: 1.5;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--btn-secondary-border, #d1d5db);
   touch-action: manipulation;
   transition: background 0.15s ease, border-color 0.15s ease;
 
-  &:hover:not(:disabled) { background: #f3f4f6; border-color: #9ca3af; color: #374151; }
-  &:active:not(:disabled) { background: #e5e7eb; }
+  &:hover:not(:disabled) {
+    background: var(--btn-secondary-hover-bg, #f3f4f6);
+    border-color: var(--btn-secondary-hover-border, #9ca3af);
+    color: var(--btn-secondary-color, #374151);
+  }
+  &:active:not(:disabled) { background: var(--btn-secondary-active-bg, #e5e7eb); }
   &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; }
 
   i { margin-right: 8px; font-size: 14px; }
 }
 
 .btn-danger {
-  @apply tw-inline-flex tw-items-center tw-justify-center tw-font-semibold tw-text-center
+  @apply tw-inline-flex tw-items-center tw-justify-center tw-text-center
          tw-whitespace-nowrap tw-cursor-pointer tw-py-3 tw-px-6 tw-rounded-btn
          tw-no-underline tw-select-none tw-mb-0 tw-text-white tw-align-middle;
   background: #ef4444;
@@ -222,9 +268,10 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   font-size: 15px;
   line-height: 1.5;
   touch-action: manipulation;
-  transition: opacity 0.2s ease;
+  font-weight: var(--btn-weight, 600);
+  transition: opacity 0.2s ease, background-color 0.15s ease;
 
-  &:hover:not(:disabled) { opacity: 0.9; }
+  &:hover:not(:disabled) { opacity: var(--btn-hover-opacity, 0.9); background-color: var(--btn-danger-hover-bg, #ef4444); }
   &:active:not(:disabled) { opacity: 0.8; }
   &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; }
 
@@ -240,7 +287,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   color: #6b7280;
   transition: color 0.15s ease, background 0.15s ease;
 
-  &:hover:not(:disabled)  { background: rgba(0, 0, 0, 0.05); color: #374151; }
+  &:hover:not(:disabled)  { background: var(--btn-quiet-hover-bg, rgba(0, 0, 0, 0.05)); color: var(--btn-secondary-color, #374151); }
   &:active:not(:disabled) { background: rgba(0, 0, 0, 0.08); }
   &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; }
 
@@ -275,7 +322,7 @@ $btn-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 .btn-icon {
   @apply tw-border-0 tw-bg-transparent tw-shadow-none tw-p-2;
 
-  &:hover:not(:disabled)  { background: rgba(0, 0, 0, 0.05); }
+  &:hover:not(:disabled)  { background: var(--btn-quiet-hover-bg, rgba(0, 0, 0, 0.05)); }
   &:active:not(:disabled) { background: rgba(0, 0, 0, 0.1); }
   &:focus  { background: rgba(0, 0, 0, 0.05); }
   &:disabled { @apply tw-opacity-50 tw-cursor-not-allowed; }

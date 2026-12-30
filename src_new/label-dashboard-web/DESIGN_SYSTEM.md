@@ -259,8 +259,8 @@ There are four. Use one of these instead of styling a button with utilities or i
 
 | Class | Style | Use |
 |-------|-------|-----|
-| `.btn-primary` | Filled in the label color, text in `--brand-color-text` | The main action. At most one per form, card header or modal |
-| `.btn-secondary` | White with a gray border | Everything next to the main action: Cancel, Edit, CSV, Copy |
+| `.btn-primary` | Filled in the label color, bold text in `--brand-color-text`, soft shadow in the label color | The main action. At most one per form, card header or modal |
+| `.btn-secondary` | White, with the border and text in shades of the label color | Everything next to the main action: Cancel, Edit, CSV, Copy |
 | `.btn-danger` | Filled red | Confirming something destructive |
 | `.btn-ghost` | Text only | Quiet actions, such as Refresh |
 
@@ -278,7 +278,10 @@ Bootstrap's `btn-outline-*`, `btn-light`, `btn-success` and `btn-link` don't exi
 
 ### Rules
 - **Disabled:** use the `disabled` attribute. The button keeps its color and size, and fades to 50%. Don't add another color for it.
-- Hover: `.btn-primary` and `.btn-danger` fade slightly, the others get a light gray background. No shadows and no movement.
+- **Hover:** filled buttons get darker, the others get a light tint of the label color, and the icon tilts slightly, like the icon tiles. The button itself doesn't move.
+- **Keyboard focus:** a ring in the label color.
+- All of this comes from the `--btn-*` variables in `components.scss`, which are only set while the dashboard is open. Public pages keep plain gray secondary buttons.
+- `.btn-danger` stays red for every label.
 - Only override the width or layout of a button in a component, never its colors, padding or font.
 
 ### Switch
