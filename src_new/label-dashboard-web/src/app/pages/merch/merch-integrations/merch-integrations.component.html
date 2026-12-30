@@ -38,7 +38,7 @@
             @if (wcEnabled) {
               <div class="tw-flex tw-items-center tw-gap-3">
                 <button class="btn btn-sm btn-primary" (click)="openSyncModal()">
-                  <app-icon name="refresh-cw" class="tw-mr-1" />
+                  <app-icon name="refresh" class="tw-mr-1" />
                   Sync Now
                 </button>
                 <a [routerLink]="['/admin/integrations']" class="tw-text-xs tw-text-purple-600 tw-underline">Change WooCommerce settings</a>
@@ -72,7 +72,7 @@
             @if (loyverseEnabled) {
               <div class="tw-flex tw-items-center tw-gap-3">
                 <button class="btn btn-sm btn-primary" (click)="openLoyverseSyncModal()">
-                  <app-icon name="refresh-cw" class="tw-mr-1" />
+                  <app-icon name="refresh" class="tw-mr-1" />
                   Sync Now
                 </button>
                 <a [routerLink]="['/admin/integrations']" class="tw-text-xs tw-text-purple-600 tw-underline">Change Loyverse settings</a>

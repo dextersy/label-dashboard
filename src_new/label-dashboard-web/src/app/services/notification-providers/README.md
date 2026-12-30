@@ -36,7 +36,7 @@ export class MyNotificationProvider implements NotificationProvider {
       id: 'unique-notification-id',
       type: 'announcement', // or 'warning', 'info', 'success', 'invite'
       style: 'gradient-blue', // or 'gradient-purple', 'warning', 'info', 'success'
-      icon: 'fa-bell', // Font Awesome icon class
+      icon: 'bell', // app-icon name
       title: 'Your notification title',
       message: 'Optional description text',
       actions: [
@@ -109,7 +109,7 @@ export class AnnouncementNotificationProvider implements NotificationProvider {
       id: 'new-feature-announcement',
       type: 'announcement',
       style: 'gradient-blue',
-      icon: 'fa-rocket',
+      icon: 'rocket',
       title: 'New Feature Available!',
       message: 'Check out our new analytics dashboard',
       actions: [

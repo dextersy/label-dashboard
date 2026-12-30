@@ -540,7 +540,7 @@
                 <span class="status-badge {{ invoiceStatusClass(item.status) }} inv-status-badge">{{ invoiceStatusLabel(item.status) }}</span>
                 <button class="inv-download-btn" (click)="downloadInvoice(item)" title="Download PDF"
                   [disabled]="downloadingInvoiceId === item.id">
-                  <app-icon [name]="downloadingInvoiceId === item.id ? 'loader' : 'download'" />
+                  <app-icon [name]="downloadingInvoiceId === item.id ? 'spinner' : 'download'" [class.tw-animate-spin]="downloadingInvoiceId === item.id" />
                 </button>
               </div>
             </div>

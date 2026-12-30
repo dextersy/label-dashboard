@@ -210,7 +210,7 @@
         <!-- Warning: sublabel has active paid plan -->
         <div *ngIf="selectedSublabelHasActivePaidPlan && !assignPlanUnchanged"
              class="tw-flex tw-items-start tw-gap-2 tw-bg-amber-50 tw-border tw-border-amber-200 tw-rounded-lg tw-px-3 tw-py-2.5 tw-text-sm tw-text-amber-800">
-          <app-icon name="alert-triangle" class="tw-shrink-0 tw-mt-0.5 tw-text-amber-500" />
+          <app-icon name="warning" class="tw-shrink-0 tw-mt-0.5 tw-text-amber-500" />
           <span>
             This sublabel currently has an active paid plan
             <strong>{{ selectedSublabelForPlan?.plan_name }}</strong>.

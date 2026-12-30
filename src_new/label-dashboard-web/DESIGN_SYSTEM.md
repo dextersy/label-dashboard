@@ -831,6 +831,22 @@ The component applies `margin-right: 0.3em` by default so icons sit flush before
 <button class="btn-icon"><app-icon name="x" /></button>
 ```
 
+### Style
+
+The set is drawn like Spindly's hand-drawn records. When you add an icon to `icon.registry.ts`, draw it on a 24 × 24 grid in the text color and follow its kind:
+
+| Kind | Examples | Look |
+|------|----------|------|
+| **Things** | `ticket`, `file`, `calendar`, `lock` | Slightly uneven or tilted lines, a light `TINT` inside the main shape, and at most one `SOLID` detail |
+| **Controls** | `chevron-down`, `x`, `plus`, `refresh`, `sort` | Plain, even lines without a fill |
+| **Logos** | `spotify`, `instagram` | The company's real logo, filled. Never redrawn |
+
+- Check it at 14px, the size most icons are shown in: leave out details that turn into a blob.
+- Don't set a color in the registry. Icons take the text color, so they work on any background and for any label.
+- Don't use Font Awesome (`<i class="fa-...">`) for new icons.
+- `currency` is a peso sign, because all amounts are in PHP.
+- An unknown name shows nothing. In development, the browser console names it.
+
 ### Available icons
 
 Icons are registered in `icon.registry.ts`. Common names used across the app:
@@ -848,9 +864,9 @@ Icons are registered in `icon.registry.ts`. Common names used across the app:
 - `upload`, `download` — file actions
 - `trash` — delete
 - `plus` — add/create
-- `bell` — notification bell (registered as a Feather-style inline SVG path)
+- `bell` — notification bell 
 
-> **Notification bell:** Always render the notification bell in `NotificationBellComponent` using `<app-icon name="bell" iconOnly />` (inline SVG via the icon registry). Do **not** use a Font Awesome `fa-bell` class for this component. The `bell` icon is registered in `icon.registry.ts` as a Feather-style inline SVG path.
+> **Notification bell:** Always render the notification bell in `NotificationBellComponent` using `<app-icon name="bell" iconOnly />` (inline SVG via the icon registry). Do **not** use a Font Awesome `fa-bell` class for this component.
 - `edit` / `save` — edit actions
 - `folder` — file/document context
 - `calendar` — date picker
