@@ -5,7 +5,7 @@
   <!-- Page Header -->
   <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6">
     <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
-      <h3 class="tw-mb-2">
+      <h3 class="page-title tw-mb-2">
         <app-icon name="file" class="tw-mr-2" [iconOnly]="false" />
         Press Campaigns
       </h3>
@@ -157,7 +157,7 @@
             <label class="tw-font-medium tw-text-sm tw-text-[#374151]">Press Release Writeup</label>
             <div class="tw-flex tw-items-center tw-gap-1">
               <button type="button"
-                class="tw-flex tw-items-center tw-gap-1 tw-text-xs tw-text-gray-400 tw-border tw-border-gray-300 tw-rounded tw-px-2 tw-py-0.5 tw-bg-white hover:tw-text-gray-600 hover:tw-border-gray-400 tw-transition-colors disabled:tw-opacity-40 disabled:tw-cursor-not-allowed"
+                class="btn-secondary btn-xs tw-gap-1"
                 [disabled]="true"
                 title="Save campaign first, then use AI from Manage Campaign"
                 (click)="showAiOptions = !showAiOptions">
@@ -191,7 +191,7 @@
               </div>
               <div>
                 <button type="button"
-                  class="tw-flex tw-items-center tw-gap-1 tw-text-xs tw-text-gray-500 tw-border tw-border-gray-300 tw-rounded tw-px-2 tw-py-0.5 tw-bg-white hover:tw-text-gray-700 hover:tw-border-gray-400 tw-transition-colors disabled:tw-opacity-40 disabled:tw-cursor-not-allowed"
+                  class="btn-secondary btn-xs tw-gap-1"
                   [disabled]="isGeneratingWriteup"
                   (click)="draftWithAi()">
                   <app-icon name="spinner" class="tw-animate-spin" [iconOnly]="true" *ngIf="isGeneratingWriteup" />
@@ -384,7 +384,7 @@
       <div class="modal-header">
         <div class="modal-title">
           <div class="tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wider tw-text-muted tw-mb-0.5">{{ !detailCampaign || canEditDetail ? 'Manage Campaign' : 'View Campaign' }}</div>
-          <h5 class="tw-mb-0">{{ detailCampaign?.title || '&nbsp;' }}</h5>
+          <h5 class="dialog-title tw-mb-0">{{ detailCampaign?.title || '&nbsp;' }}</h5>
         </div>
         <button type="button" class="btn-close" (click)="closeDetailModal()"></button>
       </div>
@@ -611,7 +611,7 @@
                     <div class="tw-mb-2">
                       <div class="tw-flex tw-justify-end tw-mb-1">
                         <button type="button"
-                          class="tw-flex tw-items-center tw-gap-1 tw-text-xs tw-text-gray-400 tw-border tw-border-gray-300 tw-rounded tw-px-2 tw-py-0.5 tw-bg-white hover:tw-text-gray-600 hover:tw-border-gray-400 tw-transition-colors"
+                          class="btn-secondary btn-xs tw-gap-1"
                           (click)="showAiOptions = !showAiOptions">
                           <app-icon name="sparkle" [iconOnly]="true" />
                           Draft with AI
@@ -635,7 +635,7 @@
                             rows="2" placeholder="e.g. Focus on the lead single." [(ngModel)]="additionalInstructions" [disabled]="isGeneratingWriteup"></textarea>
                         </div>
                         <button type="button"
-                          class="tw-flex tw-items-center tw-gap-1 tw-text-xs tw-text-gray-500 tw-border tw-border-gray-300 tw-rounded tw-px-2 tw-py-0.5 tw-bg-white hover:tw-text-gray-700 hover:tw-border-gray-400 tw-transition-colors disabled:tw-opacity-40 disabled:tw-cursor-not-allowed"
+                          class="btn-secondary btn-xs tw-gap-1"
                           [disabled]="isGeneratingWriteup" (click)="draftWithAi()">
                           <app-icon name="spinner" class="tw-animate-spin" [iconOnly]="true" *ngIf="isGeneratingWriteup" />
                           <app-icon name="sparkle" [iconOnly]="true" *ngIf="!isGeneratingWriteup" />
@@ -694,7 +694,7 @@
                   <label class="tw-font-medium tw-text-sm tw-text-[#374151]">Press Release Writeup</label>
                   <div class="tw-flex tw-items-center tw-gap-1">
                     <button type="button"
-                      class="tw-flex tw-items-center tw-gap-1 tw-text-xs tw-text-gray-400 tw-border tw-border-gray-300 tw-rounded tw-px-2 tw-py-0.5 tw-bg-white hover:tw-text-gray-600 hover:tw-border-gray-400 tw-transition-colors disabled:tw-opacity-40 disabled:tw-cursor-not-allowed"
+                      class="btn-secondary btn-xs tw-gap-1"
                       (click)="showAiOptions = !showAiOptions">
                       <app-icon name="sparkle" [iconOnly]="true" />
                       Draft with AI
@@ -721,7 +721,7 @@
                   </div>
                   <div>
                     <button type="button"
-                      class="tw-flex tw-items-center tw-gap-1 tw-text-xs tw-text-gray-500 tw-border tw-border-gray-300 tw-rounded tw-px-2 tw-py-0.5 tw-bg-white hover:tw-text-gray-700 hover:tw-border-gray-400 tw-transition-colors disabled:tw-opacity-40 disabled:tw-cursor-not-allowed"
+                      class="btn-secondary btn-xs tw-gap-1"
                       [disabled]="isGeneratingWriteup" (click)="draftWithAi()">
                       <app-icon name="spinner" class="tw-animate-spin" [iconOnly]="true" *ngIf="isGeneratingWriteup" />
                       <app-icon name="sparkle" [iconOnly]="true" *ngIf="!isGeneratingWriteup" />

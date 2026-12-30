@@ -136,7 +136,7 @@ main() {
     validate_domain "$remove_domain"
 
     # Get current lego command from SSL wrapper script
-    local wrapper_script="/tmp/ssl-renew-wrapper.sh"
+    local wrapper_script="/home/bitnami/ssl-renew-wrapper.sh"
     print_info "Reading lego command from SSL wrapper script..."
 
     if [[ ! -f "$wrapper_script" ]]; then

@@ -40,6 +40,8 @@ import {
 import { parse as parseHtml } from 'node-html-parser';
 import axios from 'axios';
 import crypto from 'crypto';
+import * as fs from 'fs';
+import { removeTempFile, tempDiskStorage } from '../utils/uploadTemp';
 
 // --- Multer config ---
 
@@ -77,7 +79,7 @@ export const coverArtUpload = multer({
 });
 
 export const mp3Upload = multer({
-  storage,
+  storage: tempDiskStorage,
   fileFilter: audioFilter,
   limits: { fileSize: 100 * 1024 * 1024 },
 });
@@ -683,15 +685,7 @@ export const uploadMp3 = async (req: Request, res: Response) => {
       return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'storage' });
     }
 
-    // Delete old MP3 only after the storage check passes
-    if (campaign.mp3_file) {
-      try {
-        const key = new URL(campaign.mp3_file).pathname.replace(/^\//, '');
-        await deleteFromS3({ Bucket: process.env.S3_BUCKET!, Key: key });
-      } catch (e) {
-        console.warn('Could not delete old MP3 from S3:', e);
-      }
-    }
+    const oldMp3 = campaign.mp3_file;
 
     const isZip = file.originalname.toLowerCase().endsWith('.zip')
       || file.mimetype === 'application/zip'
@@ -703,7 +697,7 @@ export const uploadMp3 = async (req: Request, res: Response) => {
     const result = await uploadToS3({
       Bucket: process.env.S3_BUCKET!,
       Key: key,
-      Body: file.buffer,
+      Body: fs.createReadStream(file.path),
       ContentType: contentType,
     });
 
@@ -711,10 +705,22 @@ export const uploadMp3 = async (req: Request, res: Response) => {
     campaign.mp3_file_size = file.size;
     await campaign.save();
 
+    // Delete the old MP3 only after the new one is saved
+    if (oldMp3) {
+      try {
+        const oldKey = new URL(oldMp3).pathname.replace(/^\//, '');
+        await deleteFromS3({ Bucket: process.env.S3_BUCKET!, Key: oldKey });
+      } catch (e) {
+        console.warn('Could not delete old MP3 from S3:', e);
+      }
+    }
+
     res.json({ mp3_file: result.Location });
   } catch (error: any) {
     console.error('Error uploading MP3:', error);
     res.status(500).json({ error: 'Internal server error' });
+  } finally {
+    await removeTempFile((req as any).file?.path);
   }
 };
 

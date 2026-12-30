@@ -119,8 +119,8 @@
 // Mobile brand card layout
 .brand-card {
   background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05);
+  border-radius: var(--card-radius, 12px);
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05));
   padding: 14px 16px;
   margin-bottom: 10px;
 
@@ -311,45 +311,6 @@
       background-position: center;
       background-repeat: no-repeat;
     }
-  }
-}
-
-// Reuse billing cycle toggle from subscription page
-.sub-tab-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: #f1f3f5;
-  border-radius: 10px;
-  padding: 4px;
-  border: 1px solid #e9ecef;
-}
-
-.sub-tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 16px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: #6c757d;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.18s, color 0.18s, box-shadow 0.18s;
-  white-space: nowrap;
-
-  &:hover:not(.sub-tab-btn-active) {
-    background: rgba(0, 0, 0, 0.05);
-    color: #343a40;
-  }
-
-  &.sub-tab-btn-active {
-    background: #fff;
-    color: var(--brand-color-adjusted, #3b82f6);
-    font-weight: 600;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
   }
 }
 

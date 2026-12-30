@@ -3,7 +3,7 @@
 
   <div class="tw-mb-4 tw-flex tw-justify-between tw-items-center">
     <div>
-      <h3 class="tw-mb-0.5">Locations</h3>
+      <h3 class="page-title tw-mb-0.5">Locations</h3>
       <p class="tw-text-muted tw-text-sm tw-mb-0">Stock locations for your merchandise inventory.</p>
     </div>
     @if (isAdmin && !showNewForm) {
@@ -182,7 +182,7 @@
               }
               @if (loc.contact_email) {
                 <span class="tw-text-xs tw-text-muted tw-flex tw-items-center tw-gap-1">
-                  <app-icon name="mail" class="tw-opacity-50 tw-flex-shrink-0" />
+                  <app-icon name="envelope" class="tw-opacity-50 tw-flex-shrink-0" />
                   {{ loc.contact_email }}
                 </span>
               }

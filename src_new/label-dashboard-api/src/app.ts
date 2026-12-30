@@ -20,6 +20,7 @@ import {
   requireJsonContentType
 } from './middleware/csrf';
 import { prewarmAudioModels } from './utils/audioFeatures';
+import { clearUploadTemp } from './utils/uploadTemp';
 import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
 
@@ -100,10 +101,16 @@ const startServer = async () => {
     // PERFORMANCE: Pre-warm origins cache on startup to prevent blocking preflight requests
     await preWarmCache();
 
-    // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
-    prewarmAudioModels().catch(err =>
-      console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
+    await clearUploadTemp().catch(err =>
+      console.warn('⚠ Upload temp cleanup failed (non-fatal):', err?.message ?? err)
     );
+
+    // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
+    if (process.env.AUDIO_MOOD_ANALYSIS !== 'off') {
+      prewarmAudioModels().catch(err =>
+        console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
+      );
+    }
 
     // Rehydrate event-close payout schedules from database, then keep re-checking
     // every 24h so events beyond the ~24-day setTimeout limit get scheduled

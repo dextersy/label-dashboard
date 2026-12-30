@@ -13,11 +13,11 @@
       [minimal]="true"
       (dateRangeChange)="onDateRangeChange($event)">
     </app-date-range-filter>
-    <div class="toggle-group">
-      <button type="button" class="toggle-btn" [class.toggle-btn--active]="mode === 'earnings'" (click)="setMode('earnings')">
+    <div class="sub-tab-toggle sub-tab-toggle--sm">
+      <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="mode === 'earnings'" (click)="setMode('earnings')">
         Earnings
       </button>
-      <button type="button" class="toggle-btn" [class.toggle-btn--active]="mode === 'fees'" (click)="setMode('fees')">
+      <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="mode === 'fees'" (click)="setMode('fees')">
         Fees
       </button>
     </div>

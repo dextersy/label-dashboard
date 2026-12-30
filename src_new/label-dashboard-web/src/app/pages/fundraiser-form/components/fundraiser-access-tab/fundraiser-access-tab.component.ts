@@ -43,6 +43,8 @@ interface BrandSearchResult {
   standalone: true,
   imports: [CommonModule, FormsModule, PaginatedTableComponent, IconComponent],
   templateUrl: './fundraiser-access-tab.component.html',
+  // Same cards as the event access tab
+  styleUrl: '../../../events/components/event-access-tab/event-access-tab.component.scss',
 })
 export class FundraiserAccessTabComponent implements OnChanges, OnDestroy {
   @Input() selectedFundraiser!: Fundraiser;

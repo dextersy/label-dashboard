@@ -36,11 +36,6 @@
   box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent);
 }
 
-.btn-primary:disabled {
-  background-color: #6c757d;
-  border-color: #6c757d;
-}
-
 .spinner-border-sm {
   width: 1rem;
   height: 1rem;

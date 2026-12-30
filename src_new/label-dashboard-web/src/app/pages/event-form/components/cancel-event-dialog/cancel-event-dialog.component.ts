@@ -12,7 +12,7 @@ import { IconComponent } from '../../../../components/shared/icon/icon.component
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header tw-border-b tw-border-red-100 tw-bg-red-50">
-            <h5 class="modal-title tw-flex tw-items-center tw-gap-2 tw-text-red-700 tw-font-semibold">
+            <h5 class="modal-title tw-flex tw-items-center tw-gap-2 tw-text-red-700">
               <app-icon name="x-circle" class="tw-text-red-500" />
               Cancel Event
             </h5>

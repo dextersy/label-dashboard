@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpEvent, HttpResponse } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, retry, throwError, timer } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { PlanLimitService } from './plan-limit.service';
 
@@ -71,6 +71,8 @@ export interface SongFormData {
 })
 export class SongService {
   private baseUrl = environment.apiUrl;
+  /** Settles when the last queued audio upload has ended */
+  private audioUploadsDone: Promise<void> = Promise.resolve();
 
   constructor(private http: HttpClient, private planLimitService: PlanLimitService) { }
 
@@ -131,13 +133,35 @@ export class SongService {
     });
 
     const url = `${this.baseUrl}/songs/${songId}/audio`;
-    return this.planLimitService.uploadIfSpace('POST', url, formData,
+    const upload = this.planLimitService.uploadIfSpace('POST', url, formData,
       this.http.post<{ message: string; audio_file: string; audio_file_size: number; audio_file_mp3?: string; audio_file_mp3_size?: number; duration: number | null }>(url, formData, {
         headers,
         reportProgress: true,
         observe: 'events'
-      })
+      }),
+      true
     );
+
+    // One master at a time, and the API may ask us to wait while it handles other people's
+    return this.afterOtherAudioUploads(upload.pipe(
+      retry({
+        count: 90,
+        delay: error => error?.status === 409 && error?.error?.error === 'UPLOADS_BUSY'
+          ? timer(10_000)
+          : throwError(() => error)
+      })
+    ));
+  }
+
+  /** Delays `upload` until the audio uploads queued before it have finished, failed or been cancelled. */
+  private afterOtherAudioUploads<T>(upload: Observable<T>): Observable<T> {
+    return new Observable<T>(subscriber => {
+      const previous = this.audioUploadsDone;
+      this.audioUploadsDone = previous.then(() => new Promise<void>(resolve => {
+        subscriber.add(resolve); // runs at once if already cancelled
+        if (!subscriber.closed) subscriber.add(upload.subscribe(subscriber));
+      }));
+    });
   }
 
   searchSongsInBrand(search: string, excludeReleaseId?: number): Observable<{ songs: Song[] }> {

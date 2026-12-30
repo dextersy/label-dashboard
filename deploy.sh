@@ -778,7 +778,9 @@ for job_name in "${JOB_NAMES[@]}"; do
         extra_flags="--function-name $job_name --zip-file fileb://${job_name}.zip"
     fi
 
-    if (cd "$job_dir" && aws lambda update-function-code $extra_flags --no-cli-pager); then
+    # AWS replies with the function's settings, passwords included, and the GitHub Actions logs are public.
+    # --query keeps everything but the time of the update out of the log.
+    if (cd "$job_dir" && aws lambda update-function-code $extra_flags --no-cli-pager --query LastModified --output text); then
         print_success "Lambda job '$job_name' deployed successfully"
     else
         print_error "Failed to deploy Lambda job '$job_name'"
@@ -826,51 +828,7 @@ ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST
 EOF
 print_success "Maintenance files cleaned up"
 
-# Upload SSL domain management scripts
-print_status "Uploading SSL domain management scripts..."
-cd "$SCRIPT_DIR"
-sftp_batch=$(mktemp)
-cat > "$sftp_batch" << EOF
-put scripts/add-ssl-domain.sh /home/bitnami/
-put scripts/remove-ssl-domain.sh /home/bitnami/
-quit
-EOF
-
-sftp -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no -b "$sftp_batch" "$SFTP_USER@$PRODUCTION_HOST"
-if [ $? -eq 0 ]; then
-    print_success "SSL domain management scripts uploaded successfully"
-
-    # Make the scripts executable and fix line endings
-    print_status "Setting executable permissions and fixing line endings..."
-    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" << 'EOSSH'
-        # Process add-ssl-domain.sh
-        chmod +x /home/bitnami/add-ssl-domain.sh
-        if command -v dos2unix &> /dev/null; then
-            dos2unix /home/bitnami/add-ssl-domain.sh 2>/dev/null || true
-        elif command -v sed &> /dev/null; then
-            sed -i 's/\r$//' /home/bitnami/add-ssl-domain.sh
-        fi
-
-        # Process remove-ssl-domain.sh
-        chmod +x /home/bitnami/remove-ssl-domain.sh
-        if command -v dos2unix &> /dev/null; then
-            dos2unix /home/bitnami/remove-ssl-domain.sh 2>/dev/null || true
-        elif command -v sed &> /dev/null; then
-            sed -i 's/\r$//' /home/bitnami/remove-ssl-domain.sh
-        fi
-
-        echo "Script permissions set and line endings fixed for both scripts"
-EOSSH
-
-    if [ $? -eq 0 ]; then
-        print_success "Scripts configured successfully"
-    else
-        print_warning "Failed to set script permissions (non-critical)"
-    fi
-else
-    print_warning "Failed to upload SSL domain management scripts (non-critical)"
-fi
-rm -f "$sftp_batch"
+upload_ssl_scripts "$SCRIPT_DIR" || exit 1
 
 print_success "✅ Phase 10: Final deployment tasks completed"
 end_phase "Phase 10: Final tasks"

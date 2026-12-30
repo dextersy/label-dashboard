@@ -80,7 +80,7 @@ Non-admins can't load usage. Before sending a file, the dashboard calls the same
 - `handleLimitError(error)` — catches HTTP 402 from API and opens the upgrade modal.
 
 ### Usage meters (label-subscription page)
-SVG circle meters for each limit. Add `usageX = 0` to the component, populate from `usage.usage.x`, add to `anyOverLimit` and `overLimitWarnings`.
+SVG circle meters for each limit. Add `usageX = 0` to the component, populate from `usage.usage.x`, add to `overLimitWarnings`. If the plan can exclude the feature, add a `showXUsage` getter and use it for both the meter and the warning, so unsupported features stay hidden.
 
 ### Plan cards (subscription page inclusions list)
 `label-subscription.component.html` — add a `tw-flex tw-justify-between` row using `limitLabel(plan.limit_X)`.

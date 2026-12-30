@@ -1,6 +1,6 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges, ElementRef, ViewChild, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IconComponent } from '../../../../../components/shared/icon/icon.component';
+import { IconComponent } from '../../../../components/shared/icon/icon.component';
 
 export interface VenueLocationData {
   venue: string;
@@ -77,7 +77,7 @@ export interface VenueLocationData {
                 <div class="col-md-4 text-end">
                   <button 
                     type="button" 
-                    class="btn btn-outline-primary btn-sm me-2"
+                    class="btn btn-secondary btn-sm me-2"
                     *ngIf="canGetDirections()"
                     (click)="getDirections()">
                     <app-icon name="map-pin" class="tw-mr-1" />

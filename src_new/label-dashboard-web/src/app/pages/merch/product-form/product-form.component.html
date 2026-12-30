@@ -12,7 +12,7 @@
   }
 
   <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6" [class.locked-overlay-host]="isLocked">
-    <h3 class="tw-mb-4">{{ isEdit ? 'Edit Product' : 'New Product' }}</h3>
+    <h3 class="page-title tw-mb-4">{{ isEdit ? 'Edit Product' : 'New Product' }}</h3>
 
     <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-2 tw-gap-4">
       <div class="tw-flex tw-flex-col tw-gap-1">
@@ -263,7 +263,7 @@
         <h6 class="tw-mb-0">Artist Splits</h6>
         @if (form.release_id) {
           <button type="button" class="btn-sm btn-secondary" (click)="inheritSplits()" title="Replace current splits with this release's merch splits">
-            <app-icon name="refresh-cw" class="tw-mr-1" /> Re-inherit from release
+            <app-icon name="refresh" class="tw-mr-1" /> Re-inherit from release
           </button>
         }
       </div>
@@ -299,7 +299,7 @@
                 </select>
               </div>
               <div class="tw-flex tw-justify-end tw-items-end">
-                <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSplit(i)">
+                <button type="button" class="btn btn-sm btn-icon btn-danger" (click)="removeSplit(i)">
                   <app-icon name="trash" />
                 </button>
               </div>
@@ -344,7 +344,7 @@
 
       <!-- Save button -->
       <div>
-        <button class="btn btn-sm btn-outline-secondary" (click)="saveSplits()">
+        <button class="btn btn-sm btn-secondary" (click)="saveSplits()">
           <app-icon name="check" class="tw-mr-1" /> Save Splits
         </button>
       </div>

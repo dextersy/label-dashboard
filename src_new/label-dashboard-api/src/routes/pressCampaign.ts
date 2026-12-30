@@ -1,3 +1,4 @@
+import { requireFreeTempSpace } from '../middleware/masterUploads';
 import { Router } from 'express';
 import {
   proxyDownload,
@@ -60,7 +61,7 @@ router.delete('/:id', owner, deletePressCampaign);
 
 // File uploads
 router.post('/:id/cover-art', uploadRateLimit, owner, coverArtUpload.single('cover_art'), uploadCoverArt);
-router.post('/:id/mp3', uploadRateLimit, owner, mp3Upload.single('mp3'), uploadMp3);
+router.post('/:id/mp3', uploadRateLimit, owner, requireFreeTempSpace, mp3Upload.single('mp3'), uploadMp3);
 router.post('/:id/photos', uploadRateLimit, manager, photoUpload.single('photo'), uploadArtistPhoto);
 router.put('/:id/photos/:photoId/label', manager, updateArtistPhotoLabel);
 router.delete('/:id/photos/:photoId', manager, deleteArtistPhoto);

@@ -280,12 +280,12 @@
     }
 
     &::before {
-      top: calc(50% - 11px);
-      left: calc(50% - 13px);
+      top: calc(50% - 12px);
+      left: calc(50% - 10px);
     }
 
     &::after {
-      top: calc(50% - 2px);
+      top: calc(50% - 5px);
       left: calc(50% - 1px);
       animation-delay: 0.35s;
     }
@@ -475,6 +475,42 @@
   .navbar-context-icons {
     display: flex;
     flex-shrink: 0;
+  }
+
+  /* If there isn't enough room, the logo gets smaller. Otherwise the artist photo would cover the buttons. */
+  .navbar-left-group,
+  .navbar-brand-logo,
+  .navbar-logo-img {
+    min-width: 0;
+  }
+
+  .navbar-brand-logo {
+    flex-shrink: 1;
+  }
+}
+
+/* Make room for the label logo and the artist photo on phones */
+@media (max-width: 575.98px) {
+  .navbar {
+    padding: 0 6px;
+  }
+
+  .navbar-toggle {
+    margin-right: 2px;
+  }
+
+  .navbar-right-group {
+    gap: 0;
+    margin-left: 6px;
+  }
+
+  .navbar-ai-btn,
+  .user-menu-trigger {
+    padding: 8px;
+  }
+
+  .user-menu-trigger .user-menu-arrow {
+    display: none;
   }
 }
 

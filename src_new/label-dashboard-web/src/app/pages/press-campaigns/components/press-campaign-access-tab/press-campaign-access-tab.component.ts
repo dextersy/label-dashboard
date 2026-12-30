@@ -43,6 +43,8 @@ interface BrandSearchResult {
   standalone: true,
   imports: [CommonModule, FormsModule, PaginatedTableComponent, IconComponent],
   templateUrl: './press-campaign-access-tab.component.html',
+  // Same cards as the event access tab
+  styleUrl: '../../../events/components/event-access-tab/event-access-tab.component.scss',
 })
 export class PressCampaignAccessTabComponent implements OnChanges, OnDestroy {
   @Input() selectedCampaign!: PressCampaign;

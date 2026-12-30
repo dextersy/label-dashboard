@@ -456,7 +456,7 @@ export const triggerLegoRun = async (): Promise<SSLResult> => {
     const frontendIP = process.env.FRONTEND_IP;
     const sshKeyPath = process.env.SSH_KEY_PATH;
     const sshUser = process.env.SSH_USER;
-    const sslWrapperPath = process.env.SSL_WRAPPER_PATH || '/tmp/ssl-renew-wrapper.sh';
+    const sslWrapperPath = process.env.SSL_WRAPPER_PATH || '/home/bitnami/ssl-renew-wrapper.sh';
 
     if (!frontendIP || !sshKeyPath || !sshUser) {
       resolve({

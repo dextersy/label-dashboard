@@ -4,12 +4,81 @@ This document describes the design system conventions used in the Angular fronte
 
 ---
 
+## Shared look
+
+A light version of spindly.app's style in each label's own color. The rules are in `src/styles.scss` ("SHARED LOOK") and `src/styles/components.scss`. **Never use Spindly's own teal, yellow or pink in the dashboard.**
+
+It is set on `.main-panel`, so it only applies to pages inside the dashboard. Ask Spindly sets its own version of the background, both in full screen and in the small window. Login and invite pages only use the icon tile for the logo and the headline font for the label name. Public pages (tickets, EPK, fundraisers, press kits), modals, the navbar and printed pages keep the plain look (modal titles do use the headline font). Don't copy it there.
+
+### Background
+
+`.main-panel` has a near-white background (`--page-bg`), a dot every 28px and a soft glow at the top right. Pages get it automatically: don't add dots or a glow to a page, card or modal.
+
+- **Anything with a border needs a solid background**, or the dots show through it. This includes dashed "Add" buttons, upload areas and empty states. Use `#ffffff`, not `transparent` or a see-through color.
+- To gray out a card, fade its content (`> * { opacity: 0.5 }`), not the card.
+- For a sticky bar that should blend in with the page, use `background: var(--page-bg)`, not white.
+- Sections that only become cards from a certain width (`sm:tw-bg-white`, `sm:`/`md:`/`lg:tw-shadow-card`) are cards below it too: `styles.scss` gives them the card look and 16px of padding. Give their content only `sm:` padding, or it is padded twice. For content that must reach the edges, such as a cover photo, add `tw-p-0` to the section. `app-paginated-table` is the exception: it is not a card on phones, because most tables show a list of cards there. Give those cards a class that ends in `-card`; other rows get a plain white background.
+
+### Icon tile
+
+`.icon-tile` is a tilted square in the label color with an icon in `--brand-color-text`. Set its width, height and font size where it is used.
+
+```html
+<span class="icon-tile" style="width: 32px; height: 32px;"><app-icon name="music" iconOnly /></span>
+```
+
+Use it for one main icon that stands for a place or for Ask Spindly: the workspace icon in the sidebar, the icons in Ask Spindly, and the label's logo on the login and invite pages. **Don't use it** for menu items, buttons, table rows, lists of icons or status icons.
+
+### Drawing
+
+The hand-drawn records (`src/assets/img/records-drawing.png`) are only for Ask Spindly's full screen. The PNG is a CSS mask over the label color, so its own color doesn't matter.
+
+- It must never be behind text. It fades during a conversation, and is hidden where there is no free corner: conversations below 1200px wide, and small phones.
+- Keep the file in the component's SCSS, so that it is only loaded when full screen opens.
+- Don't use it on dashboard pages, in the small chat widget, in modals or on public pages.
+
+### Ask Spindly's top bar
+
+Full screen covers the navbar, so its top bar shows the label's logo (or its name without one) on the same dark color as the navbar. Logos are made for that color and are often white, so don't put them on a light background.
+
+### Drawings on error pages
+
+Pages that stand on their own, outside the dashboard (unknown domain, no workspace, invitation errors), show a large `<app-sketch name="lock">` above a `.page-title`. It is drawn in the label color, or gray when the label is unknown. Add new drawings to `sketch.component.ts`: loose lines that overlap at the ends, hatching and a light tint. Never use emoji as pictures.
+
+The maintenance page shown during a deploy (`maintenance.html` in the root of the repo) copies this look, because it can't load anything from the app. It reads the label's name and color from `brand_settings` in `localStorage`. Change both together.
+
+### Onboarding drawings
+
+The drawings in the onboarding tours (`onboarding.component`) follow the same style: sketched lines in the label color with light tints, on a dotted strip above the title. Use the `line`, `tint`, `solid`, `paper` and `thin` classes instead of your own colors, and `filter="url(#onboardingSketch)"` for the hand-drawn look. Everything must also look finished without animations (`prefers-reduced-motion`).
+
+---
+
 ## Typography
 
 ### Fonts
-- **Body:** `"Source Sans 3"`, fallback `-apple-system, BlinkMacSystemFont, "Segoe UI"` — Tailwind token: `tw-font-sans`
-- **Headings:** `"Inter"`, fallback `-apple-system, BlinkMacSystemFont, "Segoe UI"` — Tailwind token: `tw-font-heading`
+- **Text and headings:** `"DM Sans"`, the body font of spindly.app, in the dashboard and on the pages for signing in and accepting invites. Public pages use `"Inter"`. Both come from `var(--font-body)` in `styles.scss`: use that in SCSS, never a font name.
+- `tw-font-heading` is also DM Sans in the dashboard, and `"Plus Jakarta Sans"` on public pages.
+- DM Sans has no ₱ sign, so it comes from Inter, the next font in the list. It also has no fixed-width digits: `tabular-nums` has no effect.
 - **Base size:** `13px` globally
+
+- **Page titles:** `"Syne"`, fallback `"Inter"` — use the `.page-title` class (Tailwind token: `tw-font-display`)
+- **Modal titles:** also `"Syne"` — see below
+
+### Page Title
+
+```html
+<h3 class="page-title tw-mb-2"><app-icon name="settings" class="tw-mr-2" /> Users &amp; Access</h3>
+```
+
+`.page-title` sets the font, weight (750) and letter-spacing (-0.02em). The size comes from the tag or a utility. Don't add a font-weight or font-family on top, and write titles in normal sentence case.
+
+Use it once per page, for the page's own title. **Don't use it** for card titles, section headings, tables, forms, buttons, body text or amounts. It is a class, not a style on every `h1`/`h2`, because those tags are also used for balances and plan names. Syne is wide, so check long titles on a phone.
+
+### Modal Title
+
+`<h5 class="modal-title">` (or `h4`) already uses Syne. For a modal title that can't use `.modal-title`, add `.dialog-title`, which only sets the font, weight and letter-spacing. As with page titles, don't add a font-weight or font-family on top.
+
+If `.modal-title` is a `<div>` with a small label above the title, the div keeps the normal font: put `.dialog-title` on the title itself.
 
 ### Tab Section Heading
 
@@ -85,14 +154,15 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 ### Font family classes
 | Class | Font |
 |-------|------|
-| `tw-font-sans` | "Source Sans 3" (body) |
-| `tw-font-heading` | "Inter" (headings) |
+| `tw-font-sans` | `var(--font-body)`: "DM Sans", or "Inter" on public pages |
+| `tw-font-heading` | "DM Sans", or "Plus Jakarta Sans" on public pages |
+| `tw-font-display` | "Syne" (page and modal titles only — use `.page-title` or `.modal-title`) |
 
 ### Border radius tokens
 | Class | Value | Use |
 |-------|-------|-----|
-| `tw-rounded-card` | `12px` | Cards |
-| `tw-rounded-card-mobile` | `8px` | Cards on mobile |
+| `tw-rounded-card` | `14px` on dashboard pages, `12px` elsewhere | Cards |
+| `tw-rounded-card-mobile` | `14px` on dashboard pages, `8px` elsewhere | Cards on mobile |
 | `tw-rounded-input` | `8px` | Inputs, selects |
 | `tw-rounded-btn` | `8px` | Buttons |
 | `tw-rounded-badge` | `12px` | Badges, chips |
@@ -100,7 +170,7 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 ### Box shadow tokens
 | Class | Use |
 |-------|-----|
-| `tw-shadow-card` | Default card shadow |
+| `tw-shadow-card` | Default card shadow. On dashboard pages it includes the 1px border |
 | `tw-shadow-card-hover` | Card hover lift |
 | `tw-shadow-dropdown` | Dropdowns, popovers |
 | `tw-shadow-modal` | Modal overlay |
@@ -110,7 +180,7 @@ These map to the Tailwind `extend.colors` config and are used as `tw-text-{name}
 | Class | Value | Use |
 |-------|-------|-----|
 | `tw-px-card-pad` / `tw-py-card-pad` | `20px` | Card body padding |
-| `tw-px-card-pad-mobile` | `10px` | Card body padding on mobile |
+| `tw-px-card-pad-mobile` | `16px` | Card body padding on mobile |
 | `tw-gap-grid-gap` | `12px` | Grid column gap |
 | `tw-gap-grid-gap-mobile` | `8px` | Grid column gap on mobile |
 | `tw-h-navbar-height` | `50px` | Navbar height offset |
@@ -139,6 +209,8 @@ The system is **multi-brand**: all primary actions use CSS custom properties so 
 |-------|----------|-------|
 | `--brand-color` | `#3b82f6` | Primary buttons, active states, focus rings |
 | `--brand-color-text` | `#ffffff` | Text on primary button background |
+| `--brand-color-adjusted` | `#3b82f6` | The label color, darkened if it is almost white. Backgrounds of tiles and buttons |
+| `--brand-color-strong` | `#3b82f6` | The label color, darkened if its contrast with white is below 3:1. Fine lines (dots, card borders) and large headline text. Too light for small text |
 
 ### Semantic colors
 Prefer the Tailwind semantic classes above (`tw-text-danger`, `tw-text-muted`, etc.) over raw hex values in new code. Raw hex is acceptable in component SCSS files where Tailwind utilities are not practical.
@@ -180,8 +252,9 @@ Defined in `src/styles/components.scss`.
 </div>
 ```
 
-- `border: none`, `border-radius: 12px` (mobile: `8px`)
-- Box shadow: subtle `rgba(0,0,0,0.02–0.04)`
+- `border-radius: 14px`, a 1px border in the label color at 14%, and a soft shadow in the label color at 6%
+- All three come from `tw-rounded-card` and `tw-shadow-card`, so use those (or `var(--card-radius)` and `var(--card-shadow)` in SCSS) instead of your own values. The border is part of the shadow, so don't add another `border`
+- Outside `.main-panel` (login, public pages, modals), the same classes give the older plain card
 - Hover: slight lift (`translateY(-0.5px)`) + deeper shadow
 - `overflow: hidden` — required for search bar panel to bleed edge-to-edge
 
@@ -193,27 +266,45 @@ All defined in `src/styles/components.scss` as Bootstrap overrides.
 
 ### Variants
 
+There are four. Use one of these instead of styling a button with utilities or in a component's SCSS.
+
 | Class | Style | Use |
 |-------|-------|-----|
-| `.btn-primary` | Filled, brand color, shadow | Primary CTA |
-| `.btn-secondary` | White, no border, soft shadow | Secondary / neutral actions |
-| `.btn-danger` | Red border + red text, no fill | Destructive actions |
-| `.btn-ghost` | Transparent, text-only | Tertiary / inline actions |
-| `.btn-icon` | Transparent, no shadow | Icon-only buttons (search, close, etc.) |
+| `.btn-primary` | Filled in the label color, bold text in `--brand-color-text`, soft shadow in the label color | The main action. At most one per form, card header or modal |
+| `.btn-secondary` | White, with the border and text in shades of the label color | Everything next to the main action: Cancel, Edit, CSV, Copy |
+| `.btn-danger` | Filled red | Confirming something destructive |
+| `.btn-ghost` | Text only | Quiet actions, such as Refresh |
+
+`.btn-icon` is for buttons with only an icon. Add `.btn-danger` for a red one, such as delete in a table row.
+
+Bootstrap's `btn-outline-*`, `btn-light`, `btn-success` and `btn-link` don't exist here: a button with one of those has no style. A plain `.btn` does nothing either and can be left out.
 
 ### Sizes
 | Modifier | Notes |
 |----------|-------|
-| `.btn-sm` | `font-size: 13px`, smaller icon margin. On `.btn-icon`, reduces padding to `4px` for dense contexts (tables, lists) |
-| `.btn-lg` | `padding: 16px 32px`, `font-size: 15px` |
+| none | Forms, the floating action bar and the bottom of modals |
+| `.btn-sm` | Tables, card headers and next to an input. On `.btn-icon`, reduces padding to `4px` |
+| `.btn-xs` | Only next to a field label |
+| `.btn-lg` | Rarely needed |
 
 ### Rules
-- All buttons use `display: inline-flex; align-items: center`
-- Icons inside buttons use `margin-right: 8px` (sm: `6px`)
-- Hover: `translateY(-1px)` + deeper shadow
-- Disabled: `opacity: 0.5`, no transform, `cursor: not-allowed`
-- `.btn-icon` **always** overrides to `background: transparent !important; box-shadow: none !important`
-- If a fixed-square icon button is ever needed, add a `.btn-icon--square` modifier on top of `.btn-icon` rather than a new standalone class
+- **Disabled:** use the `disabled` attribute. The button keeps its color and size, and fades to 50%. Don't add another color for it.
+- **Hover:** filled buttons get darker, the others get a light tint of the label color, and the icon tilts slightly, like the icon tiles. The button itself doesn't move.
+- **Keyboard focus:** a ring in the label color.
+- All of this comes from the `--btn-*` variables in `components.scss`, which are only set while the dashboard is open. Public pages keep plain gray secondary buttons.
+- `.btn-danger` stays red for every label.
+- Only override the width or layout of a button in a component, never its colors, padding or font.
+
+### Switch
+
+For picking one of a few options, such as a filter, a view or a billing cycle. The selected option is white with its text in the label color. Defined in `src/styles/components.scss`; add `--sm` in card and table headers.
+
+```html
+<div class="sub-tab-toggle sub-tab-toggle--sm" role="group" aria-label="View">
+  <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="view === 'grid'" (click)="view = 'grid'">Grid</button>
+  <button type="button" class="sub-tab-btn" [class.sub-tab-btn-active]="view === 'list'" (click)="view = 'list'">List</button>
+</div>
+```
 
 ### Kebab Menu
 
@@ -246,16 +337,6 @@ this.dropdownPosition = {
 ```
 
 Close on document click (`@HostListener('document:click')`) and on scroll (`document.addEventListener('scroll', handler, true)`).
-
-### Blob accent (`.btn-primary` only)
-Primary buttons carry two decorative circular blobs via `::before` / `::after` — the same visual language used by primary quick-link cards and the Current Balance section.
-
-| Pseudo | Size | Position | Opacity |
-|--------|------|----------|---------|
-| `::before` | 70 × 70 px | `top: -25px; right: -15px` | `rgba(255,255,255,0.10)` |
-| `::after` | 40 × 40 px | `bottom: -12px; left: 12px` | `rgba(255,255,255,0.07)` |
-
-The button uses `position: relative; overflow: hidden` to clip the blobs. Both pseudo-elements have `pointer-events: none` so they never block clicks.
 
 ---
 
@@ -761,6 +842,22 @@ The component applies `margin-right: 0.3em` by default so icons sit flush before
 <button class="btn-icon"><app-icon name="x" /></button>
 ```
 
+### Style
+
+The set is drawn like Spindly's hand-drawn records. When you add an icon to `icon.registry.ts`, draw it on a 24 × 24 grid in the text color and follow its kind:
+
+| Kind | Examples | Look |
+|------|----------|------|
+| **Things** | `ticket`, `file`, `calendar`, `lock` | Slightly uneven or tilted lines, a light `TINT` inside the main shape, and at most one `SOLID` detail |
+| **Controls** | `chevron-down`, `x`, `plus`, `refresh`, `sort` | Plain, even lines without a fill |
+| **Logos** | `spotify`, `instagram` | The company's real logo, filled. Never redrawn |
+
+- Check it at 14px, the size most icons are shown in: leave out details that turn into a blob.
+- Don't set a color in the registry. Icons take the text color, so they work on any background and for any label.
+- Don't use Font Awesome (`<i class="fa-...">`) for new icons.
+- `currency` is a peso sign, because all amounts are in PHP.
+- An unknown name shows nothing. In development, the browser console names it.
+
 ### Available icons
 
 Icons are registered in `icon.registry.ts`. Common names used across the app:
@@ -778,9 +875,9 @@ Icons are registered in `icon.registry.ts`. Common names used across the app:
 - `upload`, `download` — file actions
 - `trash` — delete
 - `plus` — add/create
-- `bell` — notification bell (registered as a Feather-style inline SVG path)
+- `bell` — notification bell 
 
-> **Notification bell:** Always render the notification bell in `NotificationBellComponent` using `<app-icon name="bell" iconOnly />` (inline SVG via the icon registry). Do **not** use a Font Awesome `fa-bell` class for this component. The `bell` icon is registered in `icon.registry.ts` as a Feather-style inline SVG path.
+> **Notification bell:** Always render the notification bell in `NotificationBellComponent` using `<app-icon name="bell" iconOnly />` (inline SVG via the icon registry). Do **not** use a Font Awesome `fa-bell` class for this component.
 - `edit` / `save` — edit actions
 - `folder` — file/document context
 - `calendar` — date picker

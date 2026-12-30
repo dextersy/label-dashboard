@@ -7,7 +7,7 @@
         <app-icon name="chevron-left" />
       </button>
       <div class="new-event-title-block">
-        <h1 class="new-event-title">New event</h1>
+        <h1 class="new-event-title page-title">New event</h1>
         <p class="new-event-subtitle">Fill in the details below</p>
       </div>
     </div>
@@ -231,7 +231,7 @@
             <!-- URL Slug (draft only) -->
             <div class="tw-mb-5" *ngIf="isEventDraft()">
               <p class="ef-section-label">URL slug</p>
-              <div class="tw-flex tw-items-stretch tw-border tw-rounded-md tw-overflow-hidden tw-transition-colors"
+              <div class="tw-flex tw-items-stretch tw-bg-white tw-border tw-rounded-md tw-overflow-hidden tw-transition-colors"
                 [class.tw-border-gray-200]="slugLocked"
                 [class.tw-border-gray-300]="!slugLocked"
                 [class.focus-within:tw-border-blue-400]="!slugLocked">
@@ -417,17 +417,17 @@
                   <div class="tw-flex tw-items-center tw-gap-2">
                     <input type="text" class="tw-input tw-flex-1 tw-min-w-0" [value]="event.buy_shortlink" readonly>
                     <button type="button"
-                            class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+                            class="btn-secondary btn-sm tw-shrink-0"
                             (click)="copyToClipboard(event.buy_shortlink)" title="Copy to clipboard">
                       <app-icon name="copy" class="tw-text-sm" iconOnly />
-                      <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">Copy</span>
+                      <span class="tw-hidden sm:tw-inline sm:tw-ml-1">Copy</span>
                     </button>
                     <button type="button"
-                            class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+                            class="btn-secondary btn-sm tw-shrink-0"
                             (click)="downloadLinkQR(event.buy_shortlink, 'Tickets-' + (eventData.title || 'Event'))"
                             title="Download QR Code">
                       <app-icon name="qr-code" class="tw-text-sm" iconOnly />
-                      <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">QR Code</span>
+                      <span class="tw-hidden sm:tw-inline sm:tw-ml-1">QR Code</span>
                     </button>
                   </div>
                   <p class="tw-text-xs tw-text-muted tw-mt-1.5">Share this link for customers to purchase tickets</p>
@@ -590,16 +590,16 @@
                 <div class="tw-flex tw-items-center tw-gap-2">
                   <input type="text" class="tw-input tw-flex-1 tw-min-w-0" [value]="event.verification_link" readonly>
                   <button type="button"
-                          class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+                          class="btn-secondary btn-sm tw-shrink-0"
                           (click)="copyToClipboard(event.verification_link)" title="Copy to clipboard">
                     <app-icon name="copy" class="tw-text-sm" iconOnly />
-                    <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">Copy</span>
+                    <span class="tw-hidden sm:tw-inline sm:tw-ml-1">Copy</span>
                   </button>
                   <button type="button"
-                          class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+                          class="btn-secondary btn-sm tw-shrink-0"
                           (click)="showScannerLinkQR(event.verification_link)" title="Show QR Code">
                     <app-icon name="qr-code" class="tw-text-sm" iconOnly />
-                    <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">QR</span>
+                    <span class="tw-hidden sm:tw-inline sm:tw-ml-1">QR</span>
                   </button>
                 </div>
                 <p class="tw-text-xs tw-text-muted tw-mt-1.5">Share with ticket scanners</p>
@@ -671,7 +671,7 @@
   <div class="modal-dialog modal-dialog-scrollable" style="margin: 1.5rem auto;" (click)="$event.stopPropagation()">
     <div class="modal-content">
       <div class="modal-header tw-border-b tw-border-red-100 tw-bg-red-50">
-        <h5 class="modal-title tw-flex tw-items-center tw-gap-2 tw-text-red-700 tw-font-semibold">
+        <h5 class="modal-title tw-flex tw-items-center tw-gap-2 tw-text-red-700">
           <app-icon name="x-circle" class="tw-text-red-500" />
           Cancel Event
         </h5>
@@ -809,10 +809,9 @@
   <!-- Primary: New Event — "Publish" -->
   <button
     type="button"
-    class="btn-primary fab-primary-btn ef-create-btn"
+    class="btn-primary fab-primary-btn"
     (click)="onPublish()"
     [disabled]="saving || !canPublish()"
-    [class.ef-create-btn--disabled]="!canPublish()"
     *ngIf="isNewEvent">
     <app-icon name="spinner" class="tw-animate-spin" *ngIf="saving" />
     <app-icon name="rocket" *ngIf="!saving" />
@@ -836,7 +835,7 @@
   <!-- Primary: Edit Published — "Save changes" (full-width, always visible) -->
   <button
     type="button"
-    class="btn-primary fab-primary-btn ef-save-btn"
+    class="btn-primary fab-primary-btn"
     (click)="onSave()"
     [disabled]="saving || isEventPast() || !isFormDirty()"
     *ngIf="isEventPublished()">

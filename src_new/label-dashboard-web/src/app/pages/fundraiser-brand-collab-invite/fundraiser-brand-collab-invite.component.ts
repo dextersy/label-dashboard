@@ -5,12 +5,13 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { BrandService } from '../../services/brand.service';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { SketchComponent } from '../../components/shared/sketch/sketch.component';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-fundraiser-brand-collab-invite',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent],
+  imports: [CommonModule, RouterLink, IconComponent, SketchComponent],
   templateUrl: './fundraiser-brand-collab-invite.component.html',
 })
 export class FundraiserBrandCollabInviteComponent implements OnInit {
