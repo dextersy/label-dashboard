@@ -56,19 +56,18 @@ export class WorkspaceService {
    */
   getAvailableWorkspaces(isAdmin: boolean = false): WorkspaceType[] {
     // Returns workspaces for the toolbar (admin is accessed via upper right menu)
-    const settings = this.brandService.getCurrentBrandSettings();
     const workspaces: WorkspaceType[] = [];
 
-    if (settings?.feature_music_workspace !== false) {
+    if (this.brandService.isFeatureOn('feature_music_workspace')) {
       workspaces.push('music');
     }
 
-    if (settings?.feature_merch_workspace) {
+    if (this.brandService.isFeatureOn('feature_merch_workspace')) {
       workspaces.push('merch');
     }
 
     if (isAdmin) {
-      if (settings?.feature_campaigns_workspace !== false) {
+      if (this.brandService.isFeatureOn('feature_campaigns_workspace')) {
         workspaces.push('campaigns');
       }
       workspaces.push('labels');
@@ -96,10 +95,7 @@ export class WorkspaceService {
           if (this.authService.hasFundraiserAccess()) return '/campaigns/fundraisers/details';
         }
         return '/campaigns/events/tickets';
-      case 'labels': {
-        const settings = this.brandService.getCurrentBrandSettings();
-        return settings?.feature_music_workspace !== false ? '/labels/dashboard' : '/labels/earnings';
-      }
+      case 'labels': return this.brandService.isFeatureOn('feature_music_workspace') ? '/labels/dashboard' : '/labels/earnings';
       case 'admin': return '/admin/users';
       default: return '/dashboard';
     }
@@ -118,23 +114,23 @@ export class WorkspaceService {
       this.setWorkspace('music');
     }
 
+    // Only when the settings have loaded, so that a failed load doesn't send anyone away
+    const musicOff = !!this.brandService.getCurrentBrandSettings() && !this.brandService.isFeatureOn('feature_music_workspace');
+
     // If collaborator-only user (no music workspace needed), default them to campaigns
     if (!isAdmin && hasCampaignsAccess) {
-      const settings = this.brandService.getCurrentBrandSettings();
-      if (settings?.feature_music_workspace === false || this.currentWorkspace === 'campaigns') {
+      if (musicOff || this.currentWorkspace === 'campaigns') {
         return this.getWorkspaceLandingUrl('campaigns');
       }
     }
 
-    const settings = this.brandService.getCurrentBrandSettings();
-
     // For non-admin users, check if the music workspace is enabled
-    if (!isAdmin && settings?.feature_music_workspace === false) {
+    if (!isAdmin && musicOff) {
       return '/domain-not-found';
     }
 
     // If the current workspace is music but music is disabled, switch to the first available workspace
-    if (this.currentWorkspace === 'music' && settings?.feature_music_workspace === false) {
+    if (this.currentWorkspace === 'music' && musicOff) {
       const availableWorkspaces = this.getAvailableWorkspaces(isAdmin);
       if (availableWorkspaces.length > 0) {
         this.setWorkspace(availableWorkspaces[0]);

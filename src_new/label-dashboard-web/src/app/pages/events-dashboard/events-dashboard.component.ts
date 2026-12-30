@@ -8,7 +8,7 @@ import { EventSales } from '../dashboard/components/event-sales-chart/event-sale
 import { FundraiserDonations } from '../dashboard/components/fundraiser-donations-chart/fundraiser-donations-chart.component';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { AnalyticsPanelComponent } from './components/analytics-panel/analytics-panel.component';
-import { BrandService, BrandSettings } from '../../services/brand.service';
+import { BrandFeature, BrandService, BrandSettings } from '../../services/brand.service';
 import { EventService, Event as AppEvent } from '../../services/event.service';
 import { FundraiserService } from '../../services/fundraiser.service';
 import { environment } from 'environments/environment';
@@ -175,24 +175,23 @@ export class EventsDashboardComponent implements OnInit {
     });
   }
 
-  isFeatureOn(feature: 'feature_events' | 'feature_fundraisers' | 'feature_press_campaigns' | 'feature_sync_licensing'): boolean {
+  isFeatureOn(feature: BrandFeature): boolean {
     // Others see the events they were given access to, which can be another label's
     if (feature === 'feature_events' && !this.dashboardData?.user.isAdmin) return true;
-    return this.brandService.getCurrentBrandSettings()?.[feature] !== false;
+    return this.brandService.isFeatureOn(feature);
   }
 
   private hideDisabledFeatures(data: CampaignsDashboardData): void {
-    const features = this.brandService.getCurrentBrandSettings();
-    if (features?.feature_events === false && data.user.isAdmin) {
+    if (!this.brandService.isFeatureOn('feature_events') && data.user.isAdmin) {
       data.upcomingEvents = [];
       data.eventSales = [];
     }
-    if (features?.feature_fundraisers === false) {
+    if (!this.brandService.isFeatureOn('feature_fundraisers')) {
       data.ongoingFundraisers = { items: [], total: 0 };
       data.fundraiserDonations = [];
     }
-    if (features?.feature_press_campaigns === false) data.recentPressCampaigns = [];
-    if (features?.feature_sync_licensing === false) data.recentSyncPitches = [];
+    if (!this.brandService.isFeatureOn('feature_press_campaigns')) data.recentPressCampaigns = [];
+    if (!this.brandService.isFeatureOn('feature_sync_licensing')) data.recentSyncPitches = [];
   }
 
   get userFirstName(): string {

@@ -75,12 +75,12 @@ export class SidebarComponent implements OnInit, OnDestroy {
   availableWorkspaceInfos: WorkspaceInfo[] = [];
 
   // Feature toggle state (from brand settings)
-  featureSublabels: boolean = true;
-  featureMusicWorkspace: boolean = true;
-  featureArtistProfiles: boolean = true;
-  featureMusicReleases: boolean = true;
+  featureSublabels: boolean = false;
+  featureMusicWorkspace: boolean = false;
+  featureArtistProfiles: boolean = false;
+  featureMusicReleases: boolean = false;
   // Only applies to admins: others see what was shared with them, which can be another label's
-  private hiddenCampaignRoutes = new Set<string>();
+  private hiddenCampaignRoutes = new Set(['/campaigns/events', '/campaigns/fundraisers', '/campaigns/press', '/campaigns/sync-licensing']);
 
   // Workspace switch modal
   showWorkspaceSwitchModal = false;
@@ -598,15 +598,15 @@ export class SidebarComponent implements OnInit, OnDestroy {
     this.activeColor = lum > 0.85 ? '#6b7280' : settings.brand_color;
 
     // Apply feature flags
-    this.featureSublabels = settings.feature_sublabels !== false;
-    this.featureMusicWorkspace = settings.feature_music_workspace !== false;
-    this.featureArtistProfiles = settings.feature_artist_profiles !== false;
-    this.featureMusicReleases = settings.feature_music_releases !== false;
+    this.featureSublabels = this.brandService.isFeatureOn('feature_sublabels');
+    this.featureMusicWorkspace = this.brandService.isFeatureOn('feature_music_workspace');
+    this.featureArtistProfiles = this.brandService.isFeatureOn('feature_artist_profiles');
+    this.featureMusicReleases = this.brandService.isFeatureOn('feature_music_releases');
     this.hiddenCampaignRoutes = new Set([
-      settings.feature_events === false ? '/campaigns/events' : '',
-      settings.feature_fundraisers === false ? '/campaigns/fundraisers' : '',
-      settings.feature_press_campaigns === false ? '/campaigns/press' : '',
-      settings.feature_sync_licensing === false ? '/campaigns/sync-licensing' : ''
+      !this.brandService.isFeatureOn('feature_events') ? '/campaigns/events' : '',
+      !this.brandService.isFeatureOn('feature_fundraisers') ? '/campaigns/fundraisers' : '',
+      !this.brandService.isFeatureOn('feature_press_campaigns') ? '/campaigns/press' : '',
+      !this.brandService.isFeatureOn('feature_sync_licensing') ? '/campaigns/sync-licensing' : ''
     ]);
 
     // Refresh available workspaces (feature flags may affect which workspaces are visible)

@@ -12,7 +12,7 @@ import { PaginatedTableComponent, TableColumn, TableAction, PaginationInfo, Sear
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { InPageNavComponent, InPageNavTab } from '../../components/shared/in-page-nav/in-page-nav.component';
-import { BrandService, BrandSettings } from '../../services/brand.service';
+import { BrandService } from '../../services/brand.service';
 import { AuthService } from '../../services/auth.service';
 import { AdminService } from '../../services/admin.service';
 import { NotificationService } from '../../services/notification.service';
@@ -37,7 +37,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
   activeStatusFilter = 'all';
 
   // Brand feature flags
-  hasReleases = true;
+  hasReleases = false;
   hasEvents = false;
 
   readonly quillConfig = {
@@ -233,9 +233,9 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
 
   private loadBrandFeatures(): void {
     const settings = this.brandService.getCurrentBrandSettings();
-    if (settings) this.applyBrandSettings(settings);
+    if (settings) this.applyBrandSettings();
     this.brandService.brandSettings$.pipe(takeUntil(this.destroy$)).subscribe(s => {
-      if (s) this.applyBrandSettings(s);
+      if (s) this.applyBrandSettings();
     });
   }
 
@@ -246,11 +246,9 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     });
   }
 
-  private applyBrandSettings(settings: BrandSettings): void {
-    this.hasReleases = settings.feature_music_releases !== false;
-    // No dedicated events feature flag exists in BrandSettings; default to true.
-    // Brands without events will simply get no results from the event search.
-    this.hasEvents = true;
+  private applyBrandSettings(): void {
+    this.hasReleases = this.brandService.isFeatureOn('feature_music_releases');
+    this.hasEvents = this.brandService.isFeatureOn('feature_events');
     // Default campaign_type to whichever is available
     if (!this.hasReleases && this.hasEvents) {
       this.campaignForm.campaign_type = 'event';

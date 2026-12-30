@@ -279,9 +279,8 @@ export class OnboardingService {
 
     switch (workspace) {
       case 'music': {
-        const bs = this.brandService.getCurrentBrandSettings();
-        const hasArtistProfiles = bs?.feature_artist_profiles !== false;
-        const hasMusicReleases = bs?.feature_music_releases !== false;
+        const hasArtistProfiles = this.brandService.isFeatureOn('feature_artist_profiles');
+        const hasMusicReleases = this.brandService.isFeatureOn('feature_music_releases');
 
         // Skip music wizard entirely if both sub-features are disabled
         if (!hasArtistProfiles && !hasMusicReleases) return [];
@@ -495,7 +494,6 @@ export class OnboardingService {
       }
 
       case 'campaigns': {
-        const features = this.brandService.getCurrentBrandSettings();
         // Only show workspace intro if user has multiple workspaces
         if (this.availableWorkspaces.length > 1) {
           steps.push({
@@ -513,7 +511,7 @@ export class OnboardingService {
             showOnDesktop: true
           });
         }
-        if (!this.isAdmin || features?.feature_events !== false) {
+        if (!this.isAdmin || this.brandService.isFeatureOn('feature_events')) {
           steps.push({
             id: 'events-menu',
             wizardId,
@@ -543,7 +541,7 @@ export class OnboardingService {
           });
         }
         if (this.isAdmin) {
-          if (features?.feature_fundraisers !== false) {
+          if (this.brandService.isFeatureOn('feature_fundraisers')) {
             steps.push({
               id: 'fundraisers-menu',
               wizardId,
@@ -572,7 +570,7 @@ export class OnboardingService {
               showOnDesktop: true
             });
           }
-          if (features?.feature_sync_licensing !== false) {
+          if (this.brandService.isFeatureOn('feature_sync_licensing')) {
             steps.push({
               id: 'sync-licensing',
               wizardId,
@@ -588,7 +586,7 @@ export class OnboardingService {
               showOnDesktop: true
             });
           }
-          if (features?.feature_press_campaigns !== false) {
+          if (this.brandService.isFeatureOn('feature_press_campaigns')) {
             steps.push({
               id: 'press-campaigns',
               wizardId,
@@ -609,10 +607,9 @@ export class OnboardingService {
       }
 
       case 'labels': {
-        const bs = this.brandService.getCurrentBrandSettings();
-        const hasMusicWorkspace = bs?.feature_music_workspace !== false;
-        const hasDiscography = bs?.feature_music_releases !== false;
-        const hasSublabels = bs?.feature_sublabels !== false;
+        const hasMusicWorkspace = this.brandService.isFeatureOn('feature_music_workspace');
+        const hasDiscography = this.brandService.isFeatureOn('feature_music_releases');
+        const hasSublabels = this.brandService.isFeatureOn('feature_sublabels');
 
         steps.push({
           id: 'labels-workspace',

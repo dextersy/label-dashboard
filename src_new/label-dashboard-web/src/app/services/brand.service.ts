@@ -34,6 +34,8 @@ export interface BrandSettings {
   artist_custom_fields?: ArtistCustomField[];
 }
 
+export type BrandFeature = Extract<keyof BrandSettings, `feature_${string}`>;
+
 export interface BrandApiResponse {
   domain: string;
   brand: {
@@ -177,6 +179,14 @@ export class BrandService {
     return this.brandSettingsSubject.value;
   }
 
+  /**
+   * Whether the label can use a feature. The API works this out from the label's plan and its parent label's
+   * overrides, so always use this instead of the plan. Off until the settings have loaded.
+   */
+  isFeatureOn(feature: BrandFeature): boolean {
+    return this.getCurrentBrandSettings()?.[feature] === true;
+  }
+
   clearBrandSettings(): void {
     localStorage.removeItem('brand_settings');
     this.brandSettingsSubject.next(null);
@@ -188,8 +198,9 @@ export class BrandService {
   }
 
   updateBrandSettings(updatedSettings: BrandSettings): void {
-    // Update local state and localStorage with new settings
-    localStorage.setItem('brand_settings', JSON.stringify(updatedSettings));
-    this.brandSettingsSubject.next(updatedSettings);
+    // Callers don't pass every field (such as the features), so keep the others
+    const settings = { ...this.getCurrentBrandSettings(), ...updatedSettings };
+    localStorage.setItem('brand_settings', JSON.stringify(settings));
+    this.brandSettingsSubject.next(settings);
   }
 }

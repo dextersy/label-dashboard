@@ -517,7 +517,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
 
   // The API applies the same rule
   canAddSublabels(): boolean {
-    return this.isSuperAdmin() || this.brandService.getCurrentBrandSettings()?.feature_sublabels !== false;
+    return this.isSuperAdmin() || this.brandService.isFeatureOn('feature_sublabels');
   }
 
   // Modal handlers

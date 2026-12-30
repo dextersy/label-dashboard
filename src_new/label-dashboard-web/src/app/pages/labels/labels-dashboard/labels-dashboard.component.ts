@@ -103,7 +103,7 @@ export class LabelsDashboardComponent implements OnInit, OnDestroy {
   loading = true;
   error: string | null = null;
   brandName: string = '';
-  featureMusicWorkspace: boolean = true;
+  featureMusicWorkspace: boolean = false;
   featureSublabels: boolean = false;
   pendingReleases: { release: DiscographyRelease; daysUntil: number | null; tasks: ReleaseTask[] }[] = [];
   liveReleasesData: DiscographyRelease[] = [];
@@ -268,8 +268,8 @@ export class LabelsDashboardComponent implements OnInit, OnDestroy {
 
   private applyBrandSettings(settings: BrandSettings): void {
     this.brandName = settings.name || '';
-    this.featureMusicWorkspace = settings.feature_music_workspace !== false;
-    this.featureSublabels = settings.feature_sublabels !== false;
+    this.featureMusicWorkspace = this.brandService.isFeatureOn('feature_music_workspace');
+    this.featureSublabels = this.brandService.isFeatureOn('feature_sublabels');
   }
 
   getCoverArtUrl(coverArt: string | null | undefined): string {

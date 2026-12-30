@@ -183,8 +183,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         this.router.navigate([this.workspaceService.getWorkspaceLandingUrl('campaigns')]);
         break;
       case 'labels':
-        const labelsSettings = this.brandService.getCurrentBrandSettings();
-        const labelsDefault = labelsSettings?.feature_music_workspace !== false ? '/labels/dashboard' : '/labels/earnings';
+        const labelsDefault = this.brandService.isFeatureOn('feature_music_workspace') ? '/labels/dashboard' : '/labels/earnings';
         this.router.navigate([labelsDefault]);
         break;
       case 'merch':
