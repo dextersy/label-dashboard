@@ -803,8 +803,8 @@ app-root {
                        0 8px 24px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 11%, transparent);
 
   background:
-    radial-gradient(circle min(800px, 120vw) at 100% 0, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent), transparent) no-repeat,
-    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 13%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    radial-gradient(circle min(800px, 120vw) at 100% 0, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 5%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 7%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
     var(--page-bg);
 }
 
