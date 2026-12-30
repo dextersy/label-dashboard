@@ -17,7 +17,7 @@ It is set on `.main-panel`, so it only applies to pages inside the dashboard. As
 - **Anything with a border needs a solid background**, or the dots show through it. This includes dashed "Add" buttons, upload areas and empty states. Use `#ffffff`, not `transparent` or a see-through color.
 - To gray out a card, fade its content (`> * { opacity: 0.5 }`), not the card.
 - For a sticky bar that should blend in with the page, use `background: var(--page-bg)`, not white.
-- Sections that only become cards from a certain width (`sm:tw-bg-white`, `sm:`/`md:`/`lg:tw-shadow-card`) are cards below it too: `styles.scss` gives them the card look and 16px of padding. Give their content only `sm:` padding, or it is padded twice. For content that must reach the edges, such as a cover photo, add `tw-p-0` to the section.
+- Sections that only become cards from a certain width (`sm:tw-bg-white`, `sm:`/`md:`/`lg:tw-shadow-card`) are cards below it too: `styles.scss` gives them the card look and 16px of padding. Give their content only `sm:` padding, or it is padded twice. For content that must reach the edges, such as a cover photo, add `tw-p-0` to the section. `app-paginated-table` is the exception: it is not a card on phones, because most tables show a list of cards there. Give those cards a class that ends in `-card`; other rows get a plain white background.
 
 ### Icon tile
 
