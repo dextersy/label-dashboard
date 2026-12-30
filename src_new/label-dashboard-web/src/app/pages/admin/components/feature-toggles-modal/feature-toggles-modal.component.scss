@@ -138,7 +138,7 @@
   height: 1.25rem;
   border-radius: 50%;
   background: var(--brand-color-adjusted, #667eea);
-  color: var(--brand-color-text, #fff);
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -216,7 +216,7 @@
 }
 
 .btn-primary {
-  color: var(--brand-color-text, #fff);
+  color: #fff;
   background-color: var(--brand-color-adjusted, #3b82f6);
   border-color: var(--brand-color-adjusted, #3b82f6);
 
