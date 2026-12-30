@@ -792,7 +792,7 @@ app-root {
 /* See "Shared look" in DESIGN_SYSTEM.md. Set on .main-panel, so that login pages, public pages
    and modals moved to <body> keep the plain look. */
 .main-panel {
-  --page-bg: #fbfcfd;
+  --page-bg: #fefefe;
   --btn-secondary-bg: #ffffff; /* transparent elsewhere */
   --card-radius: 14px;
   --card-border-color: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 14%, transparent);
@@ -803,8 +803,8 @@ app-root {
                        0 8px 24px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 11%, transparent);
 
   background:
-    radial-gradient(circle min(800px, 120vw) at 100% 0, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent), transparent) no-repeat,
-    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 13%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    radial-gradient(circle min(800px, 120vw) at 100% 0, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 2%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 7%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
     var(--page-bg);
 }
 
