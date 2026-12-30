@@ -1,6 +1,6 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, OnChanges, SimpleChanges, ElementRef, ViewChild, NgZone } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { IconComponent } from '../../../../../components/shared/icon/icon.component';
+import { IconComponent } from '../../../../components/shared/icon/icon.component';
 
 export interface VenueLocationData {
   venue: string;
