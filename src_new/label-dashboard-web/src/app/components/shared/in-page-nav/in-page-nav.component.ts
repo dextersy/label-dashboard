@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit, OnChanges, SimpleChanges } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ViewChild, ElementRef, AfterViewInit, OnChanges, OnDestroy, SimpleChanges, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { IconComponent } from '../icon/icon.component';
@@ -24,12 +24,18 @@ export interface InPageNavTab {
   templateUrl: './in-page-nav.component.html',
   styleUrls: ['./in-page-nav.component.scss']
 })
-export class InPageNavComponent implements AfterViewInit, OnChanges {
+export class InPageNavComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() tabs: InPageNavTab[] = [];
   @Input() activeTab: string = '';
   @Output() tabChange = new EventEmitter<string>();
 
   @ViewChild('sidebarEl') sidebarEl?: ElementRef<HTMLElement>;
+
+  @ViewChild('stickSentinel') stickSentinel?: ElementRef<HTMLElement>;
+
+  /** True while the tab bar is stuck below the navbar (tablet/mobile) */
+  readonly isStuck = signal(false);
+  private stickObserver?: IntersectionObserver;
 
   showRightFade = false;
   showLeftFade = false;
@@ -41,6 +47,21 @@ export class InPageNavComponent implements AfterViewInit, OnChanges {
   ngAfterViewInit(): void {
     // Small delay to let layout settle before measuring
     setTimeout(() => this.checkScrollFade(), 0);
+    this.watchStuck();
+  }
+
+  ngOnDestroy(): void {
+    this.stickObserver?.disconnect();
+  }
+
+  private watchStuck(): void {
+    if (!this.stickSentinel || typeof IntersectionObserver === 'undefined') return;
+    // 51px = the bar's 50px sticky offset + 1, so this fires as it sticks
+    this.stickObserver = new IntersectionObserver(
+      ([entry]) => this.isStuck.set(!entry.isIntersecting && entry.boundingClientRect.top < 51),
+      { rootMargin: '-51px 0px 0px 0px' },
+    );
+    this.stickObserver.observe(this.stickSentinel.nativeElement);
   }
 
   ngOnChanges(changes: SimpleChanges): void {

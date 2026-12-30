@@ -3,6 +3,12 @@
   display: block;
 }
 
+// Leaves the screen just as the tab bar sticks (see isStuck). Takes up no space.
+.ipn-stick-sentinel {
+  height: 1px;
+  margin-bottom: -1px;
+}
+
 // ── Desktop layout ───────────────────────────────────────────────────────────
 .ipn-layout {
   display: flex;
@@ -126,30 +132,21 @@
     position: sticky;
     top: 50px; /* stick below the navbar */
     z-index: 10;
-    background: #fff;
 
-    &--fade-right::after {
-      content: '';
-      position: absolute;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: 64px;
-      background: linear-gradient(to right, transparent, #fff 70%);
-      pointer-events: none;
-      z-index: 1;
+    // Page content scrolls underneath once the bar is stuck, so it needs a solid background
+    &--stuck {
+      background: var(--page-bg, #fff);
     }
 
-    &--fade-left::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      bottom: 0;
-      width: 64px;
-      background: linear-gradient(to left, transparent, #fff 70%);
-      pointer-events: none;
-      z-index: 1;
+    // Fade the tabs themselves, so it works on any background
+    &--fade-right .ipn-sidebar { --ipn-fade-right: 64px; }
+    &--fade-left .ipn-sidebar { --ipn-fade-left: 64px; }
+
+    &--fade-right .ipn-sidebar,
+    &--fade-left .ipn-sidebar {
+      $fade: linear-gradient(to right, transparent, #000 var(--ipn-fade-left, 0px), #000 calc(100% - var(--ipn-fade-right, 0px)), transparent);
+      -webkit-mask-image: $fade;
+      mask-image: $fade;
     }
   }
 

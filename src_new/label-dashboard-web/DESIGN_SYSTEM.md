@@ -949,7 +949,7 @@ onNavTabChange(id: string): void {
 
 **Responsive behaviour:**
 - **Desktop (>1024 px):** vertical sidebar, 200 px wide, sticky, `border-left: 3px` active indicator
-- **Tablet (≤1024 px):** horizontal scrollable tab bar at the top, `border-bottom: 3px` active indicator
+- **Tablet (≤1024 px):** horizontal scrollable tab bar at the top, `border-bottom: 3px` active indicator. Transparent until it sticks below the navbar, then it gets the page background so content doesn't show through
 - **Mobile (≤768 px):** tabs fill the full width equally (`flex: 1` per tab)
 - **Stack mode (>2 tabs, mobile):** when the `tabs` array has more than 2 entries, the component automatically switches each tab button to a column layout (icon stacked above label, 10 px label text) to conserve horizontal space
 
