@@ -130,9 +130,15 @@
     font-size: 15px;
     font-weight: 700;
 
+    @media (max-width: 575.98px) {
+      margin-right: 10px;
+      padding-right: 10px;
+    }
+
     img {
       height: 30px;
       width: auto;
+      min-width: 0; // a wide logo gets smaller on phones
       max-width: 120px;
       object-fit: contain;
     }
