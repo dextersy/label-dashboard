@@ -360,6 +360,16 @@ div:not(.has-mobile-template) .table td {
   .mobile-card-list {
     display: block;
   }
+
+  .search-bar-panel {
+    padding: 10px 0;
+
+    // Not on a card here, so make the fields stand out from the page
+    .tw-input {
+      background-color: #ffffff;
+      border: 1px solid #dee2e6;
+    }
+  }
 }
 
 // Merged cell row — financial section headers (mobile only)

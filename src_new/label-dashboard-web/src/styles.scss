@@ -819,8 +819,16 @@ app-root {
 @mixin panel-padding { padding: 16px; }
 
 @media (max-width: 575.98px) {
-  .main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]) { @include white-panel; }
-  :where(.main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"])) { @include panel-padding; }
+  .main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]):not(.table-panel) { @include white-panel; }
+  :where(.main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]):not(.table-panel)) { @include panel-padding; }
+
+  /* Paginated tables are not cards on phones, because most show a list of cards. Tables and plain rows get a
+     white background that extends a bit past their edges, so that the dots are not behind their text. */
+  .main-panel .table-panel__body:has(table):not(:has(.mobile-card-list > :is([class*="-card"], .phc))) {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 8px #ffffff;
+    border-radius: 4px;
+  }
 
   /* Narrower page margins, so that the padding of the cards doesn't make their content too narrow */
   .main-panel .content:has(.artist-page, .financial-page, .admin-page, .billing-page) { padding-inline: 4px; } /* these add 10px */
@@ -1588,7 +1596,7 @@ div .table tbody {
   padding: 0 !important;
   gap: 0 !important;
 }
-.rf-expenses-modal-body app-paginated-table .tw-bg-white {
+.rf-expenses-modal-body app-paginated-table .table-panel {
   background: transparent !important;
   box-shadow: none !important;
   border-radius: 0 !important;
@@ -1604,7 +1612,7 @@ div .table tbody {
   padding-bottom: 0 !important;
 }
 /* Restore breathing room for the title/pagination info row */
-.rf-expenses-modal-body app-paginated-table .tw-pt-3 {
+.rf-expenses-modal-body app-paginated-table .table-panel__header {
   padding-left: 1.5rem !important;
   padding-right: 1.5rem !important;
 }
