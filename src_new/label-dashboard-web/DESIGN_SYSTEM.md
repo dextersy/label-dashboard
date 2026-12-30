@@ -8,7 +8,7 @@ This document describes the design system conventions used in the Angular fronte
 
 A light version of spindly.app's style in each label's own color. The rules are in `src/styles.scss` ("SHARED LOOK") and `src/styles/components.scss`. **Never use Spindly's own teal, yellow or pink in the dashboard.**
 
-It is set on `.main-panel`, so it only applies to pages inside the dashboard. Login, invites, public pages (tickets, EPK, fundraisers, press kits), modals, the navbar and printed pages keep the plain look (modal titles do use the headline font). Don't copy it there.
+It is set on `.main-panel`, so it only applies to pages inside the dashboard. Ask Spindly sets its own version of the background, both in full screen and in the small window. Login, invites, public pages (tickets, EPK, fundraisers, press kits), modals, the navbar and printed pages keep the plain look (modal titles do use the headline font). Don't copy it there.
 
 ### Background
 
@@ -27,7 +27,7 @@ It is set on `.main-panel`, so it only applies to pages inside the dashboard. Lo
 <span class="icon-tile" style="width: 32px; height: 32px;"><app-icon name="music" iconOnly /></span>
 ```
 
-Use it for one main icon that stands for a place or for Ask Spindly: the workspace icon in the sidebar, and the icons in Ask Spindly's full screen. **Don't use it** for menu items, buttons, table rows, lists of icons or status icons.
+Use it for one main icon that stands for a place or for Ask Spindly: the workspace icon in the sidebar, and the icons in Ask Spindly. **Don't use it** for menu items, buttons, table rows, lists of icons or status icons.
 
 ### Drawing
 

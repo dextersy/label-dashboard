@@ -213,26 +213,12 @@
     height: 56px;
     margin-bottom: 16px;
     font-size: 22px;
-
-    // In the widget. In full screen it is an .icon-tile.
-    &:not(.icon-tile) {
-      border-radius: 50%;
-      background: var(--brand-color-adjusted, #3b82f6);
-      color: var(--brand-color-text, #fff);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
   }
 
   &__title {
     font-size: 20px;
     color: #1e293b;
     margin: 0 0 12px;
-
-    &:not(.page-title) {
-      font-weight: 600;
-    }
   }
 
   &__text {
@@ -576,7 +562,11 @@
   border-radius: 0 0 0 12px;
   overflow: hidden;
   box-shadow: -4px 4px 20px rgba(0, 0, 0, 0.15);
-  background: #fff;
+  // Same as full screen, with a smaller glow and without the drawing
+  background:
+    radial-gradient(circle 320px at 100% 100%, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 16%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 13%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    #fbfcfd;
   display: flex;
   flex-direction: column;
 
@@ -595,15 +585,8 @@
 .ai-chat-landing__icon {
   width: 56px;
   height: 56px;
-  border-radius: 50%;
-  background: var(--brand-color-adjusted, #3b82f6);
-  color: var(--brand-color-text, #fff);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   margin: 0 auto 16px;
   font-size: 24px;
-
 }
 
 // ==========================================
@@ -640,10 +623,15 @@
   }
 
   &__title {
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 21px;
+    line-height: 1.2;
     color: #1e293b;
-    margin: 0 0 8px;
+    margin: 0 0 10px;
+
+    span {
+      display: block;
+      color: var(--brand-color-strong, #3b82f6);
+    }
   }
 
   &__subtitle {

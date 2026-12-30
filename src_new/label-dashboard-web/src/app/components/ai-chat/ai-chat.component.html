@@ -1,10 +1,10 @@
 <!-- Shown instead of the chat until it is accepted -->
 <ng-template #notice>
   <div class="ai-chat-notice">
-    <div class="ai-chat-notice__icon" [class.icon-tile]="isFullscreen">
+    <div class="ai-chat-notice__icon icon-tile">
       <i class="fa-solid fa-user-shield"></i>
     </div>
-    <h3 class="ai-chat-notice__title" [class.page-title]="isFullscreen">Before you start</h3>
+    <h3 class="ai-chat-notice__title page-title">Before you start</h3>
     <p class="ai-chat-notice__text">
       To help us improve Ask Spindly, we keep a log of recent questions and answers.
       We don't record who asked.
@@ -179,10 +179,10 @@
       </button>
     </div>
     <div class="ai-chat-landing__body">
-      <div class="ai-chat-landing__icon">
+      <div class="ai-chat-landing__icon icon-tile">
         <i class="fa-solid fa-wand-magic-sparkles"></i>
       </div>
-      <h3 class="ai-chat-landing__title">What would you like to do?</h3>
+      <h3 class="ai-chat-landing__title page-title">What would you <span>like to do?</span></h3>
       <p class="ai-chat-landing__subtitle">
         I can help you find information, navigate the dashboard, or look up your data.
       </p>
