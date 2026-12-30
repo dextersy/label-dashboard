@@ -1096,7 +1096,8 @@ export class PaymentService {
           days: (ticket as any).event.days || []
         },
         {
-          brand_name: ticket.event.brand.brand_name
+          brand_name: ticket.event.brand.brand_name,
+          brand_color: ticket.event.brand.brand_color
         },
         ticket.event.brand_id,
         emailRecommendations

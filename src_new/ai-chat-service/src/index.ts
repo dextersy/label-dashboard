@@ -115,8 +115,8 @@ app.post('/chat', async (req, res) => {
     res.on('close', () => { if (!res.writableEnded) conversation.cancel(); });
     await conversation.send(`<dashboard>\n${describeContext(context, user)}\n</dashboard>\n\n${message}`, token, write);
   }
-  // Not the message itself, because it can contain private information
-  console.log(`[Chat] ${page ? 'Linked' : 'Replied'} to user ${user.id} in ${Date.now() - startedAt}ms`);
+  // Not the message, because it can contain private information, or the user, because the API's chat log doesn't say who asked
+  console.log(`[Chat] ${page ? 'Linked' : 'Replied'} in ${Date.now() - startedAt}ms`);
   write({ type: 'done' });
   res.end();
 });
@@ -137,7 +137,7 @@ app.post('/chat/reset', async (req, res) => {
 // route that calls this, and does the rate limiting. This only checks that the login token it passes on
 // is valid, and Claude's lookups use that token, so they see no more than that user can.
 
-const MAX_CONCURRENT_GENERATIONS = 3; // each one is a separate Claude CLI process
+const MAX_CONCURRENT_GENERATIONS = 1; // each one is a separate Claude CLI process
 let activeGenerations = 0;
 
 app.post('/generate', async (req, res) => {

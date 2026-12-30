@@ -20,12 +20,12 @@ const router = Router();
 router.use(authenticateToken);
 
 // Fundraiser CRUD operations
-router.get('/', getFundraisers);
+router.get('/', requireAdmin, getFundraisers);
 router.post('/', requireAdmin, upload.single('poster'), createFundraiser);
 
 // Donation operations (specific routes before /:id)
-router.get('/donations', getDonations);
-router.get('/donations/summary', getDonationSummary);
+router.get('/donations', requireAdmin, getDonations);
+router.get('/donations/summary', requireAdmin, getDonationSummary);
 
 // Fundraiser CRUD operations with :id (these must come after specific routes)
 router.get('/:id', requireAdmin, getFundraiser);

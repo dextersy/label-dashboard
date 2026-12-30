@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
-import { generateAiText } from '../utils/aiService';
+import { AiServiceBusyError, generateAiText } from '../utils/aiService';
 import {
   PressCampaign,
   PressCampaignArtistPhoto,
@@ -1657,6 +1657,10 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     return res.json({ writeup: text });
   } catch (error: any) {
+    if (error instanceof AiServiceBusyError) {
+      // Not 503 or 429: the dashboard reloads the page for the first, and shows its own message for the second
+      return res.status(409).json({ error: 'The assistant is busy. Please wait a minute and try again.' });
+    }
     console.error('Error generating writeup:', error);
     res.status(500).json({ error: 'Failed to generate writeup' });
   }

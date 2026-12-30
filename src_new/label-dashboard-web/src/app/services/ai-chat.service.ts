@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { Router } from '@angular/router';
 import { ArtistStateService } from './artist-state.service';
 import { AuthService } from './auth.service';
@@ -15,8 +16,18 @@ export interface ChatMessage {
   status?: string; // What the assistant is doing at the moment, e.g. "Checking earnings"
 }
 
+export interface AiChatLogEntry {
+  id: string;
+  logged_on: string; // only the day
+  question: string;
+  answer: string;
+}
+
 // Temporary toggle: AI chat is only for admins of this brand. The API enforces the same check in aiChatController.ts.
 const AI_CHAT_BRAND_ID = 1;
+
+// Raise this when the notice about the log changes, so that users are asked again. Same as in the API's aiChatLog.ts.
+const NOTICE_VERSION = 2;
 
 @Injectable({
   providedIn: 'root'
@@ -25,7 +36,7 @@ export class AiChatService {
   private chatUrl = `${environment.apiUrl}/ai-chat`;
   private sessionId: string | null = null;
 
-  /** Set by the chat, so the navbar button only glimmers while it is closed */
+  /** Set by the chat, so the navbar button only twinkles while it is closed */
   isOpen = false;
 
   /** Emits when the navbar button is clicked to toggle the chat */
@@ -35,6 +46,24 @@ export class AiChatService {
   get isEnabled(): boolean {
     const user = this.authService.currentUserValue;
     return !!user?.is_admin && user.brand_id === AI_CHAT_BRAND_ID;
+  }
+
+  /** Superadmins only. The log of the brand they are logged in to. */
+  getLog(): Observable<{ entries: AiChatLogEntry[]; limit: number }> {
+    return this.http.get<{ entries: AiChatLogEntry[]; limit: number }>(`${this.chatUrl}/log`);
+  }
+
+  /** Whether this user accepted that questions and answers are logged. Kept after logout. */
+  private get noticeKey(): string {
+    return `ai_chat_notice_accepted_${this.authService.currentUserValue?.id}`;
+  }
+
+  get noticeAccepted(): boolean {
+    return localStorage.getItem(this.noticeKey) === String(NOTICE_VERSION);
+  }
+
+  acceptNotice(): void {
+    localStorage.setItem(this.noticeKey, String(NOTICE_VERSION));
   }
 
   toggleChat(): void {
@@ -51,6 +80,7 @@ export class AiChatService {
   private abort: AbortController | null = null;
 
   constructor(
+    private http: HttpClient,
     private authService: AuthService,
     private router: Router,
     private artistStateService: ArtistStateService,
@@ -97,6 +127,7 @@ export class AiChatService {
 
   async sendMessage(content: string): Promise<void> {
     if (this.streamingSubject.value) return; // Already processing
+    if (!this.noticeAccepted) return;
 
     const token = this.authService.getToken();
     if (!token) return;
@@ -119,7 +150,7 @@ export class AiChatService {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ message: content, sessionId: this.sessionId, context: this.getContext() }),
+        body: JSON.stringify({ message: content, sessionId: this.sessionId, context: this.getContext(), noticeVersion: NOTICE_VERSION }),
         signal: abort.signal
       });
 
