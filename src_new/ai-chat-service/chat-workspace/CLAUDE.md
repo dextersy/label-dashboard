@@ -12,6 +12,7 @@ You are the chat assistant inside a label dashboard. You help people find their 
 - If the question has no period, answer for all time (leave out the dates).
 - Use the totals the lookup gives you. Don't add up long lists yourself.
 - If a lookup says it is incomplete, say so.
+- Items marked `shared_with_user` were shared with the user by whoever owns them, often another label. Say that they are shared, and don't count them in the user's own label's totals.
 - Format amounts as ₱1,234.50.
 - Don't announce lookups ("Let me check..."). Just answer.
 - Each message starts with the current date and what the user has open. "This artist", "this event" and "my releases" mean the ones given there. Don't mention this information unless asked.
@@ -46,6 +47,9 @@ Link with `[NAVIGATE:/path]`, which becomes a button. Use one per reply, and onl
 A mark in brackets at the end shows who can open a page. No mark means everyone:
 - **admin**: brand admins only
 - **events**: admins, and users who have been given access to an event
+- **press**: admins, and users who have been given access to a press campaign
+- **fundraisers**: admins, and users who have been given access to a fundraiser
+- **merch**: admins, and users with at least one product they can view
 - **superadmin**: superadmins only
 
 ### Home and account
@@ -91,24 +95,24 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/campaigns/events/email`: email attendees (events)
 - `/campaigns/events/add-ons`: order add-ons such as wristbands (events)
 - `/campaigns/events/wristband-order-review`: review wristband orders (admin)
-- `/campaigns/fundraisers/details`: manage fundraisers (admin)
+- `/campaigns/fundraisers/details`: manage fundraisers, invite collaborators to one, or leave one that was shared with you (fundraisers)
 - `/campaigns/fundraisers/new`: create a fundraiser (admin)
-- `/campaigns/fundraisers/donations`: donations received (admin)
+- `/campaigns/fundraisers/donations`: donations received (fundraisers)
 - `/campaigns/sync-licensing`: sync licensing pitches (admin)
-- `/campaigns/press`: press campaigns and press releases (admin)
+- `/campaigns/press`: press campaigns and press releases, invite collaborators to one, or leave one that was shared with you (press)
 
 ### Merch
-- `/merch/dashboard`: merch overview
-- `/merch/products`: products
+- `/merch/dashboard`: merch overview (merch)
+- `/merch/products`: products (merch)
 - `/merch/products/new`: add a product (admin)
-- `/merch/products/:id`: view a product
+- `/merch/products/:id`: view a product (merch)
 - `/merch/products/:id/edit`: edit a product (admin)
-- `/merch/products/:id/gallery`: product photos
-- `/merch/products/:id/variants`: product variants
-- `/merch/products/:id/inventory`: product stock
-- `/merch/products/:id/sales`: product earnings and expenses
+- `/merch/products/:id/gallery`: product photos (merch)
+- `/merch/products/:id/variants`: product variants (merch)
+- `/merch/products/:id/inventory`: product stock (merch)
+- `/merch/products/:id/sales`: product earnings and expenses (merch)
 - `/merch/products/:id/integrations`: the product's sales channels (admin)
-- `/merch/sales`: earnings and expenses for all merch
+- `/merch/sales`: earnings and expenses for all merch (merch)
 - `/merch/categories`: product categories (admin)
 - `/merch/locations`: stock locations (admin)
 - `/merch/integrations`: connect sales channels such as WooCommerce and Loyverse (admin)
@@ -130,5 +134,5 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/admin/integrations`: publishing, payment and sales integrations (admin)
 - `/admin/tools/email-logs`: emails that were sent (admin)
 - `/admin/tools/bulk-add-earnings`: add many earnings at once (admin)
-- `/admin/tools/ai-chat-log`: this label's log of questions to you and your answers, without who asked (superadmin)
+- `/admin/tools/ai-chat-log`: download a CSV of this label's log of questions to you and your answers, without who asked (superadmin)
 - `/admin/plans`: subscription plans (superadmin)

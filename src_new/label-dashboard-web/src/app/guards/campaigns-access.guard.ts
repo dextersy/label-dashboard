@@ -5,16 +5,20 @@ import { environment } from '../../environments/environment';
 import { map, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { WorkspaceService } from '../services/workspace.service';
 
 /**
  * Allows access to the campaigns workspace for:
  * - Admin users (full access)
- * - Non-admin users who have EventAccess records (limited to events section only)
+ * - Non-admin users who have EventAccess records (limited to the events section)
+ * - Non-admin users who have PressCampaignAccess records (limited to the press section)
+ * - Non-admin users who have FundraiserAccess records (limited to the fundraisers section)
  */
 export const campaignsAccessGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
   const http = inject(HttpClient);
   const authService = inject(AuthService);
+  const workspaceService = inject(WorkspaceService);
   const token = localStorage.getItem('auth_token');
 
   if (!token) {
@@ -39,19 +43,19 @@ export const campaignsAccessGuard: CanActivateFn = (route, state) => {
 
       if (user.is_admin) return true;
 
-      // Non-admin: allow only if they have event access AND are on an events sub-route
-      const hasEventAccess = user.event_access?.length > 0;
-      if (!hasEventAccess) {
+      // Non-admin: allow only the sub-routes of sections that were shared with them
+      const allowedRoutes: string[] = [];
+      if (user.event_access?.length > 0) allowedRoutes.push('/campaigns/events', '/campaigns/dashboard');
+      if (user.press_campaign_access?.length > 0) allowedRoutes.push('/campaigns/press');
+      if (user.fundraiser_access?.length > 0) allowedRoutes.push('/campaigns/fundraisers');
+
+      if (allowedRoutes.length === 0) {
         router.navigate(['/dashboard']);
         return false;
       }
 
-      // Restrict non-admins to the events sub-routes only (not fundraisers, press, sync)
-      const url = state.url;
-      const eventsRoutes = ['/campaigns/events', '/campaigns/dashboard'];
-      const isEventsRoute = eventsRoutes.some(r => url.startsWith(r));
-      if (!isEventsRoute) {
-        router.navigate(['/campaigns/events/tickets']);
+      if (!allowedRoutes.some(r => state.url.startsWith(r))) {
+        router.navigate([workspaceService.getWorkspaceLandingUrl('campaigns')]);
         return false;
       }
 

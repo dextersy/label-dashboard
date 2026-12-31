@@ -39,6 +39,9 @@ async function fetchUserContext(token: string): Promise<UserContext | null> {
       isAdmin: user.is_admin || false,
       isSuperadmin: user.is_superadmin || false,
       hasEventAccess: (user.event_access || []).length > 0,
+      hasPressAccess: (user.press_campaign_access || []).length > 0,
+      hasFundraiserAccess: (user.fundraiser_access || []).length > 0,
+      hasMerchAccess: user.has_product_access || false,
       brandName: brandName || 'Label Dashboard',
     };
   } catch (err: any) {

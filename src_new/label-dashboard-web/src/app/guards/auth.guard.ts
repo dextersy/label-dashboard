@@ -29,6 +29,10 @@ export const authGuard: CanActivateFn = (route, state) => {
       if (response.user) {
         // Update localStorage with current user data
         localStorage.setItem('currentUser', JSON.stringify(response.user));
+        // Show or hide the Merch workspace as soon as the user's product access changes
+        if (authService.currentUserValue?.has_product_access !== response.user.has_product_access) {
+          authService.updateUserData(response.user);
+        }
         return true;
       } else {
         // Token is invalid, redirect to login

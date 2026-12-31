@@ -3,7 +3,7 @@ import { Op, literal } from 'sequelize';
 import { Artist, Brand, Release, Payment, Royalty, ArtistImage, ArtistDocument, ArtistAccess, User, ReleaseArtist, PaymentMethod, Earning, RecuperableExpense, Song, SongAuthor, SongComposer, SongCollaborator, Product } from '../models';
 import { sendTeamInviteEmail, sendArtistUpdateNotifications, sendBrandedEmail, sendPaymentMethodNotification, sendPayoutPointNotification } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getArtistTeamAndAdminUserIds, getArtistTeamUserIds } from '../utils/notificationService';
-import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { findBrandFrontendUrl, getBrandFrontendUrl } from '../utils/brandUtils';
 import { generateSecureToken } from '../utils/tokenUtils';
 import multer from 'multer';
 import path from 'path';
@@ -1776,6 +1776,12 @@ export const inviteTeamMember = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'This artist is locked due to plan limits and cannot be modified' });
     }
 
+    // Look this up before anything is saved
+    const frontendUrl = await findBrandFrontendUrl(artist.brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "Your label doesn't have a domain yet. Connect one before sending invites." });
+    }
+
     // Check if user exists
     let user = await User.findOne({ where: { email_address: email, brand_id: artist.brand_id } });
     
@@ -1812,7 +1818,7 @@ export const inviteTeamMember = async (req: AuthRequest, res: Response) => {
     const brand = await Brand.findByPk(artist.brand_id);
 
     // Generate invitation URL scoped to the artist's brand domain
-    const inviteUrl = `${await getBrandFrontendUrl(artist.brand_id)}/invite/accept?hash=${inviteHash}`;
+    const inviteUrl = `${frontendUrl}/invite/accept?hash=${inviteHash}`;
 
     // Send invitation email
     try {
@@ -1907,7 +1913,11 @@ export const resendTeamInvite = async (req: AuthRequest, res: Response) => {
     const brand = await Brand.findByPk(artist.brand_id);
 
     // Generate invitation URL scoped to the artist's brand domain
-    const inviteUrl = `${await getBrandFrontendUrl(artist.brand_id)}/invite/accept?hash=${access.invite_hash}`;
+    const frontendUrl = await findBrandFrontendUrl(artist.brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "Your label doesn't have a domain yet. Connect one before sending invites." });
+    }
+    const inviteUrl = `${frontendUrl}/invite/accept?hash=${access.invite_hash}`;
 
     // Send invitation email
     try {

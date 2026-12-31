@@ -20,6 +20,13 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+/**
+ * The email log is readable by brand admins, so invite, password reset and sign-in links must not be
+ * usable from it. New emailed links that give access must use one of these parameter names.
+ */
+export const removeLinkTokens = (body: string): string =>
+  body.replace(/([?&#;](?:hash|token|code|link)=)[\w-]{20,}/g, '$1removed');
+
 // Log email attempt to database (matching PHP implementation)
 const logEmailAttempt = async (
   recipients: string[],
@@ -32,8 +39,7 @@ const logEmailAttempt = async (
     await EmailAttempt.create({
       recipients: recipients.join(','),
       subject,
-      // The log is readable by admins, so sign-in links must not be usable from it
-      body: body.replace(/#link=[0-9a-f]+/g, '#link=removed'),
+      body: removeLinkTokens(body),
       result: result ? 'Success' : 'Failed',
       brand_id: brandId,
     });

@@ -19,7 +19,6 @@ export interface ChatMessage {
 }
 
 export interface AiChatLogEntry {
-  id: string;
   logged_on: string; // only the day
   question: string;
   answer: string;
@@ -51,8 +50,8 @@ export class AiChatService {
   }
 
   /** Superadmins only. The log of the brand they are logged in to. */
-  getLog(): Observable<{ entries: AiChatLogEntry[]; limit: number }> {
-    return this.http.get<{ entries: AiChatLogEntry[]; limit: number }>(`${this.chatUrl}/log`);
+  getLog(): Observable<{ entries: AiChatLogEntry[] }> {
+    return this.http.get<{ entries: AiChatLogEntry[] }>(`${this.chatUrl}/log`);
   }
 
   /** Whether this user accepted that questions and answers are logged. Kept after logout. */

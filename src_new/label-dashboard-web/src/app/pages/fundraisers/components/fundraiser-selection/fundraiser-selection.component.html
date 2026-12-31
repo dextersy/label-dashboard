@@ -112,6 +112,7 @@
             <div class="di-title">{{ fundraiser.title }}</div>
             <div class="di-meta">
               ₱{{ formatCurrency(fundraiser.totalRaised) }} raised
+              <span *ngIf="fundraiser.user_role && fundraiser.user_role !== 'owner'" class="tw-ml-2">· Shared with you</span>
             </div>
           </div>
           <!-- Status -->

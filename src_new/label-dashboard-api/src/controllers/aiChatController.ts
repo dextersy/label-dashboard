@@ -4,7 +4,7 @@ import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { getAiServiceUrl } from '../utils/aiService';
 import { AiChatLog, Brand } from '../models';
-import { logChat, MAX_PAIRS, NOTICE_VERSION } from '../utils/aiChatLog';
+import { logChat, NOTICE_VERSION } from '../utils/aiChatLog';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -99,11 +99,11 @@ export const getSupportLogin = async (req: AuthRequest, res: Response) => {
 export const getChatLog = async (req: AuthRequest, res: Response) => {
   try {
     const entries = await AiChatLog.findAll({
-      attributes: ['id', 'logged_on', 'question', 'answer'],
+      attributes: ['logged_on', 'question', 'answer'],
       where: { brand_id: req.user.brand_id },
       order: [['logged_on', 'DESC'], ['id', 'ASC']], // the IDs are random, so this only keeps the order the same
     });
-    res.json({ entries, limit: MAX_PAIRS });
+    res.json({ entries });
   } catch (error) {
     console.error('Get AI chat log error:', error);
     res.status(500).json({ error: 'Internal server error' });
