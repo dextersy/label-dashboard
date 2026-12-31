@@ -31,6 +31,15 @@ For UI patterns, component APIs, and styling conventions, see `DESIGN_SYSTEM.md`
 
 All components use Angular's standalone API with explicit `imports: []`. There are no NgModules.
 
+### Dashboard pages vs standalone pages
+
+In `app.routes.ts`, where a route is placed decides its layout:
+
+- **Dashboard pages** go inside the `children` of the `DashboardLayoutComponent` route, which adds the navbar, sidebar, notification banner and AI chat (`shared/dashboard-layout/`).
+- **Standalone pages** (login, invites, public pages) go outside it, at the top level, and get none of those, even when the user is logged in.
+
+The layout has no guard, so each dashboard route still needs its own.
+
 ### Tab-based page containers
 
 Several pages are thin containers that render a child component based on `data.tab` in the route:
@@ -55,7 +64,7 @@ Two directories both named "shared" serve different purposes:
 | Directory | Purpose | Examples |
 |---|---|---|
 | `components/shared/` | Generic UI widgets reused across features | `paginated-table`, `date-range-filter`, `in-page-nav`, `floating-action-bar`, `artist-selection` |
-| `shared/` | App shell layout (rendered by the root component) | `navbar`, `sidebar`, `breadcrumb`, `footer` |
+| `shared/` | App shell layout (rendered by the dashboard layout) | `dashboard-layout`, `navbar`, `sidebar`, `breadcrumb`, `footer` |
 
 ### Import path depths
 
