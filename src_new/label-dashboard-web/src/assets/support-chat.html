@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- The Tawk.to chat inside the dashboard's support panel. See support-chat.component.ts. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Support chat</title>
+  <style>
+    html, body, #tawk_66e83bc3ea492f34bc148d81 { height: 100%; margin: 0; overflow: hidden; }
+  </style>
+</head>
+<body>
+  <div id="tawk_66e83bc3ea492f34bc148d81"></div>
+  <script>
+    (function () {
+      // Does nothing by itself, only when the dashboard on the same site asks for it
+      if (window.parent === window) return;
+      var tell = function (type) { window.parent.postMessage({ type: type }, location.origin); };
+      var started = false;
+
+      window.addEventListener('message', function (event) {
+        if (event.source !== window.parent || event.origin !== location.origin) return;
+        if (!event.data || event.data.type !== 'support-chat-start' || started) return;
+        started = true;
+
+        // Tawk refuses empty values and more than 255 characters
+        var details = {};
+        Object.keys(event.data.details).forEach(function (key) {
+          var value = String(event.data.details[key] || '').trim();
+          if (value) details[key] = value.length > 255 ? value.substring(0, 254) + '…' : value;
+        });
+
+        window.Tawk_LoadStart = new Date();
+        window.Tawk_API = {
+          embedded: 'tawk_66e83bc3ea492f34bc148d81',
+          onLoad: function () {
+            window.Tawk_API.login(event.data.login, function (error) {
+              if (error) {
+                console.error('Tawk.to login failed:', error);
+                return tell('support-chat-failed');
+              }
+              // The chat also works without the details
+              window.Tawk_API.setAttributes(details, function (e) { if (e) console.error('Tawk.to details failed:', e); });
+              tell('support-chat-ready');
+            });
+          }
+        };
+        var script = document.createElement('script');
+        script.async = true;
+        script.src = 'https://embed.tawk.to/66e83bc3ea492f34bc148d81/1kb4oh8mk';
+        script.charset = 'UTF-8';
+        script.setAttribute('crossorigin', '*');
+        script.onerror = function () { tell('support-chat-failed'); };
+        document.head.appendChild(script);
+      });
+      tell('support-chat-loaded');
+    })();
+  </script>
+</body>
+</html>

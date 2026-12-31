@@ -269,6 +269,12 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **Chat log**: the API saves each brand's latest 200 questions and answers in `ai_chat_log` (`utils/aiChatLog.ts`), only for users who accepted the chat's current notice. Superadmins read the log of the brand they are logged in to at `/admin/tools/ai-chat-log`. Never add a user, conversation, exact time or sequential ID to it, and don't log the user per message elsewhere, since entries could then be matched to people. If what is kept changes, update the notice in `ai-chat.component.html` and the Ask Spindly section of spindly.app's privacy policy, and raise `NOTICE_VERSION` in both `utils/aiChatLog.ts` and `ai-chat.service.ts` so that users are asked again.
 - The rules and page list are in `chat-workspace/CLAUDE.md`. The service adds it to the system prompt at startup, because Claude mostly ignored it when it was only auto-loaded; restart after editing. Lookups add up amounts in code, since Claude makes mistakes with long lists.
 
+### Support Chat (Tawk.to)
+- Tawk allows one widget per page, so the support chat runs in a frame (`assets/support-chat.html`) and the public button is loaded by `SupportChatService`, not `index.html`. Only hide the frame, never move or remove it while in use: that ends the connection.
+- Only users with the AI chat get it. Everyone else still has Tawk's own button.
+- It needs `TAWK_API_KEY` in the API `.env` and Secure Mode on in Tawk. Without the key, it shows the support email address.
+- Tawk's Cloudflare blocks automated browsers, so test it by hand.
+
 ### Superadmin — User IDs, Not Email
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
 - If it is missing, nobody is superadmin and the API logs a warning at startup. Each brand has its own user record, so list every record that needs access.

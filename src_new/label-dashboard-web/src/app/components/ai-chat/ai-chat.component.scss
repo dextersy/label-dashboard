@@ -242,6 +242,35 @@
   }
 }
 
+// "Talk to a person", in the top bar and in the headers of the small panel
+.ai-chat-support-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, currentColor 15%, transparent);
+  }
+
+  .ai-chat-landing__header & {
+    margin-right: auto;
+    color: #475569;
+  }
+
+  // No room next to the label's logo on phones
+  @media (max-width: 575.98px) {
+    .ai-chat-fs-topbar & span { display: none; }
+  }
+}
+
 // --- Notice about the log, in both sizes ---
 .ai-chat-notice {
   display: flex;

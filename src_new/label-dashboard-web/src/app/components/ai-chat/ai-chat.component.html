@@ -1,3 +1,11 @@
+<!-- In every state of the chat, so that people can always reach a person -->
+<ng-template #supportButton>
+  <button class="ai-chat-support-btn" (click)="openSupport()" title="Talk to a person">
+    <app-icon name="user" iconOnly />
+    <span>Talk to a person</span>
+  </button>
+</ng-template>
+
 <!-- Shown instead of the chat until it is accepted -->
 <ng-template #notice>
   <div class="ai-chat-notice">
@@ -41,6 +49,7 @@
       </div>
     </div>
     <div class="ai-chat-fs-topbar__actions">
+      <ng-container *ngTemplateOutlet="supportButton"></ng-container>
       <button *ngIf="chatService.noticeAccepted" (click)="resetChat()" title="New conversation" class="ai-chat-fs-topbar__btn">
         <app-icon name="refresh" iconOnly />
       </button>
@@ -170,6 +179,7 @@
 
   <div *ngIf="!chatService.noticeAccepted" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
+      <ng-container *ngTemplateOutlet="supportButton"></ng-container>
       <button class="ai-chat-landing__close" (click)="dismiss()" title="Close">
         <app-icon name="x" iconOnly />
       </button>
@@ -180,6 +190,7 @@
   <!-- Widget landing state -->
   <div *ngIf="chatService.noticeAccepted && isLandingVisible" class="ai-chat-landing">
     <div class="ai-chat-landing__header">
+      <ng-container *ngTemplateOutlet="supportButton"></ng-container>
       <button class="ai-chat-landing__close" (click)="dismissLanding()" title="Dismiss">
         <app-icon name="x" iconOnly />
       </button>
@@ -218,6 +229,7 @@
         <span>Ask Spindly</span>
       </div>
       <div class="ai-chat-header__actions">
+        <ng-container *ngTemplateOutlet="supportButton"></ng-container>
         <button (click)="resetChat()" title="New conversation" class="ai-chat-header__btn">
           <app-icon name="refresh" iconOnly />
         </button>

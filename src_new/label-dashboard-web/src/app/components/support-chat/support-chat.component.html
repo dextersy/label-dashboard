@@ -1,0 +1,43 @@
+<div class="support-chat" [class.support-chat--hidden]="!isOpen" role="dialog" aria-label="Support">
+  <div class="support-chat__header">
+    <button class="support-chat__btn" (click)="backToAiChat()" title="Back to Ask Spindly">
+      <app-icon name="arrow-left" iconOnly /> <span>Ask Spindly</span>
+    </button>
+    <strong class="support-chat__title">Support</strong>
+    <button class="support-chat__btn" (click)="close()" title="Close">
+      <app-icon name="x" iconOnly />
+    </button>
+  </div>
+
+  <div *ngIf="state === 'intro'" class="support-chat__message">
+    <h3 class="page-title">Talk to a person</h3>
+    <p>
+      Support chats are handled through Tawk.to. When you start one, we share your name, email address, label and
+      the page you have open.
+    </p>
+    <label *ngIf="supportChatService.question" class="support-chat__question">
+      <input type="checkbox" [(ngModel)]="includeQuestion">
+      <span>
+        Also share my latest question to Ask Spindly:
+        <em>{{ supportChatService.question.length > 255 ? (supportChatService.question | slice:0:254) + '…' : supportChatService.question }}</em>
+      </span>
+    </label>
+    <button class="support-chat__start" (click)="start()">Start chat</button>
+  </div>
+
+  <div *ngIf="state === 'loading'" class="support-chat__message">
+    <app-vinyl-spinner class="vinyl-spinner--md tw-mx-auto"></app-vinyl-spinner>
+  </div>
+
+  <div *ngIf="state === 'failed'" class="support-chat__message">
+    <p>
+      The support chat is not available right now. Please email
+      <a href="mailto:support@melt-records.com">support&#64;melt-records.com</a> instead.
+    </p>
+    <button class="support-chat__start" (click)="start()">Try again</button>
+  </div>
+
+  <!-- Never hide this with *ngIf while it is in use: that ends the connection -->
+  <iframe *ngIf="hasFrame" #frame class="support-chat__frame" [class.support-chat__frame--loading]="state !== 'ready'"
+    src="/assets/support-chat.html" title="Support chat" allow="microphone; camera; clipboard-write"></iframe>
+</div>

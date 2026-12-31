@@ -13,9 +13,11 @@ import { ReleaseSubmittedModalComponent } from './components/shared/release-subm
 import { AudioPlayerPopupComponent } from './components/shared/audio-player-popup/audio-player-popup.component';
 import { OnboardingComponent } from './components/onboarding/onboarding.component';
 import { AiChatComponent } from './components/ai-chat/ai-chat.component';
+import { SupportChatComponent } from './components/support-chat/support-chat.component';
 import { UpgradePlanModalComponent } from './components/shared/upgrade-plan-modal/upgrade-plan-modal.component';
 import { VinylSpinnerComponent } from './components/shared/vinyl-spinner/vinyl-spinner.component';
 import { AiChatService } from './services/ai-chat.service';
+import { SupportChatService } from './services/support-chat.service';
 import { BrandService } from './services/brand.service';
 import { AuthService } from './services/auth.service';
 import { AdminService, SublabelCompletionEvent } from './services/admin.service';
@@ -30,7 +32,7 @@ import { filter } from 'rxjs/operators';
 
 @Component({
     selector: 'app-root',
-    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent, AiChatComponent],
+    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent, AiChatComponent, SupportChatComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss'
 })
@@ -46,6 +48,7 @@ export class AppComponent implements OnInit, OnDestroy {
     private brandService: BrandService,
     private authService: AuthService,
     public aiChatService: AiChatService,
+    private supportChatService: SupportChatService,
     private adminService: AdminService,
     private notificationService: NotificationService,
     private sidebarService: SidebarService,
@@ -120,6 +123,7 @@ export class AppComponent implements OnInit, OnDestroy {
         .subscribe((event) => {
           const url = (event as NavigationEnd).url;
           this.currentRoute = url;
+          this.supportChatService.showBubble(this.isStandalonePage() || !this.aiChatService.isEnabled);
           const workspace = this.getWorkspaceFromUrl(url);
           if (workspace !== null && workspace !== this.workspaceService.currentWorkspace) {
             this.workspaceService.setWorkspace(workspace);
