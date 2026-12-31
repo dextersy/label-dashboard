@@ -159,6 +159,17 @@
     font-weight: 600;
 
     app-icon { font-size: 17px; }
+
+    // Only the icon on phones, or the label's logo has no room. Screen readers still read the text.
+    @media (max-width: 479.98px) {
+      span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
   }
 
   &__actions {
