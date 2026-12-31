@@ -7,8 +7,6 @@ import { environment } from '../../environments/environment';
 export interface SupportLogin {
   /** Null if the API has no Tawk.to key */
   login: { userId: string; hash: string; name: string; email: string } | null;
-  /** The same person, for Tawk to know before the chat loads */
-  visitor?: { name: string; email: string; hash: string };
   label?: string;
 }
 

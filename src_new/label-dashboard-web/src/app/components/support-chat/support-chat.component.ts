@@ -91,7 +91,7 @@ export class SupportChatComponent implements OnInit, OnDestroy {
         page: this.router.url.split(/[?#]/)[0],
       };
       if (this.includeQuestion) details['question'] = this.supportChatService.question;
-      frame.postMessage({ type: 'support-chat-start', login: this.login?.login, visitor: this.login?.visitor, details }, location.origin);
+      frame.postMessage({ type: 'support-chat-start', login: this.login?.login, details }, location.origin);
     } else if (event.data?.type === 'support-chat-ready') {
       clearTimeout(this.timer);
       this.state = 'ready';
