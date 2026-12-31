@@ -56,6 +56,7 @@ import { MerchSalesComponent } from './pages/merch/merch-sales/merch-sales.compo
 import { MerchCategoriesComponent } from './pages/merch/merch-categories/merch-categories.component';
 import { MerchLocationsComponent } from './pages/merch/merch-locations/merch-locations.component';
 import { MerchIntegrationsComponent } from './pages/merch/merch-integrations/merch-integrations.component';
+import { merchAccessGuard } from './guards/merch-access.guard';
 import { campaignsAccessGuard } from './guards/campaigns-access.guard';
 import { WristbandOrderReviewComponent } from './pages/events/wristband-order-review/wristband-order-review.component';
 import { EventInviteComponent } from './pages/event-invite/event-invite.component';
@@ -153,7 +154,7 @@ export const routes: Routes = [
   // Merch workspace
   {
     path: 'merch',
-    canActivate: [authGuard],
+    canActivate: [merchAccessGuard],
     children: [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'dashboard', component: MerchDashboardComponent },

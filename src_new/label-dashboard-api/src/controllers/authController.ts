@@ -15,6 +15,7 @@ import { Op } from 'sequelize';
 import { consumeExchangeCode, createExchangeCode } from '../utils/oauthExchangeCodes';
 import { buildDashboardGoogleUrl, fetchDashboardGoogleProfile, getDashboardGoogleConfig } from '../utils/dashboardGoogleOAuth';
 import { completeSpindlyGoogleCallback } from './spindlyAuthController';
+import { hasProductAccess } from './productController';
 
 async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: number; role: 'viewer' | 'manager' }>> {
   const rows = await EventAccess.findAll({
@@ -215,6 +216,7 @@ export const login = async (req: Request, res: Response) => {
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
     const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
     const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, user.brand_id);
 
     res.json({
       message: 'Login successful',
@@ -232,6 +234,7 @@ export const login = async (req: Request, res: Response) => {
         event_access: eventAccess,
         press_campaign_access: pressCampaignAccess,
         fundraiser_access: fundraiserAccess,
+        has_product_access: productAccess,
       }
     });
 
@@ -255,6 +258,7 @@ export const checkAuth = async (req: any, res: Response) => {
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
     const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
     const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, user.brand_id);
 
     res.json({
       user: {
@@ -270,6 +274,7 @@ export const checkAuth = async (req: any, res: Response) => {
         event_access: eventAccess,
         press_campaign_access: pressCampaignAccess,
         fundraiser_access: fundraiserAccess,
+        has_product_access: productAccess,
       }
     });
   } catch (error) {
@@ -494,7 +499,8 @@ export const completeProfile = async (req: Request, res: Response) => {
         is_admin: user.is_admin,
         is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
-        onboarding_completed: user.onboarding_completed || false
+        onboarding_completed: user.onboarding_completed || false,
+        has_product_access: await hasProductAccess(user, user.brand_id),
       }
     });
   } catch (error) {
@@ -1595,6 +1601,7 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
         event_access: user.is_admin ? [] : await getEventAccessForUser(user.id),
         press_campaign_access: user.is_admin ? [] : await getPressCampaignAccessForUser(user.id),
         fundraiser_access: user.is_admin ? [] : await getFundraiserAccessForUser(user.id),
+        has_product_access: await hasProductAccess(user, user.brand_id),
       }
     });
   } catch (error) {
@@ -1760,6 +1767,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
     const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
     const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, entry.brandId);
 
     return res.json({
       message: 'Login successful',
@@ -1777,6 +1785,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
         event_access: eventAccess,
         press_campaign_access: pressCampaignAccess,
         fundraiser_access: fundraiserAccess,
+        has_product_access: productAccess,
       }
     });
   } catch (error) {
