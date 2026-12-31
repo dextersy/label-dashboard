@@ -18,6 +18,8 @@ export const campaignsAccessGuard: CanActivateFn = (route, state) => {
   const token = localStorage.getItem('auth_token');
 
   if (!token) {
+    // Another tab may have logged out. Nothing of that user should stay on the login page.
+    if (authService.currentUserValue) authService.logout();
     router.navigate(['/login']);
     return false;
   }
@@ -57,8 +59,7 @@ export const campaignsAccessGuard: CanActivateFn = (route, state) => {
     }),
     catchError((err) => {
       if (err.status === 401 || err.status === 403) {
-        localStorage.removeItem('auth_token');
-        localStorage.removeItem('currentUser');
+        authService.logout();
         router.navigate(['/login']);
       }
       return of(false);

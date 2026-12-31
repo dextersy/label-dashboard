@@ -274,6 +274,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Everyone who is logged in gets it through the Ask Spindly icon. Users without the AI chat (`AI_CHAT_BRAND_IDS`) go straight to it. Tawk's own button only shows on the login page and public pages, where Ask Spindly can't work, so texts there say "chat widget".
 - It needs `TAWK_API_KEY` in the API `.env` and Secure Mode on in Tawk. Without the key, it shows the support email address.
 - Send the label, page and question with `Tawk_API.login()`. With Secure Mode on, a separate `setAttributes` call fails with `UNAUTHORIZED_API_CALL`. Log in only once, because each login restarts the chat.
+- End a session only with `AuthService.logout()`, also in guards. Removing the token by hand leaves the user's support chat on the login page. After a logout, the page reloads once if support was used, because Tawk keeps the chat in memory.
 - Tawk's Cloudflare blocks automated browsers, so test it by hand.
 
 ### Superadmin — User IDs, Not Email

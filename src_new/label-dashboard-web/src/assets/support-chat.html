@@ -56,6 +56,7 @@
           onChatMinimized: keepOpen,
           onChatHidden: keepOpen,
           onChatEnded: keepOpen,
+          onChatMessageAgent: function () { tell('support-chat-reply'); },
           onLoad: function () {
             // Logging in restarts the chat, which can call this again
             if (loginStarted) return;

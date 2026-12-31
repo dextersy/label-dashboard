@@ -59,19 +59,22 @@ export class SupportChatComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.subscription.unsubscribe();
     clearTimeout(this.timer);
+    this.userKey = '';
   }
 
   async start(): Promise<void> {
     this.state = 'loading';
     this.login = undefined;
+    const userKey = this.userKey;
     try {
       const login = await firstValueFrom(this.supportChatService.getLogin());
+      if (userKey !== this.userKey) return; // logged out in the meantime
       if (!login.login) throw new Error('Support chat is not set up');
       this.supportChatService.markUsed();
       this.login = login; // adds the frame, which then asks for it
       this.timer = setTimeout(() => this.fail(), LOAD_TIMEOUT_MS);
     } catch {
-      this.fail();
+      if (userKey === this.userKey) this.fail();
     }
   }
 
@@ -95,6 +98,8 @@ export class SupportChatComponent implements OnInit, OnDestroy {
     } else if (event.data?.type === 'support-chat-ready') {
       clearTimeout(this.timer);
       this.state = 'ready';
+    } else if (event.data?.type === 'support-chat-reply') {
+      this.supportChatService.onReply();
     } else if (event.data?.type === 'support-chat-failed') {
       this.fail();
     }

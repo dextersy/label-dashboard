@@ -240,6 +240,7 @@
 
 /* AI Chat toggle button */
 .navbar-ai-btn {
+  position: relative;
   background: none;
   border: none;
   color: rgba(255, 255, 255, 0.8);
@@ -254,13 +255,23 @@
     color: #fff;
     background: rgba(255, 255, 255, 0.15);
   }
+
+  /* Support replied while its chat was closed */
+  &__dot {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #ef4444;
+  }
 }
 
 /* The sparkles on the closed chat's button twinkle every 6 seconds, as a reminder that it is there */
 @media (prefers-reduced-motion: no-preference) {
   .navbar-ai-btn--twinkle {
-    position: relative;
-
     /* Two stars over the ones in the icon */
     &::before,
     &::after {

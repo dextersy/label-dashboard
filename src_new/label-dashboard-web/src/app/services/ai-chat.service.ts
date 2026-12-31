@@ -73,9 +73,12 @@ export class AiChatService {
     if (!this.isOpen && !this.supportChatService.isOpen) this.toggleChat();
   }
 
-  /** Opens or closes Ask Spindly. Users without the AI chat go straight to a person. */
+  /** Opens or closes Ask Spindly, or shows a new reply from support. Users without the AI chat go straight to a person. */
   toggleChat(): void {
-    if (this.isEnabled) this.toggleSubject.next();
+    if (this.supportChatService.hasReply) {
+      if (this.isOpen) this.toggleSubject.next(); // closes the AI chat, which is in the same place
+      this.supportChatService.open();
+    } else if (this.isEnabled) this.toggleSubject.next();
     else if (this.supportChatService.isOpen) this.supportChatService.close();
     else this.supportChatService.open();
   }

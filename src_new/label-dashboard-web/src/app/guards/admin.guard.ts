@@ -4,13 +4,17 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import { map, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
+import { AuthService } from '../services/auth.service';
 
 export const adminGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
   const http = inject(HttpClient);
+  const authService = inject(AuthService);
   const token = localStorage.getItem('auth_token');
   
   if (!token) {
+    // Another tab may have logged out. Nothing of that user should stay on the login page.
+    if (authService.currentUserValue) authService.logout();
     router.navigate(['/login']);
     return false;
   }
@@ -34,8 +38,7 @@ export const adminGuard: CanActivateFn = (route, state) => {
     }),
     catchError((error) => {
       // Token is invalid, clear storage and redirect to login
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('currentUser');
+      authService.logout();
       router.navigate(['/login']);
       return of(false);
     })
