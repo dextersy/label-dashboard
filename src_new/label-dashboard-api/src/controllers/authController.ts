@@ -216,6 +216,7 @@ export const login = async (req: Request, res: Response) => {
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
     const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
     const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, user.brand_id);
 
     res.json({
       message: 'Login successful',
@@ -233,7 +234,7 @@ export const login = async (req: Request, res: Response) => {
         event_access: eventAccess,
         press_campaign_access: pressCampaignAccess,
         fundraiser_access: fundraiserAccess,
-        has_product_access: await hasProductAccess(user, user.brand_id),
+        has_product_access: productAccess,
       }
     });
 
@@ -257,6 +258,7 @@ export const checkAuth = async (req: any, res: Response) => {
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
     const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
     const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, user.brand_id);
 
     res.json({
       user: {
@@ -272,7 +274,7 @@ export const checkAuth = async (req: any, res: Response) => {
         event_access: eventAccess,
         press_campaign_access: pressCampaignAccess,
         fundraiser_access: fundraiserAccess,
-        has_product_access: await hasProductAccess(user, user.brand_id),
+        has_product_access: productAccess,
       }
     });
   } catch (error) {
@@ -1765,6 +1767,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
     const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
     const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, entry.brandId);
 
     return res.json({
       message: 'Login successful',
@@ -1782,7 +1785,7 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
         event_access: eventAccess,
         press_campaign_access: pressCampaignAccess,
         fundraiser_access: fundraiserAccess,
-        has_product_access: await hasProductAccess(user, entry.brandId),
+        has_product_access: productAccess,
       }
     });
   } catch (error) {
