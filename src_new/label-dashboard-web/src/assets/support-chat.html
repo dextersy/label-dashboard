@@ -31,9 +31,21 @@
           if (value) details[key] = value.length > 255 ? value.substring(0, 254) + '…' : value;
         });
 
+        // Tawk can close or hide itself when a conversation ends, which would leave the panel blank. The panel
+        // has its own close button, so Tawk must always stay open.
+        var keepOpen = function () {
+          setTimeout(function () {
+            if (window.Tawk_API.isChatHidden()) window.Tawk_API.showWidget();
+            if (window.Tawk_API.isChatMinimized()) window.Tawk_API.maximize();
+          });
+        };
+
         window.Tawk_LoadStart = new Date();
         window.Tawk_API = {
           embedded: 'tawk_66e83bc3ea492f34bc148d81',
+          onChatMinimized: keepOpen,
+          onChatHidden: keepOpen,
+          onChatEnded: keepOpen,
           onLoad: function () {
             // Sent with the login, because Tawk's secure mode refuses setAttributes (UNAUTHORIZED_API_CALL)
             window.Tawk_API.login(Object.assign({}, details, event.data.login), function (error) {
