@@ -164,7 +164,10 @@ export class EventAccessTabComponent implements OnChanges {
         this.sendingInvite = false;
         this.loadCollaborators();
       },
-      error: () => { this.sendingInvite = false; },
+      error: (err) => {
+        this.sendingInvite = false;
+        this.notificationService.showError(err.error?.error || 'Failed to send invitation.');
+      },
     });
   }
 
@@ -179,7 +182,10 @@ export class EventAccessTabComponent implements OnChanges {
         this.resendingInviteUserId = null;
         this.notificationService.showSuccess('Invite resent successfully.');
       },
-      error: () => { this.resendingInviteUserId = null; },
+      error: (err) => {
+        this.resendingInviteUserId = null;
+        this.notificationService.showError(err.error?.error || 'Failed to resend invite.');
+      },
     });
   }
 
@@ -258,7 +264,10 @@ export class EventAccessTabComponent implements OnChanges {
         this.sendingBrandInvite = false;
         this.loadBrandCollaborators();
       },
-      error: () => { this.sendingBrandInvite = false; },
+      error: (err) => {
+        this.sendingBrandInvite = false;
+        this.notificationService.showError(err.error?.error || 'Failed to send invite.');
+      },
     });
   }
 
@@ -273,7 +282,10 @@ export class EventAccessTabComponent implements OnChanges {
         this.resendingBrandInviteId = null;
         this.notificationService.showSuccess('Invite resent successfully.');
       },
-      error: () => { this.resendingBrandInviteId = null; },
+      error: (err) => {
+        this.resendingBrandInviteId = null;
+        this.notificationService.showError(err.error?.error || 'Failed to resend invite.');
+      },
     });
   }
 

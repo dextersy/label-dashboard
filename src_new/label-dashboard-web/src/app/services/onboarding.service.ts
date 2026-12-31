@@ -512,34 +512,38 @@ export class OnboardingService {
             showOnDesktop: true
           });
         }
-        steps.push({
-          id: 'events-menu',
-          wizardId,
-          title: 'Events Menu',
-          description: 'The Events menu lets you manage your live events, ticket sales, and attendee information.',
-          targetElement: '.nav-menu-events',
-          position: 'right',
-          workspace: 'campaigns',
-          delay: 500,
-          requiresSidebar: true,
-          expandMenu: '/campaigns/events',
-          showOnMobile: true,
-          showOnDesktop: true
-        });
-        steps.push({
-          id: 'event-selection',
-          wizardId,
-          title: 'Event Selection',
-          description: 'Use the event selector at the top of the Events page to switch between events. Create your first event using the "New Event" button.',
-          targetElement: '.event-selection-container',
-          position: 'bottom',
-          workspace: 'campaigns',
-          navigateTo: '/campaigns/events/tickets',
-          delay: 500,
-          showOnMobile: true,
-          showOnDesktop: true
-        });
-        if (this.isAdmin) {
+        // Collaborators only see the sections shared with them; a step for a missing menu stalls the tour
+        if (this.isAdmin || this.authService.hasEventAccess()) {
+          steps.push({
+            id: 'events-menu',
+            wizardId,
+            title: 'Events Menu',
+            description: 'The Events menu lets you manage your live events, ticket sales, and attendee information.',
+            targetElement: '.nav-menu-events',
+            position: 'right',
+            workspace: 'campaigns',
+            delay: 500,
+            requiresSidebar: true,
+            expandMenu: '/campaigns/events',
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+          steps.push({
+            id: 'event-selection',
+            wizardId,
+            title: 'Event Selection',
+            description: 'Use the event selector at the top of the Events page to switch between events.' +
+              (this.isAdmin ? ' Create your first event using the "New Event" button.' : ''),
+            targetElement: '.event-selection-container',
+            position: 'bottom',
+            workspace: 'campaigns',
+            navigateTo: '/campaigns/events/tickets',
+            delay: 500,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+        }
+        if (this.isAdmin || this.authService.hasFundraiserAccess()) {
           steps.push({
             id: 'fundraisers-menu',
             wizardId,
@@ -558,7 +562,8 @@ export class OnboardingService {
             id: 'fundraiser-selection',
             wizardId,
             title: 'Fundraiser Selection',
-            description: 'Use the fundraiser selector at the top of the Fundraisers page to switch between campaigns. Create your first fundraiser using the "New Fundraiser" button.',
+            description: 'Use the fundraiser selector at the top of the Fundraisers page to switch between campaigns.' +
+              (this.isAdmin ? ' Create your first fundraiser using the "New Fundraiser" button.' : ''),
             targetElement: '.fundraiser-selection-container',
             position: 'bottom',
             workspace: 'campaigns',
@@ -567,6 +572,8 @@ export class OnboardingService {
             showOnMobile: true,
             showOnDesktop: true
           });
+        }
+        if (this.isAdmin) {
           const brandSettings = this.brandService.getCurrentBrandSettings();
           if (brandSettings?.feature_music_workspace !== false) {
             steps.push({
@@ -584,6 +591,8 @@ export class OnboardingService {
               showOnDesktop: true
             });
           }
+        }
+        if (this.isAdmin || this.authService.hasPressCampaignAccess()) {
           steps.push({
             id: 'press-campaigns',
             wizardId,
