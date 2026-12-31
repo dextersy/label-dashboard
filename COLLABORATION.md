@@ -66,7 +66,7 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 
 - Implement `OnDestroy`, call `this.brandSearch$.complete()` in `ngOnDestroy` (prevent memory leak)
 - Always add error handlers to `removeCollaborator` and `removeBrandCollaborator` HTTP calls
-- Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — accept generic `event_title` parameter that works for all entity types
+- Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — pass the item's name as `event_title` and what it is as `item_type` (e.g. `'press campaign'`), or the email leaves a gap
 
 ## AI Chat
 

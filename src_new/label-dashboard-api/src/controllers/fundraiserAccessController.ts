@@ -98,6 +98,7 @@ export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
     const inviteUrl = `${frontendUrl}/fundraiser-invite?hash=${inviteHash}`;
 
     const emailSent = await sendBrandedEmail([email], 'event_invite_email', {
+      item_type: 'fundraiser',
       event_title: fundraiser.title,
       role_label: roleLabel,
       url: inviteUrl,
@@ -311,6 +312,7 @@ export const resendCollaboratorInvite = async (req: AuthRequest, res: Response) 
     const inviteUrl = `${frontendUrl}/fundraiser-invite?hash=${inviteHash}`;
 
     const emailSent = await sendBrandedEmail([access.invite_email], 'event_invite_email', {
+      item_type: 'fundraiser',
       event_title: fundraiser.title,
       role_label: roleLabel,
       url: inviteUrl,

@@ -96,6 +96,7 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
         emailSent = await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+          item_type: 'press campaign',
           event_title: campaign.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',
@@ -314,6 +315,7 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
         emailSent = await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+          item_type: 'press campaign',
           event_title: campaign.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',
