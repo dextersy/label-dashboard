@@ -105,6 +105,13 @@ export class WorkspaceService {
     }
   }
 
+  /** Where to send a non-admin who just lost access to a campaigns section. Prefers what is left in campaigns. */
+  getRemainingAccessUrl(): string {
+    const available = this.getAvailableWorkspaces(false);
+    if (available.includes('campaigns')) return this.getWorkspaceLandingUrl('campaigns');
+    return available.length > 0 ? this.getWorkspaceLandingUrl(available[0]) : '/profile';
+  }
+
   /** Page to open after signing in (shared by password and Google login). May reset the stored workspace. */
   resolveDefaultPage(isAdmin: boolean = false): string {
     // Non-admin users with event, press campaign or fundraiser access are allowed in the campaigns workspace

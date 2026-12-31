@@ -7,6 +7,7 @@ import { IconComponent } from '../../../../components/shared/icon/icon.component
 import { PaginatedTableComponent, TableAction, TableColumn } from '../../../../components/shared/paginated-table/paginated-table.component';
 import { ConfirmationService } from '../../../../services/confirmation.service';
 import { NotificationService } from '../../../../services/notification.service';
+import { CollaborationService } from '../../../../services/collaboration.service';
 import { EventService, Event } from '../../../../services/event.service';
 import { environment } from '../../../../../environments/environment';
 
@@ -88,6 +89,7 @@ export class EventAccessTabComponent implements OnChanges {
   constructor(
     private http: HttpClient,
     private confirmationService: ConfirmationService,
+    private collaborationService: CollaborationService,
     private notificationService: NotificationService,
     private eventService: EventService,
   ) {
@@ -304,36 +306,15 @@ export class EventAccessTabComponent implements OnChanges {
     });
   }
 
-  leaveCollaboration(): void {
-    const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-    const brandId = currentUser.brand_id;
-    if (!brandId) return;
+  async leaveCollaboration(): Promise<void> {
+    if (!(await this.collaborationService.leave('event', this.selectedEvent.id, this.selectedEvent.title))) return;
 
-    this.confirmationService.confirm({
-      title: 'Leave event',
-      message: `Remove your access to "${this.selectedEvent.title}"? This cannot be undone.`,
-      confirmText: 'Leave Event',
-      type: 'danger',
-    }).then(confirmed => {
-      if (!confirmed) return;
-      const eventId = this.selectedEvent.id;
-      const request$ = currentUser.is_admin
-        ? this.http.delete<any>(`${this.apiUrl}/event-brand-collab/${eventId}/brand-collaborators`, { headers: this.getHeaders(), body: { brand_id: brandId } })
-        : this.http.delete<any>(`${this.apiUrl}/event-access/${eventId}/leave`, { headers: this.getHeaders() });
-      request$.subscribe({
-        next: () => {
-          this.notificationService.showSuccess('You have left the event.');
-          this.eventService.getEvents().subscribe({
-            next: (events) => {
-              this.eventService.setAvailableEvents(events);
-              const first = events[0] ?? null;
-              this.eventService.setSelectedEvent(first);
-            },
-            error: () => {},
-          });
-        },
-        error: () => this.notificationService.showError('Failed to leave event.'),
-      });
+    this.eventService.getEvents().subscribe({
+      next: (events) => {
+        this.eventService.setAvailableEvents(events);
+        this.eventService.setSelectedEvent(events[0] ?? null);
+      },
+      error: () => {},
     });
   }
 
