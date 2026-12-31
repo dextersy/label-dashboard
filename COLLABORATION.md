@@ -68,6 +68,10 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 - Always add error handlers to `removeCollaborator` and `removeBrandCollaborator` HTTP calls
 - Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — pass the item's name as `event_title` and what it is as `item_type` (e.g. `'press campaign'`), or the email leaves a gap
 
+## Leaving
+
+Collaborators must be able to leave from the item's page. Add the entity to `CollaborationService.leave()` (`collaboration.service.ts`): non-admins call `leave[Entity]`, admins remove their whole brand through the brand collab revoke endpoint. Events have their own copy in `events.component.ts`.
+
 ## AI Chat
 
 The chat (`src_new/ai-chat-service`) must know who can open the pages. For a new entity type, add its mark to `PAGE_LINE`, `UserContext` and `accessOf()` (`src/system-prompt.ts`), fill it from `/auth/me` in `src/index.ts`, and mark the pages in `chat-workspace/CLAUDE.md`. List endpoints also return shared items, so their lookups should add `...shared(item)`.

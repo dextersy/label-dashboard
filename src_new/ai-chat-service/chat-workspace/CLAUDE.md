@@ -87,11 +87,11 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/campaigns/events/email`: email attendees (events)
 - `/campaigns/events/add-ons`: order add-ons such as wristbands (events)
 - `/campaigns/events/wristband-order-review`: review wristband orders (admin)
-- `/campaigns/fundraisers/details`: manage fundraisers, and invite collaborators to one (fundraisers)
+- `/campaigns/fundraisers/details`: manage fundraisers, invite collaborators to one, or leave one that was shared with you (fundraisers)
 - `/campaigns/fundraisers/new`: create a fundraiser (admin)
 - `/campaigns/fundraisers/donations`: donations received (fundraisers)
 - `/campaigns/sync-licensing`: sync licensing pitches (admin)
-- `/campaigns/press`: press campaigns and press releases, and invite collaborators to one (press)
+- `/campaigns/press`: press campaigns and press releases, invite collaborators to one, or leave one that was shared with you (press)
 
 ### Merch
 - `/merch/dashboard`: merch overview (merch)

@@ -420,6 +420,14 @@
 
           <ng-container *ngIf="detailActiveTab === 'details'">
 
+          <!-- Collaborators can give up their access -->
+          <span *ngIf="detailCampaign.user_role && detailCampaign.user_role !== 'owner'"
+                class="tw-block tw-mb-3 tw-text-xs tw-text-gray-400">
+            <app-icon name="users" class="tw-mr-1" />
+            Collaborator ({{ detailCampaign.user_role | titlecase }}) &middot;
+            <button type="button" class="tw-bg-transparent tw-border-0 tw-p-0 tw-text-gray-400 hover:tw-text-danger tw-underline" (click)="leaveCollaboration(detailCampaign)">Leave</button>
+          </span>
+
           <!-- Draft info box -->
           <div *ngIf="isWithheldDraft(detailCampaign)" class="alert alert-info tw-flex tw-items-start tw-gap-2 tw-mb-4 tw-text-sm">
             <app-icon name="info" class="tw-flex-shrink-0 tw-mt-0.5" />
