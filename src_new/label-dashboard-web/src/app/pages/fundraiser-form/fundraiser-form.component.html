@@ -181,18 +181,18 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Collaborators Section (owner only, existing fundraisers) -->
-    <div *ngIf="!isNewFundraiser && fundraiser && isOwner" class="form-section tw-mt-6">
-      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-        <h3 class="tw-mb-0">Collaborators</h3>
+      <!-- Collaborators Section (owner only, existing fundraisers) -->
+      <div *ngIf="!isNewFundraiser && fundraiser && isOwner" class="form-section tw-mt-8 tw-pt-8 tw-border-0 tw-border-t tw-border-solid tw-border-gray-200">
+        <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
+          <h3 class="tw-mb-0">Collaborators</h3>
+        </div>
+        <p>Invite other brands and team members to access this fundraiser. They can see all donations and donor details, except who anonymous donors are.</p>
+        <app-fundraiser-access-tab
+          [selectedFundraiser]="fundraiser"
+          [isAdmin]="isAdmin">
+        </app-fundraiser-access-tab>
       </div>
-      <p>Invite other brands and team members to access this fundraiser. They can see all donations and donor details, except who anonymous donors are.</p>
-      <app-fundraiser-access-tab
-        [selectedFundraiser]="fundraiser"
-        [isAdmin]="isAdmin">
-      </app-fundraiser-access-tab>
     </div>
 
   </div>
