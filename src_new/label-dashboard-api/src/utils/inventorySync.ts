@@ -338,9 +338,13 @@ async function updateLoyverseItem(
 
 /**
  * Set a Loyverse variant's price, including its per-store prices, which take
- * precedence over default_price in the Loyverse POS.
+ * precedence over default_price in the Loyverse POS. If the price is not set on the
+ * dashboard or has not changed, the variant is kept as is, so that saving another
+ * field does not replace prices set per store.
  */
-function withLoyversePrice(loyVariant: any, price: number): any {
+function withLoyversePrice(loyVariant: any, price: number | null | undefined): any {
+  if (price == null) return loyVariant;
+  if (loyVariant.default_pricing_type === 'FIXED' && Number(loyVariant.default_price) === price) return loyVariant;
   return {
     ...loyVariant,
     default_pricing_type: 'FIXED',
@@ -662,8 +666,9 @@ export async function pushProductChangesToWooCommerce(
 
 /**
  * Push changed product fields to Loyverse (best-effort, non-blocking).
- * Fields that are not in `changes` keep their Loyverse value, except price and
- * track_stock, which always follow the dashboard.
+ * Fields that are not in `changes` keep their Loyverse value, except price, which
+ * always follows the dashboard. track_stock is never changed here: turning it off
+ * makes Loyverse set the item's stock to 0.
  * No-op if the product is not linked to Loyverse or sync is disabled.
  * Price lives on Loyverse variants, not the item. For non-variant products,
  * the product price is pushed via the product's linked variant records. For
@@ -697,13 +702,12 @@ export async function pushProductChangesToLoyverse(
     const result = await updateLoyverseItem(apiKey, loyProductId, (loyItem) => {
       const payload: Record<string, any> = {
         item_name: loyTruncate(changes.name ?? product.name ?? '', LOY_MAX_NAME_LEN),
-        track_stock: !!(product as any).track_inventory,
       };
       if ('description' in changes) payload.description = toLoyverseDescription(changes.description);
       if ('sku' in changes) payload.reference_id = changes.sku ?? '';
 
       const loyVariants: any[] = loyItem.variants ?? [];
-      const productPrice = ('price' in changes ? changes.price : (product as any).price) ?? 0;
+      const productPrice = 'price' in changes ? changes.price : (product as any).price;
       if ((product as any).has_variants) {
         payload.variants = loyVariants.map((lv) => {
           const variant = allVariants.find((v) => v.loyverse_id === lv.variant_id);
@@ -715,7 +719,7 @@ export async function pushProductChangesToLoyverse(
         const target = loyVariants.find((lv) => lv.variant_id === linkedId) ?? loyVariants[0];
         payload.variants = loyVariants.map((lv) => {
           if (lv !== target) return lv;
-          const updated = withLoyversePrice(lv, productPrice);
+          const updated = { ...withLoyversePrice(lv, productPrice) };
           if (changes.sku) updated.sku = loyTruncate(changes.sku, LOY_MAX_SKU_LEN);
           if (changes.barcode) updated.barcode = changes.barcode;
           else if ('barcode' in changes) delete updated.barcode;
@@ -737,6 +741,7 @@ export async function pushProductChangesToLoyverse(
 
     // Re-push inventory levels via the same public path as a real inventory change,
     // so all guards (location matching, track_inventory, etc.) are applied consistently.
+    // Skip stock that was never recorded here, instead of setting it to 0 on Loyverse.
     if ((product as any).track_inventory) {
       const locId: number | null = (product as any).loyverse_inventory_location_id ?? null;
       const syncLocId: number | null = locId != null ? locId : await Location.findOne({
@@ -751,15 +756,13 @@ export async function pushProductChangesToLoyverse(
           const inv = await ProductInventory.findOne({
             where: { product_id: productId, location_id: syncLocId, variant_id: null },
           });
-          const qty: number = inv ? (inv as any).quantity ?? 0 : 0;
-          await pushInventoryToChannels(productId, syncLocId, null, qty, { skipWooCommerce: true });
+          if (inv) await pushInventoryToChannels(productId, syncLocId, null, (inv as any).quantity ?? 0, { skipWooCommerce: true });
         } else {
           for (const v of variants) {
             const inv = await ProductInventory.findOne({
               where: { product_id: productId, location_id: syncLocId, variant_id: (v as any).id },
             });
-            const qty: number = inv ? (inv as any).quantity ?? 0 : 0;
-            await pushInventoryToChannels(productId, syncLocId, (v as any).id, qty, { skipWooCommerce: true });
+            if (inv) await pushInventoryToChannels(productId, syncLocId, (v as any).id, (inv as any).quantity ?? 0, { skipWooCommerce: true });
           }
         }
       }
@@ -884,10 +887,10 @@ export async function pushVariantChangesToLoyverse(
 
     // Build a lookup of loyverse_id -> current DB price from our variant records
     const allVariants = await ProductVariant.findAll({ where: { product_id: productId } });
-    const priceByLoyverseId: Record<string, number> = {};
+    const priceByLoyverseId: Record<string, number | null> = {};
     for (const v of allVariants as any[]) {
       if (v.loyverse_id) {
-        priceByLoyverseId[v.loyverse_id] = v.price_override ?? (product as any).price ?? 0;
+        priceByLoyverseId[v.loyverse_id] = v.price_override ?? (product as any).price;
       }
     }
 
