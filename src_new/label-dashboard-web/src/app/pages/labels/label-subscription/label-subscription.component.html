@@ -9,7 +9,7 @@
       <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
         <div class="tw-flex tw-items-start tw-justify-between tw-gap-4">
           <div>
-            <h3 class="tw-mb-2">
+            <h3 class="page-title tw-mb-2">
               <app-icon name="credit-card" class="tw-mr-2" />
               Billing
             </h3>
@@ -115,95 +115,101 @@
                       }
                     </div>
 
-                    <!-- Meters grid: 5-col stacked on mobile, inline on sm+ -->
-                    <div class="tw-grid tw-grid-cols-5 tw-gap-2 sm:tw-flex sm:tw-flex-wrap sm:tw-gap-x-5 sm:tw-gap-y-3">
+                    <!-- Meters: equal columns on mobile, inline on sm+ -->
+                    <div class="tw-grid tw-grid-flow-col tw-auto-cols-fr tw-gap-2 sm:tw-flex sm:tw-flex-wrap sm:tw-gap-x-5 sm:tw-gap-y-3">
 
                       <!-- Artists -->
-                      <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
-                        <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
-                          @if (usageLimits.limit_artists !== null) {
-                            @if (usageArtists > usageLimits.limit_artists) {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
-                                      stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
-                            } @else {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
-                                      [attr.stroke]="usageBarStroke(usageArtists, usageLimits.limit_artists)"
-                                      stroke-linecap="round"
-                                      [attr.stroke-dasharray]="usageCircleDash(usageArtists, usageLimits.limit_artists)"
-                                      stroke-dashoffset="0"/>
+                      @if (showArtistUsage) {
+                        <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
+                          <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
+                            @if (usageLimits.limit_artists !== null) {
+                              @if (usageArtists > usageLimits.limit_artists) {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
+                                        stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
+                              } @else {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
+                                        [attr.stroke]="usageBarStroke(usageArtists, usageLimits.limit_artists)"
+                                        stroke-linecap="round"
+                                        [attr.stroke-dasharray]="usageCircleDash(usageArtists, usageLimits.limit_artists)"
+                                        stroke-dashoffset="0"/>
+                              }
                             }
-                          }
-                        </svg>
-                        <span class="tw-text-center sm:tw-text-left">
-                          <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
-                                [class.tw-text-danger]="usageLimits.limit_artists !== null && usageArtists > usageLimits.limit_artists"
-                                [class.tw-text-warning]="usageLimits.limit_artists !== null && usageArtists === usageLimits.limit_artists"
-                                [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_artists !== null && usageArtists >= usageLimits.limit_artists)">
-                            {{ usageArtists }}&nbsp;/&nbsp;{{ usageLimits.limit_artists !== null ? usageLimits.limit_artists : '∞' }}
+                          </svg>
+                          <span class="tw-text-center sm:tw-text-left">
+                            <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
+                                  [class.tw-text-danger]="usageLimits.limit_artists !== null && usageArtists > usageLimits.limit_artists"
+                                  [class.tw-text-warning]="usageLimits.limit_artists !== null && usageArtists === usageLimits.limit_artists"
+                                  [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_artists !== null && usageArtists >= usageLimits.limit_artists)">
+                              {{ usageArtists }}&nbsp;/&nbsp;{{ usageLimits.limit_artists !== null ? usageLimits.limit_artists : '∞' }}
+                            </span>
+                            <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Artists</span>
+                            <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Artists</span>
                           </span>
-                          <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Artists</span>
-                          <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Artists</span>
-                        </span>
-                      </div>
+                        </div>
+                      }
 
                       <!-- Press campaigns this month -->
-                      <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
-                        <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
-                          @if (usageLimits.limit_press_campaigns_per_month !== null) {
-                            @if (usagePressCampaignsThisMonth > usageLimits.limit_press_campaigns_per_month) {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
-                                      stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
-                            } @else {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
-                                      [attr.stroke]="usageBarStroke(usagePressCampaignsThisMonth, usageLimits.limit_press_campaigns_per_month)"
-                                      stroke-linecap="round"
-                                      [attr.stroke-dasharray]="usageCircleDash(usagePressCampaignsThisMonth, usageLimits.limit_press_campaigns_per_month)"
-                                      stroke-dashoffset="0"/>
+                      @if (showPressUsage) {
+                        <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
+                          <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
+                            @if (usageLimits.limit_press_campaigns_per_month !== null) {
+                              @if (usagePressCampaignsThisMonth > usageLimits.limit_press_campaigns_per_month) {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
+                                        stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
+                              } @else {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
+                                        [attr.stroke]="usageBarStroke(usagePressCampaignsThisMonth, usageLimits.limit_press_campaigns_per_month)"
+                                        stroke-linecap="round"
+                                        [attr.stroke-dasharray]="usageCircleDash(usagePressCampaignsThisMonth, usageLimits.limit_press_campaigns_per_month)"
+                                        stroke-dashoffset="0"/>
+                              }
                             }
-                          }
-                        </svg>
-                        <span class="tw-text-center sm:tw-text-left">
-                          <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
-                                [class.tw-text-danger]="usageLimits.limit_press_campaigns_per_month !== null && usagePressCampaignsThisMonth > usageLimits.limit_press_campaigns_per_month"
-                                [class.tw-text-warning]="usageLimits.limit_press_campaigns_per_month !== null && usagePressCampaignsThisMonth === usageLimits.limit_press_campaigns_per_month"
-                                [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_press_campaigns_per_month !== null && usagePressCampaignsThisMonth >= usageLimits.limit_press_campaigns_per_month)">
-                            {{ usagePressCampaignsThisMonth }}&nbsp;/&nbsp;{{ usageLimits.limit_press_campaigns_per_month !== null ? usageLimits.limit_press_campaigns_per_month : '∞' }}
+                          </svg>
+                          <span class="tw-text-center sm:tw-text-left">
+                            <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
+                                  [class.tw-text-danger]="usageLimits.limit_press_campaigns_per_month !== null && usagePressCampaignsThisMonth > usageLimits.limit_press_campaigns_per_month"
+                                  [class.tw-text-warning]="usageLimits.limit_press_campaigns_per_month !== null && usagePressCampaignsThisMonth === usageLimits.limit_press_campaigns_per_month"
+                                  [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_press_campaigns_per_month !== null && usagePressCampaignsThisMonth >= usageLimits.limit_press_campaigns_per_month)">
+                              {{ usagePressCampaignsThisMonth }}&nbsp;/&nbsp;{{ usageLimits.limit_press_campaigns_per_month !== null ? usageLimits.limit_press_campaigns_per_month : '∞' }}
+                            </span>
+                            <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Press</span>
+                            <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Press</span>
                           </span>
-                          <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Press</span>
-                          <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Press</span>
-                        </span>
-                      </div>
+                        </div>
+                      }
 
                       <!-- Sync pitches this month -->
-                      <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
-                        <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
-                          @if (usageLimits.limit_sync_pitches_per_month !== null) {
-                            @if (usageSyncPitchesThisMonth > usageLimits.limit_sync_pitches_per_month) {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
-                                      stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
-                            } @else {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
-                                      [attr.stroke]="usageBarStroke(usageSyncPitchesThisMonth, usageLimits.limit_sync_pitches_per_month)"
-                                      stroke-linecap="round"
-                                      [attr.stroke-dasharray]="usageCircleDash(usageSyncPitchesThisMonth, usageLimits.limit_sync_pitches_per_month)"
-                                      stroke-dashoffset="0"/>
+                      @if (showSyncUsage) {
+                        <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
+                          <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
+                            @if (usageLimits.limit_sync_pitches_per_month !== null) {
+                              @if (usageSyncPitchesThisMonth > usageLimits.limit_sync_pitches_per_month) {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
+                                        stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
+                              } @else {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
+                                        [attr.stroke]="usageBarStroke(usageSyncPitchesThisMonth, usageLimits.limit_sync_pitches_per_month)"
+                                        stroke-linecap="round"
+                                        [attr.stroke-dasharray]="usageCircleDash(usageSyncPitchesThisMonth, usageLimits.limit_sync_pitches_per_month)"
+                                        stroke-dashoffset="0"/>
+                              }
                             }
-                          }
-                        </svg>
-                        <span class="tw-text-center sm:tw-text-left">
-                          <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
-                                [class.tw-text-danger]="usageLimits.limit_sync_pitches_per_month !== null && usageSyncPitchesThisMonth > usageLimits.limit_sync_pitches_per_month"
-                                [class.tw-text-warning]="usageLimits.limit_sync_pitches_per_month !== null && usageSyncPitchesThisMonth === usageLimits.limit_sync_pitches_per_month"
-                                [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_sync_pitches_per_month !== null && usageSyncPitchesThisMonth >= usageLimits.limit_sync_pitches_per_month)">
-                            {{ usageSyncPitchesThisMonth }}&nbsp;/&nbsp;{{ usageLimits.limit_sync_pitches_per_month !== null ? usageLimits.limit_sync_pitches_per_month : '∞' }}
+                          </svg>
+                          <span class="tw-text-center sm:tw-text-left">
+                            <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
+                                  [class.tw-text-danger]="usageLimits.limit_sync_pitches_per_month !== null && usageSyncPitchesThisMonth > usageLimits.limit_sync_pitches_per_month"
+                                  [class.tw-text-warning]="usageLimits.limit_sync_pitches_per_month !== null && usageSyncPitchesThisMonth === usageLimits.limit_sync_pitches_per_month"
+                                  [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_sync_pitches_per_month !== null && usageSyncPitchesThisMonth >= usageLimits.limit_sync_pitches_per_month)">
+                              {{ usageSyncPitchesThisMonth }}&nbsp;/&nbsp;{{ usageLimits.limit_sync_pitches_per_month !== null ? usageLimits.limit_sync_pitches_per_month : '∞' }}
+                            </span>
+                            <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Sync</span>
+                            <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Sync</span>
                           </span>
-                          <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Sync</span>
-                          <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Sync</span>
-                        </span>
-                      </div>
+                        </div>
+                      }
 
                       <!-- Storage (clickable for breakdown) -->
                       <button type="button"
@@ -238,33 +244,35 @@
                       </button>
 
                       <!-- Merch products -->
-                      <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
-                        <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
-                          <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
-                          @if (usageLimits.limit_merch_products !== null) {
-                            @if (usageMerchProducts > usageLimits.limit_merch_products) {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
-                                      stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
-                            } @else {
-                              <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
-                                      [attr.stroke]="usageBarStroke(usageMerchProducts, usageLimits.limit_merch_products)"
-                                      stroke-linecap="round"
-                                      [attr.stroke-dasharray]="usageCircleDash(usageMerchProducts, usageLimits.limit_merch_products)"
-                                      stroke-dashoffset="0"/>
+                      @if (showMerchUsage) {
+                        <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
+                          <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
+                            @if (usageLimits.limit_merch_products !== null) {
+                              @if (usageMerchProducts > usageLimits.limit_merch_products) {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
+                                        stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
+                              } @else {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
+                                        [attr.stroke]="usageBarStroke(usageMerchProducts, usageLimits.limit_merch_products)"
+                                        stroke-linecap="round"
+                                        [attr.stroke-dasharray]="usageCircleDash(usageMerchProducts, usageLimits.limit_merch_products)"
+                                        stroke-dashoffset="0"/>
+                              }
                             }
-                          }
-                        </svg>
-                        <span class="tw-text-center sm:tw-text-left">
-                          <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
-                                [class.tw-text-danger]="usageLimits.limit_merch_products !== null && usageMerchProducts > usageLimits.limit_merch_products"
-                                [class.tw-text-warning]="usageLimits.limit_merch_products !== null && usageMerchProducts === usageLimits.limit_merch_products"
-                                [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_merch_products !== null && usageMerchProducts >= usageLimits.limit_merch_products)">
-                            {{ usageMerchProducts }}&nbsp;/&nbsp;{{ usageLimits.limit_merch_products !== null ? usageLimits.limit_merch_products : '∞' }}
+                          </svg>
+                          <span class="tw-text-center sm:tw-text-left">
+                            <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
+                                  [class.tw-text-danger]="usageLimits.limit_merch_products !== null && usageMerchProducts > usageLimits.limit_merch_products"
+                                  [class.tw-text-warning]="usageLimits.limit_merch_products !== null && usageMerchProducts === usageLimits.limit_merch_products"
+                                  [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_merch_products !== null && usageMerchProducts >= usageLimits.limit_merch_products)">
+                              {{ usageMerchProducts }}&nbsp;/&nbsp;{{ usageLimits.limit_merch_products !== null ? usageLimits.limit_merch_products : '∞' }}
+                            </span>
+                            <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Products</span>
+                            <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Products</span>
                           </span>
-                          <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Products</span>
-                          <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Products</span>
-                        </span>
-                      </div>
+                        </div>
+                      }
 
                     </div>
 
@@ -540,7 +548,7 @@
                 <span class="status-badge {{ invoiceStatusClass(item.status) }} inv-status-badge">{{ invoiceStatusLabel(item.status) }}</span>
                 <button class="inv-download-btn" (click)="downloadInvoice(item)" title="Download PDF"
                   [disabled]="downloadingInvoiceId === item.id">
-                  <app-icon [name]="downloadingInvoiceId === item.id ? 'loader' : 'download'" />
+                  <app-icon [name]="downloadingInvoiceId === item.id ? 'spinner' : 'download'" [class.tw-animate-spin]="downloadingInvoiceId === item.id" />
                 </button>
               </div>
             </div>
@@ -686,7 +694,7 @@
       <div class="modal-content">
 
         <div class="modal-header tw-px-4 tw-py-3 tw-border-b tw-border-[var(--color-border-subtle)]">
-          <h5 class="modal-title tw-text-sm tw-font-semibold tw-text-[var(--color-heading)]">Storage Breakdown</h5>
+          <h5 class="modal-title tw-text-sm tw-text-[var(--color-heading)]">Storage Breakdown</h5>
           <button type="button" class="btn-close tw-scale-75" (click)="closeStorageBreakdownModal()" aria-label="Close"></button>
         </div>
 

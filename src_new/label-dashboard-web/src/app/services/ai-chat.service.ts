@@ -23,8 +23,8 @@ export interface AiChatLogEntry {
   answer: string;
 }
 
-// Temporary toggle: AI chat is only for admins of this brand. The API enforces the same check in aiChatController.ts.
-const AI_CHAT_BRAND_ID = 1;
+// Temporary toggle: AI chat is only for admins of these brands. The API enforces the same check in aiChatController.ts.
+const AI_CHAT_BRAND_IDS = [1, 25];
 
 // Raise this when the notice about the log changes, so that users are asked again. Same as in the API's aiChatLog.ts.
 const NOTICE_VERSION = 2;
@@ -45,7 +45,7 @@ export class AiChatService {
 
   get isEnabled(): boolean {
     const user = this.authService.currentUserValue;
-    return !!user?.is_admin && user.brand_id === AI_CHAT_BRAND_ID;
+    return !!user?.is_admin && AI_CHAT_BRAND_IDS.includes(user.brand_id);
   }
 
   /** Superadmins only. The log of the brand they are logged in to. */

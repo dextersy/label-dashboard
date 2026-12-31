@@ -3,7 +3,7 @@
   <div class="release-view-header">
     <!-- Title with inline editing (admin only) -->
     <div *ngIf="!isAdmin || !isEditing('title')" class="tw-flex tw-items-center tw-gap-1">
-      <h2 class="release-title tw-mb-0" [title]="editingRelease.title">{{ editingRelease.title }}</h2>
+      <h2 class="release-title page-title tw-mb-0" [title]="editingRelease.title">{{ editingRelease.title }}</h2>
       <button *ngIf="canEdit" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5" (click)="startEditing('title')" title="Edit title">
         <app-icon name="edit" iconOnly />
       </button>
@@ -659,7 +659,7 @@
           <pre class="lyrics-text">{{ lyricsModalSong.lyrics }}</pre>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-outline-secondary btn-sm" (click)="copyLyrics()">
+          <button type="button" class="btn-secondary" (click)="copyLyrics()">
             <app-icon [name]="lyricsCopied ? 'check' : 'copy'" class="tw-mr-1" />
             {{ lyricsCopied ? 'Copied!' : 'Copy' }}
           </button>
@@ -750,8 +750,8 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn-secondary btn-sm" (click)="closeAutoscanModal()">Cancel</button>
-          <button type="button" class="btn-primary btn-sm"
+          <button type="button" class="btn-secondary" (click)="closeAutoscanModal()">Cancel</button>
+          <button type="button" class="btn-primary"
                   (click)="applyAutoscanLinks()"
                   [disabled]="!hasAutoscanSelection()">
             <app-icon name="check" class="tw-mr-1" />Apply Selected

@@ -16,7 +16,7 @@
 
     <!-- Search bar + category chips — rendered inside the table card for alignment -->
     <ng-template #toolbarContent>
-      <div class="product-toolbar tw-px-4 sm:tw-px-card-pad tw-pb-3 tw-border-b tw-border-gray-100">
+      <div class="product-toolbar sm:tw-px-card-pad tw-pb-3 tw-border-b tw-border-gray-100">
 
         <!-- Search input -->
         <div class="product-search-wrap tw-mb-2">
@@ -143,12 +143,12 @@
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header tw-border-b">
-        <h5 class="modal-title tw-font-semibold">Delete Product</h5>
+        <h5 class="modal-title">Delete Product</h5>
         <button type="button" class="btn-close" (click)="cancelSyncDeleteModal()"></button>
       </div>
       <div class="modal-body">
         <div class="tw-flex tw-items-start tw-gap-2 tw-p-3 tw-mb-4 tw-rounded-lg tw-bg-amber-50 tw-border tw-border-amber-200 tw-text-amber-800 tw-text-sm">
-          <app-icon name="alert-triangle" class="tw-flex-shrink-0 tw-mt-0.5" />
+          <app-icon name="warning" class="tw-flex-shrink-0 tw-mt-0.5" />
           <span>This cannot be undone. You won't lose any existing sales data.</span>
         </div>
         <p class="tw-mb-3" *ngIf="syncDeletePlatformNames">

@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SubscriptionService, Plan, CurrentSubscription, EffectiveLimits, SubscriptionInvoice, SubscriptionPayment, BillingDetails, StorageBreakdown } from '../../../services/subscription.service';
 import { NotificationService } from '../../../services/notification.service';
+import { BrandService } from '../../../services/brand.service';
 import { ConfirmationService, ConfirmationDialogData, ConfirmationDialogDetail } from '../../../services/confirmation.service';
 import { environment } from '../../../../environments/environment';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
@@ -188,6 +189,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     private notificationService: NotificationService,
     private confirmationService: ConfirmationService,
     private route: ActivatedRoute,
+    private brandService: BrandService,
   ) {}
 
   ngOnInit(): void {
@@ -307,21 +309,37 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     return 'var(--brand-color)';
   }
 
+  get currentPlan(): Plan | undefined {
+    return this.plans.find((p) => p.id === this.currentSubscription?.plan_id);
+  }
+
+  // Usage of features the plan doesn't include is hidden. An unknown plan (e.g. retired) hides nothing.
+  get showArtistUsage(): boolean {
+    return this.currentPlan?.feature_artist_profiles !== false;
+  }
+
+  get showPressUsage(): boolean {
+    return this.currentPlan?.feature_press_campaigns !== false;
+  }
+
+  get showSyncUsage(): boolean {
+    return this.currentPlan?.feature_sync_licensing !== false;
+  }
+
+  // Merch can also be turned on for a label whose plan doesn't include it, and its limit still applies
+  get showMerchUsage(): boolean {
+    return this.currentPlan?.feature_merch_workspace !== false ||
+      !!this.brandService.getCurrentBrandSettings()?.feature_merch_workspace;
+  }
+
   get anyOverLimit(): boolean {
-    if (!this.usageLimits) return false;
-    return (
-      (this.usageLimits.limit_artists !== null && this.usageArtists > this.usageLimits.limit_artists) ||
-      (this.usageLimits.limit_press_campaigns_per_month !== null && this.usagePressCampaignsThisMonth > this.usageLimits.limit_press_campaigns_per_month) ||
-      (this.usageLimits.limit_sync_pitches_per_month !== null && this.usageSyncPitchesThisMonth > this.usageLimits.limit_sync_pitches_per_month) ||
-      (this.storageLimitBytes !== null && this.usageStorageBytes > this.storageLimitBytes) ||
-      (this.usageLimits.limit_merch_products !== null && this.usageMerchProducts > this.usageLimits.limit_merch_products)
-    );
+    return this.overLimitWarnings.length > 0;
   }
 
   get overLimitWarnings(): Array<{ metric: string; value: string; max: string; over: string }> {
     if (!this.usageLimits) return [];
     const warnings = [];
-    if (this.usageLimits.limit_artists !== null && this.usageArtists > this.usageLimits.limit_artists) {
+    if (this.showArtistUsage && this.usageLimits.limit_artists !== null && this.usageArtists > this.usageLimits.limit_artists) {
       warnings.push({
         metric: 'artists',
         value: String(this.usageArtists),
@@ -329,7 +347,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         over: String(this.usageArtists - this.usageLimits.limit_artists),
       });
     }
-    if (this.usageLimits.limit_press_campaigns_per_month !== null && this.usagePressCampaignsThisMonth > this.usageLimits.limit_press_campaigns_per_month) {
+    if (this.showPressUsage && this.usageLimits.limit_press_campaigns_per_month !== null && this.usagePressCampaignsThisMonth > this.usageLimits.limit_press_campaigns_per_month) {
       warnings.push({
         metric: 'press campaigns this month',
         value: String(this.usagePressCampaignsThisMonth),
@@ -337,7 +355,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         over: String(this.usagePressCampaignsThisMonth - this.usageLimits.limit_press_campaigns_per_month),
       });
     }
-    if (this.usageLimits.limit_sync_pitches_per_month !== null && this.usageSyncPitchesThisMonth > this.usageLimits.limit_sync_pitches_per_month) {
+    if (this.showSyncUsage && this.usageLimits.limit_sync_pitches_per_month !== null && this.usageSyncPitchesThisMonth > this.usageLimits.limit_sync_pitches_per_month) {
       warnings.push({
         metric: 'sync pitches this month',
         value: String(this.usageSyncPitchesThisMonth),
@@ -353,7 +371,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         over: this.formatBytes(this.usageStorageBytes - this.storageLimitBytes),
       });
     }
-    if (this.usageLimits.limit_merch_products !== null && this.usageMerchProducts > this.usageLimits.limit_merch_products) {
+    if (this.showMerchUsage && this.usageLimits.limit_merch_products !== null && this.usageMerchProducts > this.usageLimits.limit_merch_products) {
       warnings.push({
         metric: 'merch products',
         value: String(this.usageMerchProducts),
@@ -395,8 +413,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   }
 
   get currentPlanName(): string {
-    if (!this.currentSubscription) return '';
-    return this.plans.find((p) => p.id === this.currentSubscription!.plan_id)?.name ?? '';
+    return this.currentPlan?.name ?? '';
   }
 
   get isCurrentPlanPaid(): boolean {

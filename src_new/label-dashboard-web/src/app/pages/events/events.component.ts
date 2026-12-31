@@ -3,10 +3,9 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
-import { ConfirmationService } from '../../services/confirmation.service';
+import { CollaborationService } from '../../services/collaboration.service';
 import { EventService, Event } from '../../services/event.service';
 import { environment } from '../../../environments/environment';
 
@@ -112,9 +111,8 @@ export class EventsComponent implements OnInit, OnDestroy, HasUnsavedChanges {
   constructor(
     private authService: AuthService,
     private notificationService: NotificationService,
-    private confirmationService: ConfirmationService,
+    private collaborationService: CollaborationService,
     private eventService: EventService,
-    private http: HttpClient,
     private route: ActivatedRoute,
     private router: Router
   ) {}
@@ -386,32 +384,11 @@ export class EventsComponent implements OnInit, OnDestroy, HasUnsavedChanges {
     }
   }
 
-  leaveCollaboration(): void {
+  async leaveCollaboration(): Promise<void> {
     if (!this.selectedEvent) return;
-    const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}');
-    const brandId = currentUser.brand_id;
-    if (!brandId) return;
-
-    this.confirmationService.confirm({
-      title: 'Leave event',
-      message: `Remove your access to "${this.selectedEvent.title}"? This cannot be undone.`,
-      confirmText: 'Leave Event',
-      type: 'danger',
-    }).then(confirmed => {
-      if (!confirmed) return;
-      const eventId = this.selectedEvent!.id;
-      const request$ = currentUser.is_admin
-        ? this.http.delete<any>(`${environment.apiUrl}/event-brand-collab/${eventId}/brand-collaborators`, { body: { brand_id: brandId } })
-        : this.http.delete<any>(`${environment.apiUrl}/event-access/${eventId}/leave`);
-      request$.subscribe({
-        next: () => {
-          this.notificationService.showSuccess('You have left the event.');
-          this.authService.refreshUserData().subscribe({ error: () => {} });
-          this.loadAvailableEvents();
-        },
-        error: () => this.notificationService.showError('Failed to leave event.'),
-      });
-    });
+    if (await this.collaborationService.leave('event', this.selectedEvent.id, this.selectedEvent.title)) {
+      this.loadAvailableEvents();
+    }
   }
 
   isFormDirty(): boolean {

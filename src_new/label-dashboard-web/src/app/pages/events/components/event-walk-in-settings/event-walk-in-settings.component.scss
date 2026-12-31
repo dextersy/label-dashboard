@@ -128,43 +128,4 @@
     color: #6c757d;
   }
 
-  .btn-success, .btn-secondary {
-    border: none !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    color: inherit !important;
-    padding: 0.25rem 0.5rem !important;
-    border-radius: 4px !important;
-    transition: background-color 0.2s !important;
-  }
-
-  .btn-success {
-    color: #28a745 !important;
-  }
-
-  .btn-success:hover:not(:disabled) {
-    background-color: rgba(40, 167, 69, 0.1) !important;
-  }
-
-  .btn-secondary {
-    color: #6c757d !important;
-  }
-
-  .btn-secondary:hover:not(:disabled) {
-    background-color: rgba(108, 117, 125, 0.1) !important;
-  }
-
-  .btn-primary, .btn-danger {
-    border: 1px solid transparent !important;
-    box-shadow: none !important;
-    padding: 0.25rem 0.5rem !important;
-    border-radius: 4px !important;
-    font-size: 0.875rem !important;
-    transition: all 0.2s !important;
-  }
-
-  .btn:disabled {
-    opacity: 0.5 !important;
-    cursor: not-allowed !important;
-  }
 }

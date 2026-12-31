@@ -202,7 +202,7 @@ export class GooglePlacesService {
             return;
           }
         } catch (newApiError) {
-          // Fall back to legacy API
+          console.warn('New Google Places search failed, trying the legacy one:', newApiError);
         }
       }
 
@@ -232,6 +232,9 @@ export class GooglePlacesService {
             }));
             observer.next(formattedPredictions);
           } else {
+            if (status !== 'ZERO_RESULTS') {
+              console.error('Google Places search failed with status:', status);
+            }
             observer.next([]);
           }
           observer.complete();

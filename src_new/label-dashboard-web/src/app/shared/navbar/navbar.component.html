@@ -45,7 +45,7 @@
 
       <!-- AI Chat toggle -->
       <button *ngIf="aiChatService.isEnabled" class="navbar-ai-btn" [class.navbar-ai-btn--twinkle]="!aiChatService.isOpen" (click)="toggleAiChat()" title="Ask Spindly">
-        <i class="fa-solid fa-wand-magic-sparkles"></i>
+        <app-icon name="magic-wand" iconOnly />
       </button>
 
       <!-- Notification Bell -->

@@ -60,17 +60,9 @@
 }
 
 .workspace-icon-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 8px;
-  background: #e9ecef;
-  color: #6c757d;
   font-size: 14px;
-  flex-shrink: 0;
-  transition: background 0.15s;
 }
 
 .workspace-label {

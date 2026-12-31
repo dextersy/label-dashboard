@@ -33,25 +33,72 @@
   position: fixed;
   inset: 0;
   z-index: 1100;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  overflow: hidden; // the drawing sticks out at the edges
+  // The page background from styles.scss, a bit stronger and with the glow behind the drawing
+  background:
+    radial-gradient(circle min(800px, 100vw) at 100% 100%, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 15%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    #fbfcfd;
   display: flex;
   flex-direction: column;
   animation: fsOverlayIn 0.6s ease both;
+
+  // Keep everything else above the drawing
+  > :not(.ai-chat-fs-records) {
+    position: relative;
+  }
+}
+
+// Spindly's hand-drawn records in the label color. The file is only loaded once full screen opens.
+.ai-chat-fs-records {
+  position: absolute;
+  right: max(-250px, calc(25vw - 560px));
+  bottom: -130px;
+  width: 640px;
+  height: 640px;
+  background: var(--brand-color-adjusted, #3b82f6);
+  mask: url('../../../assets/img/records-drawing.png') center / contain no-repeat;
+  opacity: 0.6;
+  transform: rotate(-6deg);
+  transition: transform 0.8s ease, opacity 0.8s ease;
+  pointer-events: none;
+
+  // During a conversation: further into the corner and faint, so that answers are easy to read
+  &--aside {
+    opacity: 0.13;
+    transform: translate(140px, 110px) rotate(-6deg);
+  }
+
+  // Answers reach into the corner here, so hide it completely
+  @media (max-width: 1199.98px) {
+    &--aside { opacity: 0; }
+  }
+
+  @media (max-width: 900px) {
+    right: -70px;
+    bottom: -70px;
+    width: 250px;
+    height: 250px;
+
+    &--aside {
+      transform: translate(110px, 20px) rotate(-6deg);
+    }
+  }
+
+  // Too low to keep it clear of the text
+  @media (max-width: 900px) and (max-height: 700px) {
+    display: none;
+  }
 }
 
 @keyframes fsOverlayIn {
-  from {
-    opacity: 0;
-    backdrop-filter: blur(0);
-    -webkit-backdrop-filter: blur(0);
-  }
-  to {
-    opacity: 1;
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-  }
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-chat-fullscreen { animation: none; }
+  .ai-chat-fs-records { transition: none; }
 }
 
 // --- Fullscreen: Top bar ---
@@ -59,40 +106,84 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 24px;
+  gap: 12px;
+  min-height: 50px;
+  padding: 0 15px;
   flex-shrink: 0;
+  // The same color as the navbar, because label logos are made for it (often white)
+  background: color-mix(in srgb, var(--brand-color, #333333) 55%, #000000);
+  color: #ffffff;
 
   &__brand {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 16px;
-    font-weight: 600;
-    color: #1e293b;
+    min-width: 0;
+  }
 
-    i {
-      color: var(--brand-color-adjusted, #3b82f6);
-      font-size: 18px;
+  &__label {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin-right: 14px;
+    padding-right: 14px;
+    border-right: 1px solid rgba(255, 255, 255, 0.3);
+    font-size: 15px;
+    font-weight: 700;
+
+    @media (max-width: 575.98px) {
+      margin-right: 10px;
+      padding-right: 10px;
     }
+
+    img {
+      height: 30px;
+      width: auto;
+      min-width: 0; // a wide logo gets smaller on phones
+      max-width: 120px;
+      object-fit: contain;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 600;
+
+    app-icon { font-size: 17px; }
   }
 
   &__actions {
     display: flex;
+    flex-shrink: 0;
     gap: 4px;
   }
 
   &__btn {
     background: none;
     border: none;
-    color: #64748b;
+    color: rgba(255, 255, 255, 0.85);
     font-size: 15px;
     cursor: pointer;
     padding: 6px 10px;
     border-radius: 6px;
 
     &:hover {
-      color: #1e293b;
-      background: rgba(0, 0, 0, 0.06);
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: -2px;
     }
   }
 }
@@ -114,21 +205,24 @@
   &__icon {
     width: 64px;
     height: 64px;
-    border-radius: 50%;
-    background: var(--brand-color-adjusted, #3b82f6);
-    color: var(--brand-color-text, #fff);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     margin: 0 auto 20px;
     font-size: 26px;
   }
 
   &__title {
-    font-size: 24px;
-    font-weight: 600;
+    font-size: 25px;
+    line-height: 1.15;
     color: #1e293b;
     margin: 0 0 24px;
+
+    span {
+      display: block;
+      color: var(--brand-color-strong, #3b82f6);
+    }
+
+    @media (min-width: 768px) {
+      font-size: 38px;
+    }
   }
 
   &__suggestions {
@@ -161,19 +255,12 @@
   &__icon {
     width: 56px;
     height: 56px;
-    border-radius: 50%;
-    background: var(--brand-color-adjusted, #3b82f6);
-    color: var(--brand-color-text, #fff);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     margin-bottom: 16px;
     font-size: 22px;
   }
 
   &__title {
     font-size: 20px;
-    font-weight: 600;
     color: #1e293b;
     margin: 0 0 12px;
   }
@@ -224,20 +311,19 @@
   padding: 8px 14px;
   border: 1px solid #e2e8f0;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.7);
+  background: #fff;
   color: #475569;
   font-size: 13px;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 
-  i {
+  app-icon {
     color: var(--brand-color-adjusted, #3b82f6);
     font-size: 12px;
   }
 
   &:hover {
     border-color: var(--brand-color-adjusted, #3b82f6);
-    background: #fff;
   }
 }
 
@@ -313,14 +399,7 @@
   &__icon {
     width: 32px;
     height: 32px;
-    border-radius: 50%;
-    background: var(--brand-color-adjusted, #3b82f6);
-    color: var(--brand-color-text, #fff);
-    display: flex;
-    align-items: center;
-    justify-content: center;
     font-size: 14px;
-    flex-shrink: 0;
     margin-top: 2px;
   }
 
@@ -402,6 +481,7 @@
           width: 100%;
           margin: 12px 0;
           font-size: 13px;
+          background: #fff;
 
           th, td {
             border: 1px solid #e2e8f0;
@@ -437,7 +517,7 @@
   border: 1px solid #d1d5db;
   border-radius: 16px;
   padding: 12px 12px 12px 20px;
-  background: rgba(255, 255, 255, 0.9);
+  background: #fff;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
   transition: border-color 0.15s, box-shadow 0.15s;
 
@@ -526,7 +606,11 @@
   border-radius: 0 0 0 12px;
   overflow: hidden;
   box-shadow: -4px 4px 20px rgba(0, 0, 0, 0.15);
-  background: #fff;
+  // Same as full screen, with a smaller glow and without the drawing
+  background:
+    radial-gradient(circle 320px at 100% 100%, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 16%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 13%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    #fbfcfd;
   display: flex;
   flex-direction: column;
 
@@ -545,15 +629,8 @@
 .ai-chat-landing__icon {
   width: 56px;
   height: 56px;
-  border-radius: 50%;
-  background: var(--brand-color-adjusted, #3b82f6);
-  color: var(--brand-color-text, #fff);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   margin: 0 auto 16px;
   font-size: 24px;
-
 }
 
 // ==========================================
@@ -590,10 +667,15 @@
   }
 
   &__title {
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 21px;
+    line-height: 1.2;
     color: #1e293b;
-    margin: 0 0 8px;
+    margin: 0 0 10px;
+
+    span {
+      display: block;
+      color: var(--brand-color-strong, #3b82f6);
+    }
   }
 
   &__subtitle {
@@ -627,7 +709,7 @@
   text-align: left;
   transition: border-color 0.15s, background 0.15s;
 
-  i {
+  app-icon {
     color: var(--brand-color-adjusted, #3b82f6);
     font-size: 14px;
     width: 18px;
@@ -645,7 +727,7 @@
     font-size: 15px;
     border-radius: 12px;
 
-    i {
+    app-icon {
       font-size: 16px;
       width: 22px;
     }
@@ -677,7 +759,7 @@
     font-size: 14px;
     font-weight: 600;
 
-    i { font-size: 16px; }
+    app-icon { font-size: 16px; }
   }
 
   &__actions {

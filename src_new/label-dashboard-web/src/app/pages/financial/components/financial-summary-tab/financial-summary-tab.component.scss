@@ -128,8 +128,8 @@
 // Combined Financial Summary Card
 .financial-summary-card {
   background: #fff;
-  border: 1px solid #eee;
-  border-radius: 12px;
+  border: 1px solid var(--card-border-color, #eee);
+  border-radius: var(--card-radius, 12px);
   padding: 0.5rem;
   display: flex;
   flex-direction: row;
@@ -244,8 +244,8 @@
 
   .financial-summary-item {
     background: #fff;
-    border: 1px solid #eee !important;
-    border-radius: 12px;
+    border: 1px solid var(--card-border-color, #eee) !important;
+    border-radius: var(--card-radius, 12px);
     flex: 0 0 calc(50% - 0.25rem);
 
     & + .financial-summary-item {

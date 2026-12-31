@@ -90,7 +90,7 @@ const PRESS_LOOKUPS: Lookup[] = [
     usage: 'press-campaigns: the label\'s recent press releases that already went out, for its usual style',
     path: /^press-campaigns$/,
     select: ({ campaigns }) => (campaigns || [])
-      .filter((c: Data) => c.status !== 'Draft' && c.writeup)
+      .filter((c: Data) => c.status !== 'Draft' && c.writeup && c.user_role === 'owner')
       .slice(0, 3)
       .map((c: Data) => ({ ...pick(c, ['title']), writeup: String(c.writeup).substring(0, 3000) })),
   },
@@ -154,9 +154,12 @@ const statusFilter = (status: string | undefined): string =>
 const onlyNewest = (pagination: Data, rows: Data[] = []): Data => (pagination?.total > rows.length
   ? { warning: `Only the newest ${rows.length} of ${pagination.total} were checked. Say so.` } : {});
 
+/** Lists also contain items that were shared with the user through collaboration, see COLLABORATION.md */
+const shared = (item: Data): Data => (item.user_role && item.user_role !== 'owner' ? { shared_with_user: true } : {});
+
 const campaignSummary = (c: Data): Data => ({
   ...pick(c, ['id', 'title', 'status']), type: c.campaign_type, draft_created_on: day(c.createdAt),
-  release: c.release?.title, event: c.event?.title, has_press_release: !!plainText(c.writeup),
+  release: c.release?.title, event: c.event?.title, has_press_release: !!plainText(c.writeup), ...shared(c),
 });
 
 const pitchSummary = (p: Data): Data => ({
@@ -410,13 +413,13 @@ const CHAT_LOOKUPS: Lookup[] = [
     select: body => pick(body, ['balance']),
   },
   {
-    usage: 'fundraisers: fundraisers with the amount raised and number of donations (admins)',
+    usage: 'fundraisers: fundraisers with the amount raised and number of donations, including ones shared with the user',
     label: 'fundraisers',
     path: /^fundraisers$/,
-    select: ({ fundraisers }) => list(fundraisers || [], f => pick(f, ['id', 'title', 'status', 'totalRaised', 'donationCount'])),
+    select: ({ fundraisers }) => list(fundraisers || [], f => ({ ...pick(f, ['id', 'title', 'status', 'totalRaised', 'donationCount']), ...shared(f) })),
   },
   {
-    usage: 'press-campaigns?search=&status=: press campaigns (press releases) with their IDs, newest first. status is Draft, Published or Sent (admins)',
+    usage: 'press-campaigns?search=&status=: press campaigns (press releases) with their IDs, newest first. status is Draft, Published or Sent. Includes ones shared with the user',
     label: 'press campaigns',
     path: /^press-campaigns$/,
     params: ['search', 'status'],
@@ -428,7 +431,7 @@ const CHAT_LOOKUPS: Lookup[] = [
     }),
   },
   {
-    usage: 'press-campaigns/<id>: a press campaign\'s press release text, artists, links, and which files it has (admins)',
+    usage: 'press-campaigns/<id>: a press campaign\'s press release text, artists, links, and which files it has',
     label: 'the press campaign',
     path: /^press-campaigns\/(\d+)$/,
     select: ({ campaign }) => ({

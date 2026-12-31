@@ -1,7 +1,7 @@
 <div appModalToBody class="planning-modal-overlay" (click)="cancel()">
   <div class="planning-modal planning-modal--wide" (click)="$event.stopPropagation()">
     <div class="planning-modal__header">
-      <h4 class="tw-mb-0">{{ template ? 'Edit template' : 'New template' }}</h4>
+      <h4 class="dialog-title tw-mb-0">{{ template ? 'Edit template' : 'New template' }}</h4>
       <button class="planning-modal__close" (click)="cancel()">
         <app-icon name="x" iconOnly />
       </button>

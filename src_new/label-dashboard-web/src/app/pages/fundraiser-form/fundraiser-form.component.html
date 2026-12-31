@@ -13,6 +13,12 @@
           (fundraiserSelected)="onFundraiserSelection($event)">
         </app-fundraiser-selection>
       </div>
+      <span *ngIf="fundraiser?.user_role && fundraiser?.user_role !== 'owner'"
+            class="tw-text-xs tw-text-gray-400 tw-self-center">
+        <app-icon name="users" class="tw-mr-1" />
+        Collaborator ({{ fundraiser?.user_role | titlecase }}) &middot;
+        <button type="button" class="tw-bg-transparent tw-border-0 tw-p-0 tw-text-gray-400 hover:tw-text-danger tw-underline" (click)="leaveCollaboration()">Leave</button>
+      </span>
     </div>
   </div>
 
@@ -27,14 +33,20 @@
     </div>
 
     <!-- Form Content -->
-    <div *ngIf="!loading" class="fundraiser-form-content">
+    <div *ngIf="!loading && !isNewFundraiser && !fundraiser" class="tw-p-8 tw-text-center tw-text-muted">
+      No fundraisers available.
+    </div>
+    <div *ngIf="!loading && (isNewFundraiser || fundraiser)" class="fundraiser-form-content">
       <!-- Form Section -->
       <div class="form-section">
-        <h3 class="tw-mb-2">Fundraiser Details</h3>
+        <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
+          <h3 class="tw-mb-0">Fundraiser Details</h3>
+          <span class="status-badge status-secondary" *ngIf="!isOwner">Shared with you</span>
+        </div>
         <p>Basic fundraiser information displayed on the donation page</p>
 
         <!-- Public Link (shown for published/closed fundraisers) -->
-        <div class="tw-mb-4 link-accent" *ngIf="!isNewFundraiser && fundraiser?.id && (isFundraiserPublished() || isFundraiserClosed())">
+        <div class="tw-mb-4 link-accent" *ngIf="!isNewFundraiser && getPublicFundraiserUrl() && (isFundraiserPublished() || isFundraiserClosed())">
           <label class="tw-label tw-font-semibold tw-mb-2">
             <app-icon name="link" class="tw-mr-1" /> Public Donation Link
           </label>
@@ -46,19 +58,19 @@
               readonly>
             <button
               type="button"
-              class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+              class="btn-secondary btn-sm tw-shrink-0"
               (click)="copyPublicLink()"
               title="Copy link to clipboard">
               <app-icon name="copy" class="tw-text-sm" iconOnly />
-              <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">Copy</span>
+              <span class="tw-hidden sm:tw-inline sm:tw-ml-1">Copy</span>
             </button>
             <button
               type="button"
-              class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+              class="btn-secondary btn-sm tw-shrink-0"
               (click)="downloadFundraiserQR()"
               title="Download QR Code">
               <app-icon name="qr-code" class="tw-text-sm" iconOnly />
-              <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">QR Code</span>
+              <span class="tw-hidden sm:tw-inline sm:tw-ml-1">QR Code</span>
             </button>
           </div>
           <small class="form-text tw-text-muted">
@@ -74,7 +86,7 @@
             <!-- View mode -->
             <div *ngIf="isViewMode && !isEditingField('title')" class="tw-flex tw-items-center tw-gap-1">
               <span class="tw-text-base tw-font-medium">{{ fundraiserData.title || '—' }}</span>
-              <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5 tw-ml-1" (click)="startEditingField('title')" title="Edit title"><app-icon name="edit" iconOnly /></button>
+              <button *ngIf="canEdit" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5 tw-ml-1" (click)="startEditingField('title')" title="Edit title"><app-icon name="edit" iconOnly /></button>
             </div>
             <!-- Edit mode -->
             <div *ngIf="!isViewMode || isEditingField('title')" class="tw-flex tw-items-center tw-gap-1">
@@ -96,7 +108,7 @@
             <div *ngIf="isViewMode && !isEditingField('description')" class="tw-flex tw-gap-1">
               <div class="tw-flex-1 tw-text-sm ql-editor tw-p-0" *ngIf="fundraiserData.description" [innerHTML]="fundraiserData.description"></div>
               <span class="tw-flex-1 tw-text-muted tw-text-sm" *ngIf="!fundraiserData.description">No description</span>
-              <button type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5 tw-shrink-0" (click)="startEditingField('description')" title="Edit description"><app-icon name="edit" iconOnly /></button>
+              <button *ngIf="canEdit" type="button" class="tw-text-gray-400 hover:tw-text-gray-600 tw-p-0.5 tw-shrink-0" (click)="startEditingField('description')" title="Edit description"><app-icon name="edit" iconOnly /></button>
             </div>
             <!-- Edit mode -->
             <div *ngIf="!isViewMode || isEditingField('description')">
@@ -125,7 +137,11 @@
             <label class="tw-label">Fundraiser Poster</label>
 
             <!-- View mode: always show image with click-to-change overlay -->
-            <ng-container *ngIf="isViewMode">
+            <ng-container *ngIf="isViewMode && !canEdit">
+              <img *ngIf="fundraiserData.poster_url" [src]="fundraiserData.poster_url" alt="Fundraiser poster" style="max-width: 320px; display: block; border-radius: 6px;">
+              <span *ngIf="!fundraiserData.poster_url" class="tw-text-muted tw-text-sm">No poster</span>
+            </ng-container>
+            <ng-container *ngIf="isViewMode && canEdit">
               <label *ngIf="posterPreview || fundraiserData.poster_url"
                      class="tw-cursor-pointer tw-block tw-relative tw-group tw-w-fit"
                      title="Click to change poster">
@@ -171,12 +187,25 @@
           </div>
         </div>
       </div>
+
+      <!-- Collaborators Section (owner only, existing fundraisers) -->
+      <div *ngIf="!isNewFundraiser && fundraiser && isOwner" class="form-section tw-mt-8 tw-pt-8 tw-border-0 tw-border-t tw-border-solid tw-border-gray-200">
+        <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
+          <h3 class="tw-mb-0">Collaborators</h3>
+        </div>
+        <p>Invite other brands and team members to access this fundraiser. They can see all donations and donor details, except who anonymous donors are.</p>
+        <app-fundraiser-access-tab
+          [selectedFundraiser]="fundraiser"
+          [isAdmin]="isAdmin">
+        </app-fundraiser-access-tab>
+      </div>
     </div>
+
   </div>
 </div>
 
 <!-- Floating Action Bar -->
-<app-floating-action-bar>
+<app-floating-action-bar *ngIf="canEdit">
   <!-- Cancel button only shown when creating a new fundraiser -->
   <button
     type="button"
@@ -205,7 +234,7 @@
     class="btn-secondary"
     (click)="onUnpublish()"
     [disabled]="saving || hasDonations()"
-    *ngIf="isFundraiserPublished() && !hasDonations()">
+    *ngIf="isOwner && isFundraiserPublished() && !hasDonations()">
     <app-icon name="spinner" class="tw-animate-spin" *ngIf="saving" />
     <app-icon name="eye-off" *ngIf="!saving" />
     <span *ngIf="!saving">Unpublish</span>
@@ -216,7 +245,7 @@
     class="btn-secondary"
     (click)="onClose()"
     [disabled]="saving"
-    *ngIf="isFundraiserPublished()">
+    *ngIf="isOwner && isFundraiserPublished()">
     <app-icon name="spinner" class="tw-animate-spin" *ngIf="saving" />
     <app-icon name="lock" *ngIf="!saving" />
     <span *ngIf="!saving">Close Fundraiser</span>
@@ -229,7 +258,7 @@
     class="btn-primary fab-primary-btn"
     (click)="onPublish()"
     [disabled]="saving"
-    *ngIf="isFundraiserDraft()">
+    *ngIf="isOwner && isFundraiserDraft()">
     <app-icon name="spinner" class="tw-animate-spin" *ngIf="saving" />
     <app-icon name="rocket" *ngIf="!saving" />
     <span *ngIf="!saving">Publish</span>
@@ -251,7 +280,7 @@
     class="btn-primary fab-primary-btn"
     (click)="onReopen()"
     [disabled]="saving"
-    *ngIf="isFundraiserClosed()">
+    *ngIf="isOwner && isFundraiserClosed()">
     <app-icon name="spinner" class="tw-animate-spin" *ngIf="saving" />
     <app-icon name="unlock" *ngIf="!saving" />
     <span *ngIf="!saving">Reopen Fundraiser</span>

@@ -164,13 +164,13 @@
           style="max-height: 28px; max-width: 110px; opacity: 0.85;">
         <p class="tw-text-xs tw-mb-0" style="opacity: 0.6;"
           [style.color]="getContrastingColor(event.brand?.color)">
-          Powered by Spindly.
+          Powered by <a href="https://spindly.app" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">Spindly</a>.
         </p>
       </div>
 
       <!-- Powered by (no logo) -->
       <div *ngIf="!event?.brand?.logo_url" class="tw-px-8 tw-py-4 tw-border-t tw-border-gray-100 tw-text-center">
-        <p class="tw-text-xs tw-text-gray-400 tw-mb-0">Powered by Spindly.</p>
+        <p class="tw-text-xs tw-text-gray-400 tw-mb-0">Powered by <a href="https://spindly.app" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">Spindly</a>.</p>
       </div>
 
     </div>

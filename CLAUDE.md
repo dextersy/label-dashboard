@@ -129,7 +129,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
 19. **Notifications = push + email**: Whenever changing notification copy (title, subject, body), always update **both** in-app/push notifications (`createNotificationsForUsers`) **and** email subject/body (`sendBrandedEmail` switch + template). Never update one without checking the other.
-20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access or response changed, update the chat in the same PR. Pages go in `src_new/ai-chat-service/chat-workspace/CLAUDE.md` under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access, and drops links to pages that aren't on the list. Endpoints go in `CHAT_LOOKUPS` in `src/lookups.ts`, with the `label` shown while it is looked up.
+20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access or response changed, update the chat in the same PR. Pages go in `src_new/ai-chat-service/chat-workspace/CLAUDE.md` under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)`, `(press)`, `(fundraisers)`, `(merch)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access, and drops links to pages that aren't on the list. Endpoints go in `CHAT_LOOKUPS` in `src/lookups.ts`, with the `label` shown while it is looked up.
 
 ## Angular Frontend Reference
 
@@ -233,6 +233,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Deploy — Lambda Jobs Skipped Without AWS (PR #113)
 - Only `label-dashboard-jobs` needs the AWS CLI. In `deploy.yml` the AWS setup step has `continue-on-error`; if it fails, the run warns and passes `--skip-lambda` to `deploy.sh`.
 - Such a run is still **green** while the Lambda jobs keep their old code. Check for the "Lambda jobs skipped" warning when a release changes both the API and a job.
+- The repo is public, and so are its Actions logs. GitHub only hides values saved as its own secrets, and AWS Lambda commands print the function's passwords and keys. Always limit their output with `--query`.
 - Only setup failures are skipped: a missing `lambda:UpdateFunctionCode` permission still fails Phase 9, after the API and sites are live.
 
 ### Deploy — Server Path Validation (PR #114)
@@ -246,7 +247,9 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 
 ### Deploy — Selecting Projects
 - `deploy.yml` runs the root `deploy.sh` only when every project is ticked (the AI chat service may be left out). Otherwise it runs each ticked project's own `src_new/<project>/deploy.sh`, API first. The deploy steps are duplicated in both places, so change both.
-- Only the full deploy uploads the SSL domain scripts (`scripts/*-ssl-domain.sh`) to the server; an API-only deploy doesn't.
+- The API runs `scripts/*-ssl-domain.sh` on the server, so both the full and the API deploy upload them (`upload_ssl_scripts` in `deploy-common.sh`).
+- The certificate's domain list is only in `/home/bitnami/ssl-renew-wrapper.sh` on the frontend server. Cron runs it weekly as `bitnami`, not root, because it ends by restarting the API in that user's PM2. Never move it to `/tmp`: a restart wiped it there, and the `sync-ssl-domains` job then marked every domain `Unverified`. The path is written in both `*-ssl-domain.sh` scripts and the API (`SSL_WRAPPER_PATH`); change them together.
+- `sync-ssl-domains` removes certificate names that aren't `Connected` in the dashboard, so names such as the API's own must be in its `PROTECTED_DOMAINS`. Use `DRY_RUN=true` first.
 
 ### AI Chat Service — Press Releases
 - Press release drafts go API → `generateAiText()` (`utils/aiService.ts`) → `POST /generate` on `ai-chat-service`, which runs the Claude CLI. Song summaries and pitch recommendations still use Groq.
@@ -262,7 +265,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `src/conversations.ts` keeps one Claude process open per active conversation, because starting one is slow. It holds the token it was started with, so a new login starts a new process. Closed processes are resumed from Claude's session file, which is deleted when the conversation is reset or forgotten.
 - Conversations are in memory, so the service needs a single process. After a restart the chat has forgotten earlier messages, although the browser still shows them.
 - Chat and press releases share one Claude login and its usage limits. Hence the hourly limit per user, and `findPage()`, which answers simple "take me to…" requests without Claude. A personal Claude plan isn't meant to power a product for others, so check Anthropic's terms before widening access.
-- It is limited to admins of brand 1 by a temporary hardcoded toggle, `AI_CHAT_BRAND_ID`, in both the API's `aiChatController.ts` (enforced) and `ai-chat.service.ts` (hides the UI).
+- It is limited to admins of brands 1 and 25 by a temporary hardcoded toggle, `AI_CHAT_BRAND_IDS`, in both the API's `aiChatController.ts` (enforced) and `ai-chat.service.ts` (hides the UI).
 - **Chat log**: the API saves each brand's latest 200 questions and answers in `ai_chat_log` (`utils/aiChatLog.ts`), only for users who accepted the chat's current notice. Superadmins read the log of the brand they are logged in to at `/admin/tools/ai-chat-log`. Never add a user, conversation, exact time or sequential ID to it, and don't log the user per message elsewhere, since entries could then be matched to people. If what is kept changes, update the notice in `ai-chat.component.html` and the Ask Spindly section of spindly.app's privacy policy, and raise `NOTICE_VERSION` in both `utils/aiChatLog.ts` and `ai-chat.service.ts` so that users are asked again.
 - The rules and page list are in `chat-workspace/CLAUDE.md`. The service adds it to the system prompt at startup, because Claude mostly ignored it when it was only auto-loaded; restart after editing. Lookups add up amounts in code, since Claude makes mistakes with long lists.
 

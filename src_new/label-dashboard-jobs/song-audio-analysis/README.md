@@ -19,6 +19,7 @@ A song that can't be analysed is logged, and tried again the next day. If S3 or 
 | `API_USERNAME` | System user email (same as the other jobs) |
 | `API_PASSWORD` | System user password |
 | `S3_BUCKET_MASTERS` | The masters bucket (same as the API's) |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Optional. Keys that can read the masters bucket (same as the API's). Without them, the function's role needs access |
 
 ## First-time setup
 
@@ -43,7 +44,7 @@ aws iam put-role-policy --role-name lambda-song-audio-analysis-role --policy-nam
   --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::MASTERS_BUCKET/*"},{"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::MASTERS_BUCKET"}]}'
 ```
 
-`s3:ListBucket` lets the function tell a deleted file from missing access.
+`s3:ListBucket` lets the function tell a deleted file from missing access. The `read-masters` policy isn't needed if you set `S3_ACCESS_KEY` and `S3_SECRET_KEY`.
 
 ### 3. Create the function
 

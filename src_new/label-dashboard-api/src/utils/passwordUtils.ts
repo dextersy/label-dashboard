@@ -93,6 +93,12 @@ export const hasPassword = (user: User): boolean => {
 };
 
 /**
+ * Whether this is a real account rather than a placeholder created for an invite. People who only
+ * sign in with Google have no password, so don't use hasPassword() to decide this.
+ */
+export const isAccountSetUp = (user: User): boolean => hasPassword(user) || !!user.google_id;
+
+/**
  * Password Requirements
  */
 export const PASSWORD_REQUIREMENTS = {

@@ -52,6 +52,14 @@ export interface BrandApiResponse {
   };
 }
 
+function contrastWithWhite(rgb: number[]): number {
+  const [r, g, b] = rgb.map(value => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -133,6 +141,14 @@ export class BrandService {
     } else {
       document.documentElement.style.setProperty('--brand-color-adjusted', brandColor);
     }
+
+    // For fine lines and headline text on white. Same as the label color, unless that is too light to see:
+    // then it is darkened until its contrast with white is at least 3:1.
+    let strong = [r, g, b];
+    while (contrastWithWhite(strong) < 3) {
+      strong = strong.map(c => Math.floor(c * 0.96));
+    }
+    document.documentElement.style.setProperty('--brand-color-strong', hex6(strong[0], strong[1], strong[2]));
 
     // Precomputed tints (brand color blended with white) for gradient usage
     document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);

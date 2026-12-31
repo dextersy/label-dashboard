@@ -1001,7 +1001,7 @@ async function getDashboardStatsData(req: AuthRequest, artistId: number | null =
 
   const [totalArtists, totalSublabels] = await Promise.all([
     Artist.count({ where: { brand_id: req.user.brand_id } }),
-    Brand.count({ where: { parent_brand: req.user.brand_id } })
+    Brand.count({ where: { parent_brand: req.user.brand_id, is_active: true } })
   ]);
 
   return { totalReleases, unreleasedCount, totalArtists, totalSublabels };

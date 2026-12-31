@@ -5,6 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
+import { CollaborationService } from '../../services/collaboration.service';
 import { FundraiserService, Fundraiser } from '../../services/fundraiser.service';
 
 import { FundraiserSelectionComponent } from './components/fundraiser-selection/fundraiser-selection.component';
@@ -45,6 +46,7 @@ export class FundraisersComponent implements OnInit, OnDestroy {
     private authService: AuthService,
     private notificationService: NotificationService,
     private fundraiserService: FundraiserService,
+    private collaborationService: CollaborationService,
     private route: ActivatedRoute,
     private router: Router
   ) {}
@@ -98,10 +100,9 @@ export class FundraisersComponent implements OnInit, OnDestroy {
             fundraiserToSelect = fundraisers[0];
           }
 
-          if (fundraiserToSelect) {
-            this.selectedFundraiser = fundraiserToSelect;
-            this.fundraiserService.setSelectedFundraiser(fundraiserToSelect);
-          }
+          // Clears a remembered selection that is no longer accessible
+          this.selectedFundraiser = fundraiserToSelect;
+          this.fundraiserService.setSelectedFundraiser(fundraiserToSelect);
 
           this.loading = false;
         },
@@ -118,6 +119,15 @@ export class FundraisersComponent implements OnInit, OnDestroy {
     this.selectedFundraiser = fundraiser;
     this.fundraiserService.setSelectedFundraiser(fundraiser);
     this.refreshCurrentTabData();
+  }
+
+  async leaveCollaboration(): Promise<void> {
+    const left = this.selectedFundraiser;
+    if (!left || !(await this.collaborationService.leave('fundraiser', left.id, left.title))) return;
+
+    this.availableFundraisers = this.availableFundraisers.filter(f => f.id !== left.id);
+    this.selectedFundraiser = this.availableFundraisers[0] ?? null;
+    this.fundraiserService.setSelectedFundraiser(this.selectedFundraiser);
   }
 
   openCreateFundraiserModal(): void {

@@ -71,9 +71,8 @@ export class ConfirmationDialogComponent implements OnInit, OnDestroy {
 
   getConfirmClass(): string {
     switch (this.data?.type) {
-      case 'danger':  return 'cd-btn-danger';
-      case 'warning': return 'cd-btn-warning';
-      default:        return 'cd-btn-info';
+      case 'danger':  return 'btn-danger';
+      default:        return 'btn-primary';
     }
   }
 

@@ -74,6 +74,12 @@ $mobile-nav-height: 220px;
 .modal-xl { max-width: 1140px; }
 
 /* -------- Close button -------- */
+/* The × is much smaller in DM Sans */
+.btn-close,
+.close {
+  font-family: 'Inter', sans-serif;
+}
+
 .btn-close {
   background: none;
   border: none;

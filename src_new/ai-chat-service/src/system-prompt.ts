@@ -13,12 +13,15 @@ export interface UserContext {
   isAdmin: boolean;
   isSuperadmin: boolean;
   hasEventAccess: boolean;
+  hasPressAccess: boolean;
+  hasFundraiserAccess: boolean;
+  hasMerchAccess: boolean;
   brandName: string;
 }
 
 interface Page { path: string; description: string; access?: string }
 
-const PAGE_LINE = /^- `(\/[^`]*)`: (.*?)(?: \((admin|events|superadmin)\))?$/;
+const PAGE_LINE = /^- `(\/[^`]*)`: (.*?)(?: \((admin|events|press|fundraisers|merch|superadmin)\))?$/;
 
 const PAGES: Page[] = CHAT_GUIDE.split('\n').flatMap(line => {
   const match = line.match(PAGE_LINE);
@@ -31,6 +34,9 @@ function accessOf(user: UserContext): string[] {
   const access: string[] = [];
   if (user.isAdmin) access.push('admin');
   if (user.isAdmin || user.hasEventAccess) access.push('events');
+  if (user.isAdmin || user.hasPressAccess) access.push('press');
+  if (user.isAdmin || user.hasFundraiserAccess) access.push('fundraisers');
+  if (user.isAdmin || user.hasMerchAccess) access.push('merch');
   if (user.isSuperadmin) access.push('superadmin');
   return access;
 }
