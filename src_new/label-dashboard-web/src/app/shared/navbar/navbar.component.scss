@@ -266,8 +266,8 @@
     &::after {
       content: '';
       position: absolute;
-      width: 14px;
-      height: 14px;
+      width: 10px;
+      height: 10px;
       background: #fff;
       clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
       opacity: 0;
@@ -276,13 +276,15 @@
     }
 
     &::before {
-      top: calc(50% - 14px);
-      left: 50%;
+      top: calc(50% - 12px);
+      left: calc(50% + 2px);
     }
 
     &::after {
-      top: calc(50% - 8px);
-      left: calc(50% + 1px);
+      top: calc(50% - 5px);
+      left: calc(50% + 5px);
+      width: 7px;
+      height: 7px;
       animation-delay: 0.35s;
     }
   }
