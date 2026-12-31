@@ -13,11 +13,9 @@
 // Wrapper for scroll + fade affordance
 .release-filter-wrap {
   position: relative;
-  // On mobile the header row wraps and table-actions gets a full-width line,
-  // so we must cap the wrap's width to force overflow inside the group.
-  @media (max-width: 539px) {
-    max-width: calc(100vw - 76px); // page and card padding
-  }
+  // Let the group shrink to the header's width and scroll, instead of overflowing it
+  min-width: 0;
+  max-width: 100%;
 }
 
 // Fade + caret overlays — only relevant on narrow viewports
