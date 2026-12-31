@@ -33,12 +33,22 @@
 
         // Tawk can close or hide itself when a conversation ends, which would leave the panel blank. The panel
         // has its own close button, so Tawk must always stay open.
+        // It also closes for a moment while it restarts, and opening it then would interrupt that, hence the wait.
+        var reopenTimer;
+        var ready = false;
         var keepOpen = function () {
-          setTimeout(function () {
+          clearTimeout(reopenTimer);
+          if (!ready) return;
+          reopenTimer = setTimeout(function () {
             if (window.Tawk_API.isChatHidden()) window.Tawk_API.showWidget();
             if (window.Tawk_API.isChatMinimized()) window.Tawk_API.maximize();
-          });
+          }, 1000);
         };
+        var finish = function (type) {
+          ready = type === 'support-chat-ready';
+          tell(type);
+        };
+        var loginStarted = false;
 
         window.Tawk_LoadStart = new Date();
         window.Tawk_API = {
@@ -47,14 +57,17 @@
           onChatHidden: keepOpen,
           onChatEnded: keepOpen,
           onLoad: function () {
+            // Logging in restarts the chat, which can call this again
+            if (loginStarted) return;
+            loginStarted = true;
             // Sent with the login, because Tawk's secure mode refuses setAttributes (UNAUTHORIZED_API_CALL)
             window.Tawk_API.login(Object.assign({}, details, event.data.login), function (error) {
-              if (!error) return tell('support-chat-ready');
+              if (!error) return finish('support-chat-ready');
               console.error('Tawk.to login with details failed:', error);
               // The chat also works without the details
               window.Tawk_API.login(event.data.login, function (error) {
                 if (error) console.error('Tawk.to login failed:', error);
-                tell(error ? 'support-chat-failed' : 'support-chat-ready');
+                finish(error ? 'support-chat-failed' : 'support-chat-ready');
               });
             });
           }
