@@ -220,10 +220,12 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
       apple_music_link,
       youtube_link,
       release_date,
-      status,
       description,
       liner_notes,
     } = req.body;
+
+    // Non-admins always start with a draft, which they then submit for review
+    const status = req.user.is_admin ? (req.body.status || 'Pending') : 'Draft';
 
     // Parse artists early — multipart form data sends it as a JSON string
     let artists = req.body.artists;
@@ -275,8 +277,7 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
     // Draft and For Submission releases don't count — only Live and Pending do.
     // Only check if the release is being created directly in a counted status.
     const COUNTED_RELEASE_STATUSES = ['Live', 'Pending'];
-    const creationStatus = req.body.status || 'Draft';
-    if (artists && artists.length > 0 && COUNTED_RELEASE_STATUSES.includes(creationStatus)) {
+    if (artists && artists.length > 0 && COUNTED_RELEASE_STATUSES.includes(status)) {
       const limits = await getEffectiveLimitsForBrand(req.user.brand_id);
       if (limits && limits.limit_releases_per_artist !== null) {
         const artistIds = artists.map((a: any) => a.artist_id).filter(Boolean);
@@ -338,11 +339,6 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
         console.error('S3 upload error:', uploadError);
         return res.status(500).json({ error: 'Failed to upload cover art' });
       }
-    }
-
-    // Set default status based on user role
-    if (!status) {
-      status = req.user.is_admin ? 'Pending' : 'Draft';
     }
 
     const release = await Release.create({
