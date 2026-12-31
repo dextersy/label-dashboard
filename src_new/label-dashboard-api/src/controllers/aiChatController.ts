@@ -80,13 +80,17 @@ export const getSupportLogin = async (req: AuthRequest, res: Response) => {
     const { id, first_name, last_name, username, email_address, brand_id } = req.user;
     const brand = await Brand.findByPk(brand_id, { attributes: ['id', 'brand_name'] });
     const userId = `dashboard-${id}`;
+    const name = `${first_name || ''} ${last_name || ''}`.trim() || username || email_address;
+    // Tawk signs the login by user ID, but the visitor's name and email by email address
+    const sign = (value: string) => createHmac('sha256', key.trim()).update(value).digest('hex');
     res.json({
       login: {
         userId,
-        hash: createHmac('sha256', key).update(userId).digest('hex'),
-        name: `${first_name || ''} ${last_name || ''}`.trim() || username || email_address,
+        hash: sign(userId),
+        name,
         email: email_address,
       },
+      visitor: { name, email: email_address, hash: sign(email_address) },
       label: brand?.brand_name || '',
     });
   } catch (error) {
