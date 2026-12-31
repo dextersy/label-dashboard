@@ -1,7 +1,7 @@
 import { literal, Op } from 'sequelize';
 import { AiChatLog, Brand } from '../models';
 
-export const MAX_PAIRS = 200; // per brand. Also stated in the privacy policy.
+const MAX_PAIRS = 200; // per brand. Also stated in the privacy policy.
 // The notice that users must have accepted. Raise it when what is kept changes, together with the one in ai-chat.service.ts.
 export const NOTICE_VERSION = 2;
 
