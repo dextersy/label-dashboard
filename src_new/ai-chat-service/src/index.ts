@@ -41,6 +41,7 @@ async function fetchUserContext(token: string): Promise<UserContext | null> {
       hasEventAccess: (user.event_access || []).length > 0,
       hasPressAccess: (user.press_campaign_access || []).length > 0,
       hasFundraiserAccess: (user.fundraiser_access || []).length > 0,
+      hasMerchAccess: user.has_product_access || false,
       brandName: brandName || 'Label Dashboard',
     };
   } catch (err: any) {

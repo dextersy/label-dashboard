@@ -63,7 +63,7 @@ export class WorkspaceService {
       workspaces.push('music');
     }
 
-    if (settings?.feature_merch_workspace) {
+    if (settings?.feature_merch_workspace && this.authService.hasMerchAccess()) {
       workspaces.push('merch');
     }
 

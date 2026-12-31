@@ -16,6 +16,7 @@ export interface User {
   event_access?: Array<{ event_id: number; role: 'viewer' | 'manager' }>;
   press_campaign_access?: Array<{ campaign_id: number; role: 'viewer' | 'manager' }>;
   fundraiser_access?: Array<{ fundraiser_id: number; role: 'viewer' | 'manager' }>;
+  has_product_access?: boolean;
 }
 
 export interface LoginResponse {
@@ -202,6 +203,11 @@ export class AuthService {
   /** Non-admins who were invited to at least one item in the campaigns workspace */
   hasCampaignsAccess(): boolean {
     return this.hasEventAccess() || this.hasPressCampaignAccess() || this.hasFundraiserAccess();
+  }
+
+  /** Admins, and users with at least one product they can view */
+  hasMerchAccess(): boolean {
+    return this.isAdmin() || !!this.currentUserValue?.has_product_access;
   }
 
   getEventRole(eventId: number): 'viewer' | 'manager' | null {

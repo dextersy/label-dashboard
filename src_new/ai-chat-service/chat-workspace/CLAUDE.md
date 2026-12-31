@@ -41,6 +41,7 @@ A mark in brackets at the end shows who can open a page. No mark means everyone:
 - **events**: admins, and users who have been given access to an event
 - **press**: admins, and users who have been given access to a press campaign
 - **fundraisers**: admins, and users who have been given access to a fundraiser
+- **merch**: admins, and users with at least one product they can view
 - **superadmin**: superadmins only
 
 ### Home and account
@@ -93,17 +94,17 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/campaigns/press`: press campaigns and press releases, and invite collaborators to one (press)
 
 ### Merch
-- `/merch/dashboard`: merch overview
-- `/merch/products`: products
+- `/merch/dashboard`: merch overview (merch)
+- `/merch/products`: products (merch)
 - `/merch/products/new`: add a product (admin)
-- `/merch/products/:id`: view a product
+- `/merch/products/:id`: view a product (merch)
 - `/merch/products/:id/edit`: edit a product (admin)
-- `/merch/products/:id/gallery`: product photos
-- `/merch/products/:id/variants`: product variants
-- `/merch/products/:id/inventory`: product stock
-- `/merch/products/:id/sales`: product earnings and expenses
+- `/merch/products/:id/gallery`: product photos (merch)
+- `/merch/products/:id/variants`: product variants (merch)
+- `/merch/products/:id/inventory`: product stock (merch)
+- `/merch/products/:id/sales`: product earnings and expenses (merch)
 - `/merch/products/:id/integrations`: the product's sales channels (admin)
-- `/merch/sales`: earnings and expenses for all merch
+- `/merch/sales`: earnings and expenses for all merch (merch)
 - `/merch/categories`: product categories (admin)
 - `/merch/locations`: stock locations (admin)
 - `/merch/integrations`: connect sales channels such as WooCommerce and Loyverse (admin)
