@@ -146,6 +146,7 @@ export class InAppNotificationService implements OnDestroy {
       'user_invite': 'Invite',
       'login_success': 'Login',
       'login_failed_alert': 'Security alert',
+      'security_alert': 'Security alert',
       'ticket_purchased': 'Ticket sold',
       'wristband_order_placed': 'Wristband order placed',
       'wristband_order_accepted': 'Wristband order accepted',

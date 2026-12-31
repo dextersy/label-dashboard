@@ -22,6 +22,7 @@ import ArtistAccess from './ArtistAccess';
 import Domain from './Domain';
 import AiChatLog from './AiChatLog';
 import LoginAttempt from './LoginAttempt';
+import SecurityLog from './SecurityLog';
 import EmailAttempt from './EmailAttempt';
 import LabelPaymentMethod from './LabelPaymentMethod';
 import LabelPayment from './LabelPayment';
@@ -460,6 +461,10 @@ Domain.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
 LoginAttempt.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 LoginAttempt.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
 
+// SecurityLog relationships. No constraints: entries outlive the user and brand.
+SecurityLog.belongsTo(User, { foreignKey: 'user_id', as: 'user', constraints: false });
+SecurityLog.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand', constraints: false });
+
 // EmailAttempt relationships
 EmailAttempt.belongsTo(Brand, { foreignKey: 'brand_id', as: 'brand' });
 
@@ -600,6 +605,7 @@ export {
   Domain,
   AiChatLog,
   LoginAttempt,
+  SecurityLog,
   EmailAttempt,
   LabelPaymentMethod,
   LabelPayment,

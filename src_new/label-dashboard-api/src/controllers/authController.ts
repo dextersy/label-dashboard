@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import axios from 'axios';
 import { User, Brand, Domain, LoginAttempt, Plan, BrandPlan, EventAccess, PressCampaignAccess, FundraiserAccess } from '../models';
+import { logSecurityEvent } from '../utils/securityLog';
 import { sendEmail, sendLoginNotification, sendAdminFailedLoginAlert } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getBrandAdminUserIds } from '../utils/notificationService';
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
@@ -557,6 +558,8 @@ export const resetPassword = async (req: Request, res: Response) => {
       reset_hash: null,
       reset_hash_expires_at: null
     });
+
+    await logSecurityEvent(req, user, 'change', 'password_reset');
 
     res.json({ message: 'Password reset successfully' });
   } catch (error) {

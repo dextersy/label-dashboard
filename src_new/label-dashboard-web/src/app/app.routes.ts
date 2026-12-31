@@ -37,6 +37,7 @@ import { DonationSuccessComponent } from './pages/public/donation-success/donati
 import { authGuard } from './guards/auth.guard';
 import { adminGuard } from './guards/admin.guard';
 import { AiChatLogComponent } from './pages/admin/ai-chat-log/ai-chat-log.component';
+import { SecurityLogComponent } from './pages/admin/security-log/security-log.component';
 import { superadminGuard } from './guards/superadmin.guard';
 import { artistSelectedGuard } from './guards/artist-selected.guard';
 import { SyncLicensingComponent } from './pages/sync-licensing/sync-licensing.component';
@@ -236,6 +237,7 @@ export const routes: Routes = [
           { path: 'tools/email-logs', component: AdminComponent, data: { tab: 'tools-email-logs' } },
           { path: 'tools/bulk-add-earnings', component: AdminComponent, data: { tab: 'tools-bulk-add-earnings' } },
           { path: 'tools/ai-chat-log', component: AiChatLogComponent, canActivate: [superadminGuard] },
+          { path: 'tools/security-log', component: SecurityLogComponent, canActivate: [superadminGuard] },
           { path: 'users', component: AdminComponent, data: { tab: 'users' } },
           { path: 'integrations', component: LabelIntegrationsComponent, canDeactivate: [canDeactivateUnsavedChanges] },
           { path: 'subscription', component: LabelSubscriptionComponent },
