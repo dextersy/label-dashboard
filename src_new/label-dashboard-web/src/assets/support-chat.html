@@ -72,18 +72,6 @@
             });
           }
         };
-        // TEMPORARY, remove before merging: shows what Tawk does and when. Names only, no messages or details.
-        var began = Date.now();
-        var log = function (name) { console.info('[support] ' + ((Date.now() - began) / 1000).toFixed(1) + 's ' + name); };
-        log('frame started');
-        ['onBeforeLoad', 'onLoad', 'onStatusChange', 'onChatMaximized', 'onChatMinimized', 'onChatHidden', 'onChatStarted',
-          'onChatEnded', 'onPrechatSubmit'].forEach(function (name) {
-          var original = window.Tawk_API[name];
-          window.Tawk_API[name] = function () { log(name); if (original) original.apply(this, arguments); };
-        });
-        var originalFinish = finish;
-        finish = function (type) { log(type); originalFinish(type); };
-
         var script = document.createElement('script');
         script.async = true;
         script.src = 'https://embed.tawk.to/66e83bc3ea492f34bc148d81/1kb4oh8mk';
