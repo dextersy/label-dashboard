@@ -16,6 +16,7 @@ import { BrandService, BrandSettings } from '../../services/brand.service';
 import { AuthService } from '../../services/auth.service';
 import { AdminService } from '../../services/admin.service';
 import { NotificationService } from '../../services/notification.service';
+import { CollaborationService } from '../../services/collaboration.service';
 import { PlanLimitService } from '../../services/plan-limit.service';
 import { FileUploadComponent } from '../../components/shared/file-upload/file-upload.component';
 import { PressCampaignAccessTabComponent } from './components/press-campaign-access-tab/press-campaign-access-tab.component';
@@ -203,6 +204,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
       handler: (c: PressCampaign) => this.updateCampaignStatus(c, 'Sent'),
     },
     { icon: 'trash', label: 'Delete', type: 'danger', hidden: (c: PressCampaign) => !this.isOwnerOf(c), handler: (c: PressCampaign) => this.deleteCampaign(c) },
+    { icon: 'logout', label: 'Leave', type: 'danger', hidden: (c: PressCampaign) => this.isOwnerOf(c), handler: (c: PressCampaign) => this.leaveCollaboration(c) },
   ];
 
   readonly headerActions: HeaderAction[] = [
@@ -216,6 +218,7 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
     private adminService: AdminService,
     private notification: NotificationService,
     private planLimitService: PlanLimitService,
+    private collaborationService: CollaborationService,
     private route: ActivatedRoute,
     private sanitizer: DomSanitizer,
   ) {}
@@ -474,6 +477,12 @@ export class PressCampaignsComponent implements OnInit, OnDestroy {
       next: () => this.loadCampaigns(),
       error: () => this.notification.showError('Failed to delete campaign.'),
     });
+  }
+
+  async leaveCollaboration(campaign: PressCampaign): Promise<void> {
+    if (!(await this.collaborationService.leave('press-campaign', campaign.id, campaign.title))) return;
+    this.closeDetailModal();
+    this.loadCampaigns();
   }
 
   // --- Release search ---

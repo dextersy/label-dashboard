@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import { FundraiserService, Fundraiser } from '../../services/fundraiser.service';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
+import { CollaborationService } from '../../services/collaboration.service';
 import { ConfirmationService } from '../../services/confirmation.service';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { FundraiserSelectionComponent } from '../fundraisers/components/fundraiser-selection/fundraiser-selection.component';
@@ -78,7 +79,8 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
     private authService: AuthService,
     private fundraiserService: FundraiserService,
     private notificationService: NotificationService,
-    private confirmationService: ConfirmationService
+    private confirmationService: ConfirmationService,
+    private collaborationService: CollaborationService
   ) {}
 
   ngOnInit(): void {
@@ -143,6 +145,21 @@ export class FundraiserFormComponent implements OnInit, OnDestroy, HasUnsavedCha
 
   onFundraiserSelection(fundraiser: Fundraiser): void {
     this.fundraiserService.setSelectedFundraiser(fundraiser);
+  }
+
+  async leaveCollaboration(): Promise<void> {
+    const left = this.fundraiser;
+    if (!left || !(await this.collaborationService.leave('fundraiser', left.id, left.title))) return;
+
+    this.availableFundraisers = this.availableFundraisers.filter(f => f.id !== left.id);
+    // Unsaved edits can no longer be saved, so don't warn about them
+    this.fundraiser = null;
+    this.fundraiserId = null;
+    this.originalFundraiserData = null;
+    this.selectedPosterFile = null;
+    this.editingFields.clear();
+    // Loads the next one, if any (see watchSelectedFundraiser)
+    this.fundraiserService.setSelectedFundraiser(this.availableFundraisers[0] ?? null);
   }
 
   private loadFundraiser(): void {
