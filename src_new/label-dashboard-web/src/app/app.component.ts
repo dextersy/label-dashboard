@@ -202,8 +202,13 @@ export class AppComponent implements OnInit, OnDestroy {
     return null;
   }
 
+  /** Pages outside the logged-in dashboard: no navbar, sidebar or AI chat, even for logged-in users */
   isStandalonePage(): boolean {
-    const standaloneRoutes = ['/login', '/domain-not-found', '/forgot-password', '/reset-password', '/set-profile'];
+    const standaloneRoutes = [
+      '/login', '/domain-not-found', '/forgot-password', '/reset-password', '/set-profile', '/google-callback',
+      '/admin-invite', '/admin-setup', '/admin-access',
+      '/event-invite', '/event-brand-collab-invite', '/fundraiser-invite', '/fundraiser-brand-collab-invite'
+    ];
     const standaloneRoutePrefixes = ['/invite', '/public', '/artist/epk/preview', '/press'];
 
     // Strip query params before matching
