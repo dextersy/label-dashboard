@@ -78,7 +78,8 @@ export class AuthInterceptor implements HttpInterceptor {
           
           // Small delay to ensure notification shows before navigation
           setTimeout(() => {
-            this.router.navigate(['/login']);
+            // Changes can't be saved without a session, so don't ask whether to stay on the page
+            this.router.navigate(['/login'], { state: { discardChanges: true } });
           }, 100);
           
           return throwError(() => error);
