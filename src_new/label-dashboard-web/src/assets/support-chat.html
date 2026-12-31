@@ -35,14 +35,15 @@
         window.Tawk_API = {
           embedded: 'tawk_66e83bc3ea492f34bc148d81',
           onLoad: function () {
-            window.Tawk_API.login(event.data.login, function (error) {
-              if (error) {
-                console.error('Tawk.to login failed:', error);
-                return tell('support-chat-failed');
-              }
+            // Sent with the login, because Tawk's secure mode refuses setAttributes (UNAUTHORIZED_API_CALL)
+            window.Tawk_API.login(Object.assign({}, details, event.data.login), function (error) {
+              if (!error) return tell('support-chat-ready');
+              console.error('Tawk.to login with details failed:', error);
               // The chat also works without the details
-              window.Tawk_API.setAttributes(details, function (e) { if (e) console.error('Tawk.to details failed:', e); });
-              tell('support-chat-ready');
+              window.Tawk_API.login(event.data.login, function (error) {
+                if (error) console.error('Tawk.to login failed:', error);
+                tell(error ? 'support-chat-failed' : 'support-chat-ready');
+              });
             });
           }
         };
