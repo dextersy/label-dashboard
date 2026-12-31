@@ -126,5 +126,5 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/admin/integrations`: publishing, payment and sales integrations (admin)
 - `/admin/tools/email-logs`: emails that were sent (admin)
 - `/admin/tools/bulk-add-earnings`: add many earnings at once (admin)
-- `/admin/tools/ai-chat-log`: this label's log of questions to you and your answers, without who asked (superadmin)
+- `/admin/tools/ai-chat-log`: download a CSV of this label's log of questions to you and your answers, without who asked (superadmin)
 - `/admin/plans`: subscription plans (superadmin)

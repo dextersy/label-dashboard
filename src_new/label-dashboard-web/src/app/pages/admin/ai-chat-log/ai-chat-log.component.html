@@ -3,64 +3,19 @@
   <app-breadcrumb></app-breadcrumb>
 
   <div class="tw-py-6 tw-max-w-5xl tw-mx-auto tw-w-full sm:tw-px-6">
-
-    <!-- Page heading -->
-    <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6 tw-px-6 sm:tw-px-0">
-      <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4 tw-flex tw-items-start tw-justify-between tw-gap-4">
-        <div>
-          <h3 class="page-title tw-mb-1">Ask Spindly Log</h3>
-          <p class="tw-mb-0 tw-text-muted tw-text-sm">
-            This label's latest questions and answers, without who asked. Superadmin only.
-            Only the day is saved, so entries within a day are in no particular order.
-          </p>
-        </div>
-        <button class="btn btn-icon tw-shrink-0" (click)="load()" [disabled]="loading" title="Refresh">
-          <app-icon name="refresh" iconOnly />
-        </button>
-      </div>
+    <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card tw-px-6 sm:tw-p-card-pad">
+      <h3 class="page-title tw-mb-1">Ask Spindly Log</h3>
+      <p class="tw-mb-4 tw-text-muted tw-text-sm">
+        Download this label's latest questions and answers, without who asked. Superadmin only.
+        Only the day is saved, so entries within a day are in no particular order.
+      </p>
+      <button type="button" class="btn btn-primary" (click)="download()" [disabled]="downloading">
+        @if (downloading) {
+          <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1.5"></app-vinyl-spinner>Downloading...
+        } @else {
+          <app-icon name="download" class="tw-mr-1" />Download as CSV
+        }
+      </button>
     </div>
-
-    @if (loading) {
-      <div class="tw-py-20">
-        <app-vinyl-spinner class="vinyl-spinner--lg tw-mx-auto"></app-vinyl-spinner>
-      </div>
-    } @else if (failed) {
-      <div class="tw-text-center tw-py-20">
-        <p class="tw-text-muted tw-mb-4">Could not load the chat log.</p>
-        <button class="btn btn-secondary" (click)="load()">Try again</button>
-      </div>
-    } @else if (!total) {
-      <p class="tw-text-center tw-text-muted tw-py-20 tw-mb-0">Nothing has been logged yet.</p>
-    } @else {
-      <div class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-mb-4 tw-px-6 sm:tw-px-0">
-        <div class="tw-w-full sm:tw-w-80">
-          <input type="search" class="form-control" [(ngModel)]="searchTerm" (ngModelChange)="applySearch()"
-                 placeholder="Search questions and answers" aria-label="Search questions and answers">
-        </div>
-        <span class="tw-text-muted tw-text-sm">
-          @if (searchTerm.trim()) { {{ shown }} of {{ total }} found } @else { {{ total }} of up to {{ limit }} saved }
-        </span>
-      </div>
-
-      @for (day of days; track day.date) {
-        <p class="tw-text-sm tw-font-semibold tw-text-body tw-mb-2 tw-px-6 sm:tw-px-0">{{ day.date | date: 'EEEE, MMMM d, y' }}</p>
-        <div class="tw-bg-white sm:tw-rounded-card tw-shadow-card tw-overflow-hidden tw-mb-6">
-          @for (entry of day.entries; track entry.id) {
-            <div class="log-entry">
-              <button type="button" class="log-entry__toggle" (click)="toggle(entry.id)" [attr.aria-expanded]="expanded.has(entry.id)">
-                <span class="log-entry__question">{{ entry.question }}</span>
-                <app-icon name="chevron-down" iconOnly class="log-entry__arrow" [class.log-entry__arrow--open]="expanded.has(entry.id)" />
-              </button>
-              @if (expanded.has(entry.id)) {
-                <div class="log-entry__answer" [innerHTML]="entry.answerHtml"></div>
-              }
-            </div>
-          }
-        </div>
-      } @empty {
-        <p class="tw-text-center tw-text-muted tw-py-12 tw-mb-0">No questions or answers match your search.</p>
-      }
-    }
-
   </div>
 </div>
