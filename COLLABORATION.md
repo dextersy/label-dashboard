@@ -70,7 +70,7 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 
 ## Leaving
 
-Collaborators must be able to leave from the item's page. Add the entity to `CollaborationService.leave()` (`collaboration.service.ts`): non-admins call `leave[Entity]`, admins remove their whole brand through the brand collab revoke endpoint. Events have their own copy in `events.component.ts`.
+Collaborators must be able to leave from the item's page. Add the entity to `CollaborationService.leave()` (`collaboration.service.ts`): non-admins call `leave[Entity]`, admins remove their whole brand through the brand collab revoke endpoint. It also sends users with nothing of that type left to a page they can still use; otherwise they are stuck in an empty campaigns workspace without navigation. Add the entity to `hasAccessTo()` there too.
 
 ## AI Chat
 
