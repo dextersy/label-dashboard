@@ -48,7 +48,7 @@ export class AppComponent implements OnInit, OnDestroy {
     private brandService: BrandService,
     private authService: AuthService,
     public aiChatService: AiChatService,
-    private supportChatService: SupportChatService,
+    public supportChatService: SupportChatService,
     private adminService: AdminService,
     private notificationService: NotificationService,
     private sidebarService: SidebarService,
@@ -123,7 +123,7 @@ export class AppComponent implements OnInit, OnDestroy {
         .subscribe((event) => {
           const url = (event as NavigationEnd).url;
           this.currentRoute = url;
-          this.supportChatService.showBubble(this.isStandalonePage() || !this.aiChatService.isEnabled);
+          this.supportChatService.showBubble(this.isStandalonePage());
           const workspace = this.getWorkspaceFromUrl(url);
           if (workspace !== null && workspace !== this.workspaceService.currentWorkspace) {
             this.workspaceService.setWorkspace(workspace);

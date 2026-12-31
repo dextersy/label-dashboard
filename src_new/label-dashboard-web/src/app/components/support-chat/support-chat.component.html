@@ -1,8 +1,9 @@
 <div class="support-chat" [class.support-chat--hidden]="!isOpen" role="dialog" aria-label="Support">
   <div class="support-chat__header">
-    <button class="support-chat__btn" (click)="backToAiChat()" title="Back to Ask Spindly">
+    <button *ngIf="aiChatService.isEnabled; else noAiChat" class="support-chat__btn" (click)="backToAiChat()" title="Back to Ask Spindly">
       <app-icon name="arrow-left" iconOnly /> <span>Ask Spindly</span>
     </button>
+    <ng-template #noAiChat><app-icon name="ask-spindly" iconOnly /></ng-template>
     <strong class="support-chat__title">Support</strong>
     <button class="support-chat__btn" (click)="close()" title="Close">
       <app-icon name="x" iconOnly />

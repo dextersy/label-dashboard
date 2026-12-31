@@ -227,11 +227,6 @@
         color: #333;
       }
     }
-
-    .mobile-workspace-spacer {
-      min-width: 70px; // Same width as workspace buttons
-      flex-shrink: 0;
-    }
   }
 }
 
@@ -248,7 +243,8 @@
   background: none;
   border: none;
   color: rgba(255, 255, 255, 0.8);
-  font-size: 16px;
+  font-size: 20px;
+  line-height: 1.2;
   cursor: pointer;
   padding: 6px 10px;
   border-radius: 6px;
@@ -280,13 +276,13 @@
     }
 
     &::before {
-      top: calc(50% - 12px);
-      left: calc(50% - 10px);
+      top: calc(50% - 14px);
+      left: 50%;
     }
 
     &::after {
-      top: calc(50% - 5px);
-      left: calc(50% - 1px);
+      top: calc(50% - 8px);
+      left: calc(50% + 1px);
       animation-delay: 0.35s;
     }
   }

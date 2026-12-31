@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { firstValueFrom, Subscription } from 'rxjs';
+import { AuthService } from '../../services/auth.service';
 import { AiChatService } from '../../services/ai-chat.service';
 import { SupportChatService, SupportLogin } from '../../services/support-chat.service';
 import { IconComponent } from '../shared/icon/icon.component';
@@ -32,20 +33,31 @@ export class SupportChatComponent implements OnInit, OnDestroy {
 
   private login?: SupportLogin;
   private timer?: ReturnType<typeof setTimeout>;
-  private subscription?: Subscription;
+  private subscription = new Subscription();
+  private userKey = '';
 
   constructor(
     public supportChatService: SupportChatService,
-    private aiChatService: AiChatService,
+    public aiChatService: AiChatService,
+    private authService: AuthService,
     private router: Router
   ) {}
 
   ngOnInit(): void {
-    this.subscription = this.supportChatService.open$.subscribe(open => { this.isOpen = open; });
+    this.subscription.add(this.supportChatService.open$.subscribe(open => { this.isOpen = open; }));
+    // Also emits when the same user's data is refreshed, which must not end their chat
+    this.subscription.add(this.authService.currentUser.subscribe(user => {
+      const key = `${user?.id}-${user?.brand_id}`;
+      if (key === this.userKey) return;
+      this.userKey = key;
+      clearTimeout(this.timer);
+      this.login = undefined;
+      this.state = 'intro';
+    }));
   }
 
   ngOnDestroy(): void {
-    this.subscription?.unsubscribe();
+    this.subscription.unsubscribe();
     clearTimeout(this.timer);
   }
 

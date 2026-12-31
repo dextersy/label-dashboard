@@ -14,8 +14,8 @@ const BUBBLE_URL = 'https://embed.tawk.to/66e83bc3ea492f34bc148d81/1i9kpdajm';
 const STORAGE_KEY_USED = 'support_chat_used';
 
 /**
- * Tawk.to, in two forms: its own floating button ("bubble") on public pages, and the support chat in the
- * dashboard (SupportChatComponent). Both keep the visitor in the same browser storage.
+ * Tawk.to, in two forms: its own floating button ("bubble") on the login page and public pages, and the support
+ * chat in the dashboard (SupportChatComponent). Both keep the visitor in the same browser storage.
  */
 @Injectable({
   providedIn: 'root'
@@ -34,6 +34,10 @@ export class SupportChatService {
     this.authService.currentUser.subscribe(user => {
       if (!user) this.clearOnLogout();
     });
+  }
+
+  get isAvailable(): boolean {
+    return !!this.authService.currentUserValue;
   }
 
   get isOpen(): boolean {

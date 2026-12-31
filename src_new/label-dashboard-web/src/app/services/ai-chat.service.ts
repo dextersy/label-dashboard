@@ -4,6 +4,7 @@ import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { Router } from '@angular/router';
 import { ArtistStateService } from './artist-state.service';
 import { AuthService } from './auth.service';
+import { SupportChatService } from './support-chat.service';
 import { EventService } from './event.service';
 import { environment } from '../../environments/environment';
 
@@ -67,8 +68,16 @@ export class AiChatService {
     localStorage.setItem(this.noticeKey, String(NOTICE_VERSION));
   }
 
+  /** For links to Ask Spindly on a page */
+  openChat(): void {
+    if (!this.isOpen && !this.supportChatService.isOpen) this.toggleChat();
+  }
+
+  /** Opens or closes Ask Spindly. Users without the AI chat go straight to a person. */
   toggleChat(): void {
-    this.toggleSubject.next();
+    if (this.isEnabled) this.toggleSubject.next();
+    else if (this.supportChatService.isOpen) this.supportChatService.close();
+    else this.supportChatService.open();
   }
 
   private messagesSubject = new BehaviorSubject<ChatMessage[]>([]);
@@ -85,7 +94,8 @@ export class AiChatService {
     private authService: AuthService,
     private router: Router,
     private artistStateService: ArtistStateService,
-    private eventService: EventService
+    private eventService: EventService,
+    private supportChatService: SupportChatService
   ) {
     // Clear chat session when user logs out or changes
     this.authService.currentUser.subscribe(user => {
