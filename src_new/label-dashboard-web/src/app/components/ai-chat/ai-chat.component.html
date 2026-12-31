@@ -136,6 +136,9 @@
               (click)="navigateTo(msg.navigatePath!)">
               <app-icon name="arrow-right" iconOnly /> Go to page
             </button>
+            <button *ngIf="msg.support" class="ai-chat-message__nav-btn" (click)="openSupport()">
+              <app-icon name="user" iconOnly /> Talk to a person
+            </button>
           </div>
         </div>
 
@@ -258,6 +261,9 @@
             class="ai-chat-message__nav-btn"
             (click)="navigateTo(msg.navigatePath!)">
             <app-icon name="arrow-right" iconOnly /> Go to page
+          </button>
+          <button *ngIf="msg.support" class="ai-chat-message__nav-btn" (click)="openSupport()">
+            <app-icon name="user" iconOnly /> Talk to a person
           </button>
         </div>
       </div>
