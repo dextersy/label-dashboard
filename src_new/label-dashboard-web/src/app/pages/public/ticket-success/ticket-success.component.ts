@@ -36,8 +36,7 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
   ) {}
 
   ngOnInit() {
-    // Load ticket details from cookie (no route params needed)
-    this.loadTicketFromCookie();
+    this.loadTicket();
 
     // Handle Google OAuth code returned directly to this page (popup redirected the opener here).
     const params = new URLSearchParams(window.location.search);
@@ -111,8 +110,8 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
     this.cleanupPopup();
   }
 
-  loadTicketFromCookie() {
-    this.publicService.getTicketFromCookie()
+  loadTicket() {
+    this.publicService.getPurchasedTicket()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (response) => {
@@ -165,7 +164,7 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
           }
         },
         error: (error) => {
-          console.error('Error loading ticket from cookie:', error);
+          console.error('Error loading ticket:', error);
           this.isLoading = false;
           this.isSuccess = false;
           this.showError();

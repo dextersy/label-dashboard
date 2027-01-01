@@ -7,6 +7,11 @@
   <meta content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0' name='viewport' />
   <meta name="viewport" content="width=device-width" />
   
+  <!-- Moves the ticket access token out of the address bar. Must run before Google Tag Manager, which records URLs. -->
+  <script>(function(){try{var u=new URL(location.href),t=u.searchParams.get('ticket_token');if(!t)return;
+  sessionStorage.setItem('ticket_access_token',t);u.searchParams.delete('ticket_token');
+  history.replaceState(null,'',u.toString());}catch(e){}})();</script>
+
   <!-- Google Tag Manager -->
   <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
   new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],

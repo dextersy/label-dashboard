@@ -70,18 +70,25 @@ const shouldShowCountdown = (event: any): boolean => {
   }
 };
 
-// Helper function to set ticket access cookie
-const setTicketAccessCookie = (res: Response, ticketId: number, eventId: number): void => {
+// Signs a short-lived token that gives access to one ticket on the success page.
+// It uses the ticket code, not the ID, so it can go in the checkout's success URL before the ticket is saved.
+const createTicketAccessToken = (ticketCode: string, eventId: number): string | null => {
   if (!process.env.JWT_SECRET) {
-    console.error('JWT_SECRET not configured, skipping cookie');
-    return;
+    console.error('JWT_SECRET not configured, skipping ticket access token');
+    return null;
   }
+  return jwt.sign({ type: 'ticket_access', ticketCode, eventId }, process.env.JWT_SECRET, { expiresIn: '1h' });
+};
 
-  const token = jwt.sign(
-    { ticketId, eventId },
-    process.env.JWT_SECRET,
-    { expiresIn: '1h' } // Cookie expires in 1 hour
-  );
+// The token is in the URL because in-app browsers (Messenger, Instagram) and Safari block our
+// cross-site cookie, and e-wallets can return the buyer in a different browser.
+// The web app's index.html removes it from the address bar before any analytics load.
+const buildTicketSuccessUrl = (brandDomain: string, token: string | null): string =>
+  `${brandDomain}/public/tickets/success${token ? `?ticket_token=${encodeURIComponent(token)}` : ''}`;
+
+// Fallback for when the success URL's token is missing
+const setTicketAccessCookie = (res: Response, token: string | null): void => {
+  if (!token) return;
 
   res.cookie('ticket_access_token', token, {
     httpOnly: true,  // Prevents JavaScript access (XSS protection)
@@ -89,6 +96,25 @@ const setTicketAccessCookie = (res: Response, ticketId: number, eventId: number)
     sameSite: 'none', // Allow cross-origin cookies (frontend and backend on different ports)
     maxAge: 3600000  // 1 hour in milliseconds
   });
+};
+
+// Finds which ticket a request may open, from the Authorization header or else the cookie.
+// The header goes first, since the cookie can be from an earlier purchase.
+const getTicketAccess = (req: Request): { ticketCode: string; eventId: number } | null => {
+  if (!process.env.JWT_SECRET) return null;
+
+  for (const token of [req.headers['authorization']?.split(' ')[1], req.cookies?.ticket_access_token]) {
+    if (!token) continue;
+    try {
+      const { type, ticketCode, eventId } = jwt.verify(token, process.env.JWT_SECRET) as any;
+      if (type === 'ticket_access' && typeof ticketCode === 'string' && ticketCode && Number.isInteger(eventId) && eventId > 0) {
+        return { ticketCode, eventId };
+      }
+    } catch {
+      // Invalid or expired: try the next one
+    }
+  }
+  return null;
 };
 
 // Helper function to get total tickets sold for an event
@@ -407,107 +433,86 @@ export const getAvailableTicketTypesPublic = async (req: Request, res: Response)
   }
 };
 
-// Unified endpoint to get ticket details - supports both cookie and code-based authentication
+// Unified endpoint to get ticket details - supports both access token and code-based authentication
 export const getTicketDetails = async (req: Request, res: Response) => {
   try {
-    // Check if authenticating via cookie or via code/pin parameters
-    const token = req.cookies?.ticket_access_token;
     const { ticket_code, event_id, verification_pin } = req.body;
 
-    // Try cookie authentication first (but fall through to code auth if JWT is invalid)
-    if (token && process.env.JWT_SECRET) {
-      // Verify and decode the JWT token
-      let decoded: any;
-      try {
-        decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const { ticketId, eventId } = decoded;
-
-        // Validate JWT payload data
-        if (!ticketId || !eventId ||
-            typeof ticketId !== 'number' || typeof eventId !== 'number' ||
-            !Number.isInteger(ticketId) || !Number.isInteger(eventId) ||
-            ticketId <= 0 || eventId <= 0) {
-          console.warn('Invalid JWT payload: ticketId or eventId is not a valid positive integer');
-          // Fall through to code-based auth
-          throw new Error('Invalid token payload');
-        }
-
-        // Load ticket with related data
-        const ticket = await Ticket.findOne({
-          where: { id: ticketId, event_id: eventId },
-          include: [
-            {
-              model: Event,
-              as: 'event',
-              include: [
-                {
-                  model: Brand,
-                  as: 'brand'
-                }
-              ]
-            },
-            {
-              model: TicketType,
-              as: 'ticketType',
-              include: [{ model: EventDay, as: 'days', through: { attributes: [] }, attributes: ['id', 'date_and_time', 'label'] }]
-            }
-          ]
-        });
-
-        if (!ticket) {
-          return res.status(404).json({ error: 'Ticket not found' });
-        }
-
-        const ticketEventDays = await EventDay.findAll({
-          where: { event_id: eventId },
-          order: [['date_and_time', 'ASC']],
-          attributes: ['id', 'date_and_time', 'label']
-        });
-
-        // Return ticket details for cookie-authenticated request
-        return res.json({
-          success: true,
-          ticket: {
-            id: ticket.id,
-            ticket_code: ticket.ticket_code,
-            name: ticket.name,
-            email_address: ticket.email_address,
-            contact_number: ticket.contact_number,
-            number_of_entries: ticket.number_of_entries,
-            status: ticket.status,
-            price_per_ticket: ticket.price_per_ticket,
-            total_price: ticket.price_per_ticket * ticket.number_of_entries,
-            order_timestamp: ticket.order_timestamp,
-            date_paid: ticket.date_paid,
-            event: ticket.event ? {
-              id: ticket.event.id,
-              title: ticket.event.title,
-              date_and_time: ticket.event.date_and_time,
-              venue: ticket.event.venue,
-              venue_address: ticket.event.venue_address,
-              venue_maps_url: ticket.event.venue_maps_url,
-              poster_url: ticket.event.poster_url,
-              buy_shortlink: ticket.event.buy_shortlink,
-              days: ticketEventDays.map(d => ({ id: d.id, date_and_time: d.date_and_time, label: d.label || null })),
-              brand: ticket.event.brand ? {
-                id: ticket.event.brand.id,
-                name: ticket.event.brand.brand_name,
-                color: ticket.event.brand.brand_color,
-                logo_url: ticket.event.brand.logo_url
-              } : undefined
-            } : undefined,
-            ticketType: ticket.ticketType ? {
-              id: ticket.ticketType.id,
-              name: ticket.ticketType.name,
-              price: ticket.ticketType.price,
-              days: ((ticket.ticketType as any).days || []).map((d: any) => ({ id: d.id, date_and_time: d.date_and_time, label: d.label || null }))
-            } : undefined
+    // Try the ticket access token first, then fall through to code auth
+    const access = getTicketAccess(req);
+    if (access) {
+      // Load ticket with related data
+      const ticket = await Ticket.findOne({
+        where: { ticket_code: access.ticketCode, event_id: access.eventId },
+        include: [
+          {
+            model: Event,
+            as: 'event',
+            include: [
+              {
+                model: Brand,
+                as: 'brand'
+              }
+            ]
+          },
+          {
+            model: TicketType,
+            as: 'ticketType',
+            include: [{ model: EventDay, as: 'days', through: { attributes: [] }, attributes: ['id', 'date_and_time', 'label'] }]
           }
-        });
-      } catch (jwtError) {
-        // JWT verification failed - fall through to code-based auth if available
-        // Don't return early to allow fallback authentication
+        ]
+      });
+
+      if (!ticket) {
+        return res.status(404).json({ error: 'Ticket not found' });
       }
+
+      const ticketEventDays = await EventDay.findAll({
+        where: { event_id: access.eventId },
+        order: [['date_and_time', 'ASC']],
+        attributes: ['id', 'date_and_time', 'label']
+      });
+
+      // Return ticket details for token-authenticated request
+      return res.json({
+        success: true,
+        ticket: {
+          id: ticket.id,
+          ticket_code: ticket.ticket_code,
+          name: ticket.name,
+          email_address: ticket.email_address,
+          contact_number: ticket.contact_number,
+          number_of_entries: ticket.number_of_entries,
+          status: ticket.status,
+          price_per_ticket: ticket.price_per_ticket,
+          total_price: ticket.price_per_ticket * ticket.number_of_entries,
+          order_timestamp: ticket.order_timestamp,
+          date_paid: ticket.date_paid,
+          event: ticket.event ? {
+            id: ticket.event.id,
+            title: ticket.event.title,
+            date_and_time: ticket.event.date_and_time,
+            venue: ticket.event.venue,
+            venue_address: ticket.event.venue_address,
+            venue_maps_url: ticket.event.venue_maps_url,
+            poster_url: ticket.event.poster_url,
+            buy_shortlink: ticket.event.buy_shortlink,
+            days: ticketEventDays.map(d => ({ id: d.id, date_and_time: d.date_and_time, label: d.label || null })),
+            brand: ticket.event.brand ? {
+              id: ticket.event.brand.id,
+              name: ticket.event.brand.brand_name,
+              color: ticket.event.brand.brand_color,
+              logo_url: ticket.event.brand.logo_url
+            } : undefined
+          } : undefined,
+          ticketType: ticket.ticketType ? {
+            id: ticket.ticketType.id,
+            name: ticket.ticketType.name,
+            price: ticket.ticketType.price,
+            days: ((ticket.ticketType as any).days || []).map((d: any) => ({ id: d.id, date_and_time: d.date_and_time, label: d.label || null }))
+          } : undefined
+        }
+      });
     }
 
     // Fall back to code-based authentication
@@ -769,6 +774,8 @@ export const buyTicket = async (req: Request, res: Response) => {
 
     // Get brand's domain for success URL
     const brandDomain = await getBrandFrontendUrl(event.brand_id);
+    const ticketAccessToken = createTicketAccessToken(ticketCode, eventIdNum);
+    const ticketSuccessUrl = buildTicketSuccessUrl(brandDomain, ticketAccessToken);
 
     // Save contact number to audience user account if not already set
     if (audienceUserId && contact_number) {
@@ -858,7 +865,7 @@ export const buyTicket = async (req: Request, res: Response) => {
       }).catch(err => console.error('Failed to send free ticket admin notification:', err));
 
       // Set secure cookie for success page access
-      setTicketAccessCookie(res, ticket.id, eventIdNum);
+      setTicketAccessCookie(res, ticketAccessToken);
 
       // Return success response with direct URL to success page
       return res.json({
@@ -867,7 +874,7 @@ export const buyTicket = async (req: Request, res: Response) => {
         ticket_code: ticketCode,
         total_amount: 0,
         member_discount: memberDiscountAmount > 0 ? memberDiscountAmount : undefined,
-        url: `${brandDomain}/public/tickets/success`,
+        url: ticketSuccessUrl,
         message: 'Free ticket registered successfully!'
       });
     }
@@ -896,7 +903,7 @@ export const buyTicket = async (req: Request, res: Response) => {
     const checkoutSession = await paymentService.createCheckoutSession({
       line_items: lineItems,
       payment_method_types: paymentMethods,
-      success_url: `${brandDomain}/public/tickets/success`,
+      success_url: ticketSuccessUrl,
       description,
       billing: {
         name: name,
@@ -934,7 +941,7 @@ export const buyTicket = async (req: Request, res: Response) => {
     });
 
     // Set secure cookie for success page access (will persist through PayMongo redirect)
-    setTicketAccessCookie(res, ticket.id, eventIdNum);
+    setTicketAccessCookie(res, ticketAccessToken);
 
     res.json({
       success: true,
@@ -955,38 +962,14 @@ export const downloadTicketPDF = async (req: Request, res: Response) => {
   let doc: any = null; // Declare doc outside try block for cleanup in catch
 
   try {
-    const token = req.cookies.ticket_access_token;
-
-    if (!token) {
-      return res.status(401).json({ error: 'No ticket access token found' });
-    }
-
-    if (!process.env.JWT_SECRET) {
-      return res.status(500).json({ error: 'Server configuration error' });
-    }
-
-    // Verify and decode the JWT token
-    let decoded: any;
-    try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET);
-    } catch (jwtError) {
+    const access = getTicketAccess(req);
+    if (!access) {
       return res.status(401).json({ error: 'Invalid or expired ticket access token' });
-    }
-
-    const { ticketId, eventId } = decoded;
-
-    // Validate JWT payload data
-    if (!ticketId || !eventId ||
-        typeof ticketId !== 'number' || typeof eventId !== 'number' ||
-        !Number.isInteger(ticketId) || !Number.isInteger(eventId) ||
-        ticketId <= 0 || eventId <= 0) {
-      console.warn('Invalid JWT payload in PDF download: ticketId or eventId is not a valid positive integer');
-      return res.status(400).json({ error: 'Invalid ticket access token payload' });
     }
 
     // Load ticket with related data
     const ticket = await Ticket.findOne({
-      where: { id: ticketId, event_id: eventId },
+      where: { ticket_code: access.ticketCode, event_id: access.eventId },
       include: [
         {
           model: Event,
