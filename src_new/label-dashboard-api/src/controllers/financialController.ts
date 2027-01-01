@@ -14,6 +14,7 @@ import { Readable } from 'stream';
 // @ts-ignore — no type declarations for wink-bm25-text-search
 import winkBM25 from 'wink-bm25-text-search';
 import { canAccessArtist, canAccessRelease } from '../utils/artistAccess';
+import { groupSalesByName, mergeRowsByProduct } from '../utils/earningsGrouping';
 import { getAccessibleProductIds } from './productController';
 
 interface AuthRequest extends Request {
@@ -923,7 +924,8 @@ const buildPreviewResult = async (
   rows: { name: string; amount: number; date: string }[],
   releases: any[],
   childBrandById: Map<number, any>,
-  products: any[] = []
+  products: any[] = [],
+  groupByProduct = false
 ) => {
   const releaseIndex = buildReleaseIndex(releases);
   const productIndex = buildProductIndex(products);
@@ -976,11 +978,13 @@ const buildPreviewResult = async (
     processedRows.push(processedRow);
   }
 
+  const data = groupByProduct ? mergeRowsByProduct(processedRows) : processedRows;
+
   return {
     message: 'Data processed successfully',
-    data: processedRows,
+    data,
     summary: {
-      total_rows: processedRows.length,
+      total_rows: data.length,
       total_unmatched: unmatchedCount,
       total_earning_amount: parseFloat(totalMatchedAmount.toFixed(2)),
       column_mapping: { release_title: 'name', earning_amount: 'amount' },
@@ -1055,17 +1059,10 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
     }
 
     // Consolidate if requested
-    let rows = lineItems;
-    if (consolidate) {
-      const map = new Map<string, number>();
-      for (const item of lineItems) {
-        map.set(item.name, (map.get(item.name) || 0) + item.amount);
-      }
-      rows = Array.from(map.entries()).map(([name, amount]) => ({ name, amount, date: end_date }));
-    }
+    const rows = consolidate ? groupSalesByName(lineItems, end_date) : lineItems;
 
     const { releases, childBrandById, products } = await loadReleasesForAdmin(req.user.brand_id);
-    const result = await buildPreviewResult(rows, releases, childBrandById, products);
+    const result = await buildPreviewResult(rows, releases, childBrandById, products, consolidate);
     return res.json(result);
 
   } catch (error) {
@@ -1137,17 +1134,10 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
     }
 
     // Consolidate if requested
-    let rows = lineItems;
-    if (consolidate) {
-      const map = new Map<string, number>();
-      for (const item of lineItems) {
-        map.set(item.name, (map.get(item.name) || 0) + item.amount);
-      }
-      rows = Array.from(map.entries()).map(([name, amount]) => ({ name, amount, date: end_date }));
-    }
+    const rows = consolidate ? groupSalesByName(lineItems, end_date) : lineItems;
 
     const { releases, childBrandById, products } = await loadReleasesForAdmin(req.user.brand_id);
-    const result = await buildPreviewResult(rows, releases, childBrandById, products);
+    const result = await buildPreviewResult(rows, releases, childBrandById, products, consolidate);
     return res.json(result);
 
   } catch (error) {
