@@ -65,15 +65,11 @@ export const getAllowedOrigins = async (): Promise<Set<string>> => {
   } catch (error) {
     console.error('❌ CSRF: Failed to load allowed origins from database:', error);
 
-    // Fallback to environment variable only in case of database error
-    const fallbackOrigin = process.env.FRONTEND_URL || 'http://localhost:4200';
-    origins.add(fallbackOrigin.toLowerCase());
-
-    // Add development origins from environment variable even in error case
+    // Fallback: only use explicitly configured ALLOWED_ORIGINS (do not fall back to FRONTEND_URL
+    // which may be a catch-all variable and could allow unintended origins in production)
     const devOrigins = process.env.ALLOWED_ORIGINS?.split(',').map(o => o.trim()) || [];
     devOrigins.forEach(origin => {
       if (origin) {
-        // Normalize to lowercase for case-insensitive comparison
         origins.add(origin.toLowerCase());
       }
     });
