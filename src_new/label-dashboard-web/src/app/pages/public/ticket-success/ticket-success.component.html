@@ -5,15 +5,19 @@
     <div class="tw-w-12 tw-h-12 tw-rounded-full tw-border-4 tw-border-gray-200 tw-border-t-orange-500 tw-animate-spin"></div>
   </div>
 
-  <!-- Error -->
+  <!-- Can't show the ticket here. The order itself is usually fine, so don't suggest that it failed or send buyers back to pay again. -->
   <div *ngIf="isError" class="tw-min-h-screen tw-flex tw-items-center tw-justify-center tw-p-6">
     <div class="tw-bg-white tw-rounded-2xl tw-shadow-xl tw-text-center tw-max-w-sm tw-w-full tw-p-10">
-      <app-icon name="warning" [size]="48" class="tw-text-red-400 tw-mb-4 tw-block" iconOnly />
-      <h2 class="tw-text-xl tw-font-bold tw-text-gray-800 tw-mb-2">Ticket Not Found</h2>
-      <p class="tw-text-gray-500 tw-text-base tw-mb-6">We couldn't find your ticket details. The link may have expired.</p>
-      <button class="btn-primary" (click)="goToEventPage()">
-        <app-icon name="arrow-left" class="tw-mr-1" />Go Back
-      </button>
+      <app-icon name="envelope" [size]="48" class="tw-text-amber-500 tw-mb-4 tw-block" iconOnly />
+      <h2 class="tw-text-xl tw-font-bold tw-text-gray-800 tw-mb-2">Check your email for your ticket</h2>
+      <p class="tw-text-gray-500 tw-text-base tw-mb-4">
+        We can't show your ticket on this page, but if you completed your order, we'll send it to your email address.
+        It can take a few minutes, so please check your spam folder too. There's no need to order again.
+      </p>
+      <p class="tw-text-gray-500 tw-text-base tw-mb-0">
+        Didn't receive it? Send us an email at
+        <a (click)="contactSupport()" class="tw-underline tw-cursor-pointer tw-text-blue-700">support&#64;melt-records.com</a>.
+      </p>
     </div>
   </div>
 
