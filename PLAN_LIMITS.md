@@ -62,6 +62,11 @@ if (limits.limit_X !== null) {
 `GET /subscription/usage` — returns `{ usage: { artists, releases, press_campaigns, sync_pitches, storage_bytes, admin_users, merch_products } }`.
 Add new fields here for the frontend usage meters. Admin-only, as are plans, invoices and payments.
 
+### What counts towards storage
+`getStorageUsedBytesForBrand` (total) and `getStorageBreakdownForBrand` (breakdown) in `subscriptionService.ts` list the same files separately, so change both together. A new kind of upload must save its file size, or it won't count.
+
+Product images count, except those of archived products, which can't be opened to free up the space. WooCommerce and Loyverse syncs are not stopped by the storage limit, although their images count: a partly imported gallery would later be pushed back and remove the missing images from the store. Variation images that still point to the WooCommerce store have no `file_size`.
+
 ### Storage checks for non-admins
 Non-admins can't load usage. Before sending a file, the dashboard calls the same upload URL with `?check_size=<bytes>` and no file, and only uploads if it gets a 204. The check sends an empty JSON body, because `app.ts` rejects any POST or PUT without a content type. A new upload endpoint that non-admins can use needs both halves: `answerUploadSpaceCheck` before multer in the route, and `planLimitService.uploadIfSpace()` in the dashboard. Without the first, the check runs as a real request with no data. The controller must still check the actual file size.
 

@@ -175,13 +175,13 @@ async function fetchAllWcPages(baseUrl: string, key: string, secret: string): Pr
  * path pattern used by manual product image uploads:
  *   products/{brandId}/{productId}/{uuid}.{ext}
  *
- * Returns the public S3 URL, or null if the download/upload fails.
+ * Returns the public S3 URL and size in bytes, or null if the download/upload fails.
  */
 async function downloadImageToS3(
   imageUrl: string,
   brandId: number,
   productId: number,
-): Promise<string | null> {
+): Promise<{ url: string; size: number } | null> {
   return new Promise((resolve) => {
     const fetchImage = (url: string, redirects = 0): void => {
       if (redirects > 5) { resolve(null); return; }
@@ -247,7 +247,10 @@ async function downloadImageToS3(
               Body: buffer,
               ContentType: contentType.split(';')[0].trim(),
             });
-            resolve(s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key));
+            resolve({
+              url: s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key),
+              size: buffer.length,
+            });
           } catch (s3Err) {
             console.warn(`[downloadImageToS3] S3 upload failed for ${url}:`, s3Err);
             resolve(null);
@@ -1762,10 +1765,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           for (let i = 0; i < wcImages.length; i++) {
             const img = wcImages[i];
             if (!img.src?.startsWith('http')) continue;
-            const s3Url = await downloadImageToS3(img.src, brandId, dp.id);
-            if (s3Url) {
+            const stored = await downloadImageToS3(img.src, brandId, dp.id);
+            if (stored) {
               await ProductImage.create({
-                product_id: dp.id, path: s3Url, sort_order: (sortBase as number) + 1 + i,
+                product_id: dp.id, path: stored.url, file_size: stored.size, sort_order: (sortBase as number) + 1 + i,
                 woocommerce_image_id: img.id ?? null,
               } as any);
             }
@@ -1847,10 +1850,10 @@ export const executeWoocommerceSync = async (req: AuthRequest, res: Response) =>
           for (let i = 0; i < wcp.images.length; i++) {
             const img = wcp.images[i];
             if (!img.src?.startsWith('http')) continue;
-            const s3Url = await downloadImageToS3(img.src, brandId, created.id);
-            if (s3Url) {
+            const stored = await downloadImageToS3(img.src, brandId, created.id);
+            if (stored) {
               await ProductImage.create({
-                product_id: created.id, path: s3Url, sort_order: i,
+                product_id: created.id, path: stored.url, file_size: stored.size, sort_order: i,
                 woocommerce_image_id: img.id ?? null,
               } as any);
             }

@@ -359,7 +359,7 @@ export async function getEffectiveLimitsForBrand(brandId: number, transaction?: 
  * Tracked models (per product decision):
  *   ArtistImage, ArtistDocument, Release.cover_art,
  *   Song (audio_file + audio_file_mp3), PressCampaign (cover_art + mp3_file),
- *   PressCampaignArtistPhoto
+ *   PressCampaignArtistPhoto, ProductImage (except archived products)
  */
 export async function getStorageUsedBytesForBrand(brandId: number): Promise<number> {
   const [result]: any[] = await sequelize.query(
@@ -371,6 +371,15 @@ export async function getStorageUsedBytesForBrand(brandId: number): Promise<numb
       FROM artist_image ai
       JOIN artist a ON a.id = ai.artist_id
       WHERE a.brand_id = :brandId AND ai.file_size IS NOT NULL
+
+      UNION ALL
+
+      -- Product images (via product.brand_id). Archived products are left out, because
+      -- they cannot be opened to free up the space
+      SELECT COALESCE(pi.file_size, 0) AS bytes
+      FROM product_image pi
+      JOIN product p ON p.id = pi.product_id
+      WHERE p.brand_id = :brandId AND p.status <> 'archived' AND pi.file_size IS NOT NULL
 
       UNION ALL
 
@@ -429,7 +438,8 @@ export interface StorageBreakdown {
 /**
  * Returns storage used (in bytes) broken down by category for a brand.
  *
- * - images:    ArtistImage, PressCampaignArtistPhoto, Release cover art, PressCampaign cover art
+ * - images:    ArtistImage, PressCampaignArtistPhoto, Release cover art, PressCampaign cover art,
+ *              ProductImage (except archived products)
  * - documents: ArtistDocument
  * - audio:     Song (audio_file + audio_file_mp3), PressCampaign mp3
  */
@@ -468,6 +478,15 @@ export async function getStorageBreakdownForBrand(brandId: number): Promise<Stor
       SELECT 'images' AS category, COALESCE(cover_art_file_size, 0) AS bytes
       FROM press_campaign
       WHERE brand_id = :brandId AND cover_art_file_size IS NOT NULL
+
+      UNION ALL
+
+      -- Product images (via product.brand_id). Archived products are left out, because
+      -- they cannot be opened to free up the space
+      SELECT 'images' AS category, COALESCE(pi.file_size, 0) AS bytes
+      FROM product_image pi
+      JOIN product p ON p.id = pi.product_id
+      WHERE p.brand_id = :brandId AND p.status <> 'archived' AND pi.file_size IS NOT NULL
 
       UNION ALL
 

@@ -171,6 +171,7 @@ export class ProductGalleryTabComponent implements OnInit, OnDestroy {
     this.productService.deleteImage(this.productId, image.id).subscribe({
       next: () => {
         this.images = this.images.filter(i => i.id !== image.id);
+        this.planLimitService.refreshStorageInfo();
         this.imagesChanged.emit(this.images);
       }
     });

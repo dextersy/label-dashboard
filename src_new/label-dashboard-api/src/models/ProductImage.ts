@@ -8,9 +8,10 @@ interface ProductImageAttributes {
   sort_order: number;
   woocommerce_image_id: number | null;
   is_primary: boolean;
+  file_size?: number | null;
 }
 
-interface ProductImageCreationAttributes extends Optional<ProductImageAttributes, 'id' | 'sort_order' | 'woocommerce_image_id' | 'is_primary'> {}
+interface ProductImageCreationAttributes extends Optional<ProductImageAttributes, 'id' | 'sort_order' | 'woocommerce_image_id' | 'is_primary' | 'file_size'> {}
 
 class ProductImage extends Model<ProductImageAttributes, ProductImageCreationAttributes> implements ProductImageAttributes {
   public id!: number;
@@ -19,6 +20,8 @@ class ProductImage extends Model<ProductImageAttributes, ProductImageCreationAtt
   public sort_order!: number;
   public woocommerce_image_id!: number | null;
   public is_primary!: boolean;
+  /** Bytes in our S3 bucket. Null when `path` is an image hosted by the WooCommerce store. */
+  public file_size?: number | null;
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
@@ -53,6 +56,10 @@ ProductImage.init(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: false,
+    },
+    file_size: {
+      type: DataTypes.BIGINT,
+      allowNull: true,
     },
   },
   {
