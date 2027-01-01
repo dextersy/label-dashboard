@@ -1,51 +1,47 @@
 'use strict';
 
-// The release limit used to be per artist and is now a total for the label.
-// Values are converted to artists x releases per artist, the most a label could have with all its artist slots full.
-// If either number is unlimited (null), so was the total.
+// The release limit used to be per artist and is now a total for the label, in new columns.
+// Values are converted to artists x releases per artist. If either number is unlimited (null), so is the total.
+// The old *_releases_per_artist columns are kept on purpose but no longer used: the previous API version
+// still reads them while a deploy is running, and after a rollback.
+
+// Same as MAX_LIMIT_OVERRIDE in brandController.ts. Keeps very large limits from overflowing the INTEGER columns.
+const MAX_LIMIT = 10000000;
 
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.sequelize.transaction(async (transaction) => {
-      await queryInterface.renameColumn('plan', 'limit_releases_per_artist', 'limit_releases', { transaction });
-      await queryInterface.renameColumn('brand_plan', 'override_limit_releases_per_artist', 'override_limit_releases', { transaction });
+      const column = { type: Sequelize.INTEGER, allowNull: true };
+      await queryInterface.addColumn('plan', 'limit_releases', column, { transaction });
+      await queryInterface.addColumn('brand_plan', 'override_limit_releases', column, { transaction });
 
-      // Overrides first, while the plan still has its per-artist value. An override of the artist limit
-      // also changed the total, so those labels need a release override too.
+      // LEAST ignores nulls, so unlimited plans must be left out or they would get MAX_LIMIT
       await queryInterface.sequelize.query(
-        `UPDATE brand_plan bp
-         SET override_limit_releases =
-           COALESCE(bp.override_limit_artists, p.limit_artists) * COALESCE(bp.override_limit_releases, p.limit_releases)
-         FROM plan p
-         WHERE p.id = bp.plan_id
-           AND (bp.override_limit_artists IS NOT NULL OR bp.override_limit_releases IS NOT NULL)`,
+        `UPDATE plan
+         SET limit_releases = LEAST(limit_artists::bigint * limit_releases_per_artist, ${MAX_LIMIT})
+         WHERE limit_artists IS NOT NULL AND limit_releases_per_artist IS NOT NULL`,
         { transaction }
       );
+
+      // Only existing release overrides. All other labels follow their plan, also when they change plans.
       await queryInterface.sequelize.query(
-        `UPDATE plan SET limit_releases = limit_artists * limit_releases`,
+        `UPDATE brand_plan bp
+         SET override_limit_releases = LEAST(
+           COALESCE(bp.override_limit_artists, p.limit_artists)::bigint * bp.override_limit_releases_per_artist, ${MAX_LIMIT})
+         FROM plan p
+         WHERE p.id = bp.plan_id
+           AND bp.override_limit_releases_per_artist IS NOT NULL
+           AND COALESCE(bp.override_limit_artists, p.limit_artists) IS NOT NULL`,
         { transaction }
       );
     });
   },
 
-  // Approximate: a per-artist limit that became unlimited (because artists were) stays unlimited
-  async down(queryInterface, Sequelize) {
+  async down(queryInterface) {
     await queryInterface.sequelize.transaction(async (transaction) => {
-      await queryInterface.sequelize.query(
-        `UPDATE plan SET limit_releases = CEIL(limit_releases::numeric / NULLIF(limit_artists, 0))`,
-        { transaction }
-      );
-      await queryInterface.sequelize.query(
-        `UPDATE brand_plan bp
-         SET override_limit_releases =
-           CEIL(bp.override_limit_releases::numeric / NULLIF(COALESCE(bp.override_limit_artists, p.limit_artists), 0))
-         FROM plan p
-         WHERE p.id = bp.plan_id AND bp.override_limit_releases IS NOT NULL`,
-        { transaction }
-      );
-      await queryInterface.renameColumn('brand_plan', 'override_limit_releases', 'override_limit_releases_per_artist', { transaction });
-      await queryInterface.renameColumn('plan', 'limit_releases', 'limit_releases_per_artist', { transaction });
+      await queryInterface.removeColumn('brand_plan', 'override_limit_releases', { transaction });
+      await queryInterface.removeColumn('plan', 'limit_releases', { transaction });
     });
   },
 };
