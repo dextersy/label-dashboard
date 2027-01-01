@@ -17,9 +17,9 @@ export interface DashboardAccount {
  * there. Don't use getBrandFrontendUrl: it accepts unverified domains, and it falls back to the
  * parent's domain, where a sublabel user can't sign in.
  *
- * Organizer sub-brands are left out, even with a Connected domain: organizers sign in on the
- * organizer portal. The ticketing parent brand itself is included, and uses the portal if it has
- * no Connected domain.
+ * Organizer sub-brands always go to the organizer portal, even with a Connected domain: older
+ * ones hold a copy of the ticketing parent's domain. The parent brand itself uses its own domain,
+ * or the portal if it has none.
  */
 export const findDashboardAccounts = async (email: string, googleId?: string): Promise<DashboardAccount[]> => {
   const emailMatch = where(fn('LOWER', col('email_address')), email.trim().toLowerCase());
@@ -61,13 +61,12 @@ export const findDashboardAccounts = async (email: string, googleId?: string): P
 
   const accounts: DashboardAccount[] = [];
   for (const brand of brands) {
-    if (ticketingParentId > 0 && brand.parent_brand === ticketingParentId) continue;
-
+    const isOrganizer = ticketingParentId > 0 && brand.parent_brand === ticketingParentId;
     const domain = domains.find(d => d.brand_id === brand.id)?.domain_name;
     let baseUrl: string;
-    if (domain) {
+    if (domain && !isOrganizer) {
       baseUrl = `${domain.split(':')[0] === 'localhost' ? 'http' : 'https'}://${domain}`;
-    } else if (brand.id === ticketingParentId && ticketingUrl) {
+    } else if ((isOrganizer || brand.id === ticketingParentId) && ticketingUrl) {
       baseUrl = `${ticketingUrl}/app`;
     } else {
       continue;
