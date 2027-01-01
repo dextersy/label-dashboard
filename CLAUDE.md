@@ -103,10 +103,22 @@ Non-admins may only reach artists they have accepted access to, releases with at
 - Only admins set royalty splits. The release form still sends splits for non-admins, but the API ignores them: existing artists keep theirs and new ones start at 0%.
 
 ### Ticketing Organizer Auth
-- `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
+- `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID` (without a domain), creates admin user
 - `POST /auth/ticketing/login` — authenticates only users belonging to ticketing parent or its sub-brands
 
 Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
+
+#### Ticketing parent vs organizer brands
+"Your Scene brand" can mean either of these, and their users sign in to different apps:
+
+| | Ticketing parent | Organizer brand |
+|---|---|---|
+| Which | `brand.id === TICKETING_PARENT_BRAND_ID` | `brand.parent_brand === TICKETING_PARENT_BRAND_ID` |
+| Who uses it | The team running the platform | An event organizer who signed up |
+| Signs in to | The dashboard (`label-dashboard-web`) on the brand's own domain, like any label | The organizer portal (`ticketing-app`) at `TICKETING_FRONTEND_URL/app` |
+
+- Never send the parent's users to the portal, or organizers to a dashboard domain.
+- Decide by brand ID, not by whether the brand has a domain. Organizer brands from before a past migration (`20260424000001`) hold a copy of the parent's domain, even `Connected`, and newer ones have none. Using it, or `getBrandFrontendUrl()`, for an organizer's sign-in link opens the parent's dashboard.
 
 ## Development Workflow Rules
 
@@ -165,7 +177,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Spindly.app Sign-In — Find Your Dashboard + Google
 - spindly.app never takes passwords. It emails one-time sign-in links or signs in with Google, then hands over a one-time code to the dashboard's own `google-callback` page. Never put a JWT in a URL.
 - Google returns to the shared `/auth/dashboard/google/callback`, which checks `flow: 'spindly'` in the signed state. This avoids a second redirect URI in Google Cloud Console.
-- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. Organizer sub-brands always go to `TICKETING_FRONTEND_URL/app`, never to their own domain rows: older ones hold a copy of the ticketing parent's domain.
+- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. See "Ticketing parent vs organizer brands" for where Your Scene accounts go.
 - `find-dashboard` responds before looking anything up so it can't reveal accounts. Failures (such as a missing `SPINDLY_BRAND_ID`) only show in the API log.
 - Emailed links (`#link=`) must wait for a click before `email-link/use`, because mail scanners open links. `logEmailAttempt` strips the tokens, since admins can read the email log.
 - Pending sign-ins and emailed links are held in API memory, so they need a single API process.
