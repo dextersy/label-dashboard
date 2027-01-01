@@ -100,6 +100,14 @@
           brand and user ID. This is used for security monitoring and fraud prevention.
         </li>
         <li>
+          <strong>Security log:</strong> When you are signed in to a label's dashboard, we record when you
+          open, export, or change sensitive information, such as payout accounts, payouts, earnings, ticket
+          buyer details, song files, or other people's access, and when you are refused access to something.
+          Each entry contains your user ID, the label, what was accessed, the time, your IP address, and your
+          browser type. It does not contain the information itself, and it leaves out what Ask Spindly looks
+          up for you. We use it to detect and investigate unauthorised access.
+        </li>
+        <li>
           <strong>Session tokens:</strong> After login, we issue a JSON Web Token (JWT) that is stored
           in your browser's local storage. We do not use HTTP cookies for session management.
         </li>
@@ -151,7 +159,7 @@
             <td>Performance of a contract (Art. 6(1)(b)) or legitimate interests (Art. 6(1)(f))</td>
           </tr>
           <tr>
-            <td>To detect and prevent fraud, abuse, and unauthorised access (login attempt logging)</td>
+            <td>To detect and prevent fraud, abuse, and unauthorised access (login attempt logging, the security log, and security alerts)</td>
             <td>Legitimate interests (Art. 6(1)(f))</td>
           </tr>
           <tr>
@@ -297,7 +305,15 @@
         or to protect the rights, property, or safety of Spindly, our users, or the public.
       </p>
 
-      <h3>d. Business transfers</h3>
+      <h3>d. Security alerts</h3>
+      <p>
+        If you change a payout account, we tell the administrators of that label, and the artist's team if it
+        is an artist's account, who made the change and when. If you make someone an admin, we tell the label's
+        other administrators, including the IP address it was done from. The security log itself can only be seen by
+        the people who run Spindly.
+      </p>
+
+      <h3>e. Business transfers</h3>
       <p>
         If Spindly is involved in a merger, acquisition, or sale of all or substantially all of its
         assets, your information may be transferred as part of that transaction. We will notify you
@@ -318,9 +334,11 @@
       <h2>8. Data retention</h2>
       <p>
         We retain personal data for as long as your account is active or as necessary to fulfil the
-        purposes described in this policy. We do not automatically delete data on a fixed schedule —
-        your data remains accessible to you for as long as you use the Service. The Ask Spindly log is
-        limited to 200 questions and answers for each label, as described in section 5.
+        purposes described in this policy. Except for the logs below, we do not automatically delete data
+        on a fixed schedule — your data remains accessible to you for as long as you use the Service.
+        Security log entries are deleted after 180 days, and are kept until then even if your account is
+        deleted. The Ask Spindly log is limited to 200 questions and answers for each label, as described
+        in section 5.
       </p>
       <p>
         If you wish to have your personal data deleted, you may request this at any time by contacting
