@@ -18,17 +18,19 @@ import {
   LoyverseSyncResults,
   LoyverseSyncIgnoreEntry,
 } from '../../../services/loyverse-sync.service';
+import { LazadaMatchedProductPair, LazadaSyncService, LazadaSyncPreview, LazadaSyncResults, LazadaWebhookStatus } from '../../../services/lazada-sync.service';
 import { NotificationService } from '../../../services/notification.service';
 import { ConfirmationService } from '../../../services/confirmation.service';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
+import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 
 type SyncStep = 'preview' | 'syncing' | 'results';
 
 @Component({
   selector: 'app-merch-integrations',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent, BreadcrumbComponent],
+  imports: [CommonModule, RouterLink, IconComponent, BreadcrumbComponent, VinylSpinnerComponent],
   templateUrl: './merch-integrations.component.html',
 })
 export class MerchIntegrationsComponent implements OnInit {
@@ -101,17 +103,40 @@ export class MerchIntegrationsComponent implements OnInit {
   lsPendingIgnore = new Set<string>();
   lsPendingUnignore = new Set<string>();
 
+  // -------------------------------------------------------------------------
+  // Lazada sync state
+  // -------------------------------------------------------------------------
+
+  showLazadaSyncModal = false;
+  lazadaSyncStep: SyncStep = 'preview';
+  loadingLazadaPreview = false;
+  lazadaPreview: LazadaSyncPreview | null = null;
+  lazadaSyncing = false;
+  lazadaSyncResults: LazadaSyncResults | null = null;
+
+  selectedLazadaMatchedProducts = new Set<number>();
+  selectedDashProductsToPushToLazada = new Set<number>();
+
+  lazadaWebhookStatus: LazadaWebhookStatus | null = null;
+
   constructor(
     private adminService: AdminService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private lazadaSyncService: LazadaSyncService,
     private notificationService: NotificationService,
     private confirmationService: ConfirmationService,
   ) {}
 
   ngOnInit(): void {
     this.adminService.getBrandSettings().subscribe({
-      next: (settings) => { this.brandSettings = settings; this.loading = false; },
+      next: (settings) => {
+        this.brandSettings = settings;
+        this.loading = false;
+        if (this.lazadaConnected) {
+          this.loadLazadaWebhookStatus();
+        }
+      },
       error: () => { this.loading = false; },
     });
   }
@@ -457,7 +482,8 @@ export class MerchIntegrationsComponent implements OnInit {
   matchTypeLabel(type: string): string {
     switch (type) {
       case 'woocommerce_id':
-      case 'loyverse_id': return 'Linked by ID';
+      case 'loyverse_id':
+      case 'lazada_id': return 'Linked by ID';
       case 'sku': return 'Matched by SKU';
       case 'name': return 'Matched by name';
       default: return type;
@@ -467,7 +493,8 @@ export class MerchIntegrationsComponent implements OnInit {
   matchTypeBadgeClass(type: string): string {
     switch (type) {
       case 'woocommerce_id':
-      case 'loyverse_id': return 'tw-bg-purple-100 tw-text-purple-700';
+      case 'loyverse_id':
+      case 'lazada_id': return 'tw-bg-purple-100 tw-text-purple-700';
       case 'sku': return 'tw-bg-blue-100 tw-text-blue-700';
       case 'name': return 'tw-bg-yellow-100 tw-text-yellow-700';
       default: return 'tw-bg-gray-100 tw-text-gray-700';
@@ -498,8 +525,8 @@ export class MerchIntegrationsComponent implements OnInit {
     );
   }
 
-  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): boolean {
-    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? []).length;
+  isMatchInSync(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_lazada?: string[] }): boolean {
+    const fillsOut = (fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_lazada ?? []).length;
     return fs.conflicts.length === 0 && fs.fills_to_dashboard.length === 0 && fillsOut === 0;
   }
 
@@ -516,8 +543,8 @@ export class MerchIntegrationsComponent implements OnInit {
     return this.loyversePreview?.products.matched.filter((m) => !this.isMatchInSync(m.field_summary)).length ?? 0;
   }
 
-  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
-    const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? 0;
+  fieldSummaryText(fs: { conflicts: string[]; fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_lazada?: string[] }): string {
+    const fillsOut = fs.fills_to_wc?.length ?? fs.fills_to_loyverse?.length ?? fs.fills_to_lazada?.length ?? 0;
     const total = fs.fills_to_dashboard.length + fillsOut;
     const parts: string[] = [];
     if (total > 0) parts.push(`${total} field${total > 1 ? 's' : ''} to fill`);
@@ -525,9 +552,9 @@ export class MerchIntegrationsComponent implements OnInit {
     return parts.length > 0 ? parts.join(' · ') : 'In sync';
   }
 
-  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[] }): string {
-    const outLabel = fs.fills_to_wc ? 'WooCommerce' : 'Loyverse';
-    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? [];
+  fieldFillTooltip(fs: { fills_to_dashboard: string[]; fills_to_wc?: string[]; fills_to_loyverse?: string[]; fills_to_lazada?: string[] }): string {
+    const outLabel = fs.fills_to_wc ? 'WooCommerce' : fs.fills_to_loyverse ? 'Loyverse' : 'Lazada';
+    const fillsOut = fs.fills_to_wc ?? fs.fills_to_loyverse ?? fs.fills_to_lazada ?? [];
     const parts: string[] = [
       ...fs.fills_to_dashboard.map((f) => `${f} → Dashboard`),
       ...fillsOut.map((f) => `${f} → ${outLabel}`),
@@ -921,5 +948,100 @@ export class MerchIntegrationsComponent implements OnInit {
       this.loyverseSyncResults.categories_imported +
       this.loyverseSyncResults.categories_pushed
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Lazada
+  // -------------------------------------------------------------------------
+
+  get lazadaConnected(): boolean {
+    return !!(this.brandSettings?.lazada_enabled && this.brandSettings?.lazada_connected);
+  }
+
+  private loadLazadaWebhookStatus(): void {
+    this.lazadaSyncService.getWebhookStatus().subscribe({
+      next: (data) => { this.lazadaWebhookStatus = data; },
+      error: () => {},
+    });
+  }
+
+  /** Already linked with nothing to change, so there is no work to select. */
+  isLazadaMatchDone(m: LazadaMatchedProductPair): boolean {
+    return m.is_linked && this.isMatchInSync(m.field_summary);
+  }
+
+  get lazadaSelectionCount(): number {
+    return this.selectedLazadaMatchedProducts.size + this.selectedDashProductsToPushToLazada.size;
+  }
+
+  openLazadaSyncModal(): void {
+    this.lazadaSyncStep = 'preview';
+    this.lazadaPreview = null;
+    this.lazadaSyncResults = null;
+    this.selectedLazadaMatchedProducts.clear();
+    this.selectedDashProductsToPushToLazada.clear();
+    this.showLazadaSyncModal = true;
+    this.loadLazadaPreview();
+  }
+
+  closeLazadaSyncModal(): void {
+    this.showLazadaSyncModal = false;
+  }
+
+  private loadLazadaPreview(): void {
+    this.loadingLazadaPreview = true;
+    this.lazadaSyncService.getSyncPreview().subscribe({
+      next: (data) => {
+        this.lazadaPreview = data;
+        this.loadingLazadaPreview = false;
+        // Name matches are guesses and new listings go public, so both are opt-in.
+        data.products.matched
+          .filter((m) => m.match_type !== 'name' && !this.isLazadaMatchDone(m))
+          .forEach((m) => this.selectedLazadaMatchedProducts.add(m.dashboard_product.id));
+      },
+      error: (err) => {
+        this.loadingLazadaPreview = false;
+        this.closeLazadaSyncModal();
+        this.notificationService.showError(err?.error?.error ?? 'Failed to load Lazada sync preview.');
+      },
+    });
+  }
+
+  toggleLazadaMatchedProduct(dashId: number): void {
+    if (this.selectedLazadaMatchedProducts.has(dashId)) this.selectedLazadaMatchedProducts.delete(dashId);
+    else this.selectedLazadaMatchedProducts.add(dashId);
+  }
+
+  toggleLazadaDashProduct(dashId: number): void {
+    if (this.selectedDashProductsToPushToLazada.has(dashId)) this.selectedDashProductsToPushToLazada.delete(dashId);
+    else this.selectedDashProductsToPushToLazada.add(dashId);
+  }
+
+  executeLazadaSync(): void {
+    if (!this.lazadaPreview) return;
+    this.lazadaSyncing = true;
+    this.lazadaSyncStep = 'syncing';
+
+    const matchedProducts = this.lazadaPreview.products.matched
+      .filter((m) => this.selectedLazadaMatchedProducts.has(m.dashboard_product.id))
+      .map((m) => ({ dashboard_product_id: m.dashboard_product.id, lazada_item_id: m.lazada_item.item_id }));
+
+    const dashProductsToPush = Array.from(this.selectedDashProductsToPushToLazada);
+
+    this.lazadaSyncService.executeSync({
+      matched_products: matchedProducts,
+      dashboard_products_to_push: dashProductsToPush,
+    }).subscribe({
+      next: (data) => {
+        this.lazadaSyncResults = data.results;
+        this.lazadaSyncStep = 'results';
+        this.lazadaSyncing = false;
+      },
+      error: (err) => {
+        this.lazadaSyncing = false;
+        this.lazadaSyncStep = 'preview';
+        this.notificationService.showError(err?.error?.error ?? 'Lazada sync failed. Please try again.');
+      },
+    });
   }
 }

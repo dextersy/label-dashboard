@@ -131,9 +131,12 @@ export const archiveProduct = async (product: Product): Promise<void> => {
       woocommerce_id: null,
       sync_to_loyverse: false,
       loyverse_id: null,
+      sync_to_lazada: false,
+      lazada_id: null,
+      lazada_sku_id: null,
     } as any, { transaction });
     await ProductVariant.update(
-      { woocommerce_id: null, loyverse_id: null } as any,
+      { woocommerce_id: null, loyverse_id: null, lazada_sku_id: null } as any,
       { where: { product_id: product.id }, transaction },
     );
     await ProductInventory.destroy({ where: { product_id: product.id }, transaction });

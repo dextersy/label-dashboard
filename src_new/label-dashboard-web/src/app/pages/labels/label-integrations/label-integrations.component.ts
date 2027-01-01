@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AdminService, BrandSettings } from '../../../services/admin.service';
 import { HasUnsavedChanges } from '../../../guards/unsaved-changes.guard';
 import { NotificationService } from '../../../services/notification.service';
@@ -10,6 +11,8 @@ import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
 import { WoocommerceSyncService } from '../../../services/woocommerce-sync.service';
 import { LoyverseSyncService } from '../../../services/loyverse-sync.service';
+import { ConfirmationService } from '../../../services/confirmation.service';
+import { LazadaSyncService, LazadaWebhookStatus } from '../../../services/lazada-sync.service';
 
 @Component({
   selector: 'app-label-integrations',
@@ -53,14 +56,23 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
   loyverseWebhookStatus: { registered: boolean; webhook_id: string | null } | null = null;
   loyverseWebhookRegistering = false;
 
+  showLazadaAppSecret = false;
+  lazadaWebhookStatus: LazadaWebhookStatus | null = null;
+  lazadaAuthenticating = false;
+
   constructor(
     private adminService: AdminService,
     private notificationService: NotificationService,
     private woocommerceSyncService: WoocommerceSyncService,
     private loyverseSyncService: LoyverseSyncService,
+    private lazadaSyncService: LazadaSyncService,
+    private confirmationService: ConfirmationService,
+    private route: ActivatedRoute,
+    private router: Router,
   ) {}
 
   ngOnInit(): void {
+    this.showLazadaAuthResult();
     this.loadSettings();
   }
 
@@ -81,6 +93,9 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
         if ((settings as any).loyverse_enabled) {
           this.loadLoyverseWebhookStatus();
         }
+        if (settings.lazada_connected) {
+          this.loadLazadaWebhookStatus();
+        }
       },
       error: () => {
         this.notificationService.showError('Error loading settings');
@@ -100,6 +115,13 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     this.loyverseSyncService.getWebhookStatus().subscribe({
       next: (status) => { this.loyverseWebhookStatus = status; },
       error: () => { this.loyverseWebhookStatus = null; },
+    });
+  }
+
+  private loadLazadaWebhookStatus(): void {
+    this.lazadaSyncService.getWebhookStatus().subscribe({
+      next: (status) => { this.lazadaWebhookStatus = status; },
+      error: () => { this.lazadaWebhookStatus = null; },
     });
   }
 
@@ -227,6 +249,61 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     }
   }
 
+  /** Connecting uses the saved credentials, so unsaved edits must be saved first. */
+  get lazadaHasUnsavedChanges(): boolean {
+    return ['lazada_enabled', 'lazada_app_key', 'lazada_app_secret'].some((f) => this.dirtyFields.has(f) || this.editingFields.has(f));
+  }
+
+  connectLazada(): void {
+    this.lazadaAuthenticating = true;
+    this.lazadaSyncService.initiateAuth().subscribe({
+      next: (data) => { window.location.href = data.auth_url; },
+      error: (err) => {
+        this.lazadaAuthenticating = false;
+        this.notificationService.showError(err?.error?.error ?? 'Failed to start Lazada authorization.');
+      },
+    });
+  }
+
+  async disconnectLazada(): Promise<void> {
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Disconnect Lazada',
+      message: 'Products and stock will stop syncing with your Lazada shop. Listings stay on Lazada, and reconnecting the same shop restores the links.',
+      confirmText: 'Disconnect',
+      type: 'warning',
+    });
+    if (!confirmed) return;
+
+    this.lazadaSyncService.disconnect().subscribe({
+      next: () => {
+        this.lazadaWebhookStatus = null;
+        // Update in place: reloading would discard unsaved edits to other integrations.
+        if (this.brandSettings) this.brandSettings.lazada_connected = false;
+        this.editingSettings.lazada_connected = false;
+        this.notificationService.showSuccess('Lazada disconnected.');
+      },
+      error: () => { this.notificationService.showError('Failed to disconnect Lazada.'); },
+    });
+  }
+
+  copyLazadaCallbackUrl(): void {
+    const url = this.lazadaWebhookStatus?.callback_url;
+    if (!url) return;
+    navigator.clipboard.writeText(url).then(
+      () => this.notificationService.showSuccess('Callback URL copied.'),
+      () => this.notificationService.showError('Could not copy the URL.'),
+    );
+  }
+
+  /** Lazada sends the user back here with ?lazada=connected|failed after authorizing. */
+  private showLazadaAuthResult(): void {
+    const result = this.route.snapshot.queryParamMap.get('lazada');
+    if (!result) return;
+    if (result === 'connected') this.notificationService.showSuccess('Lazada connected.');
+    else this.notificationService.showError('Could not connect Lazada. Check your App Key and App Secret, then try again.');
+    this.router.navigate([], { relativeTo: this.route, queryParams: { lazada: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   testConnection(integration: 'loyverse' | 'woocommerce'): void {
     // Commit any open inline edits so their values are included in the test
     const fieldsPerIntegration: Record<string, string[]> = {
@@ -274,23 +351,25 @@ export class LabelIntegrationsComponent implements OnInit, HasUnsavedChanges {
     });
   }
 
-  toggleVisibility(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password'): void {
+  toggleVisibility(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password' | 'lazada_app_secret'): void {
     switch (field) {
       case 'paymongo_wallet_id': this.showPaymongoWalletId = !this.showPaymongoWalletId; break;
       case 'loyverse_api_key': this.showLoyverseApiKey = !this.showLoyverseApiKey; break;
       case 'woocommerce_consumer_key': this.showWoocommerceConsumerKey = !this.showWoocommerceConsumerKey; break;
       case 'woocommerce_consumer_secret': this.showWoocommerceConsumerSecret = !this.showWoocommerceConsumerSecret; break;
       case 'wordpress_app_password': this.showWordpressAppPassword = !this.showWordpressAppPassword; break;
+      case 'lazada_app_secret': this.showLazadaAppSecret = !this.showLazadaAppSecret; break;
     }
   }
 
-  isVisible(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password'): boolean {
+  isVisible(field: 'paymongo_wallet_id' | 'loyverse_api_key' | 'woocommerce_consumer_key' | 'woocommerce_consumer_secret' | 'wordpress_app_password' | 'lazada_app_secret'): boolean {
     switch (field) {
       case 'paymongo_wallet_id': return this.showPaymongoWalletId;
       case 'loyverse_api_key': return this.showLoyverseApiKey;
       case 'woocommerce_consumer_key': return this.showWoocommerceConsumerKey;
       case 'woocommerce_consumer_secret': return this.showWoocommerceConsumerSecret;
       case 'wordpress_app_password': return this.showWordpressAppPassword;
+      case 'lazada_app_secret': return this.showLazadaAppSecret;
     }
   }
 }

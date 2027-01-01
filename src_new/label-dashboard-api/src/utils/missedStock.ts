@@ -37,6 +37,7 @@ export const pushMissedStock = async (brandId: number): Promise<void> => {
         [
           product.woocommerce_inventory_location_id ?? defaultLocationId,
           product.loyverse_inventory_location_id ?? defaultLocationId,
+          (product as any).lazada_inventory_location_id ?? defaultLocationId,
         ].filter((id): id is number => id != null),
       );
       const rows = await ProductInventory.findAll({

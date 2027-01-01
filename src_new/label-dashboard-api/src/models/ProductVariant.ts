@@ -12,6 +12,7 @@ interface ProductVariantAttributes {
   woocommerce_id?: number | null;
   loyverse_id?: string | null;
   image_id?: number | null;
+  lazada_sku_id?: string | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -27,6 +28,7 @@ class ProductVariant extends Model<ProductVariantAttributes, ProductVariantCreat
   public woocommerce_id?: number | null;
   public loyverse_id?: string | null;
   public image_id?: number | null;
+  public lazada_sku_id?: string | null;
 
   // Association properties
   public attributeValues?: any[];
@@ -77,6 +79,10 @@ ProductVariant.init(
     },
     image_id: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    lazada_sku_id: {
+      type: DataTypes.STRING(32),
       allowNull: true,
     },
   },

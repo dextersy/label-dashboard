@@ -20,6 +20,7 @@ import { isProductLocked } from './productUtils';
 import Brand from '../models/Brand';
 import Location from '../models/Location';
 import ProductInventory from '../models/ProductInventory';
+import { pushInventoryToLazada } from './lazadaSync';
 
 // ---------------------------------------------------------------------------
 // Internal WC REST helper (intentionally minimal — no imports from the sync
@@ -409,6 +410,8 @@ export interface PushOptions {
   skipWooCommerce?: boolean;
   /** When true, skip Loyverse push (use when change originated from Loyverse to avoid loops) */
   skipLoyverse?: boolean;
+  /** When true, skip Lazada push (use when change originated from Lazada to avoid loops) */
+  skipLazada?: boolean;
 }
 
 /**
@@ -418,7 +421,7 @@ export interface PushOptions {
  * Each channel is only pushed if:
  *   - `product.track_inventory` is true
  *   - The product's `*_inventory_location_id` (or brand default) matches `locationId`
- *   - The channel-specific sync flag is true (sync_to_woocommerce / sync_to_loyverse)
+ *   - The channel-specific sync flag is true (sync_to_woocommerce / sync_to_loyverse / sync_to_lazada)
  *
  * Never throws. Returns false when a channel push failed and is worth retrying.
  */
@@ -490,6 +493,23 @@ export async function pushInventoryToChannels(
       }
       } catch (loyErr) {
         console.warn(`[inventorySync] Loyverse push failed (non-fatal):`, loyErr);
+        delivered = false;
+      }
+    }
+
+    // --- Lazada ---
+    if (!opts.skipLazada && (product as any).sync_to_lazada) {
+      try {
+        const syncLocId = await resolveSyncLocation((product as any).lazada_inventory_location_id);
+        if (syncLocId == null) {
+          console.warn(`[inventorySync] product ${productId} Lazada: no sync location, skipping Lazada push`);
+        } else if (syncLocId !== locationId) {
+          console.log(`[inventorySync] product ${productId} Lazada: location mismatch (syncLoc=${syncLocId} vs ${locationId}), skipping Lazada push`);
+        } else {
+          await pushInventoryToLazada(product, variantId, newQuantity);
+        }
+      } catch (lazadaErr: any) {
+        console.warn(`[inventorySync] Lazada push failed (non-fatal):`, lazadaErr?.message);
         delivered = false;
       }
     }
