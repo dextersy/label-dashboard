@@ -122,7 +122,7 @@
                 [title]="shouldDisableOfflineToggle() ? getInsufficientBalanceTooltip() : ''">
               <label class="form-check-label" for="offlinePayment">
                 This is an offline payment
-                <app-icon name="info" iconOnly class="tw-text-warning tw-ml-1" *ngIf="shouldDisableOfflineToggle()"
+                <app-icon name="alert-circle" iconOnly class="tw-text-warning tw-ml-1" *ngIf="shouldDisableOfflineToggle()"
                    [title]="getInsufficientBalanceTooltip()" />
               </label>
             </div>

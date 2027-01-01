@@ -1,8 +1,8 @@
 // Current Balance Section - flat brand color with decorative blobs (matches primary quick link style)
 .current-balance-section {
-  background: var(--brand-color, #667eea);
+  background: var(--brand-color-adjusted, #667eea);
   position: relative;
-  color: white;
+  color: var(--brand-color-text, #ffffff);
   border-radius: 16px;
   min-height: 180px;
   display: flex;
@@ -45,7 +45,7 @@
 .balance-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: white;
+  color: var(--brand-color-text, #ffffff);
   margin-bottom: 8px;
   margin-top: 0;
   text-transform: uppercase;
@@ -55,7 +55,7 @@
 .balance-amount {
   font-size: 3rem;
   font-weight: 800;
-  color: white;
+  color: var(--brand-color-text, #ffffff);
   margin-bottom: 8px;
   margin-top: 0;
   line-height: 1.1;
@@ -63,7 +63,7 @@
 
 .balance-subtitle {
   font-size: 0.9rem;
-  color: rgba(255, 255, 255, 0.8);
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 80%, transparent);
   margin-bottom: 15px;
   margin-top: 0;
   font-style: italic;
@@ -71,20 +71,20 @@
 }
 
 .payout-note {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--brand-color-text, #ffffff) 15%, transparent);
   border-radius: 10px;
   padding: 0.6rem 1rem;
   font-size: 0.85rem;
-  color: rgba(255, 255, 255, 0.9);
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 90%, transparent);
   text-align: left;
   line-height: 1.4;
 
   strong {
-    color: white;
+    color: var(--brand-color-text, #ffffff);
   }
 
   a {
-    color: white;
+    color: var(--brand-color-text, #ffffff);
     font-weight: 600;
     text-decoration: underline;
     cursor: pointer;
@@ -95,7 +95,7 @@
   }
 
   .payout-note-icon {
-    color: rgba(255, 255, 255, 0.75);
+    color: color-mix(in srgb, var(--brand-color-text, #ffffff) 75%, transparent);
     margin-right: 0.4rem;
   }
 }
@@ -103,7 +103,7 @@
 .pay-now-btn {
   background-color: white;
   border-color: white;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
   font-weight: 600;
   font-size: 0.8rem;
   padding: 4px 16px;
@@ -128,8 +128,8 @@
 // Combined Financial Summary Card
 .financial-summary-card {
   background: #fff;
-  border: 1px solid #eee;
-  border-radius: 12px;
+  border: 1px solid var(--card-border-color, #eee);
+  border-radius: var(--card-radius, 12px);
   padding: 0.5rem;
   display: flex;
   flex-direction: row;
@@ -176,7 +176,7 @@
 
 .financial-item-link {
   font-size: 0.78rem;
-  color: var(--brand-color, #667eea);
+  color: var(--brand-color-adjusted, #667eea);
   text-decoration: none;
   cursor: pointer;
 
@@ -208,8 +208,8 @@
   transition: color 0.15s ease, border-color 0.15s ease;
 
   &.mobile-tab-active {
-    color: var(--brand-color, #3b82f6);
-    border-bottom-color: var(--brand-color, #3b82f6);
+    color: var(--brand-color-adjusted, #3b82f6);
+    border-bottom-color: var(--brand-color-adjusted, #3b82f6);
   }
 }
 
@@ -244,8 +244,8 @@
 
   .financial-summary-item {
     background: #fff;
-    border: 1px solid #eee !important;
-    border-radius: 12px;
+    border: 1px solid var(--card-border-color, #eee) !important;
+    border-radius: var(--card-radius, 12px);
     flex: 0 0 calc(50% - 0.25rem);
 
     & + .financial-summary-item {

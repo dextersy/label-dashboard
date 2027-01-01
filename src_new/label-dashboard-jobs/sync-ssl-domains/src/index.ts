@@ -26,6 +26,7 @@ interface APIDomainsResponse {
 }
 
 interface SyncResult {
+  dry_run: boolean;
   domains_removed: string[];
   domains_added: string[];
   domains_set_unverified: string[];
@@ -47,6 +48,8 @@ class SSLDomainSyncService {
   private adminEmail: string;
   private fromEmail: string;
   private transporter: Transporter | null = null;
+  private dryRun: boolean;
+  private protectedDomains: string[];
 
   constructor() {
     // Validate required environment variables
@@ -74,6 +77,14 @@ class SSLDomainSyncService {
         'Content-Type': 'application/json',
       },
     });
+
+    this.dryRun = process.env.DRY_RUN === 'true';
+
+    // Names on the certificate that aren't in the dashboard, such as the API's own domain
+    this.protectedDomains = (process.env.PROTECTED_DOMAINS || '')
+      .split(',')
+      .map(d => d.trim().toLowerCase())
+      .filter(Boolean);
 
     // Email notification settings
     this.sendSuccessNotif = process.env.SEND_SUCCESS_NOTIF === 'true';
@@ -127,14 +138,16 @@ class SSLDomainSyncService {
    */
   private async getDomainsFromAPI(): Promise<APIDomainsResponse> {
     console.log('[API] Fetching domains with status Connected or No SSL...');
-    console.log('[API] API will verify DNS and update unverified domains...');
+    // The preview has its own address, so an API without it fails instead of making changes
+    const endpoint = this.dryRun ? '/api/system/ssl-domains/preview' : '/api/system/ssl-domains';
+    console.log(`[API] API will verify DNS${this.dryRun ? ' (preview, no changes)' : ' and update unverified domains'}...`);
 
     if (!this.accessToken) {
       await this.authenticateWithAPI();
     }
 
     try {
-      const response = await this.apiClient.get('/api/system/ssl-domains', {
+      const response = await this.apiClient.get(endpoint, {
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
         },
@@ -158,7 +171,7 @@ class SSLDomainSyncService {
         console.log('[API] Token expired, re-authenticating...');
         await this.authenticateWithAPI();
 
-        const response = await this.apiClient.get('/api/system/ssl-domains', {
+        const response = await this.apiClient.get(endpoint, {
           headers: {
             Authorization: `Bearer ${this.accessToken}`,
           },
@@ -219,6 +232,11 @@ class SSLDomainSyncService {
    * Remove domain from SSL certificate via API (without triggering renewal)
    */
   private async removeDomainFromSSL(domain: string): Promise<boolean> {
+    if (this.dryRun) {
+      console.log(`[DRY RUN] Would remove domain: ${domain}`);
+      return true;
+    }
+
     console.log(`[API] Removing domain: ${domain}`);
 
     if (!this.accessToken) {
@@ -267,6 +285,11 @@ class SSLDomainSyncService {
    * Set domain status to Unverified via API
    */
   private async setDomainUnverified(domain: string): Promise<boolean> {
+    if (this.dryRun) {
+      console.log(`[DRY RUN] Would set to Unverified: ${domain}`);
+      return true;
+    }
+
     console.log(`[API] Setting domain to Unverified: ${domain}`);
 
     if (!this.accessToken) {
@@ -355,6 +378,7 @@ class SSLDomainSyncService {
           <!-- Summary -->
           <tr>
             <td style="padding: 32px;">
+              ${result.dry_run ? '<p style="margin: 0 0 24px 0; font-weight: 600; color: #111827;">Dry run: nothing was changed. The changes below are what a real run would do.</p>' : ''}
               <div style="background-color: ${statusBg}; border-left: 4px solid ${statusColor}; padding: 20px; border-radius: 6px; margin-bottom: 24px;">
                 <h2 style="margin: 0 0 12px 0; color: ${statusColor}; font-size: 18px; font-weight: 600;">
                   Synchronization Summary
@@ -480,6 +504,9 @@ class SSLDomainSyncService {
 
     let text = `SSL DOMAIN SYNCHRONIZATION ${isError ? '- ACTION REQUIRED' : '- SUCCESS'}\n`;
     text += `${currentDate}\n\n`;
+    if (result.dry_run) {
+      text += `DRY RUN: nothing was changed. The changes below are what a real run would do.\n\n`;
+    }
     text += `===========================================\n\n`;
     text += `SUMMARY:\n`;
     text += `  Orphaned domains removed: ${result.domains_removed.length}\n`;
@@ -551,7 +578,7 @@ class SSLDomainSyncService {
     const mailOptions = {
       from: `SSL Domain Sync <${this.fromEmail}>`,
       to: this.adminEmail,
-      subject: `[sync-ssl-domains] ${subject}`,
+      subject: `[sync-ssl-domains] ${result.dry_run ? '[DRY RUN] ' : ''}${subject}`,
       html: htmlBody,
       text: textBody,
     };
@@ -565,15 +592,22 @@ class SSLDomainSyncService {
     }
   }
 
+  private stopIfMost(domains: string[], total: number, change: string): void {
+    if (domains.length >= 2 && domains.length > total / 2) {
+      throw new Error(`Stopped: ${domains.length} of ${total} domains would be ${change} (${domains.join(', ')}).`);
+    }
+  }
+
   /**
    * Main synchronization logic
    */
   async synchronizeDomains(): Promise<SyncResult> {
     console.log('='.repeat(80));
-    console.log('Starting SSL domain synchronization...');
+    console.log(`Starting SSL domain synchronization${this.dryRun ? ' (DRY RUN - nothing will be changed)' : ''}...`);
     console.log('='.repeat(80));
 
     const result: SyncResult = {
+      dry_run: this.dryRun,
       domains_removed: [],
       domains_added: [],
       domains_set_unverified: [],
@@ -585,17 +619,21 @@ class SSLDomainSyncService {
     };
 
     try {
-      // Step 1: Get domains from API (includes DNS verification)
+      // Step 1: Get domains from SSL certificate (via API). This comes first because the next
+      // step can change domains, and nothing may change if this list can't be read.
+      const sslDomainsBefore = await this.getDomainsFromSSLCertificate();
+      result.ssl_domains_before = sslDomainsBefore.length;
+      if (sslDomainsBefore.length === 0) {
+        throw new Error('The SSL renewal script lists no domains. Nothing was changed.');
+      }
+
+      // Step 2: Get domains from API (includes DNS verification)
       const apiResponse = await this.getDomainsFromAPI();
       const dbDomains = apiResponse.domains;
       result.api_domains_count = dbDomains.length;
       result.unverified_domains_count = apiResponse.unverified_domains.length;
 
       console.log(`\n[INFO] Frontend IP: ${apiResponse.frontend_ip} (DNS-verified domains only)`);
-
-      // Step 2: Get domains from SSL certificate (via API)
-      const sslDomainsBefore = await this.getDomainsFromSSLCertificate();
-      result.ssl_domains_before = sslDomainsBefore.length;
 
       // Step 3: Find orphaned domains (in SSL but not in DB)
       // NOTE: We only remove orphaned domains, we don't add missing domains
@@ -605,7 +643,8 @@ class SSLDomainSyncService {
       const primaryDomain = 'my.spindly.app';
       const domainsToRemove = sslDomainsBefore
         .filter(d => !dbDomains.includes(d))
-        .filter(d => d !== primaryDomain);  // Never remove primary domain
+        .filter(d => d !== primaryDomain)  // Never remove primary domain
+        .filter(d => !this.protectedDomains.includes(d.toLowerCase()));
 
       const domainsMissingFromSSL = dbDomains.filter(d => !sslDomainsBefore.includes(d));
 
@@ -620,6 +659,10 @@ class SSLDomainSyncService {
         console.log(`Domains missing from SSL (manual add required): ${domainsMissingFromSSL.length}`);
         domainsMissingFromSSL.forEach(domain => console.log(`  ⚠️  ${domain} - Not in SSL certificate`));
       }
+
+      // Changing most domains at once means that one of the two lists is wrong
+      this.stopIfMost(domainsToRemove, sslDomainsBefore.length, 'removed from the SSL renewal script');
+      this.stopIfMost(domainsMissingFromSSL, dbDomains.length, 'set to Unverified');
 
       // Check if primary domain would have been removed (but is protected)
       const wouldRemovePrimary = sslDomainsBefore.includes(primaryDomain) && !dbDomains.includes(primaryDomain);

@@ -65,6 +65,19 @@ export async function getAccessibleProductIds(user: any, brandId: number, ...per
   return [...ids];
 }
 
+/**
+ * Whether the Merch workspace has anything to show this user. Deleted (archived) products don't count.
+ * Always true for admins, who need the workspace to add the first product.
+ */
+export async function hasProductAccess(user: any, brandId: number): Promise<boolean> {
+  if (user.is_admin) return true;
+  const productIds = await getAccessibleProductIds(user, brandId);
+  if (productIds.length === 0) return false;
+  return (await Product.count({
+    where: { id: { [Op.in]: productIds }, brand_id: brandId, status: { [Op.ne]: 'archived' } },
+  })) > 0;
+}
+
 // Multer configuration for product image uploads
 const storage = multer.memoryStorage();
 const imageFilter = (req: any, file: any, cb: any) => {

@@ -50,7 +50,6 @@
 
     .release-title {
       font-size: 1.75rem;
-      font-weight: 600;
       margin: 0;
       color: var(--text-color, #1a1a1a);
       text-align: left;
@@ -160,11 +159,10 @@
   
   .view-section {
     background: var(--card-bg, #ffffff);
-    border-radius: 12px;
+    border-radius: var(--card-radius, 12px);
     padding: 1.5rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    border: 1px solid var(--border-color, #f0f0f0);
-    
+    box-shadow: var(--card-shadow);
+
     .section-title {
       font-size: 1.1rem;
       font-weight: 600;

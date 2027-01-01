@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
 import { Op, literal } from 'sequelize';
 import { Artist, Brand, Release, Payment, Royalty, ArtistImage, ArtistDocument, ArtistAccess, User, ReleaseArtist, PaymentMethod, Earning, RecuperableExpense, Song, SongAuthor, SongComposer, SongCollaborator, Product } from '../models';
-import { sendTeamInviteEmail, sendArtistUpdateNotifications, sendBrandedEmail, sendPaymentMethodNotification, sendPayoutPointNotification } from '../utils/emailService';
+import { sendTeamInviteEmail, sendArtistUpdateNotifications, sendBrandedEmail, sendPayoutPointNotification } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getArtistTeamAndAdminUserIds, getArtistTeamUserIds } from '../utils/notificationService';
-import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { findBrandFrontendUrl, getBrandFrontendUrl } from '../utils/brandUtils';
 import { hideRestrictedSplits } from '../utils/songSplits';
 import { generateSecureToken } from '../utils/tokenUtils';
 import multer from 'multer';
@@ -18,6 +18,7 @@ import { isArtistLocked, getLockedArtistIds, getLockedArtistIdsForBrands } from 
 
 const unlinkAsync = promisify(fs.unlink);
 import { canAccessArtist } from '../utils/artistAccess';
+import { notifyPayoutAccountChange } from '../utils/securityLog';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -1783,6 +1784,12 @@ export const inviteTeamMember = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'This artist is locked due to plan limits and cannot be modified' });
     }
 
+    // Look this up before anything is saved
+    const frontendUrl = await findBrandFrontendUrl(artist.brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "Your label doesn't have a domain yet. Connect one before sending invites." });
+    }
+
     // Check if user exists
     let user = await User.findOne({ where: { email_address: email, brand_id: artist.brand_id } });
     
@@ -1819,7 +1826,7 @@ export const inviteTeamMember = async (req: AuthRequest, res: Response) => {
     const brand = await Brand.findByPk(artist.brand_id);
 
     // Generate invitation URL scoped to the artist's brand domain
-    const inviteUrl = `${await getBrandFrontendUrl(artist.brand_id)}/invite/accept?hash=${inviteHash}`;
+    const inviteUrl = `${frontendUrl}/invite/accept?hash=${inviteHash}`;
 
     // Send invitation email
     try {
@@ -1914,7 +1921,11 @@ export const resendTeamInvite = async (req: AuthRequest, res: Response) => {
     const brand = await Brand.findByPk(artist.brand_id);
 
     // Generate invitation URL scoped to the artist's brand domain
-    const inviteUrl = `${await getBrandFrontendUrl(artist.brand_id)}/invite/accept?hash=${access.invite_hash}`;
+    const frontendUrl = await findBrandFrontendUrl(artist.brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "Your label doesn't have a domain yet. Connect one before sending invites." });
+    }
+    const inviteUrl = `${frontendUrl}/invite/accept?hash=${access.invite_hash}`;
 
     // Send invitation email
     try {
@@ -2105,50 +2116,7 @@ export const addPaymentMethod = async (req: AuthRequest, res: Response) => {
       is_default_for_artist: is_default
     });
 
-    // Send email notification to team members
-    try {
-      // Get brand info
-      const brand = await Brand.findByPk(req.user.brand_id);
-
-      // Get all team members for this artist
-      const artistAccess = await ArtistAccess.findAll({
-        where: {
-          artist_id: artistId,
-          status: 'Accepted' // SECURITY: Only send notifications to accepted users
-        },
-        include: [{ model: User, as: 'user' }]
-      });
-
-      const recipients = artistAccess
-        .filter(access => access.user?.email_address)
-        .map(access => access.user!.email_address);
-
-      if (recipients.length > 0) {
-        const updaterName = req.user.first_name && req.user.last_name 
-          ? `${req.user.first_name} ${req.user.last_name}`.trim() 
-          : req.user.email_address;
-
-        await sendPaymentMethodNotification(
-          recipients,
-          artist.name,
-          {
-            type,
-            account_name,
-            account_number_or_email
-          },
-          updaterName,
-          brand,
-          artist.id
-        );
-
-        // Create in-app notifications
-        const notifyUserIds = await getArtistTeamAndAdminUserIds(artist.id, req.user.brand_id);
-        await createNotificationsForUsers(notifyUserIds, req.user.brand_id, 'payment_method_updated', `Payment method updated for ${artist.name}`, undefined, `/artist?select=${artist.id}&redirect=/financial`);
-      }
-    } catch (emailError) {
-      console.error('Failed to send payment method notification:', emailError);
-      // Continue with the process even if email fails
-    }
+    notifyPayoutAccountChange(req.user, 'added', paymentMethod, artist);
 
     res.status(201).json({
       message: 'Payment method added successfully',
@@ -2290,6 +2258,8 @@ export const setDefaultPaymentMethod = async (req: AuthRequest, res: Response) =
 
     // Set this payment method as default
     await paymentMethod.update({ is_default_for_artist: true });
+
+    notifyPayoutAccountChange(req.user, 'default', paymentMethod, artist);
 
     res.json({
       message: 'Default payment method updated successfully',

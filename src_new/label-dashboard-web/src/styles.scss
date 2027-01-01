@@ -27,8 +27,8 @@
 /* =========================================== */
 @layer utilities {
   .text-brand     { color: var(--brand-color-adjusted, #3b82f6); }
-  .bg-brand       { background-color: var(--brand-color, #3b82f6); }
-  .border-brand   { border-color: var(--brand-color, #3b82f6); }
+  .bg-brand       { background-color: var(--brand-color-adjusted, #3b82f6); }
+  .border-brand   { border-color: var(--brand-color-adjusted, #3b82f6); }
   .ring-brand     { box-shadow: 0 0 0 3px rgba(var(--brand-color-rgb, 59,130,246), 0.1); }
   .text-brand-text { color: var(--brand-color-text, #ffffff); }
 }
@@ -313,7 +313,7 @@
 }
 
 .ql-editor {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-family: var(--font-body) !important;
   font-size: 14px !important;
   line-height: 1.5 !important;
   min-height: 100px !important;
@@ -325,13 +325,28 @@
 /* LOGIN STYLES FROM ORIGINAL PHP              */
 /* =========================================== */
 
+/* The dashboard, and the pages for signing in, accepting invites and errors, use the body font of spindly.app. Public
+   pages keep Inter. On :root because modals are moved to <body>. DM Sans has no peso sign: it comes from Inter,
+   so keep Inter right after it. */
+:root {
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+:root:has(.main-panel, app-login, app-google-callback, app-forgot-password, app-reset-password, app-set-profile,
+  app-admin-setup, app-admin-access, app-invite, app-admin-invite, app-event-invite, app-event-brand-collab-invite,
+  app-fundraiser-invite, app-fundraiser-brand-collab-invite, app-press-campaign-invite, app-press-campaign-brand-collab-invite,
+  app-domain-not-found) {
+  --font-body: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: 'DM Sans';
+}
+
 /* BASIC */
 html {
   font-size: 14px;
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
   height: 100vh;
   margin: 0;
@@ -756,10 +771,6 @@ app-root {
   font-size: 14px;
 }
 
-.btn {
-  font-size: 14px;
-}
-
 .form-control {
   font-size: 14px;
 }
@@ -777,9 +788,80 @@ app-root {
   font-size: 16px; /* Keep navbar brand slightly larger */
 }
 
+/* =========================================== */
+/* SHARED LOOK — dashboard pages only          */
+/* =========================================== */
+/* See "Shared look" in DESIGN_SYSTEM.md. Set on .main-panel, so that login pages, public pages
+   and modals moved to <body> keep the plain look. */
+.main-panel {
+  --page-bg: #fefefe;
+  --btn-secondary-bg: #ffffff; /* transparent elsewhere */
+  --card-radius: 14px;
+  --card-border-color: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 14%, transparent);
+  /* The border is part of the shadow so that it doesn't change the size of the card */
+  --card-shadow: 0 0 0 1px var(--card-border-color),
+                 0 6px 20px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 6%, transparent);
+  --card-shadow-hover: 0 0 0 1px var(--card-border-color),
+                       0 8px 24px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 11%, transparent);
+
+  background:
+    radial-gradient(circle min(800px, 120vw) at 100% 0, color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 2%, transparent), transparent) no-repeat,
+    radial-gradient(circle, color-mix(in srgb, var(--brand-color-strong, #3b82f6) 7%, transparent) 1px, transparent 1.5px) 0 0 / 28px 28px,
+    var(--page-bg);
+}
+
+/* Dialogs that are not moved to <body> */
+.main-panel :is(.modal, .modal-backdrop, .tw-modal-overlay, .tw-modal-dialog) {
+  --card-radius: initial;
+  --card-shadow: initial;
+  --card-shadow-hover: initial;
+}
+
+@media print {
+  .main-panel {
+    background: none;
+  }
+}
+
+/* Many sections are only cards from a certain width and have no padding below it. Make them cards there too.
+   :where() lets a section's own tw-p-* classes win. */
+@mixin white-panel {
+  background-color: #ffffff;
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+}
+
+@mixin panel-padding { padding: 16px; }
+
+@media (max-width: 575.98px) {
+  .main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]):not(.table-panel) { @include white-panel; }
+  :where(.main-panel :is([class~="sm:tw-bg-white"], [class~="sm:tw-shadow-card"]):not(.table-panel)) { @include panel-padding; }
+
+  /* Paginated tables are not cards on phones, because most show a list of cards. Tables and plain rows get a
+     white background that extends a bit past their edges, so that the dots are not behind their text. */
+  .main-panel .table-panel__body:has(table):not(:has(.mobile-card-list > :is([class*="-card"], .phc))) {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 8px #ffffff;
+    border-radius: 4px;
+  }
+
+  /* Narrower page margins, so that the padding of the cards doesn't make their content too narrow */
+  .main-panel .content:has(.artist-page, .financial-page, .admin-page, .billing-page) { padding-inline: 4px; } /* these add 10px */
+}
+
+@media (max-width: 767.98px) {
+  .main-panel [class~="md:tw-shadow-card"] { @include white-panel; }
+  :where(.main-panel [class~="md:tw-shadow-card"]) { @include panel-padding; }
+}
+
+@media (max-width: 991.98px) {
+  .main-panel [class~="lg:tw-shadow-card"] { @include white-panel; }
+  :where(.main-panel [class~="lg:tw-shadow-card"]) { @include panel-padding; }
+}
+
 /* Modern Heading Styles */
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-body);
   font-weight: 600;
   line-height: 1.3;
   margin-top: 0;
@@ -824,6 +906,16 @@ h6 {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #6b7280;
+}
+
+/* The title of a page or a modal. Not for card titles, section headings, tables, forms or amounts.
+   Modal headings get it from .modal-title; .dialog-title is for modals that don't use that class. */
+.page-title,
+.dialog-title,
+:is(h4, h5).modal-title {
+  @apply tw-font-display;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 /* Card section headers — spacer between header and body */
@@ -1519,11 +1611,12 @@ div .table tbody {
   padding: 0 !important;
   gap: 0 !important;
 }
-.rf-expenses-modal-body app-paginated-table .tw-bg-white {
+.rf-expenses-modal-body app-paginated-table .table-panel {
   background: transparent !important;
   box-shadow: none !important;
   border-radius: 0 !important;
   margin-bottom: 0 !important;
+  padding: 0 !important;
 }
 /* Tailwind responsive padding classes that narrow the table */
 .rf-expenses-modal-body app-paginated-table [class*="tw-px-card-pad"] {
@@ -1534,7 +1627,7 @@ div .table tbody {
   padding-bottom: 0 !important;
 }
 /* Restore breathing room for the title/pagination info row */
-.rf-expenses-modal-body app-paginated-table .tw-pt-3 {
+.rf-expenses-modal-body app-paginated-table .table-panel__header {
   padding-left: 1.5rem !important;
   padding-right: 1.5rem !important;
 }

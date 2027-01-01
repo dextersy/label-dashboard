@@ -836,7 +836,8 @@ export const buyTicket = async (req: Request, res: Response) => {
             days: (event as any).days || []
           },
           {
-            brand_name: event.brand?.brand_name
+            brand_name: event.brand?.brand_name,
+            brand_color: event.brand?.brand_color
           },
           event.brand_id,
           emailRecommendations,
@@ -3113,7 +3114,7 @@ ${JSON.stringify(structuredData, null, 4)}
     </div>
     
     <div style="text-align: center; margin-top: 3rem; padding-top: 2rem; border-top: 1px solid #dee2e6;">
-      <p style="font-size: 12px; color: #6c757d;">Powered by Spindly</p>
+      <p style="font-size: 12px; color: #6c757d;">Powered by <a href="https://spindly.app" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">Spindly</a></p>
     </div>
   </div>
   

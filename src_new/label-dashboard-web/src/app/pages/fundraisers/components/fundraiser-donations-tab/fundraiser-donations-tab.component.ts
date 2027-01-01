@@ -53,10 +53,14 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
     this.initializeTableColumns();
   }
 
+  get isOwner(): boolean {
+    return this.selectedFundraiser?.user_role === 'owner';
+  }
+
   private initializeTableColumns(): void {
     this.tableColumns = [
       { key: 'name', label: 'Donor', searchable: true, sortable: true, renderHtml: true, formatter: (item) => this.getDisplayName(item), cardHeader: true },
-      { key: 'email', label: 'Email', searchable: true, sortable: true, formatter: (item) => item.anonymous ? 'Hidden' : item.email },
+      { key: 'email', label: 'Email', searchable: true, sortable: true, formatter: (item) => item.anonymous ? 'Hidden' : item.email || '' },
       { key: 'amount', label: 'Amount', searchable: false, sortable: true, type: 'number', align: 'right' },
       {
         key: 'fee',
@@ -96,6 +100,12 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
 
   private loadFeeSettings(): void {
     if (!this.selectedFundraiser) return;
+
+    // Fee settings are only readable by the owner. Collaborators' label is derived from the donations.
+    if (!this.isOwner) {
+      this.initializeTableColumns();
+      return;
+    }
 
     this.adminService.getFeeSettings(this.selectedFundraiser.brand_id).subscribe({
       next: (settings: FeeSettings) => {
@@ -147,6 +157,10 @@ export class FundraiserDonationsTabComponent implements OnInit, OnDestroy, OnCha
             has_prev: response.pagination.page > 1
           };
           this.summary = response.summary;
+          if (!this.isOwner) {
+            this.hasPlatformFees = (response.summary.totalPlatformFees || 0) > 0;
+            this.initializeTableColumns();
+          }
           this.loading = false;
         },
         error: (error) => {

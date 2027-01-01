@@ -5,6 +5,7 @@ import ReleaseTask from '../models/ReleaseTask';
 import { createNotification } from '../utils/notificationService';
 import { sendEmail } from '../utils/emailService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { getAccessibleReleaseIds, getAdminBrandIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -112,6 +113,31 @@ async function sendTaskAssignedNotification(
     console.error('Failed to send task assigned notification:', error);
   }
 }
+
+// GET /releases/my-tasks
+// The user's own unfinished tasks. A task stays assigned when someone loses access to its release, so check that too.
+export const getMyTasks = async (req: AuthRequest, res: Response) => {
+  try {
+    const user = req.user;
+    const tasks = await ReleaseTask.findAll({
+      where: { assigned_user_id: user.id, status: { [Op.ne]: 'done' } },
+      attributes: ['id', 'release_id', 'title', 'notes', 'due_date', 'status'],
+      include: [{
+        model: Release,
+        as: 'release',
+        attributes: ['id', 'title', 'catalog_no', 'release_date', 'status'],
+        where: user.is_admin ? { brand_id: await getAdminBrandIds(user) } : { id: await getAccessibleReleaseIds(user) },
+        required: true,
+      }],
+      order: [['due_date', 'ASC'], ['id', 'ASC']], // no due date comes last
+    });
+
+    res.json({ tasks });
+  } catch (error) {
+    console.error('Get my tasks error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
 
 // GET /releases/:id/tasks
 export const getReleaseTasks = async (req: AuthRequest, res: Response) => {

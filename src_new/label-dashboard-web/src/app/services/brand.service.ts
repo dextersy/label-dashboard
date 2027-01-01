@@ -52,6 +52,14 @@ export interface BrandApiResponse {
   };
 }
 
+function contrastWithWhite(rgb: number[]): number {
+  const [r, g, b] = rgb.map(value => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05);
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -126,16 +134,19 @@ export class BrandService {
     // ensuring the color is distinguishable from the white background.
     const hex6 = (rv: number, gv: number, bv: number) =>
       `#${rv.toString(16).padStart(2, '0')}${gv.toString(16).padStart(2, '0')}${bv.toString(16).padStart(2, '0')}`;
-    if (luminance > 0.85) {
-      const scale = 0.7;
-      document.documentElement.style.setProperty('--brand-color-adjusted',
-        hex6(Math.round(r * scale), Math.round(g * scale), Math.round(b * scale)));
-    } else {
-      document.documentElement.style.setProperty('--brand-color-adjusted', brandColor);
+    const adjusted = luminance > 0.85 ? [r, g, b].map(c => Math.round(c * 0.7)) : [r, g, b];
+    document.documentElement.style.setProperty('--brand-color-adjusted', hex6(adjusted[0], adjusted[1], adjusted[2]));
+    document.documentElement.style.setProperty('--brand-color-rgb', adjusted.join(', ')); // the adjusted color, for rgba()
+
+    // For fine lines and headline text on white. Same as the label color, unless that is too light to see:
+    // then it is darkened until its contrast with white is at least 3:1.
+    let strong = [r, g, b];
+    while (contrastWithWhite(strong) < 3) {
+      strong = strong.map(c => Math.floor(c * 0.96));
     }
+    document.documentElement.style.setProperty('--brand-color-strong', hex6(strong[0], strong[1], strong[2]));
 
     // Precomputed tints (brand color blended with white) for gradient usage
-    document.documentElement.style.setProperty('--brand-color-rgb', `${r}, ${g}, ${b}`);
     const tint = (c: number, a: number) => Math.round(c * a + 255 * (1 - a));
     document.documentElement.style.setProperty('--brand-color-tint-8',  hex6(tint(r, 0.08), tint(g, 0.08), tint(b, 0.08)));
     document.documentElement.style.setProperty('--brand-color-tint-14', hex6(tint(r, 0.14), tint(g, 0.14), tint(b, 0.14)));

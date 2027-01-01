@@ -20,6 +20,13 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+/**
+ * The email log is readable by brand admins, so invite, password reset and sign-in links must not be
+ * usable from it. New emailed links that give access must use one of these parameter names.
+ */
+export const removeLinkTokens = (body: string): string =>
+  body.replace(/([?&#;](?:hash|token|code|link)=)[\w-]{20,}/g, '$1removed');
+
 // Log email attempt to database (matching PHP implementation)
 const logEmailAttempt = async (
   recipients: string[],
@@ -32,8 +39,7 @@ const logEmailAttempt = async (
     await EmailAttempt.create({
       recipients: recipients.join(','),
       subject,
-      // The log is readable by admins, so sign-in links must not be usable from it
-      body: body.replace(/#link=[0-9a-f]+/g, '#link=removed'),
+      body: removeLinkTokens(body),
       result: result ? 'Success' : 'Failed',
       brand_id: brandId,
     });
@@ -122,75 +128,6 @@ export const getBrandAndParentAdministrators = async (brandId: number): Promise<
   }
 };
 
-export const sendNotificationEmail = async (
-  type: 'login_success' | 'login_failure' | 'admin_alert',
-  data: any,
-  brandId: number
-): Promise<boolean> => {
-  let subject: string;
-  let body: string;
-  let recipients: string[];
-
-  switch (type) {
-    case 'login_success':
-      subject = 'Successful login to your account';
-      recipients = [data.user.email_address];
-      body = `
-        <h2>Successful Login Notification</h2>
-        <p>Hi ${data.user.first_name}!</p>
-        <p>We've detected a successful login from your account just now.</p>
-        <p>If this was you, you can safely ignore this notification.</p>
-        <p>If you didn't log in to your account, please notify your administrator.</p>
-        <p><strong>Login Details:</strong></p>
-        <ul>
-          <li>Remote IP: ${data.remote_ip}</li>
-          <li>Proxy IP: ${data.proxy_ip}</li>
-          <li>Time: ${new Date().toLocaleString()}</li>
-        </ul>
-      `;
-      break;
-
-    case 'login_failure':
-      subject = 'WARNING: Too many failed logins detected';
-      const adminEmailForLogin = process.env.ADMIN_EMAIL;
-      if (!adminEmailForLogin) {
-        console.log('No admin email configured for login failure notifications, skipping email');
-        return false;
-      }
-      recipients = [adminEmailForLogin];
-      body = `
-        <h2>Security Alert: Multiple Login Failures</h2>
-        <p>We've detected multiple login failures for user <strong>${data.username}</strong>.</p>
-        <p><strong>Details:</strong></p>
-        <ul>
-          <li>Username: ${data.username}</li>
-          <li>Remote IP: ${data.remote_ip}</li>
-          <li>Proxy IP: ${data.proxy_ip}</li>
-          <li>Failed Attempts: ${data.attempts}</li>
-          <li>Time: ${new Date().toLocaleString()}</li>
-        </ul>
-        <p>Please investigate this potential security threat.</p>
-      `;
-      break;
-
-    case 'admin_alert':
-      subject = data.subject;
-      const adminEmailForAlert = process.env.ADMIN_EMAIL;
-      if (!adminEmailForAlert) {
-        console.log('No admin email configured for admin alerts, skipping email');
-        return false;
-      }
-      recipients = [adminEmailForAlert];
-      body = data.body;
-      break;
-
-    default:
-      return false;
-  }
-
-  return await sendEmail(recipients, subject, body, brandId);
-};
-
 // Load email template from file
 export const loadEmailTemplate = (templateName: string): string => {
   try {
@@ -213,6 +150,17 @@ export const processTemplate = (template: string, data: Record<string, any>): st
     SUPPORT_EMAIL_LINE: `<div style="font-size: 12px; color: #999999; margin-top: 6px;">Need help? <a href="mailto:${SUPPORT_EMAIL}" style="color: #999999;">${SUPPORT_EMAIL}</a></div>`,
     ...data,
   };
+
+  // Optional sections: %SHOW_X%...%/SHOW_X% is kept when show_x is true and removed when false.
+  // Don't hide them with <!-- -->, since comments inside the section would end it early.
+  for (const [key, value] of Object.entries(dataWithSupport)) {
+    if (typeof value !== 'boolean') continue;
+    const name = key.toUpperCase();
+    processedTemplate = processedTemplate.replace(
+      new RegExp(`%${name}%([\\s\\S]*?)%/${name}%`, 'g'),
+      (_match, content) => (value ? content : '')
+    );
+  }
 
   // Replace all %VARIABLE% placeholders with actual values
   for (const [key, value] of Object.entries(dataWithSupport)) {
@@ -342,6 +290,9 @@ export const sendBrandedEmail = async (
       break;
     case 'webhook_error_email':
       subject = `Integration error: ${templateData.SOURCE} failed for ${templateData.BRAND_NAME}`;
+      break;
+    case 'security_alert_email':
+      subject = templateData.SUBJECT;
       break;
     case 'dashboard_links_email':
       subject = 'Your sign-in links';
@@ -531,51 +482,50 @@ export const sendArtistUpdateNotifications = async (
   }
 };
 
-// Send payment method update notification to team members AND brand administrators
-export const sendPaymentMethodNotification = async (
-  teamRecipients: string[],
-  artistName: string,
-  paymentMethodData: {
-    type: string;
-    account_name: string;
-    account_number_or_email: string;
-  },
-  updaterName: string,
-  brand: any,
-  artistId: number
+/** Hides all but the end of an account number, or the name part of an email address. Use it in every email. */
+export const maskAccountNumber = (account: string | null | undefined): string => {
+  const value = (account || '').trim();
+  const at = value.lastIndexOf('@');
+  if (at > 0) return `${value[0]}****${value.slice(at)}`;
+  const characters = value.replace(/[^a-z0-9]/gi, '');
+  return characters.length > 4 ? `****-${characters.slice(-4)}` : '****';
+};
+
+/** The branded email for every security alert: sign-ins, payout accounts, admins and unusual activity. */
+export const sendSecurityAlertEmail = async (
+  recipients: string[],
+  brandId: number,
+  alert: { title: string; message: string; details?: Record<string, string>; advice: string; link?: string }
 ): Promise<boolean> => {
-  try {
-    // Get brand administrators
-    const adminEmails = await getBrandAdministrators(brand?.id || 1);
-    
-    // Combine team member emails and admin emails, removing duplicates
-    const allRecipients = [...new Set([...teamRecipients, ...adminEmails])];
-    
-    if (allRecipients.length === 0) {
-      console.log('No recipients found for payment method notification');
-      return false;
-    }
+  const to = [...new Set(recipients.filter(Boolean))];
+  if (!to.length) return false;
 
-    const templatePath = path.join(__dirname, '../assets/templates/add_payment_method_email.html');
-    let template = fs.readFileSync(templatePath, 'utf8');
+  const brand = await Brand.findByPk(brandId);
+  const brandName = escapeHtml(brand?.brand_name || 'Dashboard');
+  const url = alert.link ? await getBrandFrontendUrl(brandId).catch(() => '') : '';
+  const details = {
+    ...alert.details,
+    Time: `${new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })} (Manila)`,
+  };
 
-    // Replace template variables
-    template = template.replace(/%LOGO%/g, brand?.logo_url || '');
-    template = template.replace(/%ARTIST_NAME%/g, artistName);
-    template = template.replace(/%BANK_NAME%/g, paymentMethodData.type);
-    template = template.replace(/%ACCOUNT_NAME%/g, paymentMethodData.account_name);
-    template = template.replace(/%ACCOUNT_NUMBER%/g, paymentMethodData.account_number_or_email);
-    template = template.replace(/%MEMBER_NAME%/g, updaterName);
-    template = template.replace(/%BRAND%/g, brand?.name || 'Your Label');
-    template = template.replace(/%BRAND_COLOR%/g, brand?.brand_color || '#1595e7');
-    template = template.replace(/%LINK%/g, `${await getBrandFrontendUrl(brand?.id || 1)}/artist?select=${artistId}&redirect=/financial`);
-
-    const subject = `A new payment method has been added to ${artistName}`;
-    return await sendEmail(allRecipients, subject, template, brand?.id || 1);
-  } catch (error) {
-    console.error('Error sending payment method notification:', error);
-    return false;
-  }
+  return sendBrandedEmail(to, 'security_alert_email', {
+    SUBJECT: alert.title,
+    TITLE: escapeHtml(alert.title),
+    MESSAGE: escapeHtml(alert.message),
+    ADVICE: escapeHtml(alert.advice),
+    DETAIL_ROWS: Object.entries(details).map(([label, value]) => `
+                <tr>
+                  <td class="detail-label" style="font-size: 14px; color: #666666; padding: 8px 0; width: 35%; vertical-align: top;">${escapeHtml(label)}</td>
+                  <td class="detail-value" style="font-size: 15px; color: #333333; padding: 8px 0;">${escapeHtml(value)}</td>
+                </tr>`).join(''),
+    SHOW_LINK: !!url,
+    LINK: escapeHtml(`${url}${alert.link || ''}`),
+    BRAND_NAME: brandName,
+    BRAND_COLOR: brand?.brand_color || '#333333',
+    BRAND_LOGO_HTML: brand?.logo_url
+      ? `<img src="${escapeHtml(brand.logo_url)}" alt="${brandName}" width="105" style="width: auto; height: auto; max-width: 105px; max-height: 42px;" />`
+      : `<div style="font-size: 24px; font-weight: bold; color: #ffffff;">${brandName}</div>`,
+  }, brandId);
 };
 
 // Send payout point update notification
@@ -731,36 +681,6 @@ export const sendEarningAdminNotification = async (
   return await sendEmail(recipients, subject, body, brandId);
 };
 
-// Send login success notification (matching PHP logic)
-export const sendLoginNotification = async (
-  userEmail: string,
-  firstName: string,
-  remoteIp: string,
-  proxyIp: string,
-  brandId: number
-): Promise<boolean> => {
-  const subject = 'Successful login to your account.';
-  
-  // Using simple HTML template matching PHP logic
-  const body = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-      <h3>Hi ${firstName}!</h3>
-      <p>We've detected a successful login from your account just now.</p>
-      <p>If this was you, you can safely ignore this notification.</p>
-      <p>If you didn't log in to your account, please notify your administrator or reply to this email.</p>
-      <br>
-      <p><strong>Remote login IP:</strong> ${remoteIp}</p>
-      <p><strong>Proxy login IP:</strong> ${proxyIp}</p>
-      <br>
-      <p style="color: #666; font-size: 12px;">
-        This is an automated message. Please do not reply to this email.
-      </p>
-    </div>
-  `;
-
-  return await sendEmail([userEmail], subject, body, brandId);
-};
-
 // Send admin failed login alert (matching PHP logic)
 export const sendAdminFailedLoginAlert = async (
   username: string,
@@ -779,6 +699,21 @@ export const sendAdminFailedLoginAlert = async (
     return false;
   }
   return await sendEmail([adminEmail], subject, body, brandId);
+};
+
+/** "Bank name - Account name - ****-1234". Older payments only have the paid_thru fields. */
+const formatPaymentMethod = (payment: {
+  paid_thru_type?: string;
+  paid_thru_account_name?: string;
+  paid_thru_account_number?: string;
+  paymentMethod?: { type: string; account_name: string; account_number_or_email: string } | null;
+}): string => {
+  const [type, name, number] = payment.paymentMethod
+    ? [payment.paymentMethod.type, payment.paymentMethod.account_name, payment.paymentMethod.account_number_or_email]
+    : [payment.paid_thru_type, payment.paid_thru_account_name, payment.paid_thru_account_number];
+  if (!type) return 'Non-cash / adjustment';
+  if (!name) return type;
+  return number ? `${type} - ${name} - ${maskAccountNumber(number)}` : `${type} - ${name}`;
 };
 
 // Send payment notification email (matching PHP logic)
@@ -814,30 +749,7 @@ export const sendPaymentNotification = async (
     const processingFee = payment.payment_processing_fee || 0;
     const netAmount = payment.amount - processingFee;
 
-    // Format payment method as "Bank name - Account name - Account number" (matching PHP logic)
-    // Prioritize PaymentMethod data over legacy paid_thru_* fields
-    let formattedMethod = 'Non-cash / adjustment';
-    
-    if (payment.paymentMethod) {
-      // Use PaymentMethod data (preferred for new payments)
-      const { type, account_name, account_number_or_email } = payment.paymentMethod;
-      if (type && account_name && account_number_or_email) {
-        formattedMethod = `${type} - ${account_name} - ${account_number_or_email}`;
-      } else if (type && account_name) {
-        formattedMethod = `${type} - ${account_name}`;
-      } else if (type) {
-        formattedMethod = type;
-      }
-    } else {
-      // Fall back to legacy paid_thru_* fields (for backward compatibility)
-      if (payment.paid_thru_type && payment.paid_thru_account_name && payment.paid_thru_account_number) {
-        formattedMethod = `${payment.paid_thru_type} - ${payment.paid_thru_account_name} - ${payment.paid_thru_account_number}`;
-      } else if (payment.paid_thru_type && payment.paid_thru_account_name) {
-        formattedMethod = `${payment.paid_thru_type} - ${payment.paid_thru_account_name}`;
-      } else if (payment.paid_thru_type) {
-        formattedMethod = payment.paid_thru_type;
-      }
-    }
+    const formattedMethod = formatPaymentMethod(payment);
 
     // Replace template variables (matching PHP __generatePaymentEmailFromTemplate logic)
     template = template.replace(/%LOGO%/g, brand.logo_url || '');
@@ -993,27 +905,7 @@ export const sendSublabelPaymentNotification = async (
     const processingFee = payment.payment_processing_fee || 0;
     const netAmount = payment.amount - processingFee;
 
-    // Format payment method as "Bank name - Account name - Account number"
-    let formattedMethod = 'Non-cash / adjustment';
-    
-    if (payment.paymentMethod) {
-      const { type, account_name, account_number_or_email } = payment.paymentMethod;
-      if (type && account_name && account_number_or_email) {
-        formattedMethod = `${type} - ${account_name} - ${account_number_or_email}`;
-      } else if (type && account_name) {
-        formattedMethod = `${type} - ${account_name}`;
-      } else if (type) {
-        formattedMethod = type;
-      }
-    } else {
-      if (payment.paid_thru_type && payment.paid_thru_account_name && payment.paid_thru_account_number) {
-        formattedMethod = `${payment.paid_thru_type} - ${payment.paid_thru_account_name} - ${payment.paid_thru_account_number}`;
-      } else if (payment.paid_thru_type && payment.paid_thru_account_name) {
-        formattedMethod = `${payment.paid_thru_type} - ${payment.paid_thru_account_name}`;
-      } else if (payment.paid_thru_type) {
-        formattedMethod = payment.paid_thru_type;
-      }
-    }
+    const formattedMethod = formatPaymentMethod(payment);
 
     // Get sublabel's frontend URL for the dashboard link (labels earnings page)
     const dashboardUrl = `${await getBrandFrontendUrl(sublabelBrandId)}/labels/earnings`;

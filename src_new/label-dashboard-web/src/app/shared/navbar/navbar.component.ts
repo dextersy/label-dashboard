@@ -12,6 +12,8 @@ import { environment } from '../../../environments/environment';
 import { IconComponent } from '../../components/shared/icon/icon.component';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 import { InAppNotificationService } from '../../services/in-app-notification.service';
+import { AiChatService } from '../../services/ai-chat.service';
+import { SupportChatService } from '../../services/support-chat.service';
 
 @Component({
     selector: 'app-navbar',
@@ -43,7 +45,9 @@ export class NavbarComponent implements OnInit, OnDestroy {
     private artistStateService: ArtistStateService,
     private workspaceService: WorkspaceService,
     private brandService: BrandService,
-    private inAppNotificationService: InAppNotificationService
+    private inAppNotificationService: InAppNotificationService,
+    public aiChatService: AiChatService,
+    public supportChatService: SupportChatService
   ) {}
 
   ngOnInit(): void {
@@ -151,7 +155,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
       newB.toString(16).padStart(2, '0');
   }
 
-  // Get artist profile photo URL
+  // Get artist profile photo URL, or an empty string if there is none
   getArtistProfilePhoto(): string {
     if (this.selectedArtist?.profilePhotoImage?.path) {
       return this.selectedArtist.profilePhotoImage.path;
@@ -161,7 +165,11 @@ export class NavbarComponent implements OnInit, OnDestroy {
         ? this.selectedArtist.profile_photo
         : `${environment.apiUrl}/uploads/artists/${this.selectedArtist.profile_photo}`;
     }
-    return 'assets/img/placeholder.jpg';
+    return '';
+  }
+
+  getArtistInitials(name: string): string {
+    return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
   }
 
   // Workspace methods
@@ -216,6 +224,10 @@ export class NavbarComponent implements OnInit, OnDestroy {
 
   toggleSidebar(): void {
     this.sidebarService.toggleSidebar();
+  }
+
+  toggleAiChat(): void {
+    this.aiChatService.toggleChat();
   }
 
   toggleUserDropdown(): void {
