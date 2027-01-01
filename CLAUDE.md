@@ -216,6 +216,10 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - **Always use `[routerLink]="['/events', rec.id]"`** for recommendation links in ticketing-app. Do NOT mix `[href]` and `[routerLink]` on same element.
 - Timezone: `timeZone: 'Asia/Manila'` for all date formatting (consistent with `ticketEmailService.ts`).
 
+### Ticket Success Page — Access Token in the URL
+- The success page gets its ticket through a one-hour `ticket_token` in the success URL. Don't rely on the API's cookie alone: it is cross-site, so Messenger, Instagram and Safari block it, and e-wallets can return the buyer in another browser.
+- The script at the top of `index.html` moves the token to `sessionStorage`. Keep it above Google Tag Manager, which records URLs.
+
 ### Dependency Security Patches (PR #109)
 - **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.
 - **API `tar` override must stay on 7.x**: `tar` 8 breaks the `tfjs-node` installer (`tar.x()` returns a promise, not a stream) and needs Node 22. npm hides the failure (optional dependency) and audio analysis silently falls back to pure JS. After changing it, verify with `node -e "require('@tensorflow/tfjs-node')"`. The remaining API high findings come from this.

@@ -279,10 +279,23 @@ export class PublicService {
   }
 
   /**
-   * Get ticket details from cookie (for success page)
-   * Uses unified endpoint that supports both cookie and code-based authentication
+   * Ticket access token from the success URL, saved by the script in index.html.
+   * Without it, the API falls back to its cookie, which in-app browsers block.
    */
-  getTicketFromCookie(): Observable<{
+  private ticketAccessHeaders(): Record<string, string> {
+    let token: string | null = null;
+    try {
+      token = sessionStorage.getItem('ticket_access_token');
+    } catch { /* storage blocked */ }
+    // If index.html couldn't save it, it is still in the URL
+    token = token || new URLSearchParams(window.location.search).get('ticket_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
+  /**
+   * Get the details of the ticket just bought (for success page)
+   */
+  getPurchasedTicket(): Observable<{
     success: boolean;
     ticket: {
       id: number;
@@ -320,18 +333,18 @@ export class PublicService {
       };
     };
   }> {
-    // POST with empty body - endpoint will use cookie for authentication
-    return this.http.post<any>(`${this.apiUrl}/public/tickets/details`, {}, { withCredentials: true });
+    return this.http.post<any>(`${this.apiUrl}/public/tickets/details`, {}, { withCredentials: true, headers: this.ticketAccessHeaders() });
   }
 
   /**
-   * Download ticket PDF (uses cookie for authentication)
+   * Download the PDF of the ticket just bought
    * Returns Observable for error handling
    */
   downloadTicketPDF(): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/public/tickets/pdf`, {
       responseType: 'blob',
-      withCredentials: true
+      withCredentials: true,
+      headers: this.ticketAccessHeaders()
     });
   }
 
