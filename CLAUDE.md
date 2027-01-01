@@ -130,7 +130,7 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
 19. **Notifications = push + email**: Whenever changing notification copy (title, subject, body), always update **both** in-app/push notifications (`createNotificationsForUsers`) **and** email subject/body (`sendBrandedEmail` switch + template). Never update one without checking the other.
 20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access or response changed, update the chat in the same PR. Pages go in `src_new/ai-chat-service/chat-workspace/CLAUDE.md` under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)`, `(press)`, `(fundraisers)`, `(merch)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access, and drops links to pages that aren't on the list. Endpoints go in `CHAT_LOOKUPS` in `src/lookups.ts`, with the `label` shown while it is looked up.
-21. **Squash merge small PRs**: Use a squash merge for PRs with few lines changed and few files affected. Use a regular merge commit for larger ones.
+21. **Squash merge by coherence**: Decide by whether the commits form one coherent change, not by size. If the PR is a single change that belongs together, such as a bug fix and its follow-up corrections, squash merge it. If its commits are separate changes that each make sense alone, use a regular merge commit to keep them.
 
 ## Angular Frontend Reference
 
