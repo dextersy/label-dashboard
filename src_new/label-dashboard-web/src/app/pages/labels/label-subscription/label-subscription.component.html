@@ -42,7 +42,8 @@
         }
         @if (pollTimedOut) {
           <div class="alert alert-warning tw-mb-6">
-            This is taking longer than expected. Please refresh the page or contact support if your plan hasn't updated.
+            This is taking longer than expected. Please refresh the page. If your plan still hasn't updated, contact us through
+            <button type="button" class="btn btn-link tw-p-0 tw-align-baseline" (click)="aiChatService.openChat()"><app-icon name="ask-spindly" />Ask Spindly</button>.
           </div>
         }
 

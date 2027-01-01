@@ -11,6 +11,8 @@ import { AudioPlayerPopupComponent } from './components/shared/audio-player-popu
 import { OnboardingComponent } from './components/onboarding/onboarding.component';
 import { UpgradePlanModalComponent } from './components/shared/upgrade-plan-modal/upgrade-plan-modal.component';
 import { VinylSpinnerComponent } from './components/shared/vinyl-spinner/vinyl-spinner.component';
+import { DashboardLayoutComponent } from './shared/dashboard-layout/dashboard-layout.component';
+import { SupportChatService } from './services/support-chat.service';
 import { BrandService } from './services/brand.service';
 import { AuthService } from './services/auth.service';
 import { AdminService, SublabelCompletionEvent } from './services/admin.service';
@@ -38,6 +40,7 @@ export class AppComponent implements OnInit, OnDestroy {
     private router: Router,
     private brandService: BrandService,
     private authService: AuthService,
+    private supportChatService: SupportChatService,
     private adminService: AdminService,
     private notificationService: NotificationService,
     private connectionMonitor: ConnectionMonitorService,
@@ -111,6 +114,8 @@ export class AppComponent implements OnInit, OnDestroy {
         .subscribe((event) => {
           const url = (event as NavigationEnd).url;
           this.currentRoute = url;
+          // Dashboard pages have Ask Spindly instead of Tawk's own button
+          this.supportChatService.showBubble(this.router.routerState.snapshot.root.firstChild?.component !== DashboardLayoutComponent);
           const workspace = this.getWorkspaceFromUrl(url);
           if (workspace !== null && workspace !== this.workspaceService.currentWorkspace) {
             this.workspaceService.setWorkspace(workspace);

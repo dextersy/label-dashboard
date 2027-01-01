@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SubscriptionService, Plan, CurrentSubscription, EffectiveLimits, SubscriptionInvoice, SubscriptionPayment, BillingDetails, StorageBreakdown } from '../../../services/subscription.service';
 import { NotificationService } from '../../../services/notification.service';
+import { AiChatService } from '../../../services/ai-chat.service';
 import { BrandService } from '../../../services/brand.service';
 import { ConfirmationService, ConfirmationDialogData, ConfirmationDialogDetail } from '../../../services/confirmation.service';
 import { environment } from '../../../../environments/environment';
@@ -190,6 +191,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     private confirmationService: ConfirmationService,
     private route: ActivatedRoute,
     private brandService: BrandService,
+    public aiChatService: AiChatService,
   ) {}
 
   ngOnInit(): void {
