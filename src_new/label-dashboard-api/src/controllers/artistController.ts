@@ -4,6 +4,7 @@ import { Artist, Brand, Release, Payment, Royalty, ArtistImage, ArtistDocument, 
 import { sendTeamInviteEmail, sendArtistUpdateNotifications, sendBrandedEmail, sendPayoutPointNotification } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getArtistTeamAndAdminUserIds, getArtistTeamUserIds } from '../utils/notificationService';
 import { findBrandFrontendUrl, getBrandFrontendUrl } from '../utils/brandUtils';
+import { hideRestrictedSplits } from '../utils/songSplits';
 import { generateSecureToken } from '../utils/tokenUtils';
 import multer from 'multer';
 import path from 'path';
@@ -1550,6 +1551,12 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
       order: [['release_date', 'DESC']]
     });
 
+    const songsByRelease = new Map<number, any[]>(releases.map((release: any) => [
+      release.id,
+      (release.songs || []).map((song: any) => song.toJSON())
+    ]));
+    await hideRestrictedSplits(req.user, [...songsByRelease.values()].flat());
+
     // Build response with all needed financial data
     const releaseInfo = await Promise.all(releases.map(async (release: any) => {
       const releaseArtist = release.releaseArtists[0];
@@ -1610,8 +1617,8 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
           physical_royalty_percentage: artist.ReleaseArtist?.physical_royalty_percentage || 0,
           physical_royalty_type: artist.ReleaseArtist?.physical_royalty_type || 'Revenue'
         })) || [],
-        songs: (release.songs || []).map((song: any) => ({
-          ...song.toJSON(),
+        songs: songsByRelease.get(release.id)!.map((song: any) => ({
+          ...song,
           track_number: song.ReleaseSong?.track_number ?? song.release_song?.track_number ?? null
         }))
       };

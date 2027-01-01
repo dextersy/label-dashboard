@@ -273,6 +273,24 @@
   align-items: center;
 }
 
+// When space is tight, move the buttons to their own row instead of pushing them out of the panel
+@media (min-width: 769px) {
+  app-floating-action-bar {
+    flex-wrap: wrap;
+
+    ::ng-deep .fab-start {
+      flex-shrink: 1;
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+
+    ::ng-deep .fab-secondary {
+      padding-top: 12px;
+      padding-bottom: 12px;
+    }
+  }
+}
+
 // Import button: never clip the label, always show full text
 .csv-import-btn {
   display: inline-flex;

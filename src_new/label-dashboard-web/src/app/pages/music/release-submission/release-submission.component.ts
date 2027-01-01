@@ -224,7 +224,7 @@ export class ReleaseSubmissionComponent implements OnInit, OnDestroy, HasUnsaved
           this.isLoading = false;
           return;
         }
-        
+
         // Initialize the form data from the loaded release
         this.initReleaseInfoFromRelease(response.release);
         this.initAlbumCreditsFromRelease(response.release);
@@ -327,10 +327,11 @@ export class ReleaseSubmissionComponent implements OnInit, OnDestroy, HasUnsaved
       liner_notes: '',
       artists: this.artist ? [{
         artist_id: this.artist.id,
-        streaming_royalty_percentage: 50,
-        sync_royalty_percentage: 50,
-        download_royalty_percentage: 50,
-        physical_royalty_percentage: 50
+        // Store as decimal (0-1) to match format used by album-credits emitFormData
+        streaming_royalty_percentage: 0.5,
+        sync_royalty_percentage: 0.5,
+        download_royalty_percentage: 0.5,
+        physical_royalty_percentage: 0.5
       }] : []
     };
 

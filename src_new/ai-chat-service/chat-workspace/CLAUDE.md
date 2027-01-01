@@ -79,6 +79,7 @@ A mark in brackets at the end shows who can open a page. No mark means everyone:
 - `/financial/payments`: payouts and advances, and the artist's payment methods (bank details)
 - `/financial/payments/new`: record a payout or advance (admin)
 - `/financial/release`: financial information per release, such as splits and expenses
+- `/financial/release/:id`: royalty splits of each song on a release. Admins can edit them or copy the release's splits again
 
 ### Campaigns
 Event pages show the event currently selected on the page. The user can switch events there.

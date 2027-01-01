@@ -14,6 +14,8 @@ import { analyseAudioFile } from '../utils/audioAnalysis';
 import { newTempPath, removeTempFile } from '../utils/uploadTemp';
 import { generateSongSummaryBackground } from '../utils/songAI';
 import * as fs from 'fs';
+import { getAccessibleSongIds } from '../utils/artistAccess';
+import { hideRestrictedSplits, planSongCollaborators, saveSongCollaborators } from '../utils/songSplits';
 
 const ffmpeg = require('fluent-ffmpeg');
 const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path;
@@ -41,7 +43,6 @@ function processMasterInTurn<T>(job: () => Promise<T>): Promise<T> {
   _masterProcessing = result.catch(() => { /* handled by the caller */ });
   return result;
 }
-import { getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -105,7 +106,7 @@ export const getSongsByRelease = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Release not found' });
     }
 
-    const songs = await fetchSongsForRelease(releaseId as string);
+    const songs = await hideRestrictedSplits(req.user, await fetchSongsForRelease(releaseId as string));
 
     res.json({ songs });
   } catch (error) {
@@ -135,7 +136,8 @@ export const getSong = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Song not found' });
     }
 
-    res.json({ song });
+    const [songJson] = await hideRestrictedSplits(req.user, [song.toJSON()]);
+    res.json({ song: songJson });
   } catch (error) {
     console.error('Get song error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -180,6 +182,18 @@ export const createSong = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Cannot add songs to non-draft releases. Contact your label administrator.' });
     }
 
+    // Resolve collaborators and their splits up front so invalid input creates nothing.
+    // Release artists are always included, seeded from the release's own splits.
+    const collaboratorPlan = await planSongCollaborators({
+      releaseId: release.id,
+      brandId: release.brand_id,
+      submitted: Array.isArray(collaborators) ? collaborators : [],
+      isAdmin: req.user.is_admin
+    });
+    if (collaboratorPlan.error) {
+      return res.status(400).json({ error: collaboratorPlan.error });
+    }
+
     // Get the highest track number for this release from the join table
     const maxTrackEntry = await ReleaseSong.findOne({
       where: { release_id },
@@ -214,29 +228,7 @@ export const createSong = async (req: AuthRequest, res: Response) => {
       track_number: nextTrackNumber
     });
 
-    // Auto-add release artists as collaborators (non-editable)
-    const releaseArtists = (release as any).artists || [];
-    for (const artist of releaseArtists) {
-      await SongCollaborator.create({
-        song_id: song.id!,
-        artist_id: Number(artist.id)
-      });
-    }
-
-    // Add additional collaborators if provided (excluding duplicates)
-    if (collaborators && Array.isArray(collaborators)) {
-      const releaseArtistIds = releaseArtists.map((a: any) => Number(a.id));
-      for (const collab of collaborators) {
-        const collabArtistId = Number(collab.artist_id);
-        // Skip if this artist is already added as a release artist
-        if (!releaseArtistIds.includes(collabArtistId)) {
-          await SongCollaborator.create({
-            song_id: song.id!,
-            artist_id: collabArtistId
-          });
-        }
-      }
-    }
+    await saveSongCollaborators(song.id!, collaboratorPlan.rows);
 
     // Add authors if provided
     if (authors && Array.isArray(authors)) {
@@ -283,6 +275,7 @@ export const createSong = async (req: AuthRequest, res: Response) => {
       track_number: nextTrackNumber
     };
 
+    await hideRestrictedSplits(req.user, [result]);
     res.status(201).json({ song: result });
     generateSongSummaryBackground(song.id);
   } catch (error) {
@@ -319,22 +312,40 @@ export const updateSong = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Song not found' });
     }
 
-    // Determine release context for permission checks
-    let release: any = null;
-    if (release_id) {
-      release = await Release.findOne({
-        where: { id: release_id, brand_id: req.user.brand_id }
-      });
-    } else {
-      // Fall back to the first associated release
-      const firstReleaseSong = await ReleaseSong.findOne({
-        where: { song_id: id },
-        include: [{ model: Release, as: 'release' }]
-      });
-      release = firstReleaseSong?.release;
+    // Determine release context for permission checks: the given release, which the song must be
+    // on, or else the first associated release
+    const releaseLinks = await ReleaseSong.findAll({
+      where: { song_id: song.id },
+      include: [{ model: Release, as: 'release' }],
+      order: [['id', 'ASC']]
+    });
+    const releaseLink = release_id
+      ? releaseLinks.find((rs: any) => rs.release_id === Number(release_id))
+      : releaseLinks[0];
+    if (release_id && !releaseLink) {
+      return res.status(400).json({ error: 'Song is not part of the specified release' });
     }
+    const release: any = releaseLink?.release;
 
     const isRestrictedMode = !req.user.is_admin && release?.status !== 'Draft';
+
+    // A song's collaborators and splits apply to every release it is on, so only admins can
+    // change them once the song is shared between releases.
+    const canChangeCollaborators = req.user.is_admin || (!isRestrictedMode && releaseLinks.length === 1);
+
+    // Resolve collaborators and their splits before writing so invalid input changes nothing
+    const collaboratorPlan = canChangeCollaborators && collaborators !== undefined
+      ? await planSongCollaborators({
+          songId: song.id!,
+          releaseId: release?.id,
+          brandId: song.brand_id,
+          submitted: Array.isArray(collaborators) ? collaborators : [],
+          isAdmin: req.user.is_admin
+        })
+      : null;
+    if (collaboratorPlan?.error) {
+      return res.status(400).json({ error: collaboratorPlan.error });
+    }
 
     // Prepare update data based on permissions
     const updateData: any = {};
@@ -383,51 +394,13 @@ export const updateSong = async (req: AuthRequest, res: Response) => {
         ]
       });
 
-      return res.json({ song: updatedSong });
+      const [restrictedSong] = await hideRestrictedSplits(req.user, [updatedSong!.toJSON()]);
+      return res.json({ song: restrictedSong });
     }
 
     // Update collaborators if provided
-    if (collaborators !== undefined) {
-      // Get release artists (these should always be present as collaborators)
-      let releaseArtistIds: number[] = [];
-      if (release) {
-        const releaseWithArtists = await Release.findByPk(release.id, {
-          include: [{
-            model: Artist,
-            as: 'artists'
-          }]
-        });
-        const releaseArtists = (releaseWithArtists as any)?.artists || [];
-        releaseArtistIds = releaseArtists.map((a: any) => Number(a.id));
-
-        // Delete existing collaborators
-        await SongCollaborator.destroy({ where: { song_id: id } });
-
-        // Re-add release artists (always present)
-        for (const artist of releaseArtists) {
-          await SongCollaborator.create({
-            song_id: Number(id),
-            artist_id: Number(artist.id)
-          });
-        }
-      } else {
-        // No release context; just replace all collaborators
-        await SongCollaborator.destroy({ where: { song_id: id } });
-      }
-
-      // Add additional collaborators (excluding duplicates)
-      if (Array.isArray(collaborators)) {
-        for (const collab of collaborators) {
-          const collabArtistId = Number(collab.artist_id);
-          // Skip if this artist is already added as a release artist
-          if (!releaseArtistIds.includes(collabArtistId)) {
-            await SongCollaborator.create({
-              song_id: Number(id),
-              artist_id: collabArtistId
-            });
-          }
-        }
-      }
+    if (collaboratorPlan) {
+      await saveSongCollaborators(song.id!, collaboratorPlan.rows);
     }
 
     // Update authors if provided
@@ -481,7 +454,8 @@ export const updateSong = async (req: AuthRequest, res: Response) => {
       include: songAssociationIncludes
     });
 
-    res.json({ song: updatedSong });
+    const [updatedSongJson] = await hideRestrictedSplits(req.user, [updatedSong!.toJSON()]);
+    res.json({ song: updatedSongJson });
 
     // Regenerate AI summary if title/lyrics changed or the song has no summary yet
     const summaryTrigger = updateData.title !== undefined
@@ -675,7 +649,7 @@ export const reorderSongs = async (req: AuthRequest, res: Response) => {
     }
 
     // Fetch updated songs
-    const songs = await fetchSongsForRelease(releaseId as string);
+    const songs = await hideRestrictedSplits(req.user, await fetchSongsForRelease(releaseId as string));
 
     res.json({ songs });
   } catch (error) {
@@ -1155,6 +1129,7 @@ export const addExistingSongToRelease = async (req: AuthRequest, res: Response) 
       track_number: nextTrackNumber
     };
 
+    await hideRestrictedSplits(req.user, [result]);
     res.status(201).json({ song: result });
   } catch (error) {
     console.error('Add existing song to release error:', error);
@@ -1185,16 +1160,11 @@ export const searchSongsInBrand = async (req: AuthRequest, res: Response) => {
       excludeSongIds = existingLinks.map((rs: any) => rs.song_id);
     }
 
-    if (excludeSongIds.length > 0) {
-      whereClause.id = { [Op.notIn]: excludeSongIds };
-    }
-
     if (!req.user.is_admin) {
-      const links = await ReleaseSong.findAll({
-        where: { release_id: { [Op.in]: await getAccessibleReleaseIds(req.user) } },
-        attributes: ['song_id']
-      });
-      whereClause.id = { ...whereClause.id, [Op.in]: links.map((rs: any) => rs.song_id) };
+      const excluded = new Set(excludeSongIds.map(Number));
+      whereClause.id = { [Op.in]: (await getAccessibleSongIds(req.user)).filter(id => !excluded.has(id)) };
+    } else if (excludeSongIds.length > 0) {
+      whereClause.id = { [Op.notIn]: excludeSongIds };
     }
 
     const songs = await Song.findAll({
@@ -1210,6 +1180,7 @@ export const searchSongsInBrand = async (req: AuthRequest, res: Response) => {
         {
           model: SongCollaborator,
           as: 'collaborators',
+          attributes: ['id', 'song_id', 'artist_id'], // brand-wide search: never expose splits
           include: [{ model: Artist, as: 'artist', attributes: ['id', 'name'] }]
         }
       ],

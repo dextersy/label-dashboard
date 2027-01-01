@@ -1,6 +1,7 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { ReleaseInfo } from '../../financial.component';
 import { ReleaseExpensesDialogComponent } from '../release-expenses-dialog/release-expenses-dialog.component';
 import { AddExpenseDialogComponent } from '../add-expense-dialog/add-expense-dialog.component';
@@ -53,6 +54,8 @@ export class FinancialReleaseTabComponent {
   get totalExpenses(): number {
     return this.releases.reduce((s, r) => s + (r.recuperable_expense_balance || 0), 0);
   }
+
+  constructor(private router: Router) {}
 
   // ── Formatters (unchanged) ────────────────────────────────────
   formatCurrency(amount: number | null): string {
@@ -184,5 +187,9 @@ export class FinancialReleaseTabComponent {
   // Legacy — kept so parent toggleEditRoyalties input still works if called
   async updateRoyalties(): Promise<void> {
     await this.onUpdateRoyalties();
+  }
+
+  goToSongSplits(releaseId: number): void {
+    this.router.navigate(['/financial/release', releaseId]);
   }
 }

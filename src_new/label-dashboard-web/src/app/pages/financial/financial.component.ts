@@ -54,6 +54,7 @@ export interface Earning {
   release_title: string;
   catalog_no: string;
   cover_art?: string;
+  song_title?: string | null;
   description: string;
   amount: number;
   product_name?: string | null;
@@ -68,6 +69,7 @@ export interface Royalty {
   cover_art?: string;
   description: string;
   amount: number;
+  song_title?: string | null;
   product_name?: string | null;
   product_sku?: string | null;
 }
@@ -246,6 +248,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
   newEarningForm: {
     release_id: string;
     product_id: number | null;
+    song_id: number | null;
     type: string;
     description: string;
     amount: number;
@@ -254,6 +257,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
   } = {
     release_id: '',
     product_id: null,
+    song_id: null,
     type: 'Streaming',
     description: '',
     amount: 0,
@@ -738,6 +742,7 @@ export class FinancialComponent implements OnInit, OnDestroy {
     this.newEarningForm = {
       release_id: '',
       product_id: null,
+      song_id: null,
       type: 'Streaming',
       description: '',
       amount: 0,

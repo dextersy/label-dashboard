@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { ArtistPermission, canAccessArtist, canAccessRelease, canAccessSong } from '../utils/artistAccess';
+import { ArtistPermission, canAccessArtist, canAccessRelease, canAccessSong, canEditSong } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -35,6 +35,17 @@ type ParamGuard = (req: AuthRequest, res: Response, next: NextFunction, value: s
 export const requireArtistAccess: ParamGuard = (req, res, next, value) => { guard(req, res, next, value, 'Artist', canAccessArtist); };
 export const requireReleaseAccess: ParamGuard = (req, res, next, value) => { guard(req, res, next, value, 'Release', canAccessRelease); };
 export const requireSongAccess: ParamGuard = (req, res, next, value) => { guard(req, res, next, value, 'Song', canAccessSong); };
+
+/** For routes that change a song. The :id guard only checks that the user may view it. */
+export const requireSongEditAccess = async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    if (await canEditSong(req.user, Number(req.params.id))) return next();
+    res.status(403).json({ error: "This song is also on another artist's release. Contact your label administrator to change it." });
+  } catch (error) {
+    console.error('Song edit access check error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
 
 /** For routes that take ?artist_id= instead. Only admins may leave it out, for label-wide results. */
 export const requireQueryArtistAccess = (...permissions: ArtistPermission[]) =>

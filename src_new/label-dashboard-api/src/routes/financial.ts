@@ -26,6 +26,10 @@ import {
   payAllBalances,
   downloadEarningsCSV,
   downloadRoyaltiesCSV,
+  getSongEarningsBreakdown,
+  getSongCollaboratorRoyalties,
+  updateSongCollaboratorRoyalties,
+  inheritSongCollaboratorRoyalties,
   getAdminEarningsList,
   getAdminRecuperableExpenseSummary,
   getAdminPaymentsRoyaltiesArtists,
@@ -85,6 +89,12 @@ router.get('/payments/:id', getPaymentById);
 router.patch('/payments/:id/status', requireAdmin, updatePaymentStatus);
 router.get('/artists/:artist_id/payments', requireArtistPermission('can_view_payments'), getPaymentsByArtist);
 
+
+// Song-level earnings and collaborator royalties
+router.get('/releases/:release_id/song-earnings', getSongEarningsBreakdown);
+router.get('/releases/:release_id/song-collaborator-royalties', getSongCollaboratorRoyalties);
+router.put('/releases/:release_id/song-collaborator-royalties', requireAdmin, updateSongCollaboratorRoyalties);
+router.post('/releases/:release_id/song-collaborator-royalties/inherit', requireAdmin, inheritSongCollaboratorRoyalties);
 
 // Financial summary
 router.get('/summary', requireQueryArtistAccess('can_view_payments', 'can_view_royalties'), getFinancialSummary);

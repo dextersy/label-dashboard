@@ -10,6 +10,7 @@ import { FinancialService } from '../../../../services/financial.service';
 import { NotificationService } from '../../../../services/notification.service';
 import { ArtistStateService } from '../../../../services/artist-state.service';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
+import { escapeHtml } from '../../../../utils/escape-html';
 
 @Component({
     selector: 'app-financial-royalties-tab',
@@ -136,10 +137,14 @@ export class FinancialRoyaltiesTabComponent {
   ];
 
   formatReleaseCell(item: any) {
-    const title = item.release_title || item.product_name || '(None)';
-    const src = item.cover_art || this.coverArtPlaceholder;
-    const subcaption = item.release_title && item.product_name
-      ? `<span style="display:block;font-size:0.75rem;color:#9ca3af">${item.product_sku ? item.product_sku + ' · ' : ''}${item.product_name}</span>`
+    // Titles are user input and this HTML is trusted below, so escape every value
+    const title = escapeHtml(item.release_title || item.product_name || '(None)');
+    const src = escapeHtml(item.cover_art || this.coverArtPlaceholder);
+    const detail = item.release_title && item.product_name
+      ? `${item.product_sku ? item.product_sku + ' · ' : ''}${item.product_name}`
+      : item.song_title;
+    const subcaption = detail
+      ? `<span style="display:block;font-size:0.75rem;color:#9ca3af">${escapeHtml(detail)}</span>`
       : '';
     const html = `<span style="display:inline-flex;align-items:center;gap:8px"><img src="${src}" alt="" style="width:28px;height:28px;object-fit:cover;border-radius:3px;flex-shrink:0"><span>${title}${subcaption}</span></span>`;
     return this.sanitizer.bypassSecurityTrustHtml(html);

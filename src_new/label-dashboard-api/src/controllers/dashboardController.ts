@@ -90,6 +90,7 @@ export const getTopEarningReleases = async (req: AuthRequest, res: Response) => 
     }
 
     // Get all releases with their earnings (no initial limit to ensure proper sorting)
+    // Non-admins only see releases by artists they manage
     const releases = await Release.findAll({
       where: {
         brand_id: req.user.brand_id,
@@ -1069,6 +1070,7 @@ async function getChecklistData(req: AuthRequest, artistId: number | null = null
     if (access) resolvedId = access.artist_id;
   }
   if (!resolvedId) return empty;
+  if (!req.user.is_admin && !(await getAccessibleArtistIds(req.user)).includes(resolvedId)) return empty;
 
   const artist = await Artist.findOne({
     where: { id: resolvedId, brand_id: req.user.brand_id },

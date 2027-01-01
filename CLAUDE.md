@@ -96,11 +96,12 @@ Every authenticated `/:brandId` route needs a brand check as well as `requireAdm
 ### Artist access
 Admins may only reach artists, releases and songs in their own label or its direct sublabels. Any Your Scene organizer is an admin of their own sub-brand, so `is_admin` alone never proves access.
 
-Non-admins may only reach artists they have accepted access to, releases with at least one of those artists, and songs on those releases. A brand check alone is not enough.
+Non-admins may only reach artists they have accepted access to, releases with at least one of those artists, songs on those releases, and songs their artists collaborate on. A brand check alone is not enough.
 - `artists`, `releases`, `songs` and `financial` routes guard the IDs in their paths with `router.param()` (`middleware/artistAccess.ts`), so new routes there are covered if they use the same param names (`:id`, `:releaseId`, `:artist_id`). In another router, register the guards yourself.
 - Lists, searches, and IDs in the query or body are **not** covered. Use `requireQueryArtistAccess` or `requireBodyAccess`, or filter with `getAccessibleArtistIds` / `getAccessibleReleaseIds` (`utils/artistAccess.ts`).
 - Payments, payout settings and payment methods need `can_view_payments`; earnings, expenses and royalties (merch included) need `can_view_royalties`; balances need both.
-- Only admins set royalty splits. The release form still sends splits for non-admins, but the API ignores them: existing artists keep theirs and new ones start at 0%.
+- Song access only covers viewing. Routes that change a song also need `requireSongEditAccess`: non-admins need access to **every** release the song is on, because edits show on all of them.
+- Only admins set royalty splits. The release form still sends splits for non-admins, but the API ignores them. See *Per-Song Royalties and Splits* for the defaults.
 
 ### Ticketing Organizer Auth
 - `POST /auth/ticketing/signup` — creates sub-brand under `TICKETING_PARENT_BRAND_ID`, copies parent domain, creates admin user
@@ -215,6 +216,18 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Ticketing app event page: up to 5 recommendations in poster-first grid (2→3→5 columns).
 - **Always use `[routerLink]="['/events', rec.id]"`** for recommendation links in ticketing-app. Do NOT mix `[href]` and `[routerLink]` on same element.
 - Timezone: `timeZone: 'Asia/Manila'` for all date formatting (consistent with `ticketEmailService.ts`).
+
+### Per-Song Royalties and Splits
+- Earnings can target a song on a release (`earning.song_id`, also copied to `royalty.song_id`). `NULL` = release or product level. Merch and product earnings never have a song.
+- `resolveArtistSplits()` in `financialController.ts` is the only place that picks splits: product → `ProductArtist` (else release merch splits); song → `SongCollaborator` (else `ReleaseArtist`); otherwise `ReleaseArtist`.
+- Split validation, saving, inheriting and access checks live in `utils/songSplits.ts`. The API uses decimals (0–1); the UI converts to and from percentages. A type may not total more than 100% per song.
+- Splits belong to the song, so a song on several releases shares them. Changing release splits does **not** update songs; use "Re-inherit from release" on `/financial/release/:id` (same idea as merch).
+- **Non-admins can never set splits**, on songs or releases; the API ignores any percentages they send. Their song edits keep existing splits, new release artists take the release's splits (0% if that would pass 100%), and other new collaborators start at 0%. They can't change collaborators once a song is on more than one release.
+- Release splits (`utils/releaseSplits.ts`): when a non-admin changes a draft's artists, default splits (50% divided equally) are divided again. If an admin set the splits, they are kept and new artists start at 0%.
+- Song splits are only returned to admins and to users whose artist collaborates on that song. Pass song JSON through `hideRestrictedSplits()` in any new endpoint that returns collaborators.
+- Recuperable expenses stay at release level, including for song earnings.
+- CSV import: optional song title/ISRC columns. A song that isn't matched is imported as a release-level earning, and the preview shows "—" for its song.
+- Migration `20261226000001` adds the columns, removes duplicate collaborators (now unique per song) and backfills song splits from the first release each song was added to.
 
 ### Dependency Security Patches (PR #109)
 - **Never run `npm audit fix --force`**: it proposes downgrading `sequelize` to 3.30 and `@tensorflow/tfjs-node` to 0.1.11.

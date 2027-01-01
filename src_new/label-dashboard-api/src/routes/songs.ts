@@ -1,4 +1,4 @@
-import { requireBodyAccess, requireReleaseAccess, requireSongAccess } from '../middleware/artistAccess';
+import { requireBodyAccess, requireReleaseAccess, requireSongAccess, requireSongEditAccess } from '../middleware/artistAccess';
 import { Router } from 'express';
 import multer from 'multer';
 import {
@@ -58,7 +58,7 @@ router.get('/search', searchSongsInBrand);
 router.get('/release/:releaseId', getSongsByRelease);
 router.get('/:id', getSong);
 router.post('/', requireBodyAccess('release_id'), createSong);
-router.put('/:id', requireBodyAccess('release_id', true), updateSong);
+router.put('/:id', requireSongEditAccess, requireBodyAccess('release_id', true), updateSong);
 router.delete('/:id', deleteSong);
 
 // Remove song from a specific release (unlink, delete if orphaned)
@@ -71,7 +71,7 @@ router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), ad
 router.put('/release/:releaseId/reorder', reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', rejectWhenMasterUploadsBusy, answerUploadSpaceCheck, requireFreeTempSpace, withMasterUploadSlot(upload.single('audio'), uploadAudio));
+router.post('/:id/audio', requireSongEditAccess, rejectWhenMasterUploadsBusy, answerUploadSpaceCheck, requireFreeTempSpace, withMasterUploadSlot(upload.single('audio'), uploadAudio));
 
 // Stream audio file
 router.get('/:id/audio', streamAudio);

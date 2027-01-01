@@ -231,6 +231,7 @@ export interface ArtistBalance {
 export interface BulkEarning {
   release_id: number;
   product_id?: number | null;
+  song_id?: number | null;
   date_recorded: string;
   type: string;
   description: string;
@@ -244,6 +245,8 @@ export interface ProcessedEarningRow {
   original_data: { [key: string]: string };
   catalog_no: string;
   release_title: string;
+  song_title?: string;
+  isrc?: string;
   earning_amount: number;
   matched_release: {
     id: number;
@@ -259,6 +262,11 @@ export interface ProcessedEarningRow {
   matched_brand?: {
     id: number;
     brand_name: string;
+  } | null;
+  matched_song?: {
+    id: number;
+    title: string;
+    isrc: string;
   } | null;
   fuzzy_match_score?: number;
   // Per-row overrides (set by the user via inline editing)

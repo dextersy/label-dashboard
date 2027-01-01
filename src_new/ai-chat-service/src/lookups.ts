@@ -283,6 +283,33 @@ const CHAT_LOOKUPS: Lookup[] = [
     select: body => ({ title: body.release_title, ...totals(body.earnings || [], { by_type: r => r.type, by_month: month }) }),
   },
   {
+    usage: 'releases/<id>/song-earnings: a release\'s earnings per song. Some earnings are for the whole release and not a song',
+    label: 'song earnings',
+    path: /^releases\/(\d+)\/song-earnings$/,
+    request: (_params, id) => `financial/releases/${id}/song-earnings`,
+    select: ({ release_title, breakdown }) => ({
+      title: release_title, total: sum(breakdown || [], r => r.total_earnings),
+      ...list(breakdown || [], r => ({ song: r.song_title || 'Whole release', total_earnings: money(r.total_earnings) })),
+    }),
+  },
+  {
+    usage: 'releases/<id>/song-splits: each artist\'s royalty percentages per song. They only apply to earnings for that song',
+    label: 'song splits',
+    path: /^releases\/(\d+)\/song-splits$/,
+    request: (_params, id) => `financial/releases/${id}/song-collaborator-royalties`,
+    select: ({ release_title, songs }) => ({
+      title: release_title,
+      ...list(songs || [], s => ({
+        song: s.title,
+        splits: (s.collaborators || []).map((c: Data) => ({
+          artist: c.artist_name,
+          ...Object.fromEntries(['streaming', 'sync', 'download', 'physical'].map(type =>
+            [type, `${Math.round(c[`${type}_royalty_percentage`] * 1000) / 10}% of ${c[`${type}_royalty_type`]}`])),
+        })),
+      })),
+    }),
+  },
+  {
     usage: 'tasks: unfinished release tasks assigned to the user, soonest due first',
     label: 'your tasks',
     path: /^tasks$/,
