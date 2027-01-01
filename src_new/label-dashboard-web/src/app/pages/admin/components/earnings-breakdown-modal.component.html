@@ -11,7 +11,7 @@
             <span *ngIf="breakdownType === 'total_event'">{{ getTotalEventBreakdownTitle() }}</span>
             <span *ngIf="breakdownType === 'total_platform_fees'">{{ getTotalPlatformFeesBreakdownTitle() }}</span>
           </div>
-          <div class="bd-header-brand">{{ getModalSubtitle() }}</div>
+          <div class="bd-header-brand dialog-title">{{ getModalSubtitle() }}</div>
         </div>
         <button type="button" class="btn-close" (click)="onClose()"></button>
       </div>
@@ -234,7 +234,7 @@
 
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary btn-sm" (click)="onClose()">Close</button>
+        <button type="button" class="btn-secondary" (click)="onClose()">Close</button>
       </div>
     </div>
   </div>

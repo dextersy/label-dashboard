@@ -1,7 +1,7 @@
 <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-12 tw-gap-6">
   <div class="md:tw-col-span-12">
-    <div class="tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-5">
-      <div class="tw-pt-3 tw-pb-3 tw-px-card-pad">
+    <div class="table-panel sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-5">
+      <div class="table-panel__header tw-pb-3 sm:tw-pt-3 sm:tw-px-card-pad">
         <div class="tw-flex tw-flex-wrap tw-justify-between tw-items-center tw-gap-3">
           <div>
             <h3 class="tw-text-sm tw-font-semibold tw-uppercase tw-tracking-wider tw-text-gray-500 tw-mb-0">{{ title }}</h3>
@@ -124,7 +124,7 @@
         <ng-container *ngTemplateOutlet="toolbarContent"></ng-container>
       </ng-container>
 
-      <div class="sm:tw-px-card-pad sm:tw-pb-card-pad">
+      <div class="table-panel__body sm:tw-px-card-pad sm:tw-pb-card-pad">
         <div *ngIf="loading" class="vinyl-loading-center">
           <app-vinyl-spinner class="vinyl-spinner--md"></app-vinyl-spinner>
         </div>

@@ -3,7 +3,7 @@
   <!-- Page Header -->
   <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6">
     <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
-      <h3 class="tw-mb-2">
+      <h3 class="page-title tw-mb-2">
         <app-icon name="link" class="tw-mr-2" />
         Manage EPK
       </h3>
@@ -29,22 +29,22 @@
             readonly
             placeholder="Generating EPK URL...">
           <button
-            class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+            class="btn-secondary btn-sm tw-shrink-0"
             type="button"
             (click)="copyToClipboard()"
             [disabled]="!epkUrl"
             title="Copy link">
             <app-icon name="copy" class="tw-text-sm" iconOnly />
-            <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">Copy</span>
+            <span class="tw-hidden sm:tw-inline sm:tw-ml-1">Copy</span>
           </button>
           <button
-            class="tw-w-9 sm:tw-w-auto sm:tw-px-3 tw-h-9 tw-flex tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-gray-300 tw-bg-white hover:tw-bg-gray-50 tw-text-gray-500 tw-transition-colors tw-shrink-0"
+            class="btn-secondary btn-sm tw-shrink-0"
             type="button"
             (click)="downloadEPKQRCode()"
             [disabled]="!epkUrl"
             title="Download QR Code">
             <app-icon name="qr-code" class="tw-text-sm" iconOnly />
-            <span class="tw-hidden sm:tw-inline sm:tw-ml-1 tw-text-xs">QR Code</span>
+            <span class="tw-hidden sm:tw-inline sm:tw-ml-1">QR Code</span>
           </button>
         </div>
         <div class="form-text">

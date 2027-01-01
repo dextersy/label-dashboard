@@ -39,7 +39,7 @@
       margin-top: 8px;
       font-size: 11px;
       font-weight: 600;
-      color: var(--brand-color, #1595e7);
+      color: var(--brand-color-adjusted, #1595e7);
       background: none;
       border: none;
       padding: 0;
@@ -59,14 +59,14 @@
   font-size: 11px;
   border: 1px dashed var(--border-color, #dee2e6);
   border-radius: 20px;
-  background: transparent;
+  background: #ffffff;
   color: var(--text-muted);
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 
   &:hover:not(:disabled) {
-    border-color: var(--brand-color, #1595e7);
-    color: var(--brand-color, #1595e7);
+    border-color: var(--brand-color-adjusted, #1595e7);
+    color: var(--brand-color-adjusted, #1595e7);
     background: rgba(21, 149, 231, 0.05);
   }
 
@@ -114,8 +114,8 @@
   }
 
   &--active {
-    background: var(--brand-color, #1595e7);
-    color: #fff;
+    background: var(--brand-color-adjusted, #1595e7);
+    color: var(--brand-color-text, #ffffff);
   }
 }
 
@@ -593,8 +593,8 @@
   align-self: stretch; // match height of the select beside it
 
   &--active {
-    border-color: var(--brand-color, #1595e7) !important;
-    color: var(--brand-color, #1595e7) !important;
+    border-color: var(--brand-color-adjusted, #1595e7) !important;
+    color: var(--brand-color-adjusted, #1595e7) !important;
   }
 }
 
@@ -799,7 +799,6 @@
 
     h4 {
       font-size: 16px;
-      font-weight: 600;
     }
   }
 

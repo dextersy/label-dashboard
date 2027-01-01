@@ -7,7 +7,7 @@
   // Negate .content's 15px padding so the background covers edge-to-edge
   margin: 0 -15px;
   padding: 4px 15px 8px;
-  background: #fff;
+  background: var(--page-bg);
 }
 
 // ─── Trigger card — extend Tailwind base with pointer + open state ─────────────

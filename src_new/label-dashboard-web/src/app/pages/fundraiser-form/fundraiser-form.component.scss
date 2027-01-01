@@ -74,6 +74,7 @@ quill-editor {
 
   .poster-upload-zone {
     border: 2px dashed #dee2e6;
+    background: #ffffff;
     border-radius: 8px;
     padding: 48px 24px;
     text-align: center;
@@ -81,7 +82,7 @@ quill-editor {
     transition: all 0.2s;
 
     &:hover {
-      border-color: var(--brand-color, #3b82f6);
+      border-color: var(--brand-color-adjusted, #3b82f6);
       background: #f8f9fa;
     }
   }
@@ -142,7 +143,7 @@ quill-editor {
     div {
       width: 12px;
       height: 12px;
-      background: var(--brand-color, #3b82f6);
+      background: var(--brand-color-adjusted, #3b82f6);
       border-radius: 50%;
       animation: bounce 1.4s infinite ease-in-out both;
 

@@ -27,11 +27,11 @@ router.post('/webhook', webhookRateLimit, handleSubscriptionWebhook);
 router.get('/plans/public', getPublicPlans);
 
 // Protected
-router.get('/plans', authenticateToken, getPlans);
-router.get('/usage', authenticateToken, getUsage);
-router.get('/invoices', authenticateToken, getInvoices);
-router.get('/invoices/:id/pdf', authenticateToken, downloadInvoicePdf);
-router.get('/payments', authenticateToken, getPayments);
+router.get('/plans', authenticateToken, requireAdmin, getPlans);
+router.get('/usage', authenticateToken, requireAdmin, getUsage);
+router.get('/invoices', authenticateToken, requireAdmin, getInvoices);
+router.get('/invoices/:id/pdf', authenticateToken, requireAdmin, downloadInvoicePdf);
+router.get('/payments', authenticateToken, requireAdmin, getPayments);
 router.post('/dev-override', authenticateToken, requireAdmin, devOverridePlan);
 router.post('/checkout', authenticateToken, requireAdmin, initiateCheckout);
 router.post('/cancel', authenticateToken, requireAdmin, cancelSubscription);

@@ -1,51 +1,46 @@
-<div class="domain-not-found-container">
-  <div class="container">
-    <div *ngIf="isChecking" class="checking-state">
-      <div class="icon">🔄</div>
-      <h1>Checking domain...</h1>
+<div class="standalone-page">
+  <main class="standalone-page__content">
+    <ng-container *ngIf="isChecking">
+      <app-vinyl-spinner class="vinyl-spinner--lg tw-mx-auto tw-mb-6"></app-vinyl-spinner>
+      <h1 class="page-title">Checking domain...</h1>
       <p>Verifying if <strong>{{ currentDomain }}</strong> is now configured.</p>
-      <div class="spinner"></div>
-    </div>
-    
-    <div *ngIf="!isChecking && reason !== 'no-workspace'" class="error-state">
-      <div class="icon">🌐</div>
-      <h1>Oops! We can't find this domain</h1>
+    </ng-container>
+
+    <ng-container *ngIf="!isChecking && reason !== 'no-workspace'">
+      <app-sketch name="globe" class="standalone-page__sketch"></app-sketch>
+      <h1 class="page-title">Oops! We can't find this domain</h1>
       <p>The domain <strong>{{ currentDomain }}</strong> isn't configured in our system yet.</p>
 
       <div class="suggestions">
-        <h3>What you can do:</h3>
+        <h2>What you can do:</h2>
         <ul>
           <li>Double-check the URL you entered</li>
           <li>Contact your administrator to set up this domain</li>
         </ul>
       </div>
+    </ng-container>
 
-      <div class="help-text">
-        <p>Need help? <a href="mailto:support@melt-records.com">Contact your system administrator or support team.</a></p>
-      </div>
-    </div>
-
-    <div *ngIf="!isChecking && reason === 'no-workspace'" class="error-state">
-      <div class="icon">🔒</div>
-      <h1>No workspace available</h1>
+    <ng-container *ngIf="!isChecking && reason === 'no-workspace'">
+      <app-sketch name="lock" class="standalone-page__sketch"></app-sketch>
+      <h1 class="page-title">No workspace available</h1>
       <p>Your account doesn't have access to any workspace on this label.</p>
 
       <div class="suggestions">
-        <h3>What you can do:</h3>
+        <h2>What you can do:</h2>
         <ul>
           <li>Contact your label administrator to enable workspace access</li>
         </ul>
       </div>
 
-      <div class="help-text">
-        <p>Need help? <a href="mailto:support@melt-records.com">Contact your system administrator or support team.</a></p>
-      </div>
+      <button class="btn-secondary" (click)="logout()"><app-icon name="logout" class="tw-mr-2" />Log in to another account</button>
+    </ng-container>
 
-      <button class="btn-outline-secondary tw-mt-3" (click)="logout()"><app-icon name="logout" class="tw-mr-2" />Log in to another account</button>
-    </div>
-  </div>
-  
-  <div class="footer">
-    Powered by Spindly
-  </div>
+    <p *ngIf="!isChecking" class="help-text">
+      Need help? <a href="mailto:support@melt-records.com">Contact your system administrator or support team.</a>
+    </p>
+  </main>
+
+  <footer class="standalone-page__footer">
+    Powered by <a href="https://spindly.app" target="_blank" rel="noopener">Spindly</a>
+  </footer>
 </div>

@@ -2,8 +2,9 @@ import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import axios from 'axios';
-import { User, Brand, Domain, LoginAttempt, Plan, BrandPlan, EventAccess } from '../models';
-import { sendEmail, sendLoginNotification, sendAdminFailedLoginAlert } from '../utils/emailService';
+import { User, Brand, Domain, LoginAttempt, Plan, BrandPlan, EventAccess, PressCampaignAccess, FundraiserAccess } from '../models';
+import { logSecurityEvent } from '../utils/securityLog';
+import { sendEmail, sendAdminFailedLoginAlert } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getBrandAdminUserIds } from '../utils/notificationService';
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
 import { verifyPassword, migrateUserPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
@@ -15,6 +16,7 @@ import { Op } from 'sequelize';
 import { consumeExchangeCode, createExchangeCode } from '../utils/oauthExchangeCodes';
 import { buildDashboardGoogleUrl, fetchDashboardGoogleProfile, getDashboardGoogleConfig } from '../utils/dashboardGoogleOAuth';
 import { completeSpindlyGoogleCallback } from './spindlyAuthController';
+import { hasProductAccess } from './productController';
 
 async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: number; role: 'viewer' | 'manager' }>> {
   const rows = await EventAccess.findAll({
@@ -22,6 +24,22 @@ async function getEventAccessForUser(userId: number): Promise<Array<{ event_id: 
     attributes: ['event_id', 'role'],
   });
   return rows.map(row => ({ event_id: row.event_id, role: row.role }));
+}
+
+async function getPressCampaignAccessForUser(userId: number): Promise<Array<{ campaign_id: number; role: 'viewer' | 'manager' }>> {
+  const rows = await PressCampaignAccess.findAll({
+    where: { user_id: userId, status: 'Accepted' },
+    attributes: ['campaign_id', 'role'],
+  });
+  return rows.map(row => ({ campaign_id: row.campaign_id, role: row.role }));
+}
+
+async function getFundraiserAccessForUser(userId: number): Promise<Array<{ fundraiser_id: number; role: 'viewer' | 'manager' }>> {
+  const rows = await FundraiserAccess.findAll({
+    where: { user_id: userId, status: 'Accepted' },
+    attributes: ['fundraiser_id', 'role'],
+  });
+  return rows.map(row => ({ fundraiser_id: row.fundraiser_id, role: row.role }));
 }
 
 
@@ -181,22 +199,13 @@ export const login = async (req: Request, res: Response) => {
       { expiresIn: '24h' }
     );
 
-    // Send login success notification (matching PHP logic)
-    sendLoginNotification(
-      user.email_address,
-      user.first_name || '',
-      remoteIp,
-      proxyIp,
-      user.brand_id
-    ).catch(error => {
-      console.error('Failed to send login notification:', error);
-      // Don't fail login if email fails
-    });
-
 
     const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
+    const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
+    const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, user.brand_id);
 
     // Set httpOnly cookie as a more secure alternative to localStorage
     const isProduction = process.env.NODE_ENV === 'production';
@@ -222,6 +231,9 @@ export const login = async (req: Request, res: Response) => {
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
+        press_campaign_access: pressCampaignAccess,
+        fundraiser_access: fundraiserAccess,
+        has_product_access: productAccess,
       }
     });
 
@@ -245,6 +257,9 @@ export const checkAuth = async (req: any, res: Response) => {
     const isSuperadmin = isSuperAdmin(user);
 
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
+    const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
+    const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, user.brand_id);
 
     res.json({
       user: {
@@ -258,6 +273,9 @@ export const checkAuth = async (req: any, res: Response) => {
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
+        press_campaign_access: pressCampaignAccess,
+        fundraiser_access: fundraiserAccess,
+        has_product_access: productAccess,
       }
     });
   } catch (error) {
@@ -492,7 +510,8 @@ export const completeProfile = async (req: Request, res: Response) => {
         is_admin: user.is_admin,
         is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
-        onboarding_completed: user.onboarding_completed || false
+        onboarding_completed: user.onboarding_completed || false,
+        has_product_access: await hasProductAccess(user, user.brand_id),
       }
     });
   } catch (error) {
@@ -549,6 +568,8 @@ export const resetPassword = async (req: Request, res: Response) => {
       reset_hash: null,
       reset_hash_expires_at: null
     });
+
+    await logSecurityEvent(req, user, 'change', 'password_reset');
 
     res.json({ message: 'Password reset successfully' });
   } catch (error) {
@@ -617,16 +638,6 @@ async function completeLoginForUser(
     process.env.JWT_SECRET,
     { expiresIn: '24h' }
   );
-
-  sendLoginNotification(
-    user.email_address,
-    user.first_name || '',
-    remoteIp,
-    proxyIp,
-    user.brand_id
-  ).catch(error => {
-    console.error('Failed to send login notification:', error);
-  });
 
 
   const isSuperadmin = isSuperAdmin(user);
@@ -1610,6 +1621,10 @@ export const dashboardGoogleExchange = async (req: Request, res: Response) => {
         is_superadmin: isSuperadmin,
         brand_id: user.brand_id,
         onboarding_completed: user.onboarding_completed,
+        event_access: user.is_admin ? [] : await getEventAccessForUser(user.id),
+        press_campaign_access: user.is_admin ? [] : await getPressCampaignAccessForUser(user.id),
+        fundraiser_access: user.is_admin ? [] : await getFundraiserAccessForUser(user.id),
+        has_product_access: await hasProductAccess(user, user.brand_id),
       }
     });
   } catch (error) {
@@ -1773,6 +1788,9 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
 
     const isSuperadmin = isSuperAdmin(user);
     const eventAccess = user.is_admin ? [] : await getEventAccessForUser(user.id);
+    const pressCampaignAccess = user.is_admin ? [] : await getPressCampaignAccessForUser(user.id);
+    const fundraiserAccess = user.is_admin ? [] : await getFundraiserAccessForUser(user.id);
+    const productAccess = await hasProductAccess(user, entry.brandId);
 
     return res.json({
       message: 'Login successful',
@@ -1788,6 +1806,9 @@ export const exchangeAdminAccessCode = async (req: Request, res: Response) => {
         brand_id: entry.brandId,  // scoped to the target sublabel brand
         onboarding_completed: user.onboarding_completed || false,
         event_access: eventAccess,
+        press_campaign_access: pressCampaignAccess,
+        fundraiser_access: fundraiserAccess,
+        has_product_access: productAccess,
       }
     });
   } catch (error) {

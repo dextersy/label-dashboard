@@ -13,6 +13,8 @@ import * as fuzz from 'fuzzball';
 import { Readable } from 'stream';
 // @ts-ignore — no type declarations for wink-bm25-text-search
 import winkBM25 from 'wink-bm25-text-search';
+import { canAccessArtist, canAccessRelease } from '../utils/artistAccess';
+import { getAccessibleProductIds } from './productController';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -1583,6 +1585,13 @@ export const getEarningById = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    if (!req.user.is_admin) {
+      const allowed = earning.release_id
+        ? await canAccessRelease(req.user, earning.release_id, 'can_view_royalties')
+        : (await getAccessibleProductIds(req.user, brandId, 'can_view_royalties')).includes(earning.product_id!);
+      if (!allowed) return res.status(404).json({ error: 'Earning not found' });
+    }
+
     res.json({ earning });
   } catch (error) {
     console.error('Get earning by ID error:', error);
@@ -2058,7 +2067,7 @@ export const getPaymentById = async (req: AuthRequest, res: Response) => {
       ]
     });
 
-    if (!payment) {
+    if (!payment || !(await canAccessArtist(req.user, payment.artist_id, 'can_view_payments'))) {
       return res.status(404).json({ error: 'Payment not found' });
     }
 

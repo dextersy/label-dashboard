@@ -4,11 +4,11 @@
     <!-- Brand header -->
     <div class="tw-flex tw-flex-col tw-items-center tw-mb-8">
       <div
-        class="tw-w-20 tw-h-20 tw-rounded-2xl tw-flex tw-items-center tw-justify-center tw-mb-4 tw-overflow-hidden tw-shadow-md"
+        class="icon-tile tw-w-20 tw-h-20 tw-mb-4 tw-overflow-hidden tw-shadow-md"
         style="background-color: var(--brand-color)">
         <img [src]="brandLogo" [alt]="brandName" class="tw-max-w-full tw-max-h-full tw-object-contain tw-p-2">
       </div>
-      <h1 class="tw-text-xl tw-font-bold tw-text-gray-900">{{ brandName }}</h1>
+      <h1 class="page-title tw-text-2xl tw-text-gray-900 tw-text-center">{{ brandName }}</h1>
     </div>
 
     <div class="tw-bg-white tw-rounded-2xl tw-shadow-lg tw-p-8 tw-text-center">
@@ -24,11 +24,9 @@
 
       <!-- Error -->
       <div *ngIf="state === 'error'" class="tw-flex tw-flex-col tw-items-center tw-gap-4">
-        <div class="tw-w-14 tw-h-14 tw-rounded-full tw-bg-red-100 tw-flex tw-items-center tw-justify-center">
-          <app-icon name="warning" class="tw-text-xl tw-text-red-600" />
-        </div>
+        <app-sketch name="envelope" class="tw-w-40"></app-sketch>
         <div>
-          <h2 class="tw-text-base tw-font-semibold tw-text-gray-900 tw-mb-1">Invitation Error</h2>
+          <h2 class="page-title tw-text-xl tw-text-gray-900 tw-mb-1">Invitation Error</h2>
           <p class="tw-text-sm tw-text-gray-600">{{ errorMessage }}</p>
         </div>
         <a routerLink="/login"
