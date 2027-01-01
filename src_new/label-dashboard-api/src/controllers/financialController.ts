@@ -1084,8 +1084,9 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
     const wcUrl = ((brand as any).woocommerce_url as string).replace(/\/$/, '');
     const consumerKey = (brand as any).woocommerce_consumer_key as string;
     const consumerSecret = (brand as any).woocommerce_consumer_secret as string;
-    const startIso = new Date(start_date).toISOString();
-    const endIso = new Date(end_date).toISOString();
+    // No UTC offset, so WooCommerce reads these in the store's own time zone. Covers the whole end date.
+    const startIso = `${String(start_date).split('T')[0]}T00:00:00`;
+    const endIso = `${String(end_date).split('T')[0]}T23:59:59`;
     const authHeader = 'Basic ' + Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
 
     // Fetch paid orders from WooCommerce (paginated). Processing orders are paid but not yet fulfilled.
