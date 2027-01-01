@@ -15,7 +15,7 @@ import { createNotificationsForUsers, getBrandAdminUserIds, getBrandAndParentAdm
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import { getLockedArtistIds } from '../utils/artistUtils';
-import { countReleasesForBrand, isCountedReleaseStatus } from '../utils/releaseUtils';
+import { countReleasesForBrand, getLockedReleaseIds, isCountedReleaseStatus } from '../utils/releaseUtils';
 import { canAccessRelease, getAccessibleArtistIds, getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
@@ -49,7 +49,7 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
       brandId = (childBrand as any).id;
     }
 
-    const [rawReleases, lockedIds] = await Promise.all([
+    const [rawReleases, lockedIds, lockedReleaseIds] = await Promise.all([
       Release.findAll({
         where: { brand_id: brandId, ...(isAdmin ? {} : { id: { [Op.in]: accessibleIds } }) },
         include: [
@@ -65,6 +65,7 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
         order: [['release_date', 'DESC']]
       }),
       getLockedArtistIds(brandId),
+      getLockedReleaseIds([brandId]),
     ]);
 
     // Exclude releases where every associated artist is locked.
@@ -77,8 +78,11 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
         });
 
     res.json({
-      releases: isAdmin ? releases : releases.map((release: any) =>
-        financeIds.has(release.id) ? release : { ...release.toJSON(), earnings: [], expenses: [] }),
+      releases: releases.map((release: any) => ({
+        ...release.toJSON(),
+        locked: lockedReleaseIds.has(release.id),
+        ...(isAdmin || financeIds.has(release.id) ? {} : { earnings: [], expenses: [] }),
+      })),
     });
   } catch (error) {
     console.error('Get releases error:', error);
@@ -162,6 +166,7 @@ export const getRelease = async (req: AuthRequest, res: Response) => {
 
     // Flatten track_number from join table and sort songs
     const releaseJson = release.toJSON() as any;
+    releaseJson.locked = (await getLockedReleaseIds([release.brand_id])).has(release.id);
 
     if (releaseJson.songs) {
       releaseJson.songs = releaseJson.songs
@@ -760,7 +765,10 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
 
     res.json({
       message: 'Release updated successfully',
-      release: updatedRelease
+      release: updatedRelease && {
+        ...updatedRelease.toJSON(),
+        locked: (await getLockedReleaseIds([updatedRelease.brand_id])).has(updatedRelease.id)
+      }
     });
   } catch (error) {
     console.error('Update release error:', error);
@@ -1908,8 +1916,10 @@ export const getDiscography = async (req: AuthRequest, res: Response) => {
 
     const totalPages = Math.ceil(count / pageSize);
 
+    const lockedReleaseIds = await getLockedReleaseIds(releases.map(r => r.brand_id));
+
     res.json({
-      releases,
+      releases: releases.map(r => ({ ...r.toJSON(), locked: lockedReleaseIds.has(r.id) })),
       statusCounts,
       pagination: {
         current_page: pageNum,

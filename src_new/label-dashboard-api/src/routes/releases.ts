@@ -29,6 +29,7 @@ import {
 import { applyTemplate } from '../controllers/releaseTaskTemplateController';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
 import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
+import { requireUnlockedRelease, requireUnlockedReleaseOrTakeDown } from '../middleware/releaseLock';
 
 // Configure multer for file uploads
 const storage = multer.memoryStorage();
@@ -62,12 +63,12 @@ router.get('/discography', requireAdmin, getDiscography);
 // Tasks assigned to the user, across releases (must be before /:id routes)
 router.get('/my-tasks', getMyTasks);
 
-// Release CRUD operations
+// Release CRUD operations. Releases over the plan limit are locked: add a releaseLock guard to any new route that changes one.
 router.get('/', getReleases);
 router.get('/:id', getRelease);
 router.post('/', answerUploadSpaceCheck, upload.single('cover_art'), createRelease);
-router.put('/:id', answerUploadSpaceCheck, upload.single('cover_art'), updateRelease);
-router.patch('/:id/exclude-from-epk', toggleReleaseExcludeFromEPK);
+router.put('/:id', answerUploadSpaceCheck, upload.single('cover_art'), requireUnlockedReleaseOrTakeDown, updateRelease);
+router.patch('/:id/exclude-from-epk', requireUnlockedRelease, toggleReleaseExcludeFromEPK);
 router.delete('/:id', requireAdmin, deleteRelease);
 
 // Release-specific data

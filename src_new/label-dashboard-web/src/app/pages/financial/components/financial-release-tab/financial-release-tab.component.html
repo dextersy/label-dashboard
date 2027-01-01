@@ -77,6 +77,7 @@
               </div>
               <div>
                 <span class="rf-release-title">{{ release.title }}</span>
+                <span *ngIf="release.locked" class="status-badge status-warning tw-ml-2" title="Locked — the plan's release limit has been reached">Locked</span>
                 <span *ngIf="release.catalog_no" class="rf-catalog-badge tw-block tw-mt-1">{{ release.catalog_no }}</span>
               </div>
             </td>
@@ -140,7 +141,7 @@
                 </button>
               </ng-container>
               <ng-template #viewActions>
-                <button *ngIf="isAdmin" type="button" class="btn-ghost btn-sm btn-icon rf-action-edit"
+                <button *ngIf="isAdmin && !release.locked" type="button" class="btn-ghost btn-sm btn-icon rf-action-edit"
                         (click)="startEditRow(i, $event)"
                         title="Edit splits">
                   <app-icon name="edit" />
@@ -248,6 +249,7 @@
         </div>
         <div class="tw-min-w-0">
           <span class="rf-release-title tw-block tw-truncate">{{ release.title }}</span>
+          <span *ngIf="release.locked" class="status-badge status-warning" title="Locked — the plan's release limit has been reached">Locked</span>
           <span *ngIf="release.catalog_no" class="rf-catalog-badge tw-mt-1">{{ release.catalog_no }}</span>
         </div>
       </div>
@@ -358,7 +360,7 @@
           </div>
         </ng-container>
         <ng-template #mobileEditBtn>
-          <button type="button" class="btn-ghost tw-w-full"
+          <button *ngIf="!release.locked" type="button" class="btn-ghost tw-w-full"
                   (click)="startMobileEdit(i, $event)">
             <app-icon name="edit" class="tw-mr-1" /> Edit splits
           </button>

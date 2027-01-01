@@ -22,7 +22,7 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 | Column | Type | Purpose |
 |---|---|---|
 | `limit_artists` | INT nullable | Max artists per brand |
-| `limit_releases` | INT nullable | Max releases per brand, across all artists (see "Releases are not locked"). Replaces `limit_releases_per_artist`, whose column still exists but is unused |
+| `limit_releases` | INT nullable | Max releases per brand, across all artists (see "Ordering for lock selection"). Replaces `limit_releases_per_artist`, whose column still exists but is unused |
 | `limit_press_campaigns_per_month` | INT nullable | Monthly press campaign cap |
 | `limit_sync_pitches_per_month` | INT nullable | Monthly sync pitch cap |
 | `limit_storage_gb` | DECIMAL(10,2) nullable | Storage quota in GB |
@@ -102,7 +102,7 @@ When existing data exceeds a plan limit (e.g. after a plan downgrade), the syste
 ### How it works
 - A utility function `getLockedXIds(brandId)` computes which records are over-limit (see `artistUtils.ts`, `productUtils.ts`).
 - The API attaches a `locked: boolean` flag to list and detail responses (admin only).
-- **API enforcement**: every write to a locked record returns HTTP 403, including sub-resources (images, variants, stock, categories, splits). For products this is route middleware (`middleware/productLock.ts`) — add it to any new product write route. One action stays open as the escape hatch to free a slot: "deactivate" for artists, `DELETE` for products (which archives a locked product).
+- **API enforcement**: every write to a locked record returns HTTP 403, including sub-resources (images, variants, stock, categories, splits). For products this is route middleware (`middleware/productLock.ts`) — add it to any new product write route. One action stays open as the escape hatch to free a slot: "deactivate" for artists, "take down" for releases, `DELETE` for products (which archives a locked product).
 - **Every creation path** must check the limit, not just the form's endpoint. For products that includes the WooCommerce/Loyverse imports. Call `claimProductSlot(brandId, transaction)` right before `Product.create`, in the same transaction: it locks per brand, so parallel creations cannot exceed the limit. `getRemainingProductSlots` is only an early check.
 - **Channel sync**: locked products are left out of sync previews, "Sync Now" and all automatic pushes (`getUnsyncableProductIds`, `isProductLocked`). Incoming order webhooks still adjust stock; the skipped push to the other channel sets `product.stock_push_pending`, and `pushMissedStock` (`missedStock.ts`) sends it once the product unlocks. A failed push keeps the flag and is retried hourly.
 - **Frontend list**: Locked rows show a `Locked` status badge; the Edit action is hidden; Delete (or Deactivate for artists) remains visible.
@@ -112,9 +112,13 @@ When existing data exceeds a plan limit (e.g. after a plan downgrade), the syste
 ### Ordering for lock selection
 - **Artists**: alphabetical by name (first N within limit, rest locked).
 - **Products**: newest-first by id DESC (newest N within limit, oldest beyond locked).
+- **Releases**: oldest Live releases first, as many as the label is over by (`getLockedReleaseIds` in `releaseUtils.ts`). Pending releases use a slot but are never locked.
 
-### Releases are not locked
-Releases over the limit stay editable; only creating or publishing more is blocked. A release counts towards the label that owns it (`release.brand_id`), even when a parent label publishes it. Only `Live` and `Pending` releases count, and not those whose artists are all deactivated. Always count with `countReleasesForBrand()` (`releaseUtils.ts`).
+### Releases
+- Add a guard from `middleware/releaseLock.ts` to any new route that changes a release or its songs. The escape hatch is setting the status to `Taken Down`, with nothing else in the request.
+- Expenses, earnings and planning tasks stay open on locked releases, because they don't change the release itself. Royalty splits are locked.
+- The `locked` flag is sent to everyone, not just admins, because artists' teams can see and change releases too.
+- A release counts towards the label that owns it (`release.brand_id`), even when a parent label publishes it. Only `Live` and `Pending` releases count, and not those whose artists are all deactivated. Always count with `countReleasesForBrand()` (`releaseUtils.ts`).
 
 ### When to implement this for a new limit
 Any limit on a *countable entity* (not a monthly quota like press campaigns) needs the locked pattern so existing data isn't silently broken after a plan change.

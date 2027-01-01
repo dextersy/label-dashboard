@@ -109,6 +109,7 @@
               <div class="release-card__chips">
                 <span class="release-chip release-chip--catalog">{{ release.catalog_no || '—' }}</span>
                 <span [class]="getStatusChipClass(release.status)">{{ release.status }}</span>
+                <span *ngIf="release.locked" class="status-badge status-warning" title="Locked — the plan's release limit has been reached">Locked</span>
                 <span *ngIf="release.exclude_from_epk" class="release-chip release-chip--epk" title="Hidden from EPK">
                   <app-icon name="eye-off" iconOnly />
                 </span>
@@ -204,6 +205,7 @@
                     <div class="release-list-mobile__chips">
                       <span class="release-chip release-chip--catalog">{{ release.catalog_no || '—' }}</span>
                       <span [class]="getStatusChipClass(release.status)">{{ release.status }}</span>
+                      <span *ngIf="release.locked" class="status-badge status-warning" title="Locked — the plan's release limit has been reached">Locked</span>
                       <span class="release-list-mobile__date">{{ formatDate(release.release_date) }}</span>
                       <span *ngIf="release.exclude_from_epk" class="release-chip release-chip--epk" title="Hidden from EPK">
                         <app-icon name="eye-off" iconOnly />
@@ -238,6 +240,7 @@
               <td class="release-list-table__td tw-hidden sm:tw-table-cell">
                 <div class="tw-flex tw-items-center tw-gap-2 tw-min-w-0">
                   <span class="release-list-table__title">{{ release.title }}</span>
+                  <span *ngIf="release.locked" class="status-badge status-warning" title="Locked — the plan's release limit has been reached">Locked</span>
                   <span class="release-chip release-chip--alert release-chip--alert-error tw-shrink-0"
                         *ngIf="hasValidationErrors(release)"
                         [title]="getValidationTooltip(release)">!</span>

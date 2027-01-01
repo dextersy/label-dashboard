@@ -14,6 +14,8 @@ import crypto from 'crypto';
 import { sequelize } from '../config/database';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import { isArtistLocked, getLockedArtistIds, getLockedArtistIdsForBrands } from '../utils/artistUtils';
+import { getLockedReleaseIds } from '../utils/releaseUtils';
+import { RELEASE_LOCKED_ERROR } from '../middleware/releaseLock';
 
 const unlinkAsync = promisify(fs.unlink);
 import { canAccessArtist } from '../utils/artistAccess';
@@ -1550,6 +1552,8 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
       order: [['release_date', 'DESC']]
     });
 
+    const lockedReleaseIds = await getLockedReleaseIds(releases.map(r => r.brand_id));
+
     // Build response with all needed financial data
     const releaseInfo = await Promise.all(releases.map(async (release: any) => {
       const releaseArtist = release.releaseArtists[0];
@@ -1583,6 +1587,7 @@ export const getArtistReleases = async (req: AuthRequest, res: Response) => {
         cover_art: release.cover_art || '',
         release_date: release.release_date,
         status: release.status,
+        locked: lockedReleaseIds.has(release.id),
         description: release.description || '',
         liner_notes: release.liner_notes || '',
         catalog_no: release.catalog_no,
@@ -1663,6 +1668,15 @@ export const updateRoyalties = async (req: AuthRequest, res: Response) => {
 
     if (await isArtistLocked(artist, artist.brand_id)) {
       return res.status(403).json({ error: 'This artist is locked due to plan limits and cannot be modified' });
+    }
+
+    const royaltyReleases = await Release.findAll({
+      where: { id: { [Op.in]: releases.map((r: any) => r.release_id) } },
+      attributes: ['id', 'brand_id']
+    });
+    const lockedReleaseIds = await getLockedReleaseIds(royaltyReleases.map(r => r.brand_id));
+    if (royaltyReleases.some(r => lockedReleaseIds.has(r.id))) {
+      return res.status(403).json({ error: RELEASE_LOCKED_ERROR });
     }
 
     // Update each release's royalty percentages

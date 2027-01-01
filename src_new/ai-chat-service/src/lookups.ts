@@ -193,7 +193,7 @@ const CHAT_LOOKUPS: Lookup[] = [
     usage: 'artists/<id>/releases: an artist\'s releases with total earnings and royalties each',
     label: 'the artist\'s releases',
     path: /^artists\/(\d+)\/releases$/,
-    select: ({ releases }) => list(releases || [], r => pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status', 'total_earnings', 'total_royalties', 'recuperable_expense_balance'])),
+    select: ({ releases }) => list(releases || [], r => pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status', 'locked', 'total_earnings', 'total_royalties', 'recuperable_expense_balance'])),
   },
   {
     usage: 'artists/<id>/balance: total royalties, total paid out, current balance and payout threshold',
@@ -260,7 +260,7 @@ const CHAT_LOOKUPS: Lookup[] = [
       (releases || [])
         .filter((r: Data) => matches(search, r.title, r.catalog_no, ...names(r.artists)) && (!status || String(r.status).toLowerCase() === status.toLowerCase()))
         .sort(newestFirst('release_date')),
-      r => ({ ...pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status']), artists: names(r.artists) }),
+      r => ({ ...pick(r, ['id', 'title', 'catalog_no', 'release_date', 'status', 'locked']), artists: names(r.artists) }),
     ),
   },
   {
@@ -268,7 +268,7 @@ const CHAT_LOOKUPS: Lookup[] = [
     label: 'release details',
     path: /^releases\/(\d+)$/,
     select: ({ release }) => ({
-      ...pick(release, ['id', 'title', 'catalog_no', 'UPC', 'release_date', 'status', 'description', 'spotify_link', 'apple_music_link', 'youtube_link']),
+      ...pick(release, ['id', 'title', 'catalog_no', 'UPC', 'release_date', 'status', 'locked', 'description', 'spotify_link', 'apple_music_link', 'youtube_link']),
       has_cover_art: !!release?.cover_art,
       artists: names(release?.artists),
       tracks: (release?.songs || []).map((s: Data) => ({

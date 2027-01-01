@@ -14,6 +14,7 @@ import {
 import { ArtistStateService } from '../../../services/artist-state.service';
 import { WorkspaceService } from '../../../services/workspace.service';
 import { AuthService } from '../../../services/auth.service';
+import { NotificationService } from '../../../services/notification.service';
 import { environment } from 'environments/environment';
 
 export interface DiscographyRelease {
@@ -24,6 +25,7 @@ export interface DiscographyRelease {
   cover_art?: string;
   release_date: string;
   status: 'Draft' | 'For Submission' | 'Pending' | 'Live' | 'Taken Down';
+  locked?: boolean;
   brand_id?: number;
   brand?: { id: number; brand_name: string };
   artists?: Array<{ id: number; name: string; profile_photo: string | null }>;
@@ -105,7 +107,8 @@ export class LabelsDiscographyComponent implements OnInit {
       label: 'Status',
       sortable: true,
       renderHtml: true,
-      formatter: (item: DiscographyRelease) => this.renderStatusBadge(item.status)
+      formatter: (item: DiscographyRelease) => this.renderStatusBadge(item.status) +
+        (item.locked ? ' <span class="status-badge status-warning" title="Locked: the plan\'s release limit has been reached">Locked</span>' : '')
     }
   ];
 
@@ -115,7 +118,8 @@ export class LabelsDiscographyComponent implements OnInit {
     private route: ActivatedRoute,
     private artistStateService: ArtistStateService,
     private workspaceService: WorkspaceService,
-    public authService: AuthService
+    public authService: AuthService,
+    private notificationService: NotificationService
   ) {}
 
   ngOnInit(): void {
@@ -222,6 +226,10 @@ export class LabelsDiscographyComponent implements OnInit {
       error: (err) => {
         console.error('Bulk status update error:', err);
         this.bulkLoading = false;
+        // For example a locked release, or a full plan. The others may have been updated.
+        const reason = err.error?.error === 'LIMIT_REACHED' ? "Your plan's release limit has been reached." : err.error?.error;
+        this.notificationService.showError(`Some releases could not be updated. ${reason || ''}`.trim());
+        this.loadDiscography(this.pagination?.current_page ?? 1);
       }
     });
   }

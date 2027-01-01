@@ -1,5 +1,6 @@
 import { Component, Input, Output, EventEmitter, OnInit, OnChanges, OnDestroy, SecurityContext, HostListener } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
@@ -14,12 +15,13 @@ import { FloatingActionBarComponent } from '../../../../components/shared/floati
 import { SongFormComponent } from '../song-form/song-form.component';
 import { QuillModule } from 'ngx-quill';
 import { PlanLimitService } from '../../../../services/plan-limit.service';
+import { ConfirmationService } from '../../../../services/confirmation.service';
 import { AuthService } from '../../../../services/auth.service';
 
 @Component({
   selector: 'app-release-view',
   standalone: true,
-  imports: [CommonModule, FormsModule, QuillModule, IconComponent, FloatingActionBarComponent, SongFormComponent],
+  imports: [CommonModule, RouterLink, FormsModule, QuillModule, IconComponent, FloatingActionBarComponent, SongFormComponent],
   templateUrl: './release-view.component.html',
   styleUrl: './release-view.component.scss'
 })
@@ -296,7 +298,8 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
     private releaseService: ReleaseService,
     private songService: SongService,
     private planLimitService: PlanLimitService,
-    private authService: AuthService
+    private authService: AuthService,
+    private confirmationService: ConfirmationService
   ) {}
 
   @HostListener('document:click')
@@ -953,7 +956,37 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   get canEdit(): boolean {
-    return this.isAdmin && !this.isArtistRestricted;
+    return this.isAdmin && !this.isArtistRestricted && !this.release?.locked;
+  }
+
+  /** Releases of a sublabel count towards the sublabel's plan, not the user's. */
+  get isOwnRelease(): boolean {
+    return this.release?.brand_id === this.authService.currentUserValue?.brand_id;
+  }
+
+  /** The only change allowed on a locked release. It frees a slot in the plan. */
+  async takeDownLockedRelease(): Promise<void> {
+    if (!this.release || this.saving) return;
+    const confirmed = await this.confirmationService.confirm({
+      title: 'Take Down Release',
+      message: `Mark "${this.release.title}" as taken down? It will no longer count towards the release limit. To set it back to Live later, the plan needs a free slot.`,
+      confirmText: 'Take Down',
+      type: 'warning'
+    });
+    if (!confirmed) return;
+
+    this.saving = true;
+    this.releaseService.updateRelease(this.release.id, { status: 'Taken Down' }).subscribe({
+      next: (response) => {
+        this.saving = false;
+        this.releaseUpdated.emit(response.release);
+        this.alertMessage.emit({ type: 'success', message: 'Release taken down.' });
+      },
+      error: (error) => {
+        this.saving = false;
+        this.alertMessage.emit({ type: 'error', message: error.error?.error || 'Failed to take down the release.' });
+      }
+    });
   }
 
   canSubmitRelease(): boolean {
@@ -966,7 +999,7 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
 
   /** A sublabel's release counts towards the sublabel's plan, which only the API can check when saving. */
   private async isReleaseLimitReached(): Promise<boolean> {
-    if (this.release?.brand_id !== this.authService.currentUserValue?.brand_id) return false;
+    if (!this.isOwnRelease) return false;
     return this.planLimitService.checkLimit('releases');
   }
 

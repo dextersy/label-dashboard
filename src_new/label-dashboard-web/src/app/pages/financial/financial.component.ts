@@ -116,6 +116,8 @@ export interface Document {
 
 export interface ReleaseInfo {
   id: number;
+  /** Over the plan's release limit: splits can't be changed */
+  locked?: boolean;
   title: string;
   catalog_no: string;
   cover_art: string;
@@ -886,7 +888,8 @@ export class FinancialComponent implements OnInit, OnDestroy {
 
     this.updatingRoyalties = true;
     try {
-      const releases = this.releases.map(release => ({
+      // Locked releases can't be changed, and the API refuses the request if any are in it
+      const releases = this.releases.filter(release => !release.locked).map(release => ({
         release_id: release.id,
         sync_royalty_percentage: release.sync_royalty_percentage * 100,
         streaming_royalty_percentage: release.streaming_royalty_percentage * 100,
