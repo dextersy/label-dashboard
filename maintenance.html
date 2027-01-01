@@ -3,113 +3,186 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Maintenance - Artist Dashboard</title>
+    <title>We'll be right back</title>
     <link rel="icon" href="data:,">
+    <!-- Everything else must be in this file: during a deploy, it is the only one on the server. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..600&family=Syne:wght@700..800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
+        /* The look of the dashboard's error pages (domain-not-found and app-sketch). Gray until the label color is known. */
+        :root {
+            --color: #475569;
+            --body-font: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: white;
+            display: flex;
+            flex-direction: column;
             min-height: 100vh;
+            font-family: var(--body-font);
+            color: #4b5563;
+            text-align: center;
+            background:
+                radial-gradient(circle, rgba(100, 116, 139, 0.16) 1px, transparent 1.5px) 0 0 / 28px 28px,
+                #fefefe;
+        }
+
+        main {
+            flex: 1;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            color: #333;
-        }
-        
-        .container {
-            text-align: center;
-            max-width: 500px;
-            padding: 2rem;
-        }
-        
-        .icon {
-            font-size: 3rem;
-            margin-bottom: 1.5rem;
-            opacity: 0.6;
-        }
-        
-        h1 {
-            font-size: 2rem;
-            margin-bottom: 1rem;
-            font-weight: 700;
-            color: #333;
-        }
-        
-        p {
-            font-size: 1rem;
-            line-height: 1.6;
-            opacity: 0.7;
-            margin-bottom: 2rem;
-            color: #666;
-        }
-        
-        .spinner {
-            width: 40px;
-            height: 40px;
-            border: 2px solid #f0f0f0;
-            border-radius: 50%;
-            border-top-color: #333;
-            animation: spin 1s ease-in-out infinite;
+            width: 100%;
+            max-width: 480px;
             margin: 0 auto;
+            padding: 32px 20px;
+            text-wrap: balance;
         }
-        
+
+        .label-name {
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .sketch {
+            display: block;
+            width: min(210px, 52vw);
+            margin-bottom: 20px;
+            overflow: visible;
+        }
+
+        .sketch path, .sketch circle {
+            fill: none;
+            stroke: var(--color);
+            stroke-width: 4.5;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .sketch .hatch { stroke-width: 3.4; }
+        .sketch .paper { fill: #ffffff; stroke: none; }
+        .sketch .tint { fill: var(--color); fill-opacity: 0.12; stroke: none; }
+        .sketch .solid { fill: var(--color); }
+
+        .record {
+            transform-origin: 100px 108px;
+            animation: spin 5s linear infinite;
+        }
+
         @keyframes spin {
-            to {
-                transform: rotate(360deg);
-            }
+            to { transform: rotate(360deg); }
         }
-        
+
+        @media (prefers-reduced-motion: reduce) {
+            .record { animation: none; }
+        }
+
+        h1 {
+            margin-bottom: 12px;
+            font-family: 'Syne', var(--body-font);
+            font-size: 28px;
+            font-weight: 750;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+            color: #111827;
+        }
+
+        p {
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
         .eta {
-            margin-top: 1.5rem;
-            font-size: 0.9rem;
-            opacity: 0.6;
-            color: #888;
+            margin-top: 20px;
+            padding: 8px 16px;
+            font-size: 14px;
+            font-weight: 500;
+            background: #ffffff;
+            border: 1px solid #dfe3e8;
+            border-radius: 999px;
         }
-        
-        .footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            text-align: center;
-            padding: 1rem;
-            font-size: 0.8rem;
-            color: #999;
-            border-top: 1px solid #f0f0f0;
-            background: white;
+
+        footer {
+            padding: 16px;
+            font-size: 12px;
+            color: #6b7280;
         }
-        
-        .footer a {
-            color: #666;
-            text-decoration: none;
-        }
-        
-        .footer a:hover {
-            text-decoration: underline;
+
+        footer a { color: inherit; }
+
+        @media (max-width: 575.98px) {
+            h1 { font-size: 23px; }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="icon">🎵</div>
+    <main>
+        <svg class="sketch" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+                <filter id="wobble" x="-10%" y="-10%" width="120%" height="120%">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="2" seed="7" result="noise"/>
+                    <feDisplacementMap in="SourceGraphic" in2="noise" scale="7"/>
+                </filter>
+            </defs>
+            <g class="record"><g filter="url(#wobble)">
+                <circle class="paper" cx="100" cy="108" r="78"/>
+                <circle class="tint" cx="100" cy="108" r="78"/>
+                <path d="M96 29 C50 29 20 66 22 110 C24 156 60 188 103 186 C149 184 180 150 178 105 C176 60 140 27 88 32"/>
+                <path class="hatch" d="M40 96 C44 72 60 54 82 48 M52 100 C55 82 67 68 84 63 M160 120 C156 144 140 162 118 168 M148 116 C145 134 133 147 116 153"/>
+                <path class="hatch" d="M64 104 C66 91 74 81 86 77 M136 112 C134 125 126 135 114 139"/>
+                <path class="solid" d="M99 84 C84 84 75 95 76 109 C77 124 88 133 102 132 C117 131 125 120 124 106 C123 92 112 83 95 85"/>
+                <circle class="paper" cx="100" cy="108" r="5"/>
+            </g></g>
+            <g filter="url(#wobble)">
+                <path d="M170 14 C178 12 187 18 187 27 C187 36 176 40 169 35 C162 30 162 17 172 14"/>
+                <path d="M181 38 C184 62 178 82 164 98 L146 116"/>
+                <path class="solid" d="M151 104 L161 113 L146 128 L136 119 Z"/>
+                <path class="hatch" d="M22 40 L10 32 M30 28 L22 15 M14 56 L1 54"/>
+            </g>
+        </svg>
+
+        <div class="label-name" id="labelName" hidden></div>
         <h1>We're fixing a few things up!</h1>
-        <p>We're currently updating this site with new features and improvements. The service will be back online shortly and the page will automatically refresh. You can also refresh it manually.</p>
-        <div class="spinner"></div>
+        <p>We're adding new features and improvements. We'll be back shortly, and this page will refresh by itself.</p>
         <div class="eta">Estimated time: 2-3 minutes</div>
-    </div>
-    
-    <div class="footer">
-        Powered by Melt Records Dashboard
-    </div>
-    
+    </main>
+
+    <footer>
+        Powered by <a href="https://spindly.app" target="_blank" rel="noopener">Spindly</a>
+    </footer>
+
     <script>
+        // Show the label's name and color if the dashboard has saved them in this browser
+        try {
+            const brand = JSON.parse(localStorage.getItem('brand_settings')) || {};
+
+            if (typeof brand.name === 'string' && brand.name) {
+                const labelName = document.getElementById('labelName');
+                labelName.textContent = brand.name;
+                labelName.hidden = false;
+            }
+
+            if (/^#[0-9a-f]{6}$/i.test(brand.brand_color)) {
+                let rgb = [1, 3, 5].map(i => parseInt(brand.brand_color.slice(i, i + 2), 16));
+                // Darken very light colors, like BrandService.setCssVars() in the dashboard
+                if ((0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 > 0.85) {
+                    rgb = rgb.map(value => Math.round(value * 0.7));
+                }
+                document.documentElement.style.setProperty('--color', 'rgb(' + rgb.join(', ') + ')');
+            }
+        } catch (error) {
+            // Not saved or not readable: keep the gray version
+        }
+
         // Check for maintenance mode periodically and redirect when it's over
         function checkMaintenanceStatus() {
             // Get the original URL from query parameter

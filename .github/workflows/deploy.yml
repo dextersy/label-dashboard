@@ -3,7 +3,7 @@ name: Deploy to Production
 on:
   workflow_dispatch:
     inputs:
-      # All ticked runs the full deploy.sh; otherwise each ticked project's own deploy.sh runs.
+      # All ticked (the AI chat service is optional) runs the full deploy.sh; otherwise each ticked project's own deploy.sh runs.
       deploy_api:
         description: 'Deploy API'
         required: false
@@ -21,6 +21,11 @@ on:
         type: boolean
       deploy_ticketing:
         description: 'Deploy Ticketing App'
+        required: false
+        default: true
+        type: boolean
+      deploy_ai_chat:
+        description: 'Deploy AI chat service (writes press releases)'
         required: false
         default: true
         type: boolean
@@ -51,15 +56,26 @@ jobs:
       DEPLOY_WEB: ${{ inputs.deploy_web }}
       DEPLOY_SPINDLY: ${{ inputs.deploy_spindly }}
       DEPLOY_TICKETING: ${{ inputs.deploy_ticketing }}
+      DEPLOY_AI_CHAT: ${{ inputs.deploy_ai_chat }}
       DEPLOY_JOBS: ${{ inputs.deploy_jobs }}
 
     steps:
       - name: Check that a project is selected
         run: |
-          case "$DEPLOY_API $DEPLOY_WEB $DEPLOY_SPINDLY $DEPLOY_TICKETING $DEPLOY_JOBS" in
+          case "$DEPLOY_API $DEPLOY_WEB $DEPLOY_SPINDLY $DEPLOY_TICKETING $DEPLOY_AI_CHAT $DEPLOY_JOBS" in
             *true*) ;;
             *) echo "::error::No project selected. Tick at least one project to deploy."; exit 1 ;;
           esac
+
+      - name: Check that the AI chat service is set up
+        if: inputs.deploy_ai_chat
+        env:
+          AI_CHAT_DEPLOY_PATH: ${{ secrets.AI_CHAT_DEPLOY_PATH }}
+        run: |
+          if [ -z "$AI_CHAT_DEPLOY_PATH" ]; then
+            echo "::error::The AI_CHAT_DEPLOY_PATH secret is not set. Add it, or untick the AI chat service. Nothing was deployed."
+            exit 1
+          fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -101,6 +117,7 @@ jobs:
           FRONTEND_DEPLOY_PATH="${{ secrets.FRONTEND_DEPLOY_PATH }}"
           SPINDLY_DEPLOY_PATH="${{ secrets.SPINDLY_DEPLOY_PATH }}"
           TICKETING_APP_DEPLOY_PATH="${{ secrets.TICKETING_APP_DEPLOY_PATH }}"
+          AI_CHAT_DEPLOY_PATH="${{ secrets.AI_CHAT_DEPLOY_PATH }}"
           API_BUILD_COMMAND="npm run build"
           WEB_BUILD_COMMAND="npm run build -- --configuration production"
           SPINDLY_BUILD_COMMAND="npm run build"
@@ -132,11 +149,13 @@ jobs:
             force) MIGRATION_ARGS="--force-migrations" ;;
           esac
 
-          # Everything selected: full deployment (parallel builds)
+          # Everything selected, with or without AI chat: full deployment (parallel builds)
           if [ "$DEPLOY_API $DEPLOY_WEB $DEPLOY_SPINDLY $DEPLOY_TICKETING $DEPLOY_JOBS" = "true true true true true" ]; then
+            AI_CHAT_ARGS=""
+            [ "$DEPLOY_AI_CHAT" != "true" ] && AI_CHAT_ARGS="--skip-ai-chat"
             LAMBDA_ARGS=""
             [ "$AWS_OUTCOME" != "success" ] && LAMBDA_ARGS="--skip-lambda"
-            bash deploy.sh $BUILD_ARGS $MIGRATION_ARGS $LAMBDA_ARGS
+            bash deploy.sh $BUILD_ARGS $MIGRATION_ARGS $AI_CHAT_ARGS $LAMBDA_ARGS
             exit
           fi
 
@@ -147,6 +166,7 @@ jobs:
           [ "$DEPLOY_WEB" = "true" ]       && PROJECTS+=("label-dashboard-web")
           [ "$DEPLOY_SPINDLY" = "true" ]   && PROJECTS+=("spindly.app")
           [ "$DEPLOY_TICKETING" = "true" ] && PROJECTS+=("ticketing-app")
+          [ "$DEPLOY_AI_CHAT" = "true" ]   && PROJECTS+=("ai-chat-service")
           if [ "$DEPLOY_JOBS" = "true" ] && [ "$AWS_OUTCOME" = "success" ]; then
             PROJECTS+=("label-dashboard-jobs")
           fi

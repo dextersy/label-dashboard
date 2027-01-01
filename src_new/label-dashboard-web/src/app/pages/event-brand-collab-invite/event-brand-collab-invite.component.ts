@@ -5,12 +5,13 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { BrandService } from '../../services/brand.service';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { SketchComponent } from '../../components/shared/sketch/sketch.component';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-event-brand-collab-invite',
   standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent],
+  imports: [CommonModule, RouterLink, IconComponent, SketchComponent],
   templateUrl: './event-brand-collab-invite.component.html',
 })
 export class EventBrandCollabInviteComponent implements OnInit {
@@ -76,7 +77,7 @@ export class EventBrandCollabInviteComponent implements OnInit {
         // Must be logged in to accept — redirect to login if not
         if (!this.authService.isLoggedIn()) {
           this.router.navigate(['/login'], {
-            queryParams: { redirect: `/event-brand-collab-invite?hash=${this.hash}` }
+            queryParams: { url: `/event-brand-collab-invite?hash=${this.hash}` }
           });
           return;
         }

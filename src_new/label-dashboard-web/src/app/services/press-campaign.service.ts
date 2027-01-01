@@ -109,6 +109,11 @@ export class PressCampaignService {
     return this.http.put<{ photos: PressCampaignArtistPhoto[] }>(`${this.apiUrl}/${id}/photos/reorder`, { order });
   }
 
+  /** Streams a linked song through the public press kit proxy (Published/Sent campaigns only) */
+  publicSongUrl(campaign: PressCampaign, song: { audio_file_mp3?: string }): string {
+    return `${this.apiUrl}/public/${campaign.public_slug}/download?url=${encodeURIComponent(song.audio_file_mp3 || '')}`;
+  }
+
   downloadWordDoc(campaign: PressCampaign): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/${campaign.id}/download-word`, { responseType: 'blob' });
   }

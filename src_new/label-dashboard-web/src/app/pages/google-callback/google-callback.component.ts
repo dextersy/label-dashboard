@@ -2,8 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../services/auth.service';
-import { BrandService } from '../../services/brand.service';
-import { WorkspaceService, WorkspaceType } from '../../services/workspace.service';
+import { WorkspaceService } from '../../services/workspace.service';
 
 /**
  * Landing page after the server-side Google OAuth redirect.
@@ -28,7 +27,6 @@ export class GoogleCallbackComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private auth: AuthService,
-    private brandService: BrandService,
     private workspaceService: WorkspaceService
   ) {}
 
@@ -58,44 +56,11 @@ export class GoogleCallbackComponent implements OnInit {
   }
 
   private navigateToDefaultPage(isAdmin: boolean): void {
-    const page = this.getDefaultPageForWorkspace(isAdmin);
+    const page = this.workspaceService.resolveDefaultPage(isAdmin);
     if (page === '/domain-not-found') {
       this.router.navigate([page], { queryParams: { reason: 'no-workspace' } });
     } else {
       this.router.navigate([page], { replaceUrl: true });
-    }
-  }
-
-  private getDefaultPageForWorkspace(isAdmin: boolean = false): string {
-    const adminOnlyWorkspaces: WorkspaceType[] = ['campaigns', 'labels', 'admin'];
-    if (!isAdmin && adminOnlyWorkspaces.includes(this.workspaceService.currentWorkspace)) {
-      this.workspaceService.setWorkspace('music');
-    }
-
-    const settings = this.brandService.getCurrentBrandSettings();
-
-    if (!isAdmin && settings?.feature_music_workspace === false) {
-      return '/domain-not-found';
-    }
-
-    if (this.workspaceService.currentWorkspace === 'music' && settings?.feature_music_workspace === false) {
-      const availableWorkspaces = this.workspaceService.getAvailableWorkspaces(isAdmin);
-      if (availableWorkspaces.length > 0) {
-        this.workspaceService.setWorkspace(availableWorkspaces[0]);
-      }
-    }
-
-    switch (this.workspaceService.currentWorkspace) {
-      case 'music':
-        return '/dashboard';
-      case 'campaigns':
-        return '/campaigns/dashboard';
-      case 'labels':
-        return '/labels/earnings';
-      case 'admin':
-        return '/admin/users';
-      default:
-        return '/dashboard';
     }
   }
 }

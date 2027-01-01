@@ -3,7 +3,7 @@
 
   <div class="tw-mb-4 tw-flex tw-justify-between tw-items-center">
     <div>
-      <h3 class="tw-mb-0.5">Locations</h3>
+      <h3 class="page-title tw-mb-0.5">Locations</h3>
       <p class="tw-text-muted tw-text-sm tw-mb-0">Stock locations for your merchandise inventory.</p>
     </div>
     @if (isAdmin && !showNewForm) {
@@ -182,7 +182,7 @@
               }
               @if (loc.contact_email) {
                 <span class="tw-text-xs tw-text-muted tw-flex tw-items-center tw-gap-1">
-                  <app-icon name="mail" class="tw-opacity-50 tw-flex-shrink-0" />
+                  <app-icon name="envelope" class="tw-opacity-50 tw-flex-shrink-0" />
                   {{ loc.contact_email }}
                 </span>
               }
@@ -204,7 +204,7 @@
               <button class="tw-p-1.5 tw-rounded hover:tw-bg-blue-50 tw-text-muted hover:tw-text-blue-600 tw-transition-colors" (click)="openProductsModal(loc)" title="View products">
                 <app-icon name="package" [iconOnly]="true" />
               </button>
-              <button class="tw-p-1.5 tw-rounded hover:tw-bg-purple-50 tw-text-muted hover:tw-text-purple-600 tw-transition-colors" (click)="openHistoryModal(loc)" title="Transaction history">
+              <button class="tw-p-1.5 tw-rounded hover:tw-bg-brand-50 tw-text-muted hover:tw-text-brand-700 tw-transition-colors" (click)="openHistoryModal(loc)" title="Transaction history">
                 <app-icon name="clock" [iconOnly]="true" />
               </button>
               @if (isAdmin) {

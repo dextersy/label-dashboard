@@ -9,6 +9,7 @@ set -e  # Exit on any error
 # Parse command line arguments
 SKIP_BUILD=false
 SKIP_LAMBDA=false
+SKIP_AI_CHAT=false
 MIGRATIONS_MODE="auto"  # auto | skip | force
 for arg in "$@"; do
     case $arg in
@@ -18,6 +19,10 @@ for arg in "$@"; do
             ;;
         --skip-lambda)
             SKIP_LAMBDA=true
+            shift
+            ;;
+        --skip-ai-chat)
+            SKIP_AI_CHAT=true
             shift
             ;;
         --skip-migrations)
@@ -30,9 +35,10 @@ for arg in "$@"; do
             ;;
         *)
             # Unknown option
-            echo "Usage: $0 [--skip-build] [--skip-lambda] [--skip-migrations] [--force-migrations]"
+            echo "Usage: $0 [--skip-build] [--skip-lambda] [--skip-ai-chat] [--skip-migrations] [--force-migrations]"
             echo "  --skip-build        Skip the build step for both API and Web applications"
             echo "  --skip-lambda       Do not build or deploy the Lambda jobs (no AWS CLI needed)"
+            echo "  --skip-ai-chat      Do not build or deploy the AI chat service"
             echo "  --skip-migrations   Always skip database migrations"
             echo "  --force-migrations  Always run database migrations"
             echo "  (default)           Auto-detect: run migrations only if new files exist"
@@ -88,15 +94,16 @@ end_phase() {
 
 send_notification() {
     [ -z "$DEPLOY_NOTIFY_EMAIL" ] && return 0
-    local total_time subject body lambda_label="Lambda jobs"
+    local total_time subject body lambda_label="Lambda jobs" ai_chat_label="AI chat"
     [ "$SKIP_LAMBDA" = true ] && lambda_label="Lambda jobs SKIPPED"
+    [ "$SKIP_AI_CHAT" = true ] && ai_chat_label="AI chat SKIPPED"
     total_time=$(format_duration $(( $(date +%s) - DEPLOY_START )))
     if [ "$DEPLOY_STATUS" = "success" ]; then
         subject="[Deploy SUCCESS] Full deployment — ${total_time}"
     else
         subject="[Deploy FAILED] Full deployment"
     fi
-    body="Deploy target : Full (API + Web + Spindly + Ticketing + ${lambda_label})
+    body="Deploy target : Full (API + Web + Spindly + Ticketing + ${ai_chat_label} + ${lambda_label})
 Status        : ${DEPLOY_STATUS}
 Server        : ${SFTP_USER}@${PRODUCTION_HOST}
 Total time    : ${total_time}
@@ -210,6 +217,13 @@ fi
 # Reject unsafe server paths before building or connecting
 source "$SCRIPT_DIR/deploy-common.sh"
 require_valid_deploy_paths BACKEND_DEPLOY_PATH FRONTEND_DEPLOY_PATH SPINDLY_DEPLOY_PATH TICKETING_APP_DEPLOY_PATH
+if [ "$SKIP_AI_CHAT" = false ]; then
+    if [ -z "$AI_CHAT_DEPLOY_PATH" ]; then
+        print_error "AI_CHAT_DEPLOY_PATH is not set in deploy.config. Set it, or use --skip-ai-chat."
+        exit 1
+    fi
+    require_valid_deploy_paths AI_CHAT_DEPLOY_PATH
+fi
 
 # Check if SSH key exists
 if [ ! -f "$SFTP_KEY_PATH" ]; then
@@ -222,6 +236,7 @@ API_BUILD_COMMAND=${API_BUILD_COMMAND:-"npm run build"}
 WEB_BUILD_COMMAND=${WEB_BUILD_COMMAND:-"npm run build"}
 SPINDLY_BUILD_COMMAND=${SPINDLY_BUILD_COMMAND:-"npm run build"}
 TICKETING_BUILD_COMMAND=${TICKETING_BUILD_COMMAND:-"npm run build"}
+AI_CHAT_BUILD_COMMAND=${AI_CHAT_BUILD_COMMAND:-"npm run build"}
 PM2_APP_NAME=${PM2_APP_NAME:-"app"}
 
 # Names a build as soon as it fails (fd 3 is the console; the build's own output goes to its log)
@@ -280,6 +295,12 @@ else
     JOB_DIRS=("$JOBS_DIR"/*/)
 fi
 
+if [ "$SKIP_AI_CHAT" = true ]; then
+    print_warning "AI chat service will not be built or deployed (--skip-ai-chat)"
+else
+    check_directory "$SCRIPT_DIR/src_new/ai-chat-service" "AI Chat Service"
+fi
+
 # Build all apps in parallel
 start_phase
 if [ "$SKIP_BUILD" = true ]; then
@@ -292,6 +313,8 @@ if [ "$SKIP_BUILD" = true ]; then
         { print_error "Spindly dist directory not found. Build first or run without --skip-build"; exit 1; }
     [ ! -d "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" ] && \
         { print_error "Ticketing App dist directory not found. Build first or run without --skip-build"; exit 1; }
+    [ "$SKIP_AI_CHAT" = false ] && [ ! -d "$SCRIPT_DIR/src_new/ai-chat-service/dist" ] && \
+        { print_error "AI Chat Service dist directory not found. Build first or run without --skip-build"; exit 1; }
     for job_dir in "${JOB_DIRS[@]}"; do
         job_name=$(basename "$job_dir")
         [ ! -f "$job_dir/${job_name}.zip" ] && \
@@ -382,6 +405,20 @@ else
     ) > "$BUILD_LOG_DIR/ticketing.log" 2>&1 &
     PID_TICKETING=$!
 
+    # --- AI Chat Service ---
+    if [ "$SKIP_AI_CHAT" = false ]; then
+        (
+            trap 'report_build_failure "AI Chat Service" $?' EXIT
+            cd "$SCRIPT_DIR/src_new/ai-chat-service"
+            echo "[INFO] Building AI Chat Service..."
+            install_build_deps "AI Chat Service"
+            eval "$AI_CHAT_BUILD_COMMAND"
+            [ ! -d "dist" ] && { echo "[ERROR] AI Chat Service build failed - dist directory not found"; exit 1; }
+            echo "[SUCCESS] AI Chat Service build completed"
+        ) > "$BUILD_LOG_DIR/ai-chat.log" 2>&1 &
+        PID_AI_CHAT=$!
+    fi
+
     # --- Lambda Jobs ---
     declare -a JOB_NAMES=()
     declare -a JOB_PIDS=()
@@ -406,6 +443,11 @@ else
     declare -a BUILD_NAMES=("API" "Web" "Spindly" "Ticketing App")
     declare -a BUILD_LOGS=("api" "web" "spindly" "ticketing")
     declare -a BUILD_PIDS=("$PID_API" "$PID_WEB" "$PID_SPINDLY" "$PID_TICKETING")
+    if [ "$SKIP_AI_CHAT" = false ]; then
+        BUILD_NAMES+=("AI Chat Service")
+        BUILD_LOGS+=("ai-chat")
+        BUILD_PIDS+=("$PID_AI_CHAT")
+    fi
     for i in "${!JOB_NAMES[@]}"; do
         BUILD_NAMES+=("Lambda job ${JOB_NAMES[$i]}")
         BUILD_LOGS+=("job-${JOB_NAMES[$i]}")
@@ -690,6 +732,21 @@ upload_files "$SCRIPT_DIR/src_new/ticketing-app/dist/ticketing-app/browser" "$TI
 print_success "✅ Phase 8: Ticketing App deployed and live!"
 end_phase "Phase 8: Deploy Ticketing App"
 
+# Phase 8b: Deploy AI chat service with its own script. This comes after the sites are live, so
+# a failure here can't leave them in maintenance mode.
+start_phase
+if [ "$SKIP_AI_CHAT" = true ]; then
+    print_warning "Phase 8b: Skipping AI chat service (--skip-ai-chat)"
+    end_phase "Phase 8b: AI chat service skipped"
+else
+    print_status "Phase 8b: Deploying AI chat service..."
+    if ! bash "$SCRIPT_DIR/src_new/ai-chat-service/deploy.sh" --skip-build --no-notify; then
+        print_error "AI chat service failed to deploy. The API and sites are already live."
+        exit 1
+    fi
+    end_phase "Phase 8b: Deploy AI chat service"
+fi
+
 # Phase 9: Deploy Lambda jobs
 start_phase
 if [ "$SKIP_LAMBDA" = true ]; then
@@ -721,7 +778,9 @@ for job_name in "${JOB_NAMES[@]}"; do
         extra_flags="--function-name $job_name --zip-file fileb://${job_name}.zip"
     fi
 
-    if (cd "$job_dir" && aws lambda update-function-code $extra_flags --no-cli-pager); then
+    # AWS replies with the function's settings, passwords included, and the GitHub Actions logs are public.
+    # --query keeps everything but the time of the update out of the log.
+    if (cd "$job_dir" && aws lambda update-function-code $extra_flags --no-cli-pager --query LastModified --output text); then
         print_success "Lambda job '$job_name' deployed successfully"
     else
         print_error "Failed to deploy Lambda job '$job_name'"
@@ -769,51 +828,7 @@ ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST
 EOF
 print_success "Maintenance files cleaned up"
 
-# Upload SSL domain management scripts
-print_status "Uploading SSL domain management scripts..."
-cd "$SCRIPT_DIR"
-sftp_batch=$(mktemp)
-cat > "$sftp_batch" << EOF
-put scripts/add-ssl-domain.sh /home/bitnami/
-put scripts/remove-ssl-domain.sh /home/bitnami/
-quit
-EOF
-
-sftp -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no -b "$sftp_batch" "$SFTP_USER@$PRODUCTION_HOST"
-if [ $? -eq 0 ]; then
-    print_success "SSL domain management scripts uploaded successfully"
-
-    # Make the scripts executable and fix line endings
-    print_status "Setting executable permissions and fixing line endings..."
-    ssh -i "$SFTP_KEY_PATH" -o StrictHostKeyChecking=no "$SFTP_USER@$PRODUCTION_HOST" << 'EOSSH'
-        # Process add-ssl-domain.sh
-        chmod +x /home/bitnami/add-ssl-domain.sh
-        if command -v dos2unix &> /dev/null; then
-            dos2unix /home/bitnami/add-ssl-domain.sh 2>/dev/null || true
-        elif command -v sed &> /dev/null; then
-            sed -i 's/\r$//' /home/bitnami/add-ssl-domain.sh
-        fi
-
-        # Process remove-ssl-domain.sh
-        chmod +x /home/bitnami/remove-ssl-domain.sh
-        if command -v dos2unix &> /dev/null; then
-            dos2unix /home/bitnami/remove-ssl-domain.sh 2>/dev/null || true
-        elif command -v sed &> /dev/null; then
-            sed -i 's/\r$//' /home/bitnami/remove-ssl-domain.sh
-        fi
-
-        echo "Script permissions set and line endings fixed for both scripts"
-EOSSH
-
-    if [ $? -eq 0 ]; then
-        print_success "Scripts configured successfully"
-    else
-        print_warning "Failed to set script permissions (non-critical)"
-    fi
-else
-    print_warning "Failed to upload SSL domain management scripts (non-critical)"
-fi
-rm -f "$sftp_batch"
+upload_ssl_scripts "$SCRIPT_DIR" || exit 1
 
 print_success "✅ Phase 10: Final deployment tasks completed"
 end_phase "Phase 10: Final tasks"

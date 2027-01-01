@@ -22,7 +22,7 @@
       <!-- Total Products -->
       <a routerLink="/merch/products"
          class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
-        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color-adjusted,#667eea)] tw-flex-shrink-0">
           <app-icon name="shopping-bag" iconOnly />
         </div>
         <div>
@@ -34,7 +34,7 @@
       <!-- Active Products -->
       <a routerLink="/merch/products"
          class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
-        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color-adjusted,#667eea)] tw-flex-shrink-0">
           <app-icon name="check-circle" iconOnly />
         </div>
         <div>
@@ -46,7 +46,7 @@
       <!-- All-time sales -->
       <a routerLink="/merch/sales"
          class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
-        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color-adjusted,#667eea)] tw-flex-shrink-0">
           <app-icon name="currency" iconOnly />
         </div>
         <div>
@@ -58,7 +58,7 @@
       <!-- Last 30 days -->
       <a routerLink="/merch/sales"
          class="tw-no-underline tw-bg-white tw-rounded-lg tw-shadow-sm tw-border tw-border-gray-100 tw-flex tw-items-center tw-gap-3 tw-px-4 tw-py-3 hover:tw-bg-gray-50 tw-transition-colors">
-        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color,#667eea)] tw-flex-shrink-0">
+        <div class="tw-text-xl tw-opacity-70 tw-text-[var(--brand-color-adjusted,#667eea)] tw-flex-shrink-0">
           <app-icon name="chart-bar" iconOnly />
         </div>
         <div>
@@ -105,7 +105,7 @@
               <ng-container *ngFor="let item of data.sales_trend">
                 <div class="tw-flex tw-flex-col tw-items-center tw-flex-1" style="min-width: 0;">
                   <div class="tw-w-full tw-rounded-sm tw-transition-all"
-                       style="background: var(--brand-color, #667eea); opacity: 0.8;"
+                       style="background: var(--brand-color-adjusted, #667eea); opacity: 0.8;"
                        [style.height.%]="salesTrendBarHeight(item.total)"
                        [title]="formatMonth(item.month) + ': ' + formatCurrency(item.total)">
                   </div>
@@ -179,7 +179,7 @@
               <!-- Legend -->
               <div class="tw-flex tw-flex-col tw-gap-2.5 tw-flex-1">
                 <div class="tw-flex tw-items-center tw-gap-2">
-                  <span class="tw-flex-shrink-0 tw-rounded-full tw-inline-block" style="width:10px;height:10px;background:var(--brand-color,#667eea);"></span>
+                  <span class="tw-flex-shrink-0 tw-rounded-full tw-inline-block" style="width:10px;height:10px;background:var(--brand-color-adjusted,#667eea);"></span>
                   <div class="tw-flex-1 tw-min-w-0">
                     <div class="tw-text-xs tw-font-medium" style="color:#333;">Release-linked</div>
                     <div class="tw-text-[11px]" style="color:#999;">{{ formatShort(data.sales_by_type.release_linked.total) }} · {{ data.sales_by_type.release_linked.count }} entries</div>

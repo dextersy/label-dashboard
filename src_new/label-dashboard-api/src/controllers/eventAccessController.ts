@@ -3,8 +3,9 @@ import crypto from 'crypto';
 import { EventAccess, Event, User, Brand } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotification } from '../utils/notificationService';
-import { getBrandFrontendUrl } from '../utils/brandUtils';
-import { hasPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
+import { findBrandFrontendUrl } from '../utils/brandUtils';
+import { removePlaceholderUser } from '../utils/collaboratorUtils';
+import { isAccountSetUp, hashPassword, validatePassword } from '../utils/passwordUtils';
 import jwt from 'jsonwebtoken';
 
 interface AuthRequest extends Request {
@@ -20,6 +21,7 @@ export const listCollaborators = async (req: AuthRequest, res: Response) => {
 
     const collaborators = await EventAccess.findAll({
       where: { event_id: eventId },
+      attributes: { exclude: ['invite_hash'] }, // a live hash can be exchanged for the invitee's session
       include: [{ model: User, as: 'user', attributes: ['id', 'first_name', 'last_name', 'email_address'] }],
       order: [['createdAt', 'ASC']],
     });
@@ -52,6 +54,11 @@ export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
     const existing = await EventAccess.findOne({ where: { event_id: eventId, invite_email: email } });
     if (existing) {
       return res.status(409).json({ error: 'An invite already exists for this email and event' });
+    }
+
+    const frontendUrl = await findBrandFrontendUrl(req.user.brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "Your label doesn't have a domain yet. Connect one before sending invites." });
     }
 
     const inviteHash = crypto.randomBytes(32).toString('hex');
@@ -90,10 +97,10 @@ export const inviteCollaborator = async (req: AuthRequest, res: Response) => {
       `/event-invite?hash=${inviteHash}`
     ).catch(() => {});
 
-    const frontendUrl = await getBrandFrontendUrl(req.user.brand_id);
     const inviteUrl = `${frontendUrl}/event-invite?hash=${inviteHash}`;
 
     await sendBrandedEmail([email], 'event_invite_email', {
+      item_type: 'event',
       event_title: event.title,
       role_label: roleLabel,
       url: inviteUrl,
@@ -128,12 +135,7 @@ export const revokeCollaborator = async (req: AuthRequest, res: Response) => {
 
     await access.destroy();
 
-    // If the linked user was a placeholder (no password set), delete them too.
-    // A placeholder user with a password has already completed account setup, so keep them.
-    const linkedUser = (access as any).user;
-    if (linkedUser && !hasPassword(linkedUser)) {
-      await linkedUser.destroy();
-    }
+    await removePlaceholderUser((access as any).user);
 
     res.json({ message: 'Collaborator removed' });
   } catch (error) {
@@ -160,8 +162,8 @@ export const acceptEventInvite = async (req: Request, res: Response) => {
 
     const user = (access as any).user;
 
-    if (!user || !hasPassword(user)) {
-      // User has no password yet (account not fully set up).
+    if (!user || !isAccountSetUp(user)) {
+      // Placeholder user (account not set up yet).
       // Mirrors artist invite flow: don't accept yet, don't consume the hash —
       // the hash must stay alive so set-profile can use it to finalise setup.
       return res.json({
@@ -227,6 +229,11 @@ export const setupEventInviteProfile = async (req: Request, res: Response) => {
     }
 
     const user = (access as any).user;
+
+    // This endpoint is only for placeholder accounts. Never let an invite link reset a real account's password.
+    if (isAccountSetUp(user)) {
+      return res.status(400).json({ error: 'This account is already set up. Open the invitation link again to accept it.' });
+    }
 
     if (username && username.trim() !== '') {
       const usernamePattern = /^[a-zA-Z0-9_-]{3,30}$/;
@@ -298,15 +305,20 @@ export const resendCollaboratorInvite = async (req: AuthRequest, res: Response) 
     if (!access) return res.status(404).json({ error: 'Collaborator not found' });
     if (access.status === 'Accepted') return res.status(400).json({ error: 'Invite already accepted' });
 
+    const frontendUrl = await findBrandFrontendUrl(req.user.brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "Your label doesn't have a domain yet. Connect one before sending invites." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
     await access.update({ invite_hash: inviteHash, status: 'Invited' });
 
     const brand = await Brand.findByPk(req.user.brand_id);
     const roleLabel = access.role === 'manager' ? 'Manager' : 'Viewer';
-    const frontendUrl = await getBrandFrontendUrl(req.user.brand_id);
     const inviteUrl = `${frontendUrl}/event-invite?hash=${inviteHash}`;
 
     await sendBrandedEmail([access.invite_email], 'event_invite_email', {
+      item_type: 'event',
       event_title: event.title,
       role_label: roleLabel,
       url: inviteUrl,

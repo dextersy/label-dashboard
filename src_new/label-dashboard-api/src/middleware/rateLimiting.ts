@@ -1,6 +1,35 @@
 import rateLimit from 'express-rate-limit';
 import { Request, Response } from 'express';
 import { sendEmailWithAttachment } from '../utils/emailService';
+import { escapeHtml } from '../utils/htmlUtils';
+
+// These emails are kept in an inbox, so they must not hold anything that could be used to log in
+const SAFE_HEADERS = ['host', 'origin', 'referer', 'user-agent', 'content-type', 'content-length', 'accept-language', 'x-forwarded-for'];
+const SECRET_FIELD = /pass|token|secret|key|code|hash|link|credential|signature|authorization|account_number|card|cvc|pin/i;
+
+const redactUrl = (url: string): string =>
+  url.replace(/([?&][^=&]*=)[^&]*/g, '$1[REDACTED]').replace(/[\w-]{20,}/g, part => (/^[a-z]+(-[a-z]+)+$/.test(part) ? part : '[REDACTED]'));
+
+const redactFields = (data: any): any => {
+  if (Array.isArray(data)) return data.map(redactFields);
+  if (!data || typeof data !== 'object') return data;
+  return Object.fromEntries(Object.entries(data).map(([key, value]) =>
+    [key, SECRET_FIELD.test(key) ? '[REDACTED]' : redactFields(value)]));
+};
+
+// The limiter runs for every blocked request, so without this an attack would also flood the inbox
+const NOTIFY_INTERVAL_MS = 15 * 60 * 1000;
+const lastNotified = new Map<string, number>();
+
+const shouldNotify = (key: string): boolean => {
+  const now = Date.now();
+  if (now - (lastNotified.get(key) || 0) < NOTIFY_INTERVAL_MS) return false;
+  for (const [oldKey, time] of lastNotified) {
+    if (now - time >= NOTIFY_INTERVAL_MS) lastNotified.delete(oldKey);
+  }
+  lastNotified.set(key, now);
+  return true;
+};
 
 // Helper function to send rate limit notification to superadmin
 const notifySuperadmin = async (req: Request, limitType: string) => {
@@ -10,38 +39,19 @@ const notifySuperadmin = async (req: Request, limitType: string) => {
     return;
   }
 
-  // Extract IP address (check for proxy headers)
-  const ipAddress = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
-    || (req.headers['x-real-ip'] as string)
-    || req.socket.remoteAddress
-    || 'Unknown';
+  // Not X-Forwarded-For directly: the client can put any address at its start
+  const ipAddress = req.ip || 'Unknown';
+  if (!shouldNotify(`${limitType} ${ipAddress}`)) return;
 
-  // Sanitize sensitive fields from request body
-  const sanitizeData = (data: any): any => {
-    if (!data || typeof data !== 'object') return data;
+  const url = redactUrl(req.originalUrl || req.url);
 
-    const sanitized = Array.isArray(data) ? [...data] : { ...data };
-    const sensitiveFields = ['password', 'password_confirmation', 'new_password', 'old_password', 'current_password', 'token', 'api_key', 'secret', 'auth_token'];
-
-    for (const key in sanitized) {
-      if (sensitiveFields.includes(key.toLowerCase())) {
-        sanitized[key] = '[REDACTED]';
-      } else if (typeof sanitized[key] === 'object' && sanitized[key] !== null) {
-        sanitized[key] = sanitizeData(sanitized[key]);
-      }
-    }
-
-    return sanitized;
-  };
-
-  // Prepare request data for JSON attachment with sanitized body
+  // Prepare request data for JSON attachment
   const requestData = {
     method: req.method,
-    url: req.originalUrl || req.url,
-    headers: req.headers,
-    body: sanitizeData(req.body),
-    query: req.query,
-    params: req.params,
+    url,
+    headers: Object.fromEntries(SAFE_HEADERS.filter(name => req.headers[name])
+      .map(name => [name, name === 'referer' ? redactUrl(String(req.headers[name])) : req.headers[name]])),
+    body: redactFields(req.body),
     timestamp: new Date().toISOString()
   };
 
@@ -71,11 +81,11 @@ const notifySuperadmin = async (req: Request, limitType: string) => {
         </tr>
         <tr>
           <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">API Endpoint:</td>
-          <td style="padding: 8px; border: 1px solid #ddd;">${req.method} ${req.originalUrl || req.url}</td>
+          <td style="padding: 8px; border: 1px solid #ddd;">${req.method} ${escapeHtml(url)}</td>
         </tr>
         <tr>
           <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">User Agent:</td>
-          <td style="padding: 8px; border: 1px solid #ddd;">${req.headers['user-agent'] || 'Unknown'}</td>
+          <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(req.headers['user-agent'] || 'Unknown')}</td>
         </tr>
         <tr>
           <td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Timestamp:</td>
@@ -84,7 +94,7 @@ const notifySuperadmin = async (req: Request, limitType: string) => {
       </table>
 
       <p style="margin-top: 20px; color: #666; font-size: 12px;">
-        <strong>Note:</strong> Full request details including the request body are attached as a JSON file.
+        <strong>Note:</strong> Request details are attached as a JSON file, with login tokens and other secrets removed. Further alerts for this address are paused for 15 minutes.
       </p>
 
       <p style="margin-top: 10px; color: #666; font-size: 12px;">

@@ -160,12 +160,12 @@
                 </span>
                 <span *ngIf="testResults['loyverse']?.success && testResults['loyverse']?.webhook_status === 'reregistered'"
                       class="tw-text-xs tw-flex tw-items-center tw-gap-1 tw-text-amber-600">
-                  <app-icon name="refresh-cw" iconOnly />
+                  <app-icon name="refresh" iconOnly />
                   Webhook was missing and has been re-registered.
                 </span>
                 <span *ngIf="testResults['loyverse']?.success && testResults['loyverse']?.webhook_status === 'failed'"
                       class="tw-text-xs tw-flex tw-items-center tw-gap-1 tw-text-red-600">
-                  <app-icon name="alert-triangle" iconOnly />
+                  <app-icon name="warning" iconOnly />
                   Webhook re-registration failed. Try saving settings again.
                 </span>
               </div>
@@ -344,12 +344,12 @@
                 </span>
                 <span *ngIf="testResults['woocommerce']?.success && testResults['woocommerce']?.webhook_status === 'reregistered'"
                       class="tw-text-xs tw-flex tw-items-center tw-gap-1 tw-text-amber-600">
-                  <app-icon name="refresh-cw" iconOnly />
+                  <app-icon name="refresh" iconOnly />
                   Webhook was missing and has been re-registered.
                 </span>
                 <span *ngIf="testResults['woocommerce']?.success && testResults['woocommerce']?.webhook_status === 'failed'"
                       class="tw-text-xs tw-flex tw-items-center tw-gap-1 tw-text-red-600">
-                  <app-icon name="alert-triangle" iconOnly />
+                  <app-icon name="warning" iconOnly />
                   Webhook re-registration failed. Try saving settings again.
                 </span>
               </div>

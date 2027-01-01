@@ -438,8 +438,8 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary btn-sm" (click)="cancelReject()" [disabled]="actioning">Cancel</button>
-        <button type="button" class="btn btn-danger btn-sm" (click)="confirmReject()" [disabled]="actioning">
+        <button type="button" class="btn-secondary" (click)="cancelReject()" [disabled]="actioning">Cancel</button>
+        <button type="button" class="btn btn-danger" (click)="confirmReject()" [disabled]="actioning">
           <app-icon name="x" />
           {{ actioning ? 'Rejecting…' : 'Reject Order' }}
         </button>

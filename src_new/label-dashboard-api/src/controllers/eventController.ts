@@ -2414,7 +2414,8 @@ export const resendTicket = async (req: AuthRequest, res: Response) => {
             days: (ticket as any).event.days || []
           },
           {
-            brand_name: ticket.event.brand?.brand_name
+            brand_name: ticket.event.brand?.brand_name,
+            brand_color: ticket.event.brand?.brand_color
           },
           req.user.brand_id,
           [],

@@ -55,12 +55,13 @@ export class FinancialReleaseTabComponent {
   }
 
   // ── Formatters (unchanged) ────────────────────────────────────
-  formatCurrency(amount: number): string {
+  formatCurrency(amount: number | null): string {
+    if (amount === null) return '—'; // no permission to view it
     return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount);
   }
 
-  getAmountClass(amount: number | undefined): string {
-    return amount !== undefined && amount < 0 ? 'text-danger' : '';
+  getAmountClass(amount: number | null | undefined): string {
+    return amount != null && amount < 0 ? 'text-danger' : '';
   }
 
   formatDate(dateString: string): string {

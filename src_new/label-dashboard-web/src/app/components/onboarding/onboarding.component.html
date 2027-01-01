@@ -9,189 +9,101 @@
   <div class="onboarding-tooltip" [ngStyle]="tooltipStyle" [class.transitioning]="isTransitioning" [class.tooltip-hidden]="!tooltipReady">
 
     <div class="tooltip-header">
-      <!-- Graphic background (optional) -->
-      <div class="tooltip-graphic" *ngIf="currentStep?.graphic">
-        <ng-container [ngSwitch]="currentStep?.graphic">
+      <!-- Drawing (optional): sketched lines in the label color. The filter makes them look hand-drawn. -->
+      <div class="tooltip-graphic" *ngIf="currentStep?.graphic" aria-hidden="true">
+        <svg viewBox="0 0 240 82" xmlns="http://www.w3.org/2000/svg" [ngSwitch]="currentStep?.graphic">
+          <defs>
+            <!-- In user space, because lines without a height or width would disappear otherwise -->
+            <filter id="onboardingSketch" filterUnits="userSpaceOnUse" x="-130" y="-60" width="400" height="200">
+              <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="noise"/>
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="4.5"/>
+            </filter>
+          </defs>
 
           <!-- welcome: rising bar chart -->
-          <ng-container *ngSwitchCase="'welcome'">
-          <svg class="g-welcome" viewBox="0 0 240 82" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="wBg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%"   stop-color="#ede9fe"/>
-                <stop offset="100%" stop-color="#fce7f3"/>
-              </linearGradient>
-            </defs>
-            <rect width="240" height="82" fill="url(#wBg)"/>
-            <line x1="34" y1="66" x2="206" y2="66" stroke="#c4b5fd" stroke-width="1.5"/>
-            <rect class="wb wb1" x="58"  y="38" width="22" height="28" rx="3" fill="#f59e0b"/>
-            <rect class="wb wb2" x="90"  y="22" width="22" height="44" rx="3" fill="var(--brand-color)"/>
-            <rect class="wb wb3" x="122" y="32" width="22" height="34" rx="3" fill="#10b981"/>
-            <rect class="wb wb4" x="154" y="16" width="22" height="50" rx="3" fill="#8b5cf6"/>
-            <circle class="wsp wsp1" cx="42"  cy="24" r="3.5" fill="#f59e0b"/>
-            <circle class="wsp wsp2" cx="198" cy="22" r="2.5" fill="#10b981"/>
-            <circle class="wsp wsp3" cx="120" cy="8"  r="2"   fill="#ec4899"/>
-          </svg>
-        </ng-container>
+          <g *ngSwitchCase="'welcome'" class="g-welcome">
+            <g filter="url(#onboardingSketch)"><path class="line" d="M42,70 H200"/></g>
+            <g class="wb wb1"><rect class="line tint" x="58"  y="42" width="22" height="28" rx="3" filter="url(#onboardingSketch)"/></g>
+            <g class="wb wb2"><rect class="line tint" x="90"  y="26" width="22" height="44" rx="3" filter="url(#onboardingSketch)"/></g>
+            <g class="wb wb3"><rect class="line tint" x="122" y="36" width="22" height="34" rx="3" filter="url(#onboardingSketch)"/></g>
+            <g class="wb wb4"><rect class="line solid" x="154" y="16" width="22" height="54" rx="3" filter="url(#onboardingSketch)"/></g>
+            <path class="line spark spark1" d="M34,20 V32 M28,26 H40"/>
+            <path class="line spark spark2" d="M202,22 V32 M197,27 H207"/>
+            <path class="line spark spark3" d="M118,8 V16 M114,12 H122"/>
+          </g>
 
-        <!-- music: spinning vinyl record + floating notes -->
-        <ng-container *ngSwitchCase="'music'">
-          <svg class="g-music" viewBox="0 0 240 82" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="mBg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%"   stop-color="#fce7f3"/>
-                <stop offset="100%" stop-color="#ede9fe"/>
-              </linearGradient>
-            </defs>
-            <rect width="240" height="82" fill="url(#mBg)"/>
-            <g class="vinyl-group">
-              <circle cx="120" cy="41" r="35" fill="#1e1e2e"/>
-              <circle cx="120" cy="41" r="29" stroke="#2d2d3f" stroke-width="0.8" fill="none"/>
-              <circle cx="120" cy="41" r="23" stroke="#2d2d3f" stroke-width="0.8" fill="none"/>
-              <circle cx="120" cy="41" r="17" stroke="#2d2d3f" stroke-width="0.8" fill="none"/>
-              <circle cx="120" cy="41" r="13" fill="#f43f5e"/>
-              <circle cx="120" cy="41" r="4"  fill="#1e1e2e"/>
-              <circle cx="126" cy="38" r="1.5" fill="rgba(255,255,255,0.25)"/>
-            </g>
-            <text class="note note1" x="168" y="30" font-size="17" fill="#f59e0b">&#9834;</text>
-            <text class="note note2" x="44"  y="38" font-size="15" fill="#8b5cf6">&#9835;</text>
-            <text class="note note3" x="172" y="60" font-size="13" fill="#ec4899">&#9833;</text>
-            <text class="note note4" x="38"  y="60" font-size="13" fill="#10b981">&#9834;</text>
-          </svg>
-        </ng-container>
+          <!-- music: spinning record and floating notes -->
+          <g *ngSwitchCase="'music'" class="g-music">
+            <g class="vinyl"><g filter="url(#onboardingSketch)">
+              <circle class="line tint" cx="120" cy="41" r="34"/>
+              <path class="line thin" d="M95,33 A26,26 0 0 1 112,16 M99,35 A20,20 0 0 1 113,22 M145,49 A26,26 0 0 1 128,66 M141,47 A20,20 0 0 1 127,60"/>
+              <circle class="line solid" cx="120" cy="41" r="11"/>
+              <circle class="hole" cx="120" cy="41" r="2.5"/>
+            </g></g>
+            <g class="note note1"><path class="line" d="M184,36 V18 Q190,20 193,26"/><ellipse class="line solid" cx="180" cy="36" rx="4" ry="3"/></g>
+            <g class="note note2"><path class="line" d="M52,36 V20 L66,16 V32"/><ellipse class="line solid" cx="48" cy="36" rx="4" ry="3"/><ellipse class="line solid" cx="62" cy="32" rx="4" ry="3"/></g>
+            <g class="note note3"><path class="line" d="M198,68 V54"/><ellipse class="line solid" cx="194" cy="68" rx="4" ry="3"/></g>
+            <g class="note note4"><path class="line" d="M42,68 V54 Q48,56 50,61"/><ellipse class="line solid" cx="38" cy="68" rx="4" ry="3"/></g>
+          </g>
 
-        <!-- events/campaigns: ticket + sparkles -->
-        <ng-container *ngSwitchCase="'events'">
-          <svg class="g-events" viewBox="0 0 240 82" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="eBg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%"   stop-color="#fff7ed"/>
-                <stop offset="100%" stop-color="#fce7f3"/>
-              </linearGradient>
-            </defs>
-            <rect width="240" height="82" fill="url(#eBg)"/>
-            <!-- ticket fill (stub left side) -->
-            <path d="M52,20 L90,20 L90,62 L52,62 Q48,62 48,58 L48,52 Q42,52 42,41 Q42,30 48,30 L48,24 Q48,20 52,20 Z" fill="#f59e0b" opacity="0.25"/>
-            <!-- ticket outline -->
-            <path class="ev-ticket" d="M52,20 L162,20 Q166,20 166,24 L166,30 Q172,30 172,41 Q172,52 166,52 L166,58 Q166,62 162,62 L52,62 Q48,62 48,58 L48,52 Q42,52 42,41 Q42,30 48,30 L48,24 Q48,20 52,20 Z" fill="none" stroke="#f59e0b" stroke-width="1.8"/>
-            <line x1="90" y1="22" x2="90" y2="60" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="3,3" stroke-opacity="0.5"/>
-            <line x1="102" y1="34" x2="156" y2="34" stroke="var(--brand-color)" stroke-width="2"   stroke-linecap="round" stroke-opacity="0.5"/>
-            <line x1="102" y1="41" x2="150" y2="41" stroke="var(--brand-color)" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.35"/>
-            <line x1="102" y1="48" x2="140" y2="48" stroke="var(--brand-color)" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.35"/>
-            <g class="ev-sp ev-sp1" transform="translate(28,18)">
-              <line x1="-5" y1="0" x2="5" y2="0" stroke="#ec4899" stroke-width="2" stroke-linecap="round"/>
-              <line x1="0" y1="-5" x2="0" y2="5" stroke="#ec4899" stroke-width="2" stroke-linecap="round"/>
-            </g>
-            <g class="ev-sp ev-sp2" transform="translate(196,20)">
-              <line x1="-4" y1="0" x2="4" y2="0" stroke="#8b5cf6" stroke-width="1.5" stroke-linecap="round"/>
-              <line x1="0" y1="-4" x2="0" y2="4" stroke="#8b5cf6" stroke-width="1.5" stroke-linecap="round"/>
-            </g>
-            <g class="ev-sp ev-sp3" transform="translate(178,66)">
-              <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="#10b981" stroke-width="1.5" stroke-linecap="round"/>
-              <line x1="0" y1="-3.5" x2="0" y2="3.5" stroke="#10b981" stroke-width="1.5" stroke-linecap="round"/>
-            </g>
-          </svg>
-        </ng-container>
+          <!-- events/campaigns: ticket and sparkles -->
+          <g *ngSwitchCase="'events'" class="g-events">
+            <g transform="rotate(-5 120 41)"><g class="pop"><g filter="url(#onboardingSketch)">
+              <path class="line tint" d="M62,18 H178 Q182,18 182,22 V31 Q172,33 172,41 Q172,49 182,51 V60 Q182,64 178,64 H62 Q58,64 58,60 V51 Q68,49 68,41 Q68,33 58,31 V22 Q58,18 62,18 Z"/>
+              <path class="line thin dashed" d="M96,20 V62"/>
+              <path class="line" d="M108,33 H158 M108,42 H150 M108,51 H138"/>
+              <path class="line solid" d="M82,33 l2.4,5 5.4,0.7 -4,3.8 1,5.5 -4.8,-2.7 -4.8,2.7 1,-5.5 -4,-3.8 5.4,-0.7 Z"/>
+            </g></g></g>
+            <path class="line spark spark1" d="M34,14 V26 M28,20 H40"/>
+            <path class="line spark spark2" d="M206,16 V26 M201,21 H211"/>
+            <path class="line spark spark3" d="M208,62 V70 M204,66 H212"/>
+          </g>
 
-        <!-- labels: stacked contracts with animated signature -->
-        <ng-container *ngSwitchCase="'labels'">
-          <svg class="g-labels" viewBox="0 0 240 82" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="lBg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%"   stop-color="#fffbeb"/>
-                <stop offset="100%" stop-color="#fce7f3"/>
-              </linearGradient>
-            </defs>
-            <rect width="240" height="82" fill="url(#lBg)"/>
-            <!-- stacked docs -->
-            <rect class="lb-doc lb-doc3" x="76" y="11" width="82" height="62" rx="5" fill="#fbbf24" transform="rotate(-6,117,42)"/>
-            <rect class="lb-doc lb-doc2" x="78" y="9"  width="82" height="62" rx="5" fill="#f97316" transform="rotate(3,119,40)"/>
-            <rect class="lb-doc lb-doc1" x="80" y="8"  width="82" height="62" rx="5" fill="white" stroke="#f3f4f6" stroke-width="1"/>
-            <!-- contract text lines -->
-            <line x1="90" y1="22" x2="152" y2="22" stroke="#e5e7eb" stroke-width="2"   stroke-linecap="round"/>
-            <line x1="90" y1="30" x2="150" y2="30" stroke="#e5e7eb" stroke-width="1.5" stroke-linecap="round"/>
-            <line x1="90" y1="37" x2="148" y2="37" stroke="#e5e7eb" stroke-width="1.5" stroke-linecap="round"/>
-            <line x1="90" y1="44" x2="152" y2="44" stroke="#e5e7eb" stroke-width="1.5" stroke-linecap="round"/>
-            <!-- signature line + animated signature -->
-            <line x1="90" y1="59" x2="132" y2="59" stroke="#d1d5db" stroke-width="1" stroke-linecap="round"/>
-            <path class="lb-sig" d="M91,57 Q96,52 100,57 Q104,62 108,56 Q112,50 116,54 Q119,57 123,55" stroke="#8b5cf6" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-            <!-- floating music note -->
-            <text class="lb-note" x="176" y="36" font-size="18" fill="#f43f5e">&#9834;</text>
-            <!-- accent dots -->
-            <circle class="lb-dot lb-d1" cx="34"  cy="24" r="3"   fill="#10b981"/>
-            <circle class="lb-dot lb-d2" cx="202" cy="58" r="2.5" fill="#f59e0b"/>
-            <circle class="lb-dot lb-d3" cx="38"  cy="56" r="2"   fill="#8b5cf6"/>
-          </svg>
-        </ng-container>
+          <!-- labels: stacked contracts, signed -->
+          <g *ngSwitchCase="'labels'" class="g-labels">
+            <g class="pop pop1"><rect class="line solid" x="78" y="9" width="84" height="64" rx="4" transform="rotate(-8 120 41)" filter="url(#onboardingSketch)"/></g>
+            <g class="pop pop2"><rect class="line paper" x="78" y="9" width="84" height="64" rx="4" transform="rotate(4 120 41)" filter="url(#onboardingSketch)"/></g>
+            <g class="pop pop3"><g filter="url(#onboardingSketch)">
+              <rect class="line paper" x="78" y="9" width="84" height="64" rx="4"/>
+              <path class="line thin" d="M89,22 H150 M89,30 H146 M89,38 H151 M89,63 H134"/>
+            </g></g>
+            <path class="line signature" pathLength="1" d="M92,58 Q97,48 102,57 Q106,64 111,53 Q115,46 119,55 Q123,61 129,52"/>
+            <g class="note note1"><path class="line" d="M190,44 V26 Q196,28 199,34"/><ellipse class="line solid" cx="186" cy="44" rx="4" ry="3"/></g>
+            <path class="line spark spark1" d="M44,24 V34 M39,29 H49"/>
+          </g>
 
-        <!-- merch: shopping bag with price tags and sparkles -->
-        <ng-container *ngSwitchCase="'merch'">
-          <svg class="g-merch" viewBox="0 0 240 82" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="mrBg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%"   stop-color="#f0fdf4"/>
-                <stop offset="100%" stop-color="#ede9fe"/>
-              </linearGradient>
-            </defs>
-            <rect width="240" height="82" fill="url(#mrBg)"/>
-            <!-- shopping bag body -->
-            <path class="mr-bag" d="M98,32 L142,32 L148,70 L92,70 Z" fill="var(--brand-color)" fill-opacity="0.18" stroke="var(--brand-color)" stroke-width="1.8" stroke-linejoin="round"/>
-            <!-- bag handle -->
-            <path class="mr-bag" d="M108,32 Q108,20 120,20 Q132,20 132,32" fill="none" stroke="var(--brand-color)" stroke-width="1.8" stroke-linecap="round"/>
-            <!-- price tag left -->
-            <g class="mr-tag mr-tag1" transform="translate(68,38)">
-              <rect x="-14" y="-10" width="28" height="20" rx="4" fill="#f59e0b" fill-opacity="0.9"/>
-              <circle cx="6" cy="-4" r="2" fill="white" fill-opacity="0.7"/>
-              <line x1="-8" y1="2" x2="8" y2="2" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.6"/>
-            </g>
-            <!-- price tag right -->
-            <g class="mr-tag mr-tag2" transform="translate(172,42)">
-              <rect x="-12" y="-9" width="24" height="18" rx="4" fill="#10b981" fill-opacity="0.9"/>
-              <circle cx="5" cy="-3" r="1.8" fill="white" fill-opacity="0.7"/>
-              <line x1="-6" y1="2" x2="6" y2="2" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.6"/>
-            </g>
-            <!-- sparkles -->
-            <g class="mr-sp mr-sp1" transform="translate(46,20)">
-              <line x1="-5" y1="0" x2="5" y2="0" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
-              <line x1="0" y1="-5" x2="0" y2="5" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
-            </g>
-            <g class="mr-sp mr-sp2" transform="translate(196,16)">
-              <line x1="-4" y1="0" x2="4" y2="0" stroke="#ec4899" stroke-width="1.5" stroke-linecap="round"/>
-              <line x1="0" y1="-4" x2="0" y2="4" stroke="#ec4899" stroke-width="1.5" stroke-linecap="round"/>
-            </g>
-            <g class="mr-sp mr-sp3" transform="translate(186,66)">
-              <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round"/>
-              <line x1="0" y1="-3.5" x2="0" y2="3.5" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round"/>
-            </g>
-          </svg>
-        </ng-container>
+          <!-- merch: shopping bag, price tags and sparkles -->
+          <g *ngSwitchCase="'merch'" class="g-merch">
+            <g class="pop"><g filter="url(#onboardingSketch)">
+              <path class="line tint" d="M96,28 H144 L150,74 H90 Z"/>
+              <path class="line" d="M107,36 V24 Q107,10 120,10 Q133,10 133,24 V36"/>
+              <path class="line solid" d="M120,64 Q104,53 110,47 Q116,43 120,50 Q124,43 130,47 Q136,53 120,64 Z"/>
+            </g></g>
+            <g class="pop pop2"><g transform="rotate(-10 62 44)" filter="url(#onboardingSketch)">
+              <path class="line paper" d="M46,34 H70 L79,44 L70,54 H46 Z"/><circle class="line thin" cx="69" cy="44" r="2"/><path class="line thin" d="M52,41 H61 M52,47 H59"/>
+            </g></g>
+            <g class="pop pop3"><g transform="rotate(8 180 48)" filter="url(#onboardingSketch)">
+              <path class="line paper" d="M196,38 H172 L163,48 L172,58 H196 Z"/><circle class="line thin" cx="173" cy="48" r="2"/><path class="line thin" d="M181,45 H190 M183,51 H190"/>
+            </g></g>
+            <path class="line spark spark1" d="M40,14 V24 M35,19 H45"/>
+            <path class="line spark spark2" d="M200,14 V24 M195,19 H205"/>
+          </g>
 
-        <!-- admin: shield with checkmark -->
-        <ng-container *ngSwitchCase="'admin'">
-          <svg class="g-admin" viewBox="0 0 240 82" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="aBg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%"   stop-color="#eff6ff"/>
-                <stop offset="100%" stop-color="#f0fdf4"/>
-              </linearGradient>
-            </defs>
-            <rect width="240" height="82" fill="url(#aBg)"/>
-            <path class="ad-shield" d="M120,6 L154,19 L154,46 Q154,68 120,78 Q86,68 86,46 L86,19 Z" fill="var(--brand-color)" fill-opacity="0.15" stroke="var(--brand-color)" stroke-width="1.5"/>
-            <path class="ad-check"  d="M105,42 L116,54 L135,30" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle class="ad-dot ad-d1" cx="46"  cy="18" r="3" fill="#f59e0b"/>
-            <circle class="ad-dot ad-d2" cx="194" cy="18" r="3" fill="#ec4899"/>
-            <circle class="ad-dot ad-d3" cx="46"  cy="64" r="3" fill="#8b5cf6"/>
-            <circle class="ad-dot ad-d4" cx="194" cy="64" r="3" fill="#10b981"/>
-          </svg>
-        </ng-container>
-
-        </ng-container>
+          <!-- admin: shield with checkmark -->
+          <g *ngSwitchCase="'admin'" class="g-admin">
+            <g class="pop"><path class="line tint" d="M120,6 L152,17 V42 Q151,64 120,76 Q89,64 88,42 V17 Z" filter="url(#onboardingSketch)"/></g>
+            <path class="line check" pathLength="1" d="M105,41 L116,53 L137,28"/>
+            <path class="line spark spark1" d="M56,18 V28 M51,23 H61"/>
+            <path class="line spark spark2" d="M184,16 V26 M179,21 H189"/>
+            <path class="line spark spark3" d="M188,58 V66 M184,62 H192"/>
+          </g>
+        </svg>
       </div>
 
       <div class="tooltip-header-content">
         <div class="tooltip-header-text">
           <span class="wizard-label" *ngIf="currentWizard">{{ currentWizard.name }} tour</span>
-          <h3>{{ currentStep?.title }}</h3>
+          <h3 class="dialog-title">{{ currentStep?.title }}</h3>
         </div>
         <button class="close-btn" (click)="onClose()" aria-label="Close onboarding">
           <app-icon name="x" iconOnly />
@@ -207,7 +119,7 @@
       <div class="button-row">
         <button
           *ngIf="canGoPrevious; else backSpacer"
-          class="btn-secondary"
+          class="btn-secondary btn-sm tw-gap-1.5"
           (click)="onPrevious()">
           <app-icon name="arrow-left" /> Back
         </button>
@@ -216,7 +128,7 @@
         <span class="step-number">{{ wizardStepIndex + 1 }} of {{ wizardTotalSteps }}</span>
 
         <button
-          class="btn-primary"
+          class="btn-primary btn-sm tw-gap-1.5"
           (click)="onNext()">
           {{ isLastStep ? 'Get Started' : 'Next' }}
           <app-icon name="arrow-right" iconOnly *ngIf="!isLastStep" />

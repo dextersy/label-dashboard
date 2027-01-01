@@ -3,7 +3,7 @@
 
   <div class="tw-bg-white tw-rounded-card tw-shadow-card tw-p-card-pad tw-mb-6">
     <div class="tw-flex tw-justify-between tw-items-center tw-mb-4">
-      <h3 class="tw-mb-0">Product Categories</h3>
+      <h3 class="page-title tw-mb-0">Product Categories</h3>
       @if (!showNewForm) {
         <button class="btn-primary btn-sm" (click)="openNewForm()">
           <app-icon name="plus" class="tw-mr-1" /> New Category
@@ -83,13 +83,13 @@
                 }
               </div>
               <div class="tw-flex tw-gap-2 tw-flex-shrink-0">
-                <button class="btn btn-sm btn-outline-secondary" (click)="openProductsModal(cat)" title="View products">
+                <button class="btn btn-sm btn-icon" (click)="openProductsModal(cat)" title="View products">
                   <app-icon name="package" />
                 </button>
-                <button class="btn btn-sm btn-outline-secondary" (click)="startEdit(cat)" title="Edit">
+                <button class="btn btn-sm btn-icon" (click)="startEdit(cat)" title="Edit">
                   <app-icon name="edit" />
                 </button>
-                <button class="btn btn-sm btn-outline-danger" (click)="deleteCategory(cat)" title="Delete">
+                <button class="btn btn-sm btn-icon btn-danger" (click)="deleteCategory(cat)" title="Delete">
                   <app-icon name="trash" />
                 </button>
               </div>

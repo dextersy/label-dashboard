@@ -11,20 +11,20 @@
 }
 
 .balance-info-btn {
-  color: rgba(255, 255, 255, 0.7) !important;
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 70%, transparent) !important;
   padding: 2px !important;
   line-height: 1;
 
   &:hover {
-    color: rgba(255, 255, 255, 1) !important;
+    color: var(--brand-color-text, #ffffff) !important;
     transform: none !important;
   }
 }
 
 .current-balance-section {
-  background: var(--brand-color, #667eea);
+  background: var(--brand-color-adjusted, #667eea);
   position: relative;
-  color: white;
+  color: var(--brand-color-text, #ffffff);
   border-radius: 16px;
   min-height: 160px;
   display: flex;
@@ -67,7 +67,7 @@
 .balance-title {
   font-size: 1.25rem;
   font-weight: 700;
-  color: white;
+  color: var(--brand-color-text, #ffffff);
   margin-bottom: 8px;
   margin-top: 0;
   text-transform: uppercase;
@@ -77,7 +77,7 @@
 .balance-amount {
   font-size: 3rem;
   font-weight: 800;
-  color: white;
+  color: var(--brand-color-text, #ffffff);
   margin-bottom: 8px;
   margin-top: 0;
   line-height: 1.1;
@@ -85,7 +85,7 @@
 
 .balance-subtitle {
   font-size: 0.9rem;
-  color: rgba(255, 255, 255, 0.8);
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 80%, transparent);
   margin-bottom: 0;
   margin-top: 0;
   font-style: italic;
@@ -95,8 +95,8 @@
 // ── Financial Summary Card (4-type breakdown) ────────────────────────────────
 .financial-summary-card {
   background: #fff;
-  border: 1px solid #eee;
-  border-radius: 12px;
+  border: 1px solid var(--card-border-color, #eee);
+  border-radius: var(--card-radius, 12px);
   padding: 0.75rem;
   display: flex;
   flex-direction: row;
@@ -152,7 +152,7 @@
   padding: 0;
   font-size: 11px;
   font-weight: 500;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -222,8 +222,8 @@
 // ── Compact Stats Card (paired metrics) ──────────────────────────────────────
 .stats-compact-card {
   background: #fff;
-  border: 1px solid #eee;
-  border-radius: 12px;
+  border: 1px solid var(--card-border-color, #eee);
+  border-radius: var(--card-radius, 12px);
   padding: 0.75rem;
   display: flex;
   flex-direction: row;
@@ -432,17 +432,6 @@
   }
 }
 
-.btn-sm {
-  padding: 0.375rem 0.75rem;
-  font-size: 0.875rem;
-  transition: all 0.15s ease-in-out;
-
-  &:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  }
-}
-
 .input-group-text {
   background-color: #f8f9fa;
   border-color: #dee2e6;
@@ -587,7 +576,7 @@
   }
 
   &.table-hover tbody tr:hover {
-    background-color: color-mix(in srgb, var(--brand-color, #3b82f6) 5%, transparent);
+    background-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 5%, transparent);
   }
 }
 
@@ -609,7 +598,7 @@
 }
 
 .text-primary {
-  color: var(--brand-color, #3b82f6) !important;
+  color: var(--brand-color-adjusted, #3b82f6) !important;
 }
 
 .text-warning {

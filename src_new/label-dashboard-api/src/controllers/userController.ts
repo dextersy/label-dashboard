@@ -5,6 +5,7 @@ import { sendEmail } from '../utils/emailService';
 import { createNotification } from '../utils/notificationService';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
 import { generateSecureToken } from '../utils/tokenUtils';
+import { canAccessArtist } from '../utils/artistAccess';
 import { hasPassword } from '../utils/passwordUtils';
 import { sequelize } from '../config/database';
 import { QueryTypes, Op } from 'sequelize';
@@ -232,6 +233,11 @@ export const removeTeamMember = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ 
         error: 'Artist ID and User ID are required' 
       });
+    }
+
+    // The artist must be in the caller's own label or one of its sublabels
+    if (!(await canAccessArtist(req.user, Number(artist_id)))) {
+      return res.status(404).json({ error: 'Access record not found' });
     }
 
     const { ArtistAccess } = require('../models');

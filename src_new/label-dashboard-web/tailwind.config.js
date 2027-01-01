@@ -1,3 +1,5 @@
+const brandMix = (percent, color) => `color-mix(in srgb, var(--brand-color-strong, #3b82f6) ${percent}%, ${color})`;
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./src/**/*.{html,ts,scss}'],
@@ -14,6 +16,19 @@ module.exports = {
     },
     extend: {
       colors: {
+        // The label color: 50-400 for backgrounds and borders, 600 for icons and fills, 700-800 for small text.
+        // Dark enough on white for any label color.
+        brand: {
+          50: brandMix(7, '#ffffff'),
+          100: brandMix(13, '#ffffff'),
+          200: brandMix(25, '#ffffff'),
+          300: brandMix(40, '#ffffff'),
+          400: brandMix(65, '#ffffff'),
+          500: 'var(--brand-color-strong, #3b82f6)',
+          600: 'var(--brand-color-strong, #3b82f6)',
+          700: brandMix(65, '#111827'),
+          800: brandMix(45, '#111827'),
+        },
         body: '#4a5568',
         heading: '#2d3748',
         muted: '#9ca3af',
@@ -30,19 +45,21 @@ module.exports = {
         'border-default': '#dee2e6',
       },
       fontFamily: {
-        sans: ['"Source Sans 3"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
-        heading: ['"Plus Jakarta Sans"', '"Inter"', '-apple-system', 'sans-serif'],
+        sans: ['var(--font-body)'], // set in styles.scss
+        display: ['"Syne"', '"Inter"', '-apple-system', 'sans-serif'], // page and modal titles only, see .page-title in styles.scss
+        heading: ['var(--font-heading, "Plus Jakarta Sans")', '"Inter"', '-apple-system', 'sans-serif'],
       },
       borderRadius: {
-        card: '12px',
-        'card-mobile': '8px',
+        // The variables are set on .main-panel in styles.scss. Login, public pages and modals use the fallbacks.
+        card: 'var(--card-radius, 12px)',
+        'card-mobile': 'var(--card-radius, 8px)',
         input: '8px',
         btn: '8px',
         badge: '12px',
       },
       boxShadow: {
-        card: '0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04)',
-        'card-hover': '0 2px 8px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)',
+        card: 'var(--card-shadow, 0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04))',
+        'card-hover': 'var(--card-shadow-hover, 0 2px 8px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06))',
         dropdown: '0 4px 16px rgba(0,0,0,0.1), 0 2px 4px rgba(0,0,0,0.06)',
         modal: '0 10px 40px rgba(0,0,0,0.3)',
         'focus-ring': '0 0 0 3px rgba(59,130,246,0.1)',
@@ -53,7 +70,7 @@ module.exports = {
         'sidebar-collapsed-width': '86px',
         'mobile-nav-height': '72px',
         'card-pad': '20px',
-        'card-pad-mobile': '10px',
+        'card-pad-mobile': '16px',
         'grid-gap': '12px',
         'grid-gap-mobile': '8px',
       },

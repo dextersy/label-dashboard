@@ -166,9 +166,9 @@
   }
 
   &.cat-chip--active {
-    background: var(--color-primary, #6366f1);
-    border-color: var(--color-primary, #6366f1);
-    color: #fff;
+    background: var(--brand-color-adjusted, #3b82f6);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    color: var(--brand-color-text, #ffffff);
   }
 
   &.cat-chip--more {
@@ -244,7 +244,7 @@
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  color: var(--color-primary, #6366f1);
+  color: var(--brand-color-strong, #3b82f6);
   margin-right: 6px;
 }
 
