@@ -1005,8 +1005,9 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
     }
 
     const apiKey = (brand as any).loyverse_api_key as string;
-    const startIso = new Date(start_date).toISOString();
-    const endIso = new Date(end_date).toISOString();
+    // Loyverse uses UTC, so convert from Manila time. Covers the whole end date.
+    const startIso = new Date(`${String(start_date).split('T')[0]}T00:00:00+08:00`).toISOString();
+    const endIso = new Date(`${String(end_date).split('T')[0]}T23:59:59.999+08:00`).toISOString();
 
     // Fetch receipts from Loyverse (paginated)
     const lineItems: { name: string; amount: number; date: string }[] = [];
@@ -1036,7 +1037,7 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
           lineItems.push({
             name: item.item_name || '',
             amount: parseFloat(item.total_money) || 0,
-            date: receipt.created_at ? receipt.created_at.split('T')[0] : start_date,
+            date: receipt.created_at ? new Date(receipt.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) : start_date,
           });
         }
       }
