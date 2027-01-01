@@ -1,11 +1,10 @@
 import { NextFunction, Request, Response } from 'express';
 import { Op, QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
-import { Artist, LoginAttempt, SecurityLog, User } from '../models';
+import { LoginAttempt, SecurityLog, User } from '../models';
 import type { SecurityLogCategory } from '../models/SecurityLog';
-import { sendEmail } from './emailService';
-import { escapeHtml } from './htmlUtils';
-import { createNotification, createNotificationsForUsers } from './notificationService';
+import { maskAccountNumber, sendSecurityAlertEmail } from './emailService';
+import { createNotification, createNotificationsForUsers, getArtistTeamAndAdminUserIds, getBrandAdminUserIds } from './notificationService';
 import { getSuperadminUserIds } from './superadmin';
 
 const RETENTION_DAYS = 180;
@@ -136,7 +135,7 @@ export const securityLogMiddleware = (req: Request, res: Response, next: NextFun
     if (!entry) return;
     (async () => {
       await logSecurityEvent(req, user, entry.category, entry.action, res.statusCode);
-      await alertOnChange(req, user, entry.action, path);
+      await alertOnNewAdmin(req, user, entry.action);
       await alertOnVolume(user, entry.category);
     })().catch(error => console.error('Security alert failed:', error.message));
   });
@@ -146,49 +145,58 @@ export const securityLogMiddleware = (req: Request, res: Response, next: NextFun
 const nameOf = (user: any): string =>
   [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username || user.email_address || `User ${user.id}`;
 
-const manilaTime = (): string => new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
+/** In-app and by email. Each person gets their own email, so they can't see each other's addresses. */
+async function notifyUsers(
+  userIds: number[], brandId: number, type: string, link: string | undefined,
+  alert: { title: string; message: string; details?: Record<string, string>; advice: string }
+): Promise<void> {
+  const users = await User.findAll({ where: { id: { [Op.in]: userIds } }, attributes: ['id', 'email_address'] });
+  await createNotificationsForUsers(users.map(user => user.id), brandId, type, alert.title, alert.message, link);
+  await sendSecurityAlertEmail(users.map(user => user.email_address), brandId, { ...alert, link });
+}
 
-const emailBody = (title: string, message: string, advice: string): string => `
-  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-    <h3>${escapeHtml(title)}</h3>
-    <p>${escapeHtml(message)}</p>
-    <p><strong>Time:</strong> ${escapeHtml(manilaTime())} (Manila)</p>
-    <p>${escapeHtml(advice)}</p>
-  </div>`;
-
-/** Tells the label's admins about changes that an intruder would make. */
-async function alertOnChange(req: Request, user: any, action: string, path: string): Promise<void> {
-  let brandId: number = user.brand_id;
-  let title: string;
-  let link: string;
-  let newAdmin: any = null;
-
-  if (action === 'payout_account_changed') {
-    // These routes only change accounts of the brand the user is logged in to
-    const artistId = Number(path.match(/^\/artists\/(\d+)\//)?.[1]);
-    const artist = artistId ? await Artist.findByPk(artistId, { attributes: ['id', 'name'] }) : null;
-    title = artist ? `Payout account changed for ${artist.name}` : 'Your label\'s payout account was changed';
-    link = artist ? `/artist?select=${artist.id}&redirect=/financial` : '/labels/earnings';
-  } else if (action === 'admin_toggled' || action === 'admin_invited') {
-    brandId = Number(req.body.target_brand_id) || brandId;
-    newAdmin = await User.findOne({
-      where: { brand_id: brandId, is_admin: true, ...(action === 'admin_toggled' ? { id: req.body.user_id } : { email_address: req.body.email_address }) },
-    });
-    if (!newAdmin) return; // admin access was removed, not given
-    title = action === 'admin_toggled' ? `${nameOf(newAdmin)} was made an admin` : `${newAdmin.email_address} was invited as an admin`;
-    link = '/admin/users';
-  } else {
-    return;
+/**
+ * The only notice about payout account changes, for artists (their team and the label's admins) and for
+ * labels (their admins). Doesn't need to be awaited.
+ */
+export async function notifyPayoutAccountChange(
+  user: any,
+  change: 'added' | 'updated' | 'default',
+  account: { type: string; account_name: string; account_number_or_email: string },
+  artist?: { id: number; name: string }
+): Promise<void> {
+  try {
+    const owner = artist?.name || 'your label';
+    await notifyUsers(
+      artist ? await getArtistTeamAndAdminUserIds(artist.id, user.brand_id) : await getBrandAdminUserIds(user.brand_id),
+      user.brand_id, 'payment_method_updated', artist ? `/artist?select=${artist.id}&redirect=/financial` : '/labels/earnings',
+      {
+        title: change === 'default' ? `Default payout account changed for ${owner}` : `Payout account ${change} for ${owner}`,
+        message: `Changed by ${nameOf(user)}.`,
+        details: { Account: `${account.type} - ${account.account_name}`, Number: maskAccountNumber(account.account_number_or_email) },
+        advice: 'If you did not expect this, check the payout accounts in the dashboard and tell your administrator right away.',
+      }
+    );
+  } catch (error: any) {
+    console.error('Payout account notice failed:', error.message);
   }
+}
 
-  const message = `Done by ${nameOf(user)} from IP ${req.ip}.`;
-  const admins = (await User.findAll({ where: { brand_id: brandId, is_admin: true } })).filter(admin => admin.id !== newAdmin?.id);
-  await createNotificationsForUsers(admins.map(admin => admin.id), brandId, 'security_alert', title, message, link);
-  const emails = [...new Set(admins.map(admin => admin.email_address).filter(Boolean))];
-  if (emails.length) {
-    await sendEmail(emails, `Security alert: ${title}`,
-      emailBody(title, message, 'If you did not expect this, undo the change in your dashboard and ask that person to change their password.'), brandId);
-  }
+/** Tells a label's other admins when someone is given admin access. */
+async function alertOnNewAdmin(req: Request, user: any, action: string): Promise<void> {
+  if (action !== 'admin_toggled' && action !== 'admin_invited') return;
+  const brandId = Number(req.body.target_brand_id) || user.brand_id;
+  const newAdmin = await User.findOne({
+    where: { brand_id: brandId, is_admin: true, ...(action === 'admin_toggled' ? { id: req.body.user_id } : { email_address: req.body.email_address }) },
+  });
+  if (!newAdmin) return; // admin access was removed, not given
+
+  const adminIds = (await getBrandAdminUserIds(brandId)).filter(id => id !== newAdmin.id);
+  await notifyUsers(adminIds, brandId, 'security_alert', '/admin/users', {
+    title: action === 'admin_toggled' ? `${nameOf(newAdmin)} was made an admin` : `${newAdmin.email_address} was invited as an admin`,
+    message: `Done by ${nameOf(user)} from IP ${req.ip}.`,
+    advice: 'If you did not expect this, remove their admin access and ask the person who gave it to change their password.',
+  });
 }
 
 /** Tells superadmins when one user opens or is refused far more than usual. At most once per period. */
@@ -216,45 +224,52 @@ async function alertOnVolume(user: any, category: SecurityLogCategory): Promise<
     await createNotification(admin.id, admin.brand_id!, 'security_alert', title, message, '/admin/tools/security-log');
   }
   if (process.env.ADMIN_EMAIL) {
-    await sendEmail([process.env.ADMIN_EMAIL], `Security alert: ${title}`,
-      emailBody(title, message, 'Open Admin > Tools > Security Log in the dashboard to see what was accessed.'), 1);
+    await sendSecurityAlertEmail([process.env.ADMIN_EMAIL], 1, {
+      title: `Security alert: ${title}`, message, advice: 'Open the Security Log to see what was accessed.', link: '/admin/tools/security-log',
+    });
   }
 }
 
 /**
  * The part of an IP address that stays the same for most of a user's connections. Mobile and home
- * addresses change often within it, and an alert each time would soon be ignored.
+ * addresses change often within it, and an alert each time would soon be ignored. Null if the address
+ * isn't a public one, which means that the real address didn't reach the API.
  */
 export function networkOf(ip: string | null | undefined): string | null {
-  const address = (ip || '').replace(/^::ffff:/i, '');
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(address)) return address.split('.').slice(0, 2).join('.');
-  return address.includes(':') ? address.toLowerCase().split(':').slice(0, 2).join(':') : null;
+  const address = (ip || '').replace(/^::ffff:/i, '').toLowerCase();
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(address)) {
+    if (/^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(address)) return null;
+    return address.split('.').slice(0, 2).join('.');
+  }
+  return /^[23][0-9a-f]{3}:/.test(address) ? address.split(':').slice(0, 2).join(':') : null;
 }
 
+/** The only sign-in email: sent when the network is new, or can't be told. */
 async function checkLogin(attempt: LoginAttempt): Promise<void> {
+  if (attempt.status !== 'Successful' || !attempt.user_id) return;
   const network = networkOf(attempt.remote_ip);
-  if (attempt.status !== 'Successful' || !attempt.user_id || !network) return;
 
   const earlier = await LoginAttempt.findAll({
-    where: { user_id: attempt.user_id, status: 'Successful', id: { [Op.ne]: attempt.id } },
+    // Only earlier ones: two quick sign-ins from a new network must not hide each other
+    where: { user_id: attempt.user_id, status: 'Successful', id: { [Op.lt]: attempt.id } },
     attributes: ['remote_ip'],
     group: ['remote_ip'],
     raw: true,
   });
-  if (!earlier.length || earlier.some(login => networkOf(login.remote_ip) === network)) return;
+  if (!earlier.length || (network && earlier.some(login => networkOf(login.remote_ip) === network))) return;
 
   const user = await User.findByPk(attempt.user_id);
   if (!user?.brand_id) return;
-  await SecurityLog.create({ user_id: user.id, brand_id: attempt.brand_id, category: 'login', action: 'new_network', ip: attempt.remote_ip });
-
-  const title = 'New sign-in to your account';
-  const message = `Your account was signed in to from a network you haven't used before (IP ${attempt.remote_ip}).`;
-  await createNotification(user.id, user.brand_id, 'security_alert', title, message);
-  // Every password login already sends an email
-  if (attempt.auth_method !== 'password' && user.email_address) {
-    await sendEmail([user.email_address], title,
-      emailBody(title, message, 'If this was you, you can ignore this. If not, change your password and tell your administrator.'), user.brand_id);
+  if (network) {
+    await SecurityLog.create({ user_id: user.id, brand_id: attempt.brand_id, category: 'login', action: 'new_network', ip: attempt.remote_ip });
   }
+
+  await notifyUsers([user.id], user.brand_id, 'security_alert', undefined, {
+    title: 'New sign-in to your account',
+    message: network ? 'Your account was signed in to from a network you haven\'t used before.' : 'Your account was just signed in to.',
+    details: { 'IP address': attempt.remote_ip || 'unknown' },
+    advice: 'If this was you, you can ignore this. If not, change your password and tell your administrator.',
+  });
 }
 
 /** Call at startup. A hook, so that every way of logging in is covered. */

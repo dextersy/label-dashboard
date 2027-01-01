@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import axios from 'axios';
 import { User, Brand, Domain, LoginAttempt, Plan, BrandPlan, EventAccess, PressCampaignAccess, FundraiserAccess } from '../models';
 import { logSecurityEvent } from '../utils/securityLog';
-import { sendEmail, sendLoginNotification, sendAdminFailedLoginAlert } from '../utils/emailService';
+import { sendEmail, sendAdminFailedLoginAlert } from '../utils/emailService';
 import { createNotification, createNotificationsForUsers, getBrandAdminUserIds } from '../utils/notificationService';
 import { getBrandIdFromDomain, getBrandFrontendUrl } from '../utils/brandUtils';
 import { verifyPassword, migrateUserPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
@@ -198,18 +198,6 @@ export const login = async (req: Request, res: Response) => {
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
-
-    // Send login success notification (matching PHP logic)
-    sendLoginNotification(
-      user.email_address,
-      user.first_name || '',
-      remoteIp,
-      proxyIp,
-      user.brand_id
-    ).catch(error => {
-      console.error('Failed to send login notification:', error);
-      // Don't fail login if email fails
-    });
 
 
     const isSuperadmin = isSuperAdmin(user);
@@ -628,16 +616,6 @@ async function completeLoginForUser(
     process.env.JWT_SECRET,
     { expiresIn: '24h' }
   );
-
-  sendLoginNotification(
-    user.email_address,
-    user.first_name || '',
-    remoteIp,
-    proxyIp,
-    user.brand_id
-  ).catch(error => {
-    console.error('Failed to send login notification:', error);
-  });
 
 
   const isSuperadmin = isSuperAdmin(user);

@@ -295,5 +295,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - `utils/securityLog.ts` records who opens, exports or changes sensitive data, from the central `RULES` list and not in controllers. When adding a route that shows bank accounts, ticket buyers, payouts, earnings or master files, or that changes access, add a rule for it. 403s, and 404s on a record ID, are logged for every route.
 - It holds only what was accessed. Never add the data itself, or fields from the query or body other than the IDs in `DETAIL_IDS`.
 - Requests from the AI chat are skipped on purpose (`isFromAiChat`): together with `ai_chat_log`, they would show who asked what, which the chat promises not to record.
-- Alerts use the in-app notification type `security_alert` and email. New-login checks are a `LoginAttempt` `afterCreate` hook, so `bulkCreate` would skip them.
+- Every alert email uses `sendSecurityAlertEmail()` and the one `security_alert_email` template. Payout account changes have a single notice, `notifyPayoutAccountChange()`, called by the controllers: call it from any new route that changes one, and don't add a second notice.
+- There is one sign-in email, sent only for a new network, from a `LoginAttempt` `afterCreate` hook (`bulkCreate` would skip it). It relies on `req.ip` being the visitor's: adding a CDN or second proxy needs a new `trust proxy` value, or new networks go unnoticed. If the address is private or missing, every login sends the email.
+- Emails show account numbers only through `maskAccountNumber()`.
 - Repeat-alert limits are held in API memory, so they need a single API process.
