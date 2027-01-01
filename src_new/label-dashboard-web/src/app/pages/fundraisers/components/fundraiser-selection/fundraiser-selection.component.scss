@@ -8,7 +8,7 @@
   text-align: left;
   padding: 12px 14px;
   background: #fff;
-  border: 1px solid #e8e2f5;
+  border: 1px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 18%, #ffffff);
   border-radius: 14px;
   display: flex;
   align-items: center;
@@ -16,8 +16,8 @@
   cursor: pointer;
   transition: background 0.15s, box-shadow 0.15s;
 
-  &:hover { background: #faf7ff; }
-  &:active { background: #f5f0ff; }
+  &:hover { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 5%, #ffffff); }
+  &:active { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 9%, #ffffff); }
 
   &:focus {
     outline: none;
@@ -78,7 +78,7 @@
 .switcher-title {
   font-size: 14px;
   font-weight: 500;
-  color: #1a0f35;
+  color: #111827;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -186,7 +186,7 @@
   margin: 0 !important;
   list-style: none;
   background: #fff;
-  border: 1px solid #e8e2f5;
+  border: 1px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 18%, #ffffff);
   border-top: none;
   border-radius: 0 0 14px 14px;
   box-shadow: 0 8px 25px rgba(0,0,0,0.1);
@@ -198,11 +198,11 @@
 
 // ── Fundraiser items ──────────────────────────────────────────────────────────
 .dropdown-fundraiser-item {
-  border-bottom: 0.5px solid #f0ecf8;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 12%, #ffffff);
 
   &:last-child { border-bottom: none; }
-  &:hover { background: #faf7ff; }
-  &.selected { background: #faf7ff; }
+  &:hover { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 5%, #ffffff); }
+  &.selected { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 5%, #ffffff); }
 }
 
 .dropdown-fundraiser-link {
@@ -255,7 +255,7 @@
 .di-title {
   font-size: 13px;
   font-weight: 500;
-  color: #1a0f35;
+  color: #111827;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -276,7 +276,7 @@
 
 // ── Create item ───────────────────────────────────────────────────────────────
 .dropdown-create-item {
-  border-bottom: 0.5px solid #f0ecf8;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 12%, #ffffff);
 }
 
 // ── Mobile header ─────────────────────────────────────────────────────────────
