@@ -212,6 +212,8 @@ The system is **multi-brand**: all primary actions use CSS custom properties so 
 | `--brand-color-adjusted` | `#3b82f6` | The label color, darkened if it is almost white. Backgrounds of tiles and buttons |
 | `--brand-color-strong` | `#3b82f6` | The label color, darkened if its contrast with white is below 3:1. Fine lines (dots, card borders) and large headline text. Too light for small text |
 
+In templates, use the `brand` shades for anything in the label color: `tw-bg-brand-50` to `-200` for backgrounds and borders, `-600` for icons and fills, `-700` for small text. They are readable on white for any label color. Never use `purple`, `indigo` or `violet` for links, selected items or buttons. They are only for fixed categories, such as avatars and badges.
+
 ### Semantic colors
 Prefer the Tailwind semantic classes above (`tw-text-danger`, `tw-text-muted`, etc.) over raw hex values in new code. Raw hex is acceptable in component SCSS files where Tailwind utilities are not practical.
 

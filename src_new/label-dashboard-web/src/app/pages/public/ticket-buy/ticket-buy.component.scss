@@ -269,11 +269,11 @@
   margin-top: 4px;
   font-size: 0.8rem;
   font-weight: 600;
-  color: #6366f1;
+  @apply tw-text-brand-700;
   cursor: pointer;
 
   &:hover {
-    color: #4f46e5;
+    @apply tw-text-brand-800;
     text-decoration: underline;
   }
 }
