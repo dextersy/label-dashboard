@@ -1047,7 +1047,7 @@ export class AdminService {
     });
   }
 
-  previewLoyverseEarnings(params: { start_date: string; end_date: string; consolidate: boolean }): Observable<CsvProcessingResult> {
+  previewLoyverseEarnings(params: { start_date: string; end_date: string; start_at: string; end_at: string; consolidate: boolean }): Observable<CsvProcessingResult> {
     return this.http.post<CsvProcessingResult>(`${environment.apiUrl}/financial/earnings/preview-loyverse`, params, {
       headers: this.getAuthHeaders()
     });
