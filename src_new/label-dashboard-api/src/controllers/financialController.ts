@@ -1004,10 +1004,24 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
       return res.status(400).json({ error: 'start_date and end_date are required' });
     }
 
+    // Loyverse uses UTC, so the browser also sends the exact start and end of the
+    // selected days, and its time zone for dating each sale.
+    const { start_at, end_at, timezone } = req.body;
+    const startAt = new Date(start_at);
+    const endAt = new Date(end_at);
+    if (!start_at || !end_at || !timezone || isNaN(startAt.getTime()) || isNaN(endAt.getTime())) {
+      return res.status(400).json({ error: 'Valid start_at, end_at and timezone are required. Please refresh the page and try again.' });
+    }
+    let localDate: Intl.DateTimeFormat;
+    try {
+      localDate = new Intl.DateTimeFormat('en-CA', { timeZone: String(timezone), year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      return res.status(400).json({ error: 'Invalid timezone' });
+    }
+
     const apiKey = (brand as any).loyverse_api_key as string;
-    // Loyverse uses UTC, so convert from Manila time. Covers the whole end date.
-    const startIso = new Date(`${String(start_date).split('T')[0]}T00:00:00+08:00`).toISOString();
-    const endIso = new Date(`${String(end_date).split('T')[0]}T23:59:59.999+08:00`).toISOString();
+    const startIso = startAt.toISOString();
+    const endIso = endAt.toISOString();
 
     // Fetch receipts from Loyverse (paginated)
     const lineItems: { name: string; amount: number; date: string }[] = [];
@@ -1037,7 +1051,7 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
           lineItems.push({
             name: item.item_name || '',
             amount: parseFloat(item.total_money) || 0,
-            date: receipt.created_at ? new Date(receipt.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }) : start_date,
+            date: receipt.created_at ? localDate.format(new Date(receipt.created_at)) : start_date,
           });
         }
       }

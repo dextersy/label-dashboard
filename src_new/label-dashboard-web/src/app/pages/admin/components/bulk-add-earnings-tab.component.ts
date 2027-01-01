@@ -378,6 +378,10 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
     this.adminService.previewLoyverseEarnings({
       start_date: this.integrationStartDate,
       end_date: this.integrationEndDate,
+      // Loyverse uses UTC: convert the full selected days from the browser's time zone
+      start_at: new Date(`${this.integrationStartDate}T00:00:00`).toISOString(),
+      end_at: new Date(`${this.integrationEndDate}T23:59:59.999`).toISOString(),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       consolidate: this.integrationConsolidate
     }).subscribe({
       next: (result) => {
