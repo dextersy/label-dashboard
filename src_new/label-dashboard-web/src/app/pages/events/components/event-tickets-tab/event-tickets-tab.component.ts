@@ -797,7 +797,7 @@ export class EventTicketsTabComponent implements OnInit, OnChanges, OnDestroy {
     const circumference = 2 * Math.PI * r;
     const progress = total > 0 ? Math.min(claimed / total, 1) : 0;
     const offset = circumference * (1 - progress);
-    const stroke = claimed >= total && total > 0 ? '#10b981' : 'var(--brand-color, #3b82f6)';
+    const stroke = claimed >= total && total > 0 ? '#10b981' : 'var(--brand-color-adjusted, #3b82f6)';
     const labelHtml = label
       ? `<div style="font-size:0.6rem;color:#9ca3af;text-align:center;margin-bottom:1px;max-width:${size}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</div>`
       : '';

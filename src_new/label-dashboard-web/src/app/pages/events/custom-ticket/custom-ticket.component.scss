@@ -173,7 +173,7 @@
   }
 
   .table-light {
-    background-color: color-mix(in srgb, var(--brand-color, #3b82f6) 5%, transparent) !important;
+    background-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 5%, transparent) !important;
     
     td {
       font-style: italic;

@@ -32,8 +32,8 @@
 }
 
 .form-control:focus {
-  border-color: var(--brand-color, #3b82f6);
-  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent);
+  border-color: var(--brand-color-adjusted, #3b82f6);
+  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, transparent);
 }
 
 .spinner-border-sm {

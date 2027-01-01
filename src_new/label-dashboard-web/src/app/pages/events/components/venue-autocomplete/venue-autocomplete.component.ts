@@ -98,12 +98,12 @@ export interface VenueSelection {
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 8%, white);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 8%, white);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
       font-size: 14px;
     }
     .venue-empty-text {
@@ -118,7 +118,7 @@ export interface VenueSelection {
     }
     .venue-hint-secondary {
       font-size: 11px;
-      color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db);
+      color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db);
     }
     /* ── Filled card ─────────────────────────────────────────────────────────── */
     .venue-filled {
@@ -126,20 +126,20 @@ export interface VenueSelection {
       align-items: flex-start;
       gap: 10px;
       padding: 12px 14px;
-      border: 1px solid color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #e5e7eb);
+      border: 1px solid color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #e5e7eb);
       border-radius: 8px;
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 2%, white);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 2%, white);
     }
     .venue-filled-icon {
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
       font-size: 14px;
       margin-top: 1px;
     }
@@ -175,15 +175,15 @@ export interface VenueSelection {
       text-decoration: none;
     }
     .venue-pill--phone {
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
-      color: var(--brand-color, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
+      color: var(--brand-color-adjusted, #3b82f6);
     }
     .venue-pill--website {
-      background: var(--brand-color, #3b82f6);
+      background: var(--brand-color-adjusted, #3b82f6);
       color: #fff;
     }
     .venue-pill--website:hover {
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 85%, black);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 85%, black);
       color: #fff;
     }
     .venue-dismiss {
@@ -192,7 +192,7 @@ export interface VenueSelection {
       height: 28px;
       border: none;
       background: transparent;
-      color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db);
+      color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db);
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -203,8 +203,8 @@ export interface VenueSelection {
       margin-top: 1px;
     }
     .venue-dismiss:hover {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
     }
     .venue-dismiss:disabled {
       opacity: 0.4;

@@ -45,8 +45,8 @@
     }
 
     &.active {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, transparent);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent);
     }
   }
 
@@ -172,8 +172,8 @@
     }
 
     &.active {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, transparent);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent);
     }
   }
 
