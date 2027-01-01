@@ -31,7 +31,7 @@ export const RULES: Rule[] = [
 
   rule('view', 'payout_accounts', 'GET', /^\/(artists|brands)\/[^/]+\/payment-methods$/),
   rule('view', 'payouts', 'GET', /^\/(financial\/payments(\/[^/]+)?|financial\/artists\/[^/]+\/payments|brands\/[^/]+\/payments(\/[^/]+)?)$/),
-  rule('view', 'earnings', 'GET', /^\/(financial\/(royalties|earnings(\/[^/]+)?|artists\/[^/]+\/earnings)|releases\/[^/]+\/earnings)$/),
+  rule('view', 'earnings', 'GET', /^\/(financial\/(royalties|earnings(\/[^/]+)?|artists\/[^/]+\/earnings|releases\/[^/]+\/song-earnings)|releases\/[^/]+\/earnings)$/),
   rule('view', 'ticket_buyers', 'GET', /^\/events\/tickets$/),
   rule('view', 'audience_users', 'GET', /^\/users\/audience$/),
   rule('view', 'donors', 'GET', /^\/fundraisers\/donations$/),
