@@ -79,7 +79,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
     if (!this.context) return '';
     const map: Record<string, string> = {
       artists: 'artist',
-      releases_per_artist: 'release for this artist',
+      releases: 'release',
       admin_users: 'admin user',
       press_campaigns: 'press campaign this month',
       sync_pitches: 'sync licensing pitch this month',
@@ -93,7 +93,7 @@ export class UpgradePlanModalComponent implements OnInit, OnDestroy {
     if (!this.context) return '';
     const map: Record<string, string> = {
       artists: 'deactivate an existing artist',
-      releases_per_artist: 'take down an existing release',
+      releases: 'take down an existing release',
       admin_users: 'remove an existing admin',
       press_campaigns: 'wait until next month or upgrade your plan',
       sync_pitches: 'wait until next month or upgrade your plan',

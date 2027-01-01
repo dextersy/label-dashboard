@@ -9,7 +9,7 @@ export interface Plan {
   price_monthly: number;
   price_annual: number;
   limit_artists: number | null;
-  limit_releases_per_artist: number | null;
+  limit_releases: number | null;
   limit_press_campaigns_per_month: number | null;
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
@@ -104,7 +104,7 @@ export interface PaymentsResponse {
 
 export interface EffectiveLimits {
   limit_artists: number | null;
-  limit_releases_per_artist: number | null;
+  limit_releases: number | null;
   limit_press_campaigns_per_month: number | null;
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
@@ -148,7 +148,7 @@ export interface UsageResponse {
   usage: {
     artists: number;
     admin_users: number;
-    releases_per_artist: Record<number, number>;
+    releases: number;
     press_campaigns_this_month: number;
     sync_pitches_this_month: number;
     storage_used_bytes: number;

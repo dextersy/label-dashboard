@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { Op, fn, col, literal } from 'sequelize';
+import { Op } from 'sequelize';
 import { sequelize } from '../config/database';
 import PDFDocument from 'pdfkit';
 import { fetchImageBuffer, lerpHex, drawGradientRect, formatMoney, fmtShort, drawDot, hairline } from '../utils/pdfUtils';
@@ -10,7 +10,8 @@ import SubscriptionInvoice, { BillingReason } from '../models/SubscriptionInvoic
 import SubscriptionPayment from '../models/SubscriptionPayment';
 import User from '../models/User';
 import Artist from '../models/Artist';
-import { ReleaseArtist, Release, PressCampaign, SyncLicensingPitch, Product } from '../models';
+import { PressCampaign, SyncLicensingPitch, Product } from '../models';
+import { countReleasesForBrand } from '../utils/releaseUtils';
 import {
   syncPlanToPayPal,
   createPayPalSubscription,
@@ -113,26 +114,8 @@ export const getUsage = async (req: Request, res: Response): Promise<void> => {
     // Count admin users for this brand
     const adminUserCount = await User.count({ where: { brand_id: brandId, is_admin: true } });
 
-    // Get this brand's artist IDs, then count releases per artist in one GROUP BY query
-    const artistIds = (await Artist.findAll({
-      where: { brand_id: brandId },
-      attributes: ['id'],
-      raw: true,
-    }) as any[]).map((a: any) => a.id);
-
-    const releasesPerArtist: Record<number, number> = {};
-    if (artistIds.length > 0) {
-      const releaseCounts = await ReleaseArtist.findAll({
-        attributes: ['artist_id', [fn('COUNT', literal('*')), 'release_count']],
-        where: { artist_id: { [Op.in]: artistIds } },
-        include: [{ model: Release, as: 'release', attributes: [], where: { status: { [Op.in]: ['Live', 'Pending'] } }, required: true }],
-        group: [literal('"ReleaseArtist"."artist_id"') as any],
-        raw: true,
-      }) as any[];
-      for (const row of releaseCounts) {
-        releasesPerArtist[row.artist_id] = parseInt(row.release_count, 10);
-      }
-    }
+    // Count releases across all artists (only statuses that use a slot)
+    const releaseCount = await countReleasesForBrand(brandId);
 
     // Count press campaigns and sync pitches created this calendar month (excluding Deleted)
     const now = new Date();
@@ -165,7 +148,7 @@ export const getUsage = async (req: Request, res: Response): Promise<void> => {
       usage: {
         artists: artistCount,
         admin_users: adminUserCount,
-        releases_per_artist: releasesPerArtist,
+        releases: releaseCount,
         press_campaigns_this_month: pressCampaignsThisMonth,
         sync_pitches_this_month: syncPitchesThisMonth,
         storage_used_bytes: storageUsedBytes,
@@ -652,7 +635,7 @@ const PLAN_EDITABLE_FIELDS = [
   'price_monthly',
   'price_annual',
   'limit_artists',
-  'limit_releases_per_artist',
+  'limit_releases',
   'limit_press_campaigns_per_month',
   'limit_sync_pitches_per_month',
   'limit_storage_gb',

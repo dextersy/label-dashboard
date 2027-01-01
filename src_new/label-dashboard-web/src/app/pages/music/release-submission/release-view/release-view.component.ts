@@ -14,6 +14,7 @@ import { FloatingActionBarComponent } from '../../../../components/shared/floati
 import { SongFormComponent } from '../song-form/song-form.component';
 import { QuillModule } from 'ngx-quill';
 import { PlanLimitService } from '../../../../services/plan-limit.service';
+import { AuthService } from '../../../../services/auth.service';
 
 @Component({
   selector: 'app-release-view',
@@ -243,10 +244,7 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
     const freeStatuses = ['Draft', 'For Submission', 'Taken Down'];
     const countedStatuses = ['Live', 'Pending'];
     if (freeStatuses.includes(this.release.status) && countedStatuses.includes(this.editingRelease.status)) {
-      for (const artist of this.release.artists ?? []) {
-        const blocked = await this.planLimitService.checkLimit('releases_per_artist', artist.id);
-        if (blocked) return;
-      }
+      if (await this.isReleaseLimitReached()) return;
     }
 
     this.saving = true;
@@ -297,7 +295,8 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
     private sanitizer: DomSanitizer,
     private releaseService: ReleaseService,
     private songService: SongService,
-    private planLimitService: PlanLimitService
+    private planLimitService: PlanLimitService,
+    private authService: AuthService
   ) {}
 
   @HostListener('document:click')
@@ -965,16 +964,19 @@ export class ReleaseViewComponent implements OnInit, OnChanges, OnDestroy {
            !this.isArtistRestricted;
   }
 
+  /** A sublabel's release counts towards the sublabel's plan, which only the API can check when saving. */
+  private async isReleaseLimitReached(): Promise<boolean> {
+    if (this.release?.brand_id !== this.authService.currentUserValue?.brand_id) return false;
+    return this.planLimitService.checkLimit('releases');
+  }
+
   async onSubmitRelease(): Promise<void> {
     if (this.submittingRelease || !this.release || !this.canSubmitRelease()) {
       return;
     }
 
     // Submitting moves the release to Pending (a counted status) — check limit first
-    for (const artist of this.release.artists ?? []) {
-      const blocked = await this.planLimitService.checkLimit('releases_per_artist', artist.id);
-      if (blocked) return;
-    }
+    if (await this.isReleaseLimitReached()) return;
 
     this.submittingRelease = true;
 

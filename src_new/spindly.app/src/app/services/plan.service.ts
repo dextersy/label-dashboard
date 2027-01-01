@@ -9,7 +9,7 @@ export interface Plan {
   price_monthly: number;
   price_annual: number;
   limit_artists: number | null;
-  limit_releases_per_artist: number | null;
+  limit_releases: number | null;
   limit_press_campaigns_per_month: number | null;
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;

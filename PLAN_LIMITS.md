@@ -22,7 +22,7 @@ resolveEffectiveLimits(plan, brandPlan) → effective limit used for enforcement
 | Column | Type | Purpose |
 |---|---|---|
 | `limit_artists` | INT nullable | Max artists per brand |
-| `limit_releases_per_artist` | INT nullable | Max releases per artist |
+| `limit_releases` | INT nullable | Max releases per brand, across all artists (only `Live` and `Pending` count, see `releaseUtils.ts`) |
 | `limit_press_campaigns_per_month` | INT nullable | Monthly press campaign cap |
 | `limit_sync_pitches_per_month` | INT nullable | Monthly sync pitch cap |
 | `limit_storage_gb` | DECIMAL(10,2) nullable | Storage quota in GB |
@@ -112,6 +112,9 @@ When existing data exceeds a plan limit (e.g. after a plan downgrade), the syste
 ### Ordering for lock selection
 - **Artists**: alphabetical by name (first N within limit, rest locked).
 - **Products**: newest-first by id DESC (newest N within limit, oldest beyond locked).
+
+### Releases are not locked
+Releases over the limit stay editable; only creating or publishing more is blocked. A release counts towards the label that owns it (`release.brand_id`), even when a parent label publishes it.
 
 ### When to implement this for a new limit
 Any limit on a *countable entity* (not a monthly quota like press campaigns) needs the locked pattern so existing data isn't silently broken after a plan change.

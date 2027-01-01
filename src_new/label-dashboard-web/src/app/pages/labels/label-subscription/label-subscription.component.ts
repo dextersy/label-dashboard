@@ -31,7 +31,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   currentSubscription: CurrentSubscription | null = null;
   usageLimits: EffectiveLimits | null = null;
   usageArtists = 0;
-  usageReleasesPerArtist: Record<number, number> = {};
+  usageReleases = 0;
   usagePressCampaignsThisMonth = 0;
   usageSyncPitchesThisMonth = 0;
   usageStorageBytes = 0;
@@ -223,7 +223,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         this.currentSubscription = plans.currentSubscription;
         this.usageLimits = usage.limits;
         this.usageArtists = usage.usage.artists;
-        this.usageReleasesPerArtist = usage.usage.releases_per_artist;
+        this.usageReleases = usage.usage.releases;
         this.usagePressCampaignsThisMonth = usage.usage.press_campaigns_this_month;
         this.usageSyncPitchesThisMonth = usage.usage.sync_pitches_this_month;
         this.usageStorageBytes = usage.usage.storage_used_bytes ?? 0;
@@ -320,6 +320,10 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     return this.currentPlan?.feature_artist_profiles !== false;
   }
 
+  get showReleaseUsage(): boolean {
+    return this.currentPlan?.feature_music_releases !== false;
+  }
+
   get showPressUsage(): boolean {
     return this.currentPlan?.feature_press_campaigns !== false;
   }
@@ -347,6 +351,14 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
         value: String(this.usageArtists),
         max: String(this.usageLimits.limit_artists),
         over: String(this.usageArtists - this.usageLimits.limit_artists),
+      });
+    }
+    if (this.showReleaseUsage && this.usageLimits.limit_releases !== null && this.usageReleases > this.usageLimits.limit_releases) {
+      warnings.push({
+        metric: 'releases',
+        value: String(this.usageReleases),
+        max: String(this.usageLimits.limit_releases),
+        over: String(this.usageReleases - this.usageLimits.limit_releases),
       });
     }
     if (this.showPressUsage && this.usageLimits.limit_press_campaigns_per_month !== null && this.usagePressCampaignsThisMonth > this.usageLimits.limit_press_campaigns_per_month) {
@@ -382,14 +394,6 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
       });
     }
     return warnings;
-  }
-
-  get totalReleases(): number {
-    return Object.values(this.usageReleasesPerArtist).reduce((sum, n) => sum + n, 0);
-  }
-
-  get maxReleasesPerArtist(): number {
-    return Object.values(this.usageReleasesPerArtist).reduce((max, n) => Math.max(max, n), 0);
   }
 
   get annualSavingsPercent(): number {
