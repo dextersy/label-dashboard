@@ -13,6 +13,16 @@ const CATEGORIES: Record<SecurityLogEntry['category'], string> = {
   login: 'Sign-in'
 };
 
+/** For example "Chrome on Windows". The order matters: most browsers also name the ones they are based on. */
+function shortBrowser(userAgent: string | null): string {
+  if (!userAgent) return '-';
+  const find = (names: [RegExp, string][]) => names.find(([pattern]) => pattern.test(userAgent))?.[1];
+  const browser = find([[/Edg/, 'Edge'], [/OPR\//, 'Opera'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
+  const system = find([[/iPhone|iPad/, 'iOS'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X/, 'Mac'], [/Linux/, 'Linux']]);
+  if (!browser) return userAgent.slice(0, 40); // scripts and tools, which are worth noticing
+  return system ? `${browser} on ${system}` : browser;
+}
+
 @Component({
   selector: 'app-security-log',
   standalone: true,
@@ -40,11 +50,11 @@ export class SecurityLogComponent implements OnInit {
     },
     { key: 'action', label: 'What', searchable: true, formatter: item => item.action.replace(/_/g, ' ') },
     {
-      key: 'path', label: 'Record', searchable: true, maxWidth: '260px',
+      key: 'path', label: 'Record', searchable: true,
       formatter: item => [item.path, item.details].filter(Boolean).join(' · ') || '-'
     },
     { key: 'ip', label: 'IP address', searchable: true, formatter: item => item.ip || '-' },
-    { key: 'user_agent', label: 'Browser', maxWidth: '260px', formatter: item => item.user_agent || '-' }
+    { key: 'user_agent', label: 'Browser', searchable: false, formatter: item => shortBrowser(item.user_agent) }
   ];
 
   constructor(

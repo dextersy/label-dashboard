@@ -36,7 +36,6 @@ export const RULES: Rule[] = [
   rule('view', 'audience_users', 'GET', /^\/users\/audience$/),
   rule('view', 'donors', 'GET', /^\/fundraisers\/donations$/),
   rule('view', 'sent_email', 'GET', /^\/email\/[^/]+$/),
-  rule('view', 'security_log', 'GET', /^\/security-log$/),
 
   rule('change', 'payout_account_removed', 'DELETE', /^\/(artists|brands)\/[^/]+\/payment-methods\/[^/]+$/),
   rule('change', 'payout_account_changed', 'POST PUT', /^\/(artists|brands)\/[^/]+\/payment-methods(\/[^/]+(\/set-default)?)?$/),
@@ -86,7 +85,9 @@ function getDetails(req: Request): string | null {
 /** What to log about a finished request, or null for nothing. */
 export function classify(method: string, path: string, status: number): { category: SecurityLogCategory; action: string } | null {
   // A guarded ID that the user can't access answers 404, the same as one that doesn't exist
-  if (status === 403 || (status === 404 && /\/\d+(\/|$)/.test(path))) return { category: 'denied', action: method.toLowerCase() };
+  if (status === 403 || (status === 404 && /\/\d+(\/|$)/.test(path))) {
+    return { category: 'denied', action: method === 'GET' ? 'open_record' : 'change_record' };
+  }
   if (status >= 400) return null;
   const match = RULES.find(r => r.methods.includes(method) && r.path.test(path));
   return match ? { category: match.category, action: match.action } : null;
