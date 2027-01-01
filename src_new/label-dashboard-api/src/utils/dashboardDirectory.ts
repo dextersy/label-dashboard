@@ -15,8 +15,10 @@ export interface DashboardAccount {
  *
  * Only brands with their own Connected domain are included, because sign-in codes are sent
  * there. Don't use getBrandFrontendUrl: it accepts unverified domains, and it falls back to the
- * parent's domain, where a sublabel user can't sign in. Organizer sub-brands have no domain of
- * their own and use the organizer portal instead.
+ * parent's domain, where a sublabel user can't sign in.
+ *
+ * The ticketing parent brand and its organizer sub-brands are left out, even with a Connected
+ * domain: organizers sign in on the organizer portal.
  */
 export const findDashboardAccounts = async (email: string, googleId?: string): Promise<DashboardAccount[]> => {
   const emailMatch = where(fn('LOWER', col('email_address')), email.trim().toLowerCase());
@@ -54,22 +56,15 @@ export const findDashboardAccounts = async (email: string, googleId?: string): P
   ]);
 
   const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0', 10);
-  const ticketingUrl = process.env.TICKETING_FRONTEND_URL?.replace(/\/$/, '');
 
   const accounts: DashboardAccount[] = [];
   for (const brand of brands) {
-    const domain = domains.find(d => d.brand_id === brand.id)?.domain_name;
-    const isOrganizer = ticketingParentId > 0 &&
-      (brand.id === ticketingParentId || brand.parent_brand === ticketingParentId);
+    if (ticketingParentId > 0 &&
+      (brand.id === ticketingParentId || brand.parent_brand === ticketingParentId)) continue;
 
-    let baseUrl: string;
-    if (domain) {
-      baseUrl = `${domain.split(':')[0] === 'localhost' ? 'http' : 'https'}://${domain}`;
-    } else if (isOrganizer && ticketingUrl) {
-      baseUrl = `${ticketingUrl}/app`;
-    } else {
-      continue;
-    }
+    const domain = domains.find(d => d.brand_id === brand.id)?.domain_name;
+    if (!domain) continue;
+    const baseUrl = `${domain.split(':')[0] === 'localhost' ? 'http' : 'https'}://${domain}`;
 
     accounts.push({
       userId: userByBrand.get(brand.id)!.id,
