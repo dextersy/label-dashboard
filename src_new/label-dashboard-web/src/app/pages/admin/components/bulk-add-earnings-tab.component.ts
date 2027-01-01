@@ -381,11 +381,15 @@ export class BulkAddEarningsTabComponent implements OnInit, OnDestroy {
       // Loyverse uses UTC: convert the full selected days from the browser's time zone
       start_at: new Date(`${this.integrationStartDate}T00:00:00`).toISOString(),
       end_at: new Date(`${this.integrationEndDate}T23:59:59.999`).toISOString(),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       consolidate: this.integrationConsolidate
     }).subscribe({
       next: (result) => {
         result.data.forEach(row => {
+          // Sale times come back in UTC; consolidated rows already have a plain date
+          const saleTime = row.original_data['date'];
+          if (saleTime?.includes('T')) {
+            row.original_data['date'] = new Date(saleTime).toLocaleDateString('en-CA');
+          }
           if (row.row_description === undefined) {
             row.row_description = `Loyverse sale (${row.original_data['name'] || row.release_title})`;
           }
