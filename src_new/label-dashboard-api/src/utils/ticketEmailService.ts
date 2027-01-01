@@ -75,6 +75,7 @@ export const sendTicketEmail = async (
   },
   brand: {
     brand_name?: string;
+    brand_color?: string;
   },
   brandId: number,
   recommendedEvents: Array<{
@@ -153,8 +154,10 @@ export const sendTicketEmail = async (
       ticket_code: ticket.ticket_code,
       no_of_entries: ticket.number_of_entries,
       add_to_calendar_link: addToCalendarLink,
-      rsvp_link: event.rsvp_link || '',
+      rsvp_link: event.rsvp_link?.trim() || '',
+      show_rsvp: !!event.rsvp_link?.trim(),
       brand_name: brand.brand_name || 'Melt Records',
+      brand_color: brand.brand_color || '#1595e7',
       ticket_type_name: ticket.ticket_type?.name || 'Regular',
       thank_you_text: isFree ? 'Thank you for registering!' : 'Thank you for your purchase!'
     };
@@ -168,10 +171,8 @@ export const sendTicketEmail = async (
       }).join('');
       templateData.event_days_html = daysHtml;
 
-      templateData.show_single_date = '<!--';
-      templateData['/show_single_date'] = '-->';
-      templateData.show_multi_date = '';
-      templateData['/show_multi_date'] = '';
+      templateData.show_single_date = false;
+      templateData.show_multi_date = true;
 
       // Valid dates below ticket code
       const ticketDays: { date_and_time: Date | string; label?: string | null }[] = ticket.ticket_type?.days || [];
@@ -190,65 +191,51 @@ export const sendTicketEmail = async (
       } else {
         templateData.valid_dates_text = 'Valid on all days';
       }
-      templateData.show_valid_dates = '';
-      templateData['/show_valid_dates'] = '';
+      templateData.show_valid_dates = true;
     } else {
       templateData.event_days_html = '';
-      templateData.show_single_date = '';
-      templateData['/show_single_date'] = '';
-      templateData.show_multi_date = '<!--';
-      templateData['/show_multi_date'] = '-->';
+      templateData.show_single_date = true;
+      templateData.show_multi_date = false;
       templateData.valid_dates_text = '';
-      templateData.show_valid_dates = '<!--';
-      templateData['/show_valid_dates'] = '-->';
+      templateData.show_valid_dates = false;
     }
 
     // Add conditional special instructions section
     const specialInstructions = ticket.ticket_type?.special_instructions;
     if (specialInstructions && specialInstructions.trim()) {
-      templateData.show_special_instructions = '';
-      templateData['/show_special_instructions'] = '';
+      templateData.show_special_instructions = true;
       templateData.special_instructions_ticket_type = ticket.ticket_type?.name || 'Regular';
       templateData.special_instructions_text = specialInstructions.trim();
     } else {
-      templateData.show_special_instructions = '<!--';
-      templateData['/show_special_instructions'] = '-->';
+      templateData.show_special_instructions = false;
       templateData.special_instructions_ticket_type = '';
       templateData.special_instructions_text = '';
     }
 
     // Add conditional Your Scene account section
     if (ticket.audience_user_id) {
-      templateData.show_your_scene_account = '';
-      templateData['/show_your_scene_account'] = '';
+      templateData.show_your_scene_account = true;
       templateData.audience_app_url = `${process.env.AUDIENCE_APP_URL || ''}/my-shows`;
-      templateData.show_register_your_scene = '<!--';
-      templateData['/show_register_your_scene'] = '-->';
+      templateData.show_register_your_scene = false;
       templateData.audience_register_url = '';
     } else {
-      templateData.show_your_scene_account = '<!--';
-      templateData['/show_your_scene_account'] = '-->';
+      templateData.show_your_scene_account = false;
       templateData.audience_app_url = '';
-      templateData.show_register_your_scene = '';
-      templateData['/show_register_your_scene'] = '';
+      templateData.show_register_your_scene = true;
       templateData.audience_register_url = `${process.env.AUDIENCE_APP_URL || ''}/login?mode=audience`;
     }
 
     // Add conditional sections
     if (event.venue_address && event.venue_address.trim()) {
-      templateData.show_address = '';
-      templateData['/show_address'] = '';
+      templateData.show_address = true;
     } else {
-      templateData.show_address = '<!--';
-      templateData['/show_address'] = '-->';
+      templateData.show_address = false;
     }
 
     if (mapsLink && mapsLink.trim()) {
-      templateData.show_maps_link = '';
-      templateData['/show_maps_link'] = '';
+      templateData.show_maps_link = true;
     } else {
-      templateData.show_maps_link = '<!--';
-      templateData['/show_maps_link'] = '-->';
+      templateData.show_maps_link = false;
     }
 
     // Build recommendations section
@@ -272,12 +259,10 @@ export const sendTicketEmail = async (
           `</td></tr>`;
       }).join('');
       templateData.recommendations_html = recsHtml;
-      templateData.show_recommendations = '';
-      templateData['/show_recommendations'] = '';
+      templateData.show_recommendations = true;
     } else {
       templateData.recommendations_html = '';
-      templateData.show_recommendations = '<!--';
-      templateData['/show_recommendations'] = '-->';
+      templateData.show_recommendations = false;
     }
 
     await sendBrandedEmail(

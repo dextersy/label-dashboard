@@ -27,7 +27,7 @@
     text-decoration: none !important;
     
     &:hover {
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
     }
     
     &:focus {
@@ -64,14 +64,14 @@
   }
 
   &--active {
-    background: var(--brand-color, #3b82f6);
-    border-color: var(--brand-color, #3b82f6);
-    color: #fff;
+    background: var(--brand-color-adjusted, #3b82f6);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    color: var(--brand-color-text, #ffffff);
 
     &:hover {
-      background: var(--brand-color, #3b82f6);
-      border-color: var(--brand-color, #3b82f6);
-      color: #fff;
+      background: var(--brand-color-adjusted, #3b82f6);
+      border-color: var(--brand-color-adjusted, #3b82f6);
+      color: var(--brand-color-text, #ffffff);
     }
   }
 }
@@ -194,8 +194,8 @@
 // Form switch styling
 .form-check-input {
   &:checked {
-    background-color: var(--brand-color, #3b82f6);
-    border-color: var(--brand-color, #3b82f6);
+    background-color: var(--brand-color-adjusted, #3b82f6);
+    border-color: var(--brand-color-adjusted, #3b82f6);
   }
 }
 
@@ -213,7 +213,7 @@
   }
   
   &:focus-visible {
-    outline: 2px solid var(--brand-color, #3b82f6);
+    outline: 2px solid var(--brand-color-adjusted, #3b82f6);
     outline-offset: 2px;
   }
 }

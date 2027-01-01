@@ -69,6 +69,12 @@ interface BrandAttributes {
 
 interface BrandCreationAttributes extends Optional<BrandAttributes, 'id' | 'brand_color'> {}
 
+// The only columns sent when a brand is turned into JSON, which mostly happens when it is included in an
+// artist, release or event. Everything else (credentials, fees, wallet, billing details) stays on the
+// server, and new columns are left out by default. Code can still read them (brand.woocommerce_url).
+// If one endpoint needs more, name the fields in its response (see getBrandSettings), not here.
+const JSON_FIELDS = ['id', 'brand_name', 'logo_url', 'brand_color'];
+
 class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements BrandAttributes {
   public id!: number;
   public brand_name!: string;
@@ -141,6 +147,18 @@ class Brand extends Model<BrandAttributes, BrandCreationAttributes> implements B
 
   public readonly createdAt!: Date;
   public readonly updatedAt!: Date;
+
+  // Overrides get() and not toJSON(), because Sequelize calls get({ plain: true }) on nested records:
+  // a brand inside an artist or release never goes through its own toJSON().
+  public get(key?: any, options?: any): any {
+    const value = super.get(key, options);
+    const isPlainCopy = typeof key === 'object' ? key?.plain : key === undefined && options?.plain;
+    if (!isPlainCopy) return value;
+    // Keys that aren't columns are nested records, which apply their own rules
+    return Object.fromEntries(
+      Object.entries(value).filter(([field]) => JSON_FIELDS.includes(field) || !(field in Brand.rawAttributes))
+    );
+  }
 }
 
 Brand.init(

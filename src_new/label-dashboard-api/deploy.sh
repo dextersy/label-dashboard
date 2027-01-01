@@ -306,6 +306,11 @@ EOF
 print_success "✅ Phase 5: PM2 application '$PM2_APP_NAME' restarted successfully"
 end_phase "Phase 5: PM2 restart"
 
+# Phase 6: SSL domain scripts, which the API runs on the server
+start_phase
+upload_ssl_scripts "$ROOT_DIR" || exit 1
+end_phase "Phase 6: Upload SSL domain scripts"
+
 DEPLOY_TOTAL=$(( $(date +%s) - DEPLOY_START ))
 echo ""
 print_success "🎉 API deployment completed in $(format_duration $DEPLOY_TOTAL)"

@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { EventBrandCollaboration, Event, Brand, User } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotificationsForUsers, getBrandAdminUserIds } from '../utils/notificationService';
-import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { findBrandFrontendUrl } from '../utils/brandUtils';
 
 interface AuthRequest extends Request {
   user?: any;
@@ -21,6 +21,7 @@ export const listBrandCollaborators = async (req: AuthRequest, res: Response) =>
 
     const collabs = await EventBrandCollaboration.findAll({
       where: { event_id: eventId },
+      attributes: { exclude: ['invite_hash'] },
       include: [{ model: Brand, as: 'brand', attributes: ['id', 'brand_name', 'logo_url', 'brand_color'] }],
       order: [['createdAt', 'ASC']],
     });
@@ -30,6 +31,17 @@ export const listBrandCollaborators = async (req: AuthRequest, res: Response) =>
     console.error('listBrandCollaborators error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
+};
+
+/** Where the invited brand opens its invite link, or null if it has no domain */
+const getInviteFrontendUrl = async (brand: Brand): Promise<string | null> => {
+  // Ticketing sub-brands have no domain of their own — use TICKETING_FRONTEND_URL instead of
+  // falling back through findBrandFrontendUrl, which would resolve to the wrong app.
+  const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0', 10);
+  if (ticketingParentId > 0 && brand.parent_brand === ticketingParentId) {
+    return (process.env.TICKETING_FRONTEND_URL || '').replace(/\/$/, '') || null;
+  }
+  return findBrandFrontendUrl(brand.id);
 };
 
 // ─── Invite a brand as collaborator (owner-only) ─────────────────────────────
@@ -59,6 +71,11 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
     const targetBrand = await Brand.findByPk(brand_id);
     if (!targetBrand) return res.status(404).json({ error: 'Brand not found' });
 
+    const frontendUrl = await getInviteFrontendUrl(targetBrand);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "This brand doesn't have a domain yet, so it can't be invited." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
 
     const [, created] = await EventBrandCollaboration.findOrCreate({
@@ -80,19 +97,13 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
     });
 
     if (adminUsers.length > 0) {
-      // Ticketing sub-brands have no domain of their own — use TICKETING_FRONTEND_URL instead of
-      // falling back through getBrandFrontendUrl, which would resolve to the wrong app.
-      const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0');
-      const isTicketingBrand = ticketingParentId > 0 && (targetBrand as any).parent_brand === ticketingParentId;
-      const frontendUrl = isTicketingBrand
-        ? (process.env.TICKETING_FRONTEND_URL || '').replace(/\/$/, '')
-        : await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/event-brand-collab-invite?hash=${inviteHash}`;
 
       // Send email to all admins of the target brand
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
         await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+          item_type: 'event',
           event_title: event.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',
@@ -251,6 +262,9 @@ export const searchBrands = async (req: AuthRequest, res: Response) => {
       return res.json({ brands: [] });
     }
 
+    const event = await Event.findOne({ where: { id: eventId, brand_id: req.user.brand_id }, attributes: ['id'] });
+    if (!event) return res.status(404).json({ error: 'Event not found' });
+
     // Find brands already added (or pending) for this event
     const existingCollabs = await EventBrandCollaboration.findAll({
       where: { event_id: eventId },
@@ -295,10 +309,17 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     if (!collab) return res.status(404).json({ error: 'Brand collaborator not found' });
     if (collab.status === 'Accepted') return res.status(400).json({ error: 'Invite already accepted' });
 
+    const targetBrand = await Brand.findByPk(brand_id);
+    if (!targetBrand) return res.status(404).json({ error: 'Brand not found' });
+
+    const frontendUrl = await getInviteFrontendUrl(targetBrand);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "This brand doesn't have a domain yet, so it can't be invited." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
     await collab.update({ invite_hash: inviteHash, status: 'Pending' });
 
-    const targetBrand = await Brand.findByPk(brand_id);
     const ownerBrand = await Brand.findByPk(req.user.brand_id);
     const roleLabel = collab.role === 'manager' ? 'Manager' : 'Viewer';
 
@@ -308,16 +329,12 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     });
 
     if (adminUsers.length > 0) {
-      const ticketingParentId = parseInt(process.env.TICKETING_PARENT_BRAND_ID || '0');
-      const isTicketingBrand = ticketingParentId > 0 && (targetBrand as any).parent_brand === ticketingParentId;
-      const frontendUrl = isTicketingBrand
-        ? (process.env.TICKETING_FRONTEND_URL || '').replace(/\/$/, '')
-        : await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/event-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
         await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+          item_type: 'event',
           event_title: event.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',

@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Observable, forkJoin, map, catchError, of, switchMap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { BrandService, BrandSettings } from './brand.service';
+import { PlanLimitService } from './plan-limit.service';
 
 export interface ReleaseFormData {
   title: string;
@@ -66,7 +67,8 @@ export class ReleaseService {
 
   constructor(
     private http: HttpClient,
-    private brandService: BrandService
+    private brandService: BrandService,
+    private planLimitService: PlanLimitService
   ) { }
 
   private getAuthHeaders(): HttpHeaders {
@@ -121,10 +123,9 @@ export class ReleaseService {
       formData.append('artists', JSON.stringify(releaseData.artists));
     }
 
-    return this.http.post<{ message: string; release: Release }>(
-      `${this.baseUrl}/releases`, 
-      formData,
-      { headers: this.getFormDataHeaders() }
+    const url = `${this.baseUrl}/releases`;
+    return this.planLimitService.uploadIfSpace('POST', url, formData,
+      this.http.post<{ message: string; release: Release }>(url, formData, { headers: this.getFormDataHeaders() })
     );
   }
 
@@ -147,10 +148,9 @@ export class ReleaseService {
       formData.append('artists', JSON.stringify(releaseData.artists));
     }
 
-    return this.http.put<{ message: string; release: Release }>(
-      `${this.baseUrl}/releases/${id}`, 
-      formData,
-      { headers: this.getFormDataHeaders() }
+    const url = `${this.baseUrl}/releases/${id}`;
+    return this.planLimitService.uploadIfSpace('PUT', url, formData,
+      this.http.put<{ message: string; release: Release }>(url, formData, { headers: this.getFormDataHeaders() })
     );
   }
 

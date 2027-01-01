@@ -4,10 +4,11 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../services/api.service';
 import { AuthService } from '../../services/auth.service';
 import { IconComponent } from '../../components/shared/icon/icon.component';
+import { SketchComponent } from '../../components/shared/sketch/sketch.component';
 
 @Component({
     selector: 'app-admin-invite',
-    imports: [CommonModule, IconComponent],
+    imports: [CommonModule, IconComponent, SketchComponent],
     templateUrl: './admin-invite.component.html',
     styleUrl: './admin-invite.component.scss'
 })

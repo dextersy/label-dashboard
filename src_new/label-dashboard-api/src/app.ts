@@ -20,6 +20,8 @@ import {
   requireJsonContentType
 } from './middleware/csrf';
 import { prewarmAudioModels } from './utils/audioFeatures';
+import { clearUploadTemp } from './utils/uploadTemp';
+import { securityLogMiddleware, startSecurityMonitoring } from './utils/securityLog';
 import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
 
@@ -67,7 +69,7 @@ const configureCors = () => {
     credentials: true, // Allow cookies if needed in the future
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'ngrok-skip-browser-warning'],
-    exposedHeaders: ['Content-Length', 'X-Request-Id', 'Content-Disposition'],
+    exposedHeaders: ['Content-Length', 'X-Request-Id', 'Content-Disposition', 'X-Session-Id'],
     maxAge: 600 // Cache preflight requests for 10 minutes
   });
 };
@@ -100,10 +102,16 @@ const startServer = async () => {
     // PERFORMANCE: Pre-warm origins cache on startup to prevent blocking preflight requests
     await preWarmCache();
 
-    // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
-    prewarmAudioModels().catch(err =>
-      console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
+    await clearUploadTemp().catch(err =>
+      console.warn('⚠ Upload temp cleanup failed (non-fatal):', err?.message ?? err)
     );
+
+    // Pre-download Essentia audio models to disk (no-op if already cached ~26 MB total)
+    if (process.env.AUDIO_MOOD_ANALYSIS !== 'off') {
+      prewarmAudioModels().catch(err =>
+        console.warn('⚠ Audio model pre-warm failed (non-fatal):', err?.message ?? err)
+      );
+    }
 
     // Rehydrate event-close payout schedules from database, then keep re-checking
     // every 24h so events beyond the ~24-day setTimeout limit get scheduled
@@ -113,6 +121,7 @@ const startServer = async () => {
     );
     startPeriodicRehydration();
     startMissedStockRetry();
+    startSecurityMonitoring();
 
     // PERFORMANCE: Start background refresh to keep cache warm (prevents cache misses)
     startBackgroundRefresh();
@@ -179,6 +188,9 @@ const startServer = async () => {
     app.use(cookieParser());
     console.log('🔒 Body parsers: Configured after security middleware');
 
+    // SECURITY: Records who opens, exports or changes sensitive data
+    app.use(securityLogMiddleware);
+
     // DEV ONLY: artificial response delay to test loading spinners locally
     // Set API_DELAY_MS in your .env to enable (e.g. API_DELAY_MS=1500)
     if (process.env.NODE_ENV !== 'production' && process.env.API_DELAY_MS) {
@@ -211,11 +223,17 @@ const startServer = async () => {
       { name: 'scanner', path: './routes/scanner' },
       { name: 'notifications', path: './routes/notifications' },
       { name: 'pressCampaign', path: './routes/pressCampaign' },
+      { name: 'aiChat', path: './routes/aiChat' },
+      { name: 'securityLog', path: './routes/securityLog' },
       { name: 'deliveryAddresses', path: './routes/deliveryAddresses' },
       { name: 'subscription', path: './routes/subscription' },
       { name: 'releaseTaskTemplates', path: './routes/releaseTaskTemplates' },
       { name: 'eventAccess', path: './routes/eventAccess' },
       { name: 'eventBrandCollab', path: './routes/eventBrandCollab' },
+      { name: 'pressCampaignAccess', path: './routes/pressCampaignAccess' },
+      { name: 'pressCampaignBrandCollab', path: './routes/pressCampaignBrandCollab' },
+      { name: 'fundraiserAccess', path: './routes/fundraiserAccess' },
+      { name: 'fundraiserBrandCollab', path: './routes/fundraiserBrandCollab' },
       { name: 'publicWristband', path: './routes/publicWristband' },
       { name: 'products', path: './routes/product' },
       { name: 'productCategories', path: './routes/productCategory' },
@@ -283,11 +301,16 @@ const startServer = async () => {
     const scannerRoutes = routes.scanner;
     const notificationRoutes = routes.notifications;
     const pressCampaignRoutes = routes.pressCampaign;
+    const aiChatRoutes = routes.aiChat;
     const deliveryAddressRoutes = routes.deliveryAddresses;
     const subscriptionRoutes = routes.subscription;
     const releaseTaskTemplateRoutes = routes.releaseTaskTemplates;
     const eventAccessRoutes = routes.eventAccess;
     const eventBrandCollabRoutes = routes.eventBrandCollab;
+    const pressCampaignAccessRoutes = routes.pressCampaignAccess;
+    const pressCampaignBrandCollabRoutes = routes.pressCampaignBrandCollab;
+    const fundraiserAccessRoutes = routes.fundraiserAccess;
+    const fundraiserBrandCollabRoutes = routes.fundraiserBrandCollab;
     const publicWristbandRoutes = routes.publicWristband;
     const productRoutes = routes.products;
     const productCategoryRoutes = routes.productCategories;
@@ -319,11 +342,17 @@ const startServer = async () => {
     app.use('/api/songwriters', songwriterRoutes);
     app.use('/api/sync-licensing', syncLicensingRoutes);
     app.use('/api/press-campaigns', pressCampaignRoutes);
+    app.use('/api/ai-chat', aiChatRoutes);
+    app.use('/api/security-log', routes.securityLog);
     app.use('/api/delivery-addresses', deliveryAddressRoutes);
     app.use('/api/subscription', subscriptionRoutes);
     app.use('/api/release-task-templates', releaseTaskTemplateRoutes);
     app.use('/api/event-access', eventAccessRoutes);
     app.use('/api/event-brand-collab', eventBrandCollabRoutes);
+    app.use('/api/press-campaign-access', pressCampaignAccessRoutes);
+    app.use('/api/press-campaign-brand-collab', pressCampaignBrandCollabRoutes);
+    app.use('/api/fundraiser-access', fundraiserAccessRoutes);
+    app.use('/api/fundraiser-brand-collab', fundraiserBrandCollabRoutes);
     app.use('/api/products', productRoutes);
     app.use('/api/product-categories', productCategoryRoutes);
     app.use('/api/product-attributes', productAttributeRoutes);
@@ -384,6 +413,12 @@ const startServer = async () => {
       }
       server = https.createServer(httpsOptions, app);
       port = HTTPS_PORT;
+
+      // ai-chat-service looks things up over localhost, which the certificate isn't valid for,
+      // so also accept plain HTTP from this server only
+      http.createServer(app)
+        .on('error', err => console.error(`❌ Local HTTP on port ${HTTP_PORT} failed, so AI features will not work:`, err.message))
+        .listen(Number(HTTP_PORT), '127.0.0.1', () => console.log(`🏠 Also on http://127.0.0.1:${HTTP_PORT} for this server only`));
     } else {
       console.log("🔓 No key & certificate. Using HTTP..");
       server = http.createServer(app);

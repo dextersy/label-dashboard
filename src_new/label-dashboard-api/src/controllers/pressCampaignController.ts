@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { Op } from 'sequelize';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import multer from 'multer';
-import Groq from 'groq-sdk';
+import { AiServiceBusyError, generateAiText } from '../utils/aiService';
 import {
   PressCampaign,
   PressCampaignArtistPhoto,
@@ -20,6 +20,8 @@ import {
 } from '../models';
 import { uploadToS3, deleteFromS3, getS3ObjectStream, headS3Object } from '../utils/s3Service';
 import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { escapeHtml, sanitizeRichText } from '../utils/htmlUtils';
+import { getCollaboratorRoles, PressCampaignRole, PUBLIC_CAMPAIGN_STATUSES } from '../utils/pressCampaignAccess';
 import {
   Document,
   Packer,
@@ -38,6 +40,8 @@ import {
 import { parse as parseHtml } from 'node-html-parser';
 import axios from 'axios';
 import crypto from 'crypto';
+import * as fs from 'fs';
+import { removeTempFile, tempDiskStorage } from '../utils/uploadTemp';
 
 // --- Multer config ---
 
@@ -75,7 +79,7 @@ export const coverArtUpload = multer({
 });
 
 export const mp3Upload = multer({
-  storage,
+  storage: tempDiskStorage,
   fileFilter: audioFilter,
   limits: { fileSize: 100 * 1024 * 1024 },
 });
@@ -290,11 +294,40 @@ async function enrichCampaign(campaign: any): Promise<any> {
   return plain;
 }
 
+/** The public press kit payload: an enriched campaign minus internal fields. */
+function toPublicCampaign(enriched: any): any {
+  const { brand_id, created_by, creator, ...publicFields } = enriched;
+  return publicFields;
+}
+
+/**
+ * What a collaborator may see of a campaign (plain or enriched object).
+ *
+ * Collaborators have access to the campaign, NOT to the release/event/artist linked to it, so
+ * linked data is limited to what the public press kit exposes. While the campaign is a Draft
+ * there is no public press kit, so all linked data is withheld.
+ */
+function toCollaboratorCampaign(plain: any, role: PressCampaignRole): any {
+  const view = { ...toPublicCampaign(plain), user_role: role };
+  if (!PUBLIC_CAMPAIGN_STATUSES.includes(plain.status)) {
+    for (const key of ['release', 'event', 'artist', 'release_id', 'event_id', 'artist_id']) delete view[key];
+  }
+  return view;
+}
+
+/** Enrich a campaign with only the linked data the given role is allowed to see. */
+async function enrichCampaignForRole(campaign: any, role: PressCampaignRole): Promise<any> {
+  if (role === 'owner') return { ...(await enrichCampaign(campaign)), user_role: role };
+  const isPublic = PUBLIC_CAMPAIGN_STATUSES.includes(campaign.status);
+  return toCollaboratorCampaign(isPublic ? await enrichCampaign(campaign) : campaign.toJSON(), role);
+}
+
 // --- CRUD Endpoints ---
 
 export const getPressCampaigns = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const user = (req as any).user;
+    const brandId = user.brand_id;
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
     const offset = (page - 1) * limit;
@@ -307,7 +340,12 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
     const sortField = allowedSortFields[req.query.sort_field as string] || 'createdAt';
     const sortOrder = req.query.sort_order === 'ASC' ? 'ASC' : 'DESC';
 
-    const where: any = { brand_id: brandId };
+    // Admins see their brand's campaigns plus shared ones; everyone else only what was shared with them
+    const collaboratorRoles = await getCollaboratorRoles(user);
+    const sharedIds = [...collaboratorRoles.keys()];
+    const where: any = user.is_admin
+      ? { [Op.or]: [{ brand_id: brandId }, { id: { [Op.in]: sharedIds } }] }
+      : { id: { [Op.in]: sharedIds } };
 
     if (req.query.title) {
       where.title = { [Op.like]: `%${escapeLikeWildcards(req.query.title as string)}%` };
@@ -319,7 +357,7 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
     const { count, rows } = await PressCampaign.findAndCountAll({
       where,
       include: [
-        { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo'] },
+        { model: Artist, as: 'artist', attributes: ['id', 'name', 'profile_photo', 'epk_template'] },
         { model: Release, as: 'release', attributes: ['id', 'title', 'cover_art'] },
         { model: Event, as: 'event', attributes: ['id', 'title', 'date_and_time', 'venue', 'poster_url'] },
         { model: User, as: 'creator', attributes: ['id', 'first_name', 'last_name', 'username'] },
@@ -332,8 +370,16 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
       distinct: true,
     });
 
+    const campaigns = rows.map(row => {
+      const plain: any = row.toJSON();
+      if (user.is_admin && plain.brand_id === brandId) return { ...plain, user_role: 'owner' };
+      // The public press kit omits artists whose EPK is disabled (see enrichCampaign)
+      if (!plain.artist?.epk_template) plain.artist = null;
+      return toCollaboratorCampaign(plain, collaboratorRoles.get(plain.id) ?? 'viewer');
+    });
+
     res.json({
-      campaigns: rows,
+      campaigns,
       pagination: {
         page,
         totalPages: Math.ceil(count / limit),
@@ -349,7 +395,7 @@ export const getPressCampaigns = async (req: Request, res: Response) => {
 
 export const getPressCampaign = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({
@@ -365,7 +411,7 @@ export const getPressCampaign = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Press campaign not found' });
     }
 
-    const enriched = await enrichCampaign(campaign);
+    const enriched = await enrichCampaignForRole(campaign, (req as any).campaignRole);
     res.json({ campaign: enriched });
   } catch (error: any) {
     console.error('Error fetching press campaign:', error);
@@ -445,9 +491,16 @@ export const createPressCampaign = async (req: Request, res: Response) => {
 
 export const updatePressCampaign = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
     const { title, writeup, campaign_type, release_id, artist_id, event_id, status } = req.body;
+    const role: PressCampaignRole = (req as any).campaignRole;
+
+    // Collaborators may edit the write-up, but not what the campaign is linked to. Status is also
+    // owner-only: publishing exposes the linked release/event on the public press kit.
+    if (role !== 'owner' && [campaign_type, release_id, artist_id, event_id, status].some(v => v !== undefined)) {
+      return res.status(403).json({ error: 'Only the campaign owner can change its status or linked items' });
+    }
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
     if (!campaign) {
@@ -455,7 +508,10 @@ export const updatePressCampaign = async (req: Request, res: Response) => {
     }
 
     if (title !== undefined) campaign.title = title.trim();
-    if (writeup !== undefined) campaign.writeup = writeup || null;
+    if (writeup !== undefined) {
+      // Collaborators may belong to another brand, and the writeup ends up on the owner's WordPress site
+      campaign.writeup = (role === 'owner' ? writeup : sanitizeRichText(String(writeup || ''))) || null;
+    }
     if (campaign_type !== undefined && (campaign_type === 'release' || campaign_type === 'event')) {
       campaign.campaign_type = campaign_type;
     }
@@ -493,7 +549,7 @@ export const updatePressCampaign = async (req: Request, res: Response) => {
 
     await campaign.save();
 
-    const enriched = await enrichCampaign(campaign);
+    const enriched = await enrichCampaignForRole(campaign, role);
     res.json({ campaign: enriched });
   } catch (error: any) {
     console.error('Error updating press campaign:', error);
@@ -503,7 +559,7 @@ export const updatePressCampaign = async (req: Request, res: Response) => {
 
 export const deletePressCampaign = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({
@@ -556,7 +612,7 @@ export const deletePressCampaign = async (req: Request, res: Response) => {
 
 export const uploadCoverArt = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -609,7 +665,7 @@ export const uploadCoverArt = async (req: Request, res: Response) => {
 
 export const uploadMp3 = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -629,15 +685,7 @@ export const uploadMp3 = async (req: Request, res: Response) => {
       return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'storage' });
     }
 
-    // Delete old MP3 only after the storage check passes
-    if (campaign.mp3_file) {
-      try {
-        const key = new URL(campaign.mp3_file).pathname.replace(/^\//, '');
-        await deleteFromS3({ Bucket: process.env.S3_BUCKET!, Key: key });
-      } catch (e) {
-        console.warn('Could not delete old MP3 from S3:', e);
-      }
-    }
+    const oldMp3 = campaign.mp3_file;
 
     const isZip = file.originalname.toLowerCase().endsWith('.zip')
       || file.mimetype === 'application/zip'
@@ -649,7 +697,7 @@ export const uploadMp3 = async (req: Request, res: Response) => {
     const result = await uploadToS3({
       Bucket: process.env.S3_BUCKET!,
       Key: key,
-      Body: file.buffer,
+      Body: fs.createReadStream(file.path),
       ContentType: contentType,
     });
 
@@ -657,16 +705,28 @@ export const uploadMp3 = async (req: Request, res: Response) => {
     campaign.mp3_file_size = file.size;
     await campaign.save();
 
+    // Delete the old MP3 only after the new one is saved
+    if (oldMp3) {
+      try {
+        const oldKey = new URL(oldMp3).pathname.replace(/^\//, '');
+        await deleteFromS3({ Bucket: process.env.S3_BUCKET!, Key: oldKey });
+      } catch (e) {
+        console.warn('Could not delete old MP3 from S3:', e);
+      }
+    }
+
     res.json({ mp3_file: result.Location });
   } catch (error: any) {
     console.error('Error uploading MP3:', error);
     res.status(500).json({ error: 'Internal server error' });
+  } finally {
+    await removeTempFile((req as any).file?.path);
   }
 };
 
 export const uploadArtistPhoto = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -720,7 +780,7 @@ export const uploadArtistPhoto = async (req: Request, res: Response) => {
 
 export const deleteArtistPhoto = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, photoId } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -752,7 +812,7 @@ export const deleteArtistPhoto = async (req: Request, res: Response) => {
 
 export const updateArtistPhotoLabel = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, photoId } = req.params;
     const { label } = req.body;
 
@@ -780,7 +840,7 @@ export const updateArtistPhotoLabel = async (req: Request, res: Response) => {
 
 export const reorderArtistPhotos = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
     const { order } = req.body; // Array of photo IDs in desired order
 
@@ -818,7 +878,7 @@ export const reorderArtistPhotos = async (req: Request, res: Response) => {
 
 export const addCampaignLink = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
     const { label, url } = req.body;
 
@@ -850,7 +910,7 @@ export const addCampaignLink = async (req: Request, res: Response) => {
 
 export const updateCampaignLink = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, linkId } = req.params;
     const { label, url } = req.body;
 
@@ -874,7 +934,7 @@ export const updateCampaignLink = async (req: Request, res: Response) => {
 
 export const deleteCampaignLink = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id, linkId } = req.params;
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
@@ -898,7 +958,7 @@ export const getPublicCampaign = async (req: Request, res: Response) => {
     const { slug } = req.params;
 
     const campaign = await PressCampaign.findOne({
-      where: { public_slug: slug, status: ['Published', 'Sent'] },
+      where: { public_slug: slug, status: PUBLIC_CAMPAIGN_STATUSES },
       include: [
         { model: PressCampaignArtistPhoto, as: 'artistPhotos', order: [['sort_order', 'ASC']] as any },
         { model: PressCampaignLink, as: 'links', attributes: ['id', 'label', 'url', 'sort_order'], order: [['sort_order', 'ASC']] as any },
@@ -911,12 +971,7 @@ export const getPublicCampaign = async (req: Request, res: Response) => {
 
     const enriched = await enrichCampaign(campaign);
 
-    // Remove internal fields for public response
-    delete enriched.brand_id;
-    delete enriched.created_by;
-    delete enriched.creator;
-
-    res.json({ campaign: enriched });
+    res.json({ campaign: toPublicCampaign(enriched) });
   } catch (error: any) {
     console.error('Error fetching public press campaign:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -968,7 +1023,7 @@ export const proxyDownload = async (req: Request, res: Response) => {
 
     // Validate the campaign exists and is published or sent
     const campaign = await PressCampaign.findOne({
-      where: { public_slug: slug, status: ['Published', 'Sent'] },
+      where: { public_slug: slug, status: PUBLIC_CAMPAIGN_STATUSES },
       include: [{ model: PressCampaignArtistPhoto, as: 'artistPhotos' }],
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
@@ -1051,7 +1106,7 @@ export const downloadArtistPhotosZip = async (req: Request, res: Response) => {
     const { slug } = req.params;
 
     const campaign = await PressCampaign.findOne({
-      where: { public_slug: slug, status: ['Published', 'Sent'] },
+      where: { public_slug: slug, status: PUBLIC_CAMPAIGN_STATUSES },
       include: [{ model: PressCampaignArtistPhoto, as: 'artistPhotos', order: [['sort_order', 'ASC']] as any }],
     });
     if (!campaign) return res.status(404).json({ error: 'Campaign not found' });
@@ -1150,7 +1205,7 @@ async function fetchImageBuffer(url: string): Promise<{ data: Buffer; type: 'png
 
 export const downloadWordDoc = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const { id } = req.params;
 
     const [campaign, brand] = await Promise.all([
@@ -1169,7 +1224,12 @@ export const downloadWordDoc = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Press campaign not found' });
     }
 
-    const enriched = await enrichCampaign(campaign);
+    const role: PressCampaignRole = (req as any).campaignRole;
+    if (role !== 'owner' && !PUBLIC_CAMPAIGN_STATUSES.includes(campaign.status)) {
+      return res.status(403).json({ error: 'The press release can be downloaded once the campaign is published' });
+    }
+
+    const enriched = await enrichCampaignForRole(campaign, role);
 
     const coverArtUrl = enriched.release?.cover_art || enriched.event?.poster_url || null;
     const releaseSongs: any[] = (enriched.release?.songs || [])
@@ -1567,14 +1627,14 @@ const TONE_INSTRUCTIONS: Record<string, string> = {
 
 export const generateWriteup = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const id = parseInt(req.params.id as string);
     if (isNaN(id)) return res.status(400).json({ error: 'Invalid campaign ID' });
 
     const campaign = await PressCampaign.findOne({ where: { id, brand_id: brandId } });
     if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
 
-    const enriched = await enrichCampaign(campaign);
+    const enriched = await enrichCampaignForRole(campaign, (req as any).campaignRole);
 
     const tone = (req.body.tone || '').toString().toLowerCase();
     const toneInstruction = TONE_INSTRUCTIONS[tone] || '';
@@ -1588,12 +1648,12 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.release) {
       const r = enriched.release;
-      parts.push(`\nRelease information:`);
+      parts.push(`\nRelease information (release ID ${r.id}):`);
       parts.push(`- Title: ${r.title}`);
       if (r.release_date) parts.push(`- Release date: ${new Date(r.release_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
       if (r.liner_notes) parts.push(`- Liner notes / description: ${r.liner_notes}`);
       if (r.artists?.length) {
-        parts.push(`- Artists: ${r.artists.map((a: any) => a.name).join(', ')}`);
+        parts.push(`- Artists: ${r.artists.map((a: any) => `${a.name} (artist ID ${a.id})`).join(', ')}`);
         for (const artist of r.artists) {
           if (artist.bio) parts.push(`- ${artist.name} bio: ${artist.bio}`);
         }
@@ -1609,7 +1669,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.event) {
       const e = enriched.event;
-      parts.push(`\nEvent information:`);
+      parts.push(`\nEvent information (event ID ${e.id}):`);
       parts.push(`- Event: ${e.title}`);
       if (e.date_and_time) parts.push(`- Date: ${new Date(e.date_and_time).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`);
       if (e.venue) parts.push(`- Venue: ${e.venue}`);
@@ -1619,7 +1679,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
     if (enriched.artist) {
       const a = enriched.artist;
-      parts.push(`\nArtist: ${a.name}`);
+      parts.push(`\nArtist: ${a.name} (artist ID ${a.id})`);
       if (a.bio) parts.push(`Artist bio: ${a.bio}`);
     }
 
@@ -1627,15 +1687,17 @@ export const generateWriteup = async (req: Request, res: Response) => {
       parts.push(`\nAdditional instructions from the user: ${additionalInstructions}`);
     }
 
-    // Determine if the release/event is upcoming or already out
-    let isUpcoming = false;
+    // Determine if the release/event is upcoming or already out. Unknown when no date is linked,
+    // or when linked data is withheld from a collaborator on a Draft.
+    let isUpcoming: boolean | null = null;
     if (enriched.release?.release_date) {
       isUpcoming = new Date(enriched.release.release_date) > new Date();
     } else if (enriched.event?.date_and_time) {
       isUpcoming = new Date(enriched.event.date_and_time) > new Date();
     }
 
-    parts.push(`\nWrite a compelling press release for this campaign. Important rules:
+    parts.push(`\nWrite a compelling press release for this campaign. If it helps, first look up more background, such as the artist's bio and past releases, who wrote the songs, or the event's details. Important rules:
+- Never mention IDs, ticket sales, money (other than ticket prices) or anything else internal.
 - Use only these HTML tags: <p>, <strong>, <em>. No lists, no blockquotes.
 - Every paragraph must be wrapped in <p> tags.
 - Use <strong> for artist names and key phrases.
@@ -1644,21 +1706,16 @@ export const generateWriteup = async (req: Request, res: Response) => {
 - Mention song titles naturally within prose paragraphs — never as a bullet list.
 - Treat the liner notes/description as a direct quote from the artist or band. Use it (or a meaningful excerpt from it) as an inline quote in the press release, formatted as a natural paragraph (e.g. <p>"Quote here," says <strong>Artist Name</strong>. "Continued quote."</p>). Do NOT fabricate or invent quotes beyond what is provided in the liner notes/description or additional instructions.
 - Do not include a subject line, "FOR IMMEDIATE RELEASE" header, catalog numbers, or any markdown — just the formatted HTML body paragraphs.
-- Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
+- Always end the article with a call-to-action paragraph wrapped in <p> tags. ${isUpcoming === null ? 'The release or event date is unknown, so the CTA must NOT claim that anything is already out, upcoming or available for pre-save. Invite readers to follow the artist for updates instead.' : isUpcoming ? 'Since this is an upcoming release/event, the CTA should tell readers it is available for pre-save.' : 'Since this is an already-released work, the CTA should tell readers it is now available on all major streaming platforms.'} The CTA text must be wrapped in <strong> tags.`);
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return res.status(500).json({ error: 'AI generation is not configured. Set GROQ_API_KEY.' });
-
-    const groq = new Groq({ apiKey });
-    const completion = await groq.chat.completions.create({
-      model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-      messages: [{ role: 'user', content: parts.join('\n') }],
-      temperature: 0.7,
-    });
-    const text = completion.choices[0]?.message?.content || '';
+    const text = await generateAiText(parts.join('\n'), req.headers.authorization);
 
     return res.json({ writeup: text });
   } catch (error: any) {
+    if (error instanceof AiServiceBusyError) {
+      // Not 503 or 429: the dashboard reloads the page for the first, and shows its own message for the second
+      return res.status(409).json({ error: 'The assistant is busy. Please wait a minute and try again.' });
+    }
     console.error('Error generating writeup:', error);
     res.status(500).json({ error: 'Failed to generate writeup' });
   }
@@ -1666,7 +1723,7 @@ export const generateWriteup = async (req: Request, res: Response) => {
 
 export const publishToWordPress = async (req: Request, res: Response) => {
   try {
-    const brandId = (req as any).user.brand_id;
+    const brandId = (req as any).campaignBrandId;
     const id = parseInt(req.params.id as string, 10);
 
     // Load campaign with photos and release
@@ -1741,13 +1798,13 @@ export const publishToWordPress = async (req: Request, res: Response) => {
 
     // Build article content
     const photoHtml = photoUrl
-      ? `<figure class="wp-block-image"><img src="${photoUrl}" alt="${enriched.title}" /></figure>\n`
+      ? `<figure class="wp-block-image"><img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(enriched.title)}" /></figure>\n`
       : '';
     const content = `${photoHtml}${enriched.writeup || ''}${spotifyBlock}`;
 
     // Create draft post
     const postBody: any = {
-      title: enriched.title,
+      title: enriched.title.replace(/</g, '&lt;'), // titles can contain HTML in WordPress
       content,
       status: 'draft',
     };

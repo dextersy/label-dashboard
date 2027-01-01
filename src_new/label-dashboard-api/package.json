@@ -58,6 +58,7 @@
     "png-to-ico": "^2.1.8",
     "protobufjs": "^8.7.1",
     "qrcode": "^1.5.4",
+    "sanitize-html": "^2.19.0",
     "sequelize": "^6.37.8",
     "sequelize-cli": "^6.3.0",
     "ts-node": "^10.9.2",
@@ -73,6 +74,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.0.0",
+    "@types/sanitize-html": "^2.16.2",
     "cross-env": "^10.1.0",
     "nodemon": "^3.1.10",
     "tsx": "^4.21.0"

@@ -1,0 +1,21 @@
+<div class="tw-flex tw-flex-col" style="min-height: calc(100vh - 130px)">
+
+  <app-breadcrumb></app-breadcrumb>
+
+  <div class="tw-py-6 tw-max-w-5xl tw-mx-auto tw-w-full sm:tw-px-6">
+    <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card tw-px-6 sm:tw-p-card-pad">
+      <h3 class="page-title tw-mb-1">Ask Spindly Log</h3>
+      <p class="tw-mb-4 tw-text-muted tw-text-sm">
+        Download this label's latest questions and answers, without who asked. Superadmin only.
+        Only the day is saved, so entries within a day are in no particular order.
+      </p>
+      <button type="button" class="btn btn-primary" (click)="download()" [disabled]="downloading">
+        @if (downloading) {
+          <app-vinyl-spinner class="vinyl-spinner--xs tw-mr-1.5"></app-vinyl-spinner>Downloading...
+        } @else {
+          <app-icon name="download" class="tw-mr-1" />Download as CSV
+        }
+      </button>
+    </div>
+  </div>
+</div>

@@ -60,7 +60,10 @@ if (limits.limit_X !== null) {
 
 ### `getUsage` endpoint
 `GET /subscription/usage` — returns `{ usage: { artists, releases, press_campaigns, sync_pitches, storage_bytes, admin_users, merch_products } }`.
-Add new fields here for the frontend usage meters.
+Add new fields here for the frontend usage meters. Admin-only, as are plans, invoices and payments.
+
+### Storage checks for non-admins
+Non-admins can't load usage. Before sending a file, the dashboard calls the same upload URL with `?check_size=<bytes>` and no file, and only uploads if it gets a 204. The check sends an empty JSON body, because `app.ts` rejects any POST or PUT without a content type. A new upload endpoint that non-admins can use needs both halves: `answerUploadSpaceCheck` before multer in the route, and `planLimitService.uploadIfSpace()` in the dashboard. Without the first, the check runs as a real request with no data. The controller must still check the actual file size.
 
 ---
 
@@ -77,7 +80,7 @@ Add new fields here for the frontend usage meters.
 - `handleLimitError(error)` — catches HTTP 402 from API and opens the upgrade modal.
 
 ### Usage meters (label-subscription page)
-SVG circle meters for each limit. Add `usageX = 0` to the component, populate from `usage.usage.x`, add to `anyOverLimit` and `overLimitWarnings`.
+SVG circle meters for each limit. Add `usageX = 0` to the component, populate from `usage.usage.x`, add to `overLimitWarnings`. If the plan can exclude the feature, add a `showXUsage` getter and use it for both the meter and the warning, so unsupported features stay hidden.
 
 ### Plan cards (subscription page inclusions list)
 `label-subscription.component.html` — add a `tw-flex tw-justify-between` row using `limitLabel(plan.limit_X)`.

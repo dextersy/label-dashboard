@@ -324,14 +324,13 @@ export class ArtistProfileTabComponent implements OnInit, OnChanges {
       formData.append('profile_photo', this.selectedFile);
     }
 
-    this.http.put<{message: string, artist: ArtistProfile}>(
-      `${environment.apiUrl}/artists/${this.artist.id}`, 
-      formData,
-      {
+    const url = `${environment.apiUrl}/artists/${this.artist.id}`;
+    this.planLimitService.uploadIfSpace('PUT', url, formData,
+      this.http.put<{message: string, artist: ArtistProfile}>(url, formData, {
         headers: this.getAuthHeaders(),
         reportProgress: true,
         observe: 'events'
-      }
+      })
     ).subscribe({
       next: (event: any) => {
         if (event.type === 4) { // HttpEventType.Response
@@ -360,13 +359,14 @@ export class ArtistProfileTabComponent implements OnInit, OnChanges {
         }
       },
       error: (error) => {
+        this.saving = false;
+        this.uploadProgress = 0;
+        if (this.planLimitService.handleLimitError(error)) return;
         console.error('Error updating artist profile:', error);
         this.alertMessage.emit({
           type: 'error',
           message: 'An error occurred while updating the profile.'
         });
-        this.saving = false;
-        this.uploadProgress = 0;
       }
     });
   }

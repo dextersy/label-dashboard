@@ -655,7 +655,7 @@
                   Pay
                 </button>
                 <button type="button" class="btn-secondary btn-sm tw-flex-1" (click)="downloadInvoice()" [disabled]="downloadingInvoice">
-                  <app-icon [name]="downloadingInvoice ? 'loader' : 'download'" iconOnly />
+                  <app-icon [name]="downloadingInvoice ? 'spinner' : 'download'" [class.tw-animate-spin]="downloadingInvoice" iconOnly />
                   {{ downloadingInvoice ? 'Downloading…' : 'Invoice' }}
                 </button>
               </div>
@@ -669,7 +669,7 @@
                 <span class="tw-text-sm tw-font-semibold">Paid in Full</span>
               </div>
               <button type="button" class="btn-secondary btn-sm tw-mt-1" (click)="downloadInvoice()" [disabled]="downloadingInvoice" title="Download Invoice PDF">
-                <app-icon [name]="downloadingInvoice ? 'loader' : 'download'" iconOnly />
+                <app-icon [name]="downloadingInvoice ? 'spinner' : 'download'" [class.tw-animate-spin]="downloadingInvoice" iconOnly />
                 {{ downloadingInvoice ? 'Downloading…' : 'Download Invoice' }}
               </button>
               <a routerLink="/admin/subscription" [queryParams]="{tab: 'billing-details'}" class="tw-text-xs tw-text-muted hover:tw-underline tw-mt-1 tw-block">Update billing details</a>
@@ -1085,8 +1085,8 @@
           <p class="text-muted small mb-0">Are you sure you want to delete this draft order? This action cannot be undone.</p>
         </div>
         <div class="modal-footer border-0 pt-0">
-          <button type="button" class="btn-secondary btn-sm" (click)="cancelDeleteOrder()">Cancel</button>
-          <button type="button" class="btn-danger btn-sm" (click)="confirmDeleteOrder()">Delete Order</button>
+          <button type="button" class="btn-secondary" (click)="cancelDeleteOrder()">Cancel</button>
+          <button type="button" class="btn-danger" (click)="confirmDeleteOrder()">Delete Order</button>
         </div>
       </div>
     </div>
@@ -1143,10 +1143,10 @@
         </div>
 
         <div class="modal-footer border-0 pt-0">
-          <button type="button" class="btn-secondary btn-sm" (click)="cancelDisclaimerDialog()">Cancel</button>
+          <button type="button" class="btn-secondary" (click)="cancelDisclaimerDialog()">Cancel</button>
           <button
             type="button"
-            class="btn-primary btn-sm"
+            class="btn-primary"
             [disabled]="!dialogCanConfirm"
             (click)="confirmPlaceOrder()"
           >Confirm &amp; Place Order</button>
