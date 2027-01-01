@@ -232,7 +232,9 @@ for job_name in "${JOB_NAMES[@]}"; do
         extra_flags="--function-name $job_name --zip-file fileb://${job_name}.zip"
     fi
 
-    if (cd "$job_dir" && aws lambda update-function-code $extra_flags --no-cli-pager); then
+    # AWS replies with the function's settings, passwords included, and the GitHub Actions logs are public.
+    # --query keeps everything but the time of the update out of the log.
+    if (cd "$job_dir" && aws lambda update-function-code $extra_flags --no-cli-pager --query LastModified --output text); then
         print_success "Lambda job '$job_name' deployed successfully"
     else
         print_error "Failed to deploy Lambda job '$job_name'"

@@ -42,7 +42,7 @@
   &.fab-end--visible {
     display: flex;
     align-items: center;
-    padding: 20px 80px 20px 12px;
+    padding: 20px 24px 20px 12px;
   }
 }
 
@@ -85,15 +85,7 @@
 // ============================================================
 :host ::ng-deep .fab-secondary > button,
 :host ::ng-deep .fab-primary-slot > button {
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-
   i { margin-right: 8px; }
-
-  &:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  }
 }
 
 // ============================================================

@@ -63,7 +63,7 @@
     &.active:focus-visible {
       color: var(--brand-color-adjusted, #3b82f6);
       border-left-color: var(--brand-color-adjusted, #3b82f6);
-      background: rgba(0, 0, 0, 0.05);
+      background: color-mix(in srgb, #000000 5%, var(--page-bg, #ffffff));
     }
 
     &:disabled {
@@ -126,7 +126,7 @@
     position: sticky;
     top: 50px; /* stick below the navbar */
     z-index: 10;
-    background: #fff;
+    background: var(--page-bg, #fff);
 
     &--fade-right::after {
       content: '';
@@ -135,7 +135,7 @@
       right: 0;
       bottom: 0;
       width: 64px;
-      background: linear-gradient(to right, transparent, #fff 70%);
+      background: linear-gradient(to right, transparent, var(--page-bg, #fff) 70%);
       pointer-events: none;
       z-index: 1;
     }
@@ -147,7 +147,7 @@
       left: 0;
       bottom: 0;
       width: 64px;
-      background: linear-gradient(to left, transparent, #fff 70%);
+      background: linear-gradient(to left, transparent, var(--page-bg, #fff) 70%);
       pointer-events: none;
       z-index: 1;
     }

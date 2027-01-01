@@ -9,7 +9,7 @@
   font-weight: 500;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 30%, #9ca3af);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 30%, #9ca3af);
   margin-bottom: 14px;
 }
 
@@ -100,7 +100,7 @@
   &.create-new {
     border-bottom: 1px solid #dee2e6;
     font-weight: 500;
-    color: var(--brand-color, #3b82f6);
+    color: var(--brand-color-adjusted, #3b82f6);
   }
 }
 
@@ -167,7 +167,7 @@
     &.focused {
       border-color: #80bdff;
       outline: 0;
-      box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent);
+      box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, transparent);
     }
 
     &.readonly {
@@ -263,7 +263,7 @@
 
       &.create-new-item {
         border-top: 1px solid #dee2e6;
-        color: var(--brand-color, #3b82f6);
+        color: var(--brand-color-adjusted, #3b82f6);
         font-weight: 500;
       }
     }

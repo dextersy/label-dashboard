@@ -196,7 +196,7 @@ export class ArtistTeamTabComponent {
         console.error('Error sending invite:', error);
         this.alertMessage.emit({
           type: 'error',
-          message: 'An error occurred while sending the invitation.'
+          message: error.error?.error || 'An error occurred while sending the invitation.'
         });
         this.sendingInvite = false;
       }
@@ -228,7 +228,7 @@ export class ArtistTeamTabComponent {
         console.error('Error resending invite:', error);
         this.alertMessage.emit({
           type: 'error',
-          message: 'An error occurred while resending the invitation.'
+          message: error.error?.error || 'An error occurred while resending the invitation.'
         });
       }
     });

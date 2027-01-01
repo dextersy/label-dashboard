@@ -85,12 +85,14 @@ export class BreadcrumbService {
     '/admin/tools': { label: 'Tools', parent: '/admin' },
     '/admin/tools/email-logs': { label: 'Email Logs', parent: '/admin/tools' },
     '/admin/tools/bulk-add-earnings': { label: 'Bulk Add Earnings', parent: '/admin/tools' },
+    '/admin/tools/ai-chat-log': { label: 'Ask Spindly Log', parent: '/admin/tools' },
+    '/admin/tools/security-log': { label: 'Security Log', parent: '/admin/tools' },
     '/admin/users': { label: 'Users', parent: '/admin' },
 
     // Labels section
     '/labels': { label: 'Labels', icon: 'tags' },
     '/labels/dashboard': { label: 'Dashboard', icon: 'chart-bar', parent: '/labels' },
-    '/labels/discography': { label: 'Discography', icon: 'music', parent: '/labels' },
+    '/labels/discography': { label: 'Discography', icon: 'disc', parent: '/labels' },
     '/labels/earnings': { label: 'Financials', icon: 'coins', parent: '/labels' },
     '/labels/sublabels': { label: 'Sublabels', icon: 'layers', parent: '/labels' },
     '/labels/setup': { label: 'Settings', icon: 'settings', parent: '/labels' },

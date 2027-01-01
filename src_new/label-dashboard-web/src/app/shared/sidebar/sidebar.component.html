@@ -11,7 +11,7 @@
            [class.workspace-indicator-clickable]="isCollapsed && !isMobileView && availableWorkspaceInfos.length > 1"
            (click)="onWorkspaceIndicatorClick()"
            [title]="isCollapsed && !isMobileView && availableWorkspaceInfos.length > 1 ? 'Switch workspace' : ''">
-        <span class="workspace-icon-wrap">
+        <span class="workspace-icon-wrap icon-tile">
           <app-icon [name]="getWorkspaceInfo(currentWorkspace).icon" iconOnly />
         </span>
         <span class="workspace-label">{{ getWorkspaceInfo(currentWorkspace).label }}</span>
@@ -60,7 +60,7 @@
 
         <li class="mobile-only">
           <a (click)="logout(); onMenuItemClick()" class="nav-link tw-cursor-pointer">
-            <span class="nav-icon"><app-icon name="info" class="fa-arrow-right-from-bracket" iconOnly /></span>
+            <span class="nav-icon"><app-icon name="logout" iconOnly /></span>
             <span class="nav-label">Log Out</span>
           </a>
         </li>
@@ -148,7 +148,7 @@
   <div class="modal-dialog modal-dialog-centered modal-lg">
     <div class="modal-content">
       <div class="modal-header tw-border-0 tw-px-6 tw-pt-5 tw-pb-2">
-        <h5 class="modal-title tw-text-lg tw-font-semibold tw-text-gray-800">Switch Workspace</h5>
+        <h5 class="modal-title tw-text-lg tw-text-gray-800">Switch Workspace</h5>
         <button type="button" class="btn-close" (click)="closeWorkspaceSwitchModal()"></button>
       </div>
       <div class="modal-body tw-px-6 tw-pb-6 tw-pt-2">

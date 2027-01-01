@@ -1,5 +1,8 @@
 import { Domain, Brand } from '../models';
 
+/** Thrown when neither the brand nor its parents have a domain */
+class NoBrandDomainError extends Error {}
+
 const protocol = (d: string) => d.split(':')[0] === 'localhost' ? 'http' : 'https';
 
 /**
@@ -49,7 +52,20 @@ export const getBrandFrontendUrl = async (brandId: number): Promise<string> => {
   }
 
   // Throw error instead of falling back to environment variable
-  throw new Error(`No domains found for brand ID ${brandId}`);
+  throw new NoBrandDomainError(`No domains found for brand ID ${brandId}`);
+};
+
+/**
+ * Same as getBrandFrontendUrl, but returns null if there is no domain. Use it before saving anything
+ * that needs an emailed link, such as an invite, so a missing domain doesn't leave it half done.
+ */
+export const findBrandFrontendUrl = async (brandId: number): Promise<string | null> => {
+  try {
+    return await getBrandFrontendUrl(brandId);
+  } catch (error) {
+    if (error instanceof NoBrandDomainError) return null;
+    throw error;
+  }
 };
 
 /**

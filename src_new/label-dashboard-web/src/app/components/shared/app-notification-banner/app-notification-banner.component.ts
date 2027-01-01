@@ -88,8 +88,4 @@ export class AppNotificationBannerComponent implements OnInit, OnDestroy {
   getStyleClass(notification: AppNotification): string {
     return `notification-${notification.style}`;
   }
-
-  getIconClass(notification: AppNotification): string {
-    return `fas ${notification.icon}`;
-  }
 }

@@ -2,7 +2,7 @@
  * Superadmins are identified by user ID, never by email address: emails are not
  * unique across brands and are not always verified, so anyone could register one.
  */
-const getSuperadminUserIds = (): number[] =>
+export const getSuperadminUserIds = (): number[] =>
   (process.env.SUPERADMIN_USER_IDS || '')
     .split(',')
     .map(id => id.trim())

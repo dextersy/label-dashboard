@@ -4,7 +4,7 @@
   <!-- Page Header -->
   <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6">
     <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
-      <h3 class="tw-mb-2">
+      <h3 class="page-title tw-mb-2">
         <app-icon name="film" class="tw-mr-2" />
         Sync Licensing
       </h3>
@@ -221,7 +221,7 @@
                 </div>
                 <div class="tw-flex tw-items-center tw-gap-1">
                   <button *ngIf="hasSongAudio(song)" type="button"
-                          class="tw-border-none tw-bg-transparent tw-p-1 tw-text-gray-400 hover:tw-text-indigo-500 tw-cursor-pointer tw-rounded"
+                          class="tw-border-none tw-bg-transparent tw-p-1 tw-text-gray-400 hover:tw-text-brand-700 tw-cursor-pointer tw-rounded"
                           (click)="toggleSongPlay($event, song)"
                           [title]="isSongPlaying(song) ? 'Pause' : 'Play preview'">
                     <app-icon name="spinner" class="tw-animate-spin" *ngIf="isSongLoading(song)" />

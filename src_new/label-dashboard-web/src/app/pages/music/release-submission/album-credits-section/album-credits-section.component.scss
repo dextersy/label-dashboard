@@ -15,29 +15,6 @@
     color: #1f2937;
   }
 
-  // ── "Add Artist" filled button (top-right) ───────────────────────────────────
-  .ac-add-btn {
-    background: #5b4ae8;
-    color: #fff;
-    border: none;
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: background 0.15s;
-    white-space: nowrap;
-
-    &:hover:not(:disabled) {
-      background: #4a3bd4;
-    }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  }
-
   // ── Artist card body: stacked on mobile, row on desktop ─────────────────────
   .ac-card-body {
     display: flex;
@@ -106,8 +83,8 @@
   }
 
   .ac-artist-dropdown--open .ac-artist-trigger {
-    border-color: var(--brand-color, #5b4ae8);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #5b4ae8) 15%, transparent);
+    border-color: var(--brand-color-strong, #3b82f6);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-strong, #3b82f6) 15%, transparent);
   }
 
   .ac-artist-trigger-name {
@@ -162,8 +139,8 @@
     &:hover { background: #f3f4f6; }
 
     &--selected {
-      background: color-mix(in srgb, var(--brand-color, #5b4ae8) 8%, white);
-      color: var(--brand-color, #5b4ae8);
+      background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 8%, white);
+      color: var(--brand-color-strong, #3b82f6);
       font-weight: 500;
     }
   }
@@ -300,7 +277,7 @@
     display: block;
     width: 100%;
     border: 0.5px dashed var(--color-border-tertiary, #d1d5db);
-    background: transparent;
+    background: #ffffff;
     border-radius: var(--border-radius-lg, 10px);
     padding: 10px;
     font-size: 13px;
@@ -311,8 +288,8 @@
     transition: border-color 0.15s, color 0.15s;
 
     &:hover:not(:disabled) {
-      border-color: #5b4ae8;
-      color: #5b4ae8;
+      border-color: var(--brand-color-strong, #3b82f6);
+      color: var(--brand-color-strong, #3b82f6);
     }
 
     &:disabled {
@@ -388,7 +365,7 @@
 
   .ac-royalty-fill {
     height: 100%;
-    background: #5b4ae8;
+    background: var(--brand-color-adjusted, #3b82f6);
     border-radius: 99px;
     transition: width 0.3s ease;
 
@@ -443,7 +420,7 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background-color: var(--brand-color, #3b82f6);
+      background-color: var(--brand-color-adjusted, #3b82f6);
       animation: loading 1.4s ease-in-out infinite both;
 
       &:nth-child(1) { animation-delay: -0.32s; }

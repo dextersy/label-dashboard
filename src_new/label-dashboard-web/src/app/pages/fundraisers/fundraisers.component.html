@@ -14,11 +14,17 @@
             (fundraiserSelected)="onFundraiserSelection($event)">
           </app-fundraiser-selection>
         </div>
+        <span *ngIf="selectedFundraiser?.user_role && selectedFundraiser?.user_role !== 'owner'"
+              class="tw-text-xs tw-text-gray-400 tw-self-center">
+          <app-icon name="users" class="tw-mr-1" />
+          Collaborator ({{ selectedFundraiser?.user_role | titlecase }}) &middot;
+          <button type="button" class="tw-bg-transparent tw-border-0 tw-p-0 tw-text-gray-400 hover:tw-text-danger tw-underline" (click)="leaveCollaboration()">Leave</button>
+        </span>
       </div>
     </div>
 
     <!-- Main Content -->
-    <div *ngIf="selectedFundraiser">
+    <div *ngIf="selectedFundraiser && !loading">
       <div *ngIf="activeTab === 'donations'">
         <app-fundraiser-donations-tab
           [selectedFundraiser]="selectedFundraiser"
@@ -46,7 +52,8 @@
       <div class="tw-p-8 tw-text-center">
         <app-icon name="heart" class="fa-4x tw-mb-3 tw-text-muted" iconOnly />
         <h4>No Fundraisers Available</h4>
-        <p class="tw-text-muted">No fundraisers found for your label. Create a new fundraiser to get started.</p>
+        <p class="tw-text-muted" *ngIf="!isAdmin">No fundraisers have been shared with you yet.</p>
+        <p class="tw-text-muted" *ngIf="isAdmin">No fundraisers found for your label. Create a new fundraiser to get started.</p>
         <button class="btn-primary" *ngIf="isAdmin" (click)="openCreateFundraiserModal()">
           <app-icon name="plus" class="tw-mr-1" />Create New Fundraiser
         </button>
