@@ -298,3 +298,12 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - So `audio_mood` must be cleared whenever a song's audio changes, or the old mood stays.
 - The job has its own copy of `extractMoodScores()` in the API's `utils/audioFeatures.ts`, on WASM instead of ffmpeg and tfjs-node (too large for a Lambda zip). Change both together and compare their results on stereo, mono and 48 kHz files.
 - The function must exist in AWS before the jobs are deployed: `deploy.sh` only updates code, and a missing function fails the deploy.
+
+### Security Log
+- `utils/securityLog.ts` records who opens, exports or changes sensitive data, from the central `RULES` list and not in controllers. When adding a route that shows bank accounts, ticket buyers, payouts, earnings or master files, or that changes access, add a rule for it. 403s, and 404s on a record ID, are logged for every route.
+- It holds only what was accessed. Never add the data itself, or fields from the query or body other than the IDs in `DETAIL_IDS`.
+- Requests from the AI chat are skipped on purpose (`isFromAiChat`): together with `ai_chat_log`, they would show who asked what, which the chat promises not to record.
+- Every alert email uses `sendSecurityAlertEmail()` and the one `security_alert_email` template. Payout account changes have a single notice, `notifyPayoutAccountChange()`, called by the controllers: call it from any new route that changes one, and don't add a second notice.
+- There is one sign-in email, sent only for a new network, from a `LoginAttempt` `afterCreate` hook (`bulkCreate` would skip it). It relies on `req.ip` being the visitor's: adding a CDN or second proxy needs a new `trust proxy` value, or new networks go unnoticed. If the address is private or missing, every login sends the email.
+- Emails show account numbers only through `maskAccountNumber()`.
+- Repeat-alert limits are held in API memory, so they need a single API process.

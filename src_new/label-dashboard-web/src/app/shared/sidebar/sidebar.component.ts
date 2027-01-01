@@ -263,7 +263,8 @@ export class SidebarComponent implements OnInit, OnDestroy {
               children: [
                 { route: '/admin/tools/email-logs', title: 'Email Logs', adminOnly: true },
                 { route: '/admin/tools/bulk-add-earnings', title: 'Bulk Add Earnings', adminOnly: true },
-                { route: '/admin/tools/ai-chat-log', title: 'Ask Spindly Log', adminOnly: true, superadminOnly: true }
+                { route: '/admin/tools/ai-chat-log', title: 'Ask Spindly Log', adminOnly: true, superadminOnly: true },
+                { route: '/admin/tools/security-log', title: 'Security Log', adminOnly: true, superadminOnly: true }
               ]
             }
           ]

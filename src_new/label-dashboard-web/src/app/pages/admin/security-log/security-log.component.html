@@ -1,0 +1,21 @@
+<div class="tw-flex tw-flex-col" style="min-height: calc(100vh - 130px)">
+
+  <app-breadcrumb></app-breadcrumb>
+
+  <div class="tw-py-6 tw-w-full sm:tw-px-6">
+    <h3 class="page-title tw-mb-1">Security Log</h3>
+    <p class="tw-mb-4 tw-text-muted tw-text-sm">
+      Who opened, exported or changed sensitive data in all labels, and who was refused access.
+      Times are in Manila time. Entries are kept for 180 days.
+    </p>
+    <app-paginated-table
+      [data]="entries"
+      [pagination]="pagination"
+      [loading]="loading"
+      [columns]="columns"
+      [showSortableHeaders]="true"
+      (pageChange)="load($event)"
+      (filtersChange)="onFiltersChange($event)">
+    </app-paginated-table>
+  </div>
+</div>
