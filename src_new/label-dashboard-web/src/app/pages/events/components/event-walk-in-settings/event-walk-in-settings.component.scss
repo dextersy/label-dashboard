@@ -66,8 +66,8 @@
           width: 16px;
           height: 16px;
           border-radius: 50%;
-          background: #3C34B0;
-          color: #fff;
+          background: var(--brand-color-adjusted, #3b82f6);
+          color: var(--brand-color-text, #ffffff);
           font-size: 8px;
           display: flex;
           align-items: center;
@@ -84,12 +84,12 @@
       }
 
       input:checked + label {
-        border-color: #3C34B0;
-        background: #EEEDFE;
-        box-shadow: 0 0 0 1px #3C34B0;
+        border-color: var(--brand-color-strong, #3b82f6);
+        @apply tw-bg-brand-50;
+        box-shadow: 0 0 0 1px var(--brand-color-strong, #3b82f6);
 
-        i { color: #3C34B0; }
-        span { color: #3C34B0; font-weight: 600; }
+        i { color: var(--brand-color-strong, #3b82f6); }
+        span { color: var(--brand-color-strong, #3b82f6); font-weight: 600; }
 
         &::after {
           opacity: 1;
@@ -128,43 +128,4 @@
     color: #6c757d;
   }
 
-  .btn-success, .btn-secondary {
-    border: none !important;
-    box-shadow: none !important;
-    background: transparent !important;
-    color: inherit !important;
-    padding: 0.25rem 0.5rem !important;
-    border-radius: 4px !important;
-    transition: background-color 0.2s !important;
-  }
-
-  .btn-success {
-    color: #28a745 !important;
-  }
-
-  .btn-success:hover:not(:disabled) {
-    background-color: rgba(40, 167, 69, 0.1) !important;
-  }
-
-  .btn-secondary {
-    color: #6c757d !important;
-  }
-
-  .btn-secondary:hover:not(:disabled) {
-    background-color: rgba(108, 117, 125, 0.1) !important;
-  }
-
-  .btn-primary, .btn-danger {
-    border: 1px solid transparent !important;
-    box-shadow: none !important;
-    padding: 0.25rem 0.5rem !important;
-    border-radius: 4px !important;
-    font-size: 0.875rem !important;
-    transition: all 0.2s !important;
-  }
-
-  .btn:disabled {
-    opacity: 0.5 !important;
-    cursor: not-allowed !important;
-  }
 }

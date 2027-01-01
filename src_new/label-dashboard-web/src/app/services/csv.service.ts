@@ -14,6 +14,12 @@ export interface CsvDownloadOptions {
   title?: string;
 }
 
+/** Spreadsheets run text that starts like this as a formula. An apostrophe in front keeps it as text.
+ * Use it for anything users can type or send. */
+export function asText(value: string): string {
+  return /^\s*[=+\-@]/.test(value) ? `'${value}` : value;
+}
+
 @Injectable({
   providedIn: 'root'
 })

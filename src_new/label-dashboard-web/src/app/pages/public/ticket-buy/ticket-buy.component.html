@@ -128,7 +128,7 @@
             <!-- Top/Left: Date & Time — single day -->
             <div *ngIf="!event.days || event.days.length <= 1" class="tw-flex tw-items-center tw-gap-3.5 tw-flex-shrink-0 tw-px-5 tw-py-4">
               <!-- Date badge -->
-              <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-12 tw-h-12 tw-text-white" style="background-color: #2D28B8;">
+              <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-12 tw-h-12 tw-text-white tw-bg-brand-700">
                 <span class="tw-text-[9px] tw-font-bold tw-uppercase tw-tracking-wider tw-opacity-80 tw-leading-none">{{ formatEventWeekday(event.date_and_time) }}</span>
                 <span class="tw-text-xl tw-font-black tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(event.date_and_time).split(' ')[1] }}</span>
                 <span class="tw-text-[9px] tw-font-semibold tw-uppercase tw-opacity-80 tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(event.date_and_time).split(' ')[0] }}</span>
@@ -137,7 +137,7 @@
               <div class="tw-flex tw-flex-col tw-gap-1 tw-min-w-0">
                 <span class="tw-text-sm tw-font-bold tw-text-gray-900 tw-leading-none">{{ formatEventTime(event.date_and_time) }}</span>
                 <a *ngIf="getGoogleCalendarUrl()" [href]="getGoogleCalendarUrl()" target="_blank"
-                  class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-indigo-500 hover:tw-text-indigo-700 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors">
+                  class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-brand-700 hover:tw-text-brand-800 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors">
                   <app-icon name="calendar-plus" class="tw-text-[10px]" />
                   <span>Add to calendar</span>
                 </a>
@@ -150,7 +150,7 @@
                 <!-- ≤3 days: horizontal card (icon left, text right) -->
                 <ng-container *ngIf="event.days.length <= 2">
                   <div *ngFor="let day of event.days; let di = index" class="tw-flex tw-items-center tw-gap-2.5" [class.tw-opacity-40]="isDayUnavailable(day.id, event)">
-                    <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [style.background-color]="isDayUnavailable(day.id, event) ? '#9CA3AF' : '#2D28B8'">
+                    <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [class.tw-bg-gray-400]="isDayUnavailable(day.id, event)" [class.tw-bg-brand-700]="!isDayUnavailable(day.id, event)">
                       <span class="tw-text-[8px] tw-font-bold tw-uppercase tw-tracking-wider tw-opacity-80 tw-leading-none">{{ formatEventWeekday(day.date_and_time) }}</span>
                       <span class="tw-text-base tw-font-black tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[1] }}</span>
                       <span class="tw-text-[8px] tw-font-semibold tw-uppercase tw-opacity-80 tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[0] }}</span>
@@ -164,7 +164,7 @@
                 <!-- 4+ days: vertical card (icon top, label+time below, centered) -->
                 <ng-container *ngIf="event.days.length > 2">
                   <div *ngFor="let day of event.days; let di = index" class="tw-flex tw-flex-row tw-items-center tw-gap-2.5 sm:tw-flex-col sm:tw-items-center sm:tw-text-center sm:tw-gap-1" [class.tw-opacity-40]="isDayUnavailable(day.id, event)">
-                    <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [style.background-color]="isDayUnavailable(day.id, event) ? '#9CA3AF' : '#2D28B8'">
+                    <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [class.tw-bg-gray-400]="isDayUnavailable(day.id, event)" [class.tw-bg-brand-700]="!isDayUnavailable(day.id, event)">
                       <span class="tw-text-[8px] tw-font-bold tw-uppercase tw-tracking-wider tw-opacity-80 tw-leading-none">{{ formatEventWeekday(day.date_and_time) }}</span>
                       <span class="tw-text-base tw-font-black tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[1] }}</span>
                       <span class="tw-text-[8px] tw-font-semibold tw-uppercase tw-opacity-80 tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[0] }}</span>
@@ -177,7 +177,7 @@
                 </ng-container>
               </div>
               <a *ngIf="getGoogleCalendarUrl()" [href]="getGoogleCalendarUrl()" target="_blank"
-                class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-indigo-500 hover:tw-text-indigo-700 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors tw-mt-2">
+                class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-brand-700 hover:tw-text-brand-800 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors tw-mt-2">
                 <app-icon name="calendar-plus" class="tw-text-[10px]" />
                 <span>Add to calendar</span>
               </a>
@@ -186,15 +186,15 @@
             <!-- Bottom/Right: Venue -->
             <div *ngIf="event.venue" class="tw-flex tw-items-center tw-gap-3.5 tw-flex-1 tw-px-5 tw-py-4 tw-min-w-0">
               <!-- Pin icon chip -->
-              <div class="tw-flex tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-8 tw-h-8" style="background-color: #EEEDFE;">
-                <app-icon name="map-pin" class="tw-text-sm" style="color: #534AB7;" iconOnly />
+              <div class="tw-flex tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-8 tw-h-8 tw-bg-brand-100">
+                <app-icon name="map-pin" class="tw-text-sm tw-text-brand-700" iconOnly />
               </div>
               <!-- Venue info -->
               <div class="tw-flex tw-flex-col tw-gap-1 tw-min-w-0">
                 <span class="tw-text-sm tw-font-semibold tw-text-gray-900 tw-leading-snug">{{ event.venue }}</span>
                 <span *ngIf="hasVenueAddress(event)" class="tw-text-[11px] tw-text-gray-400 tw-leading-snug">{{ event.venue_address }}</span>
                 <a *ngIf="hasVenueMapsLink(event)" [href]="getVenueMapsLink(event)" target="_blank"
-                  class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-indigo-500 hover:tw-text-indigo-700 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors">
+                  class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-brand-700 hover:tw-text-brand-800 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors">
                   <app-icon name="external-link" class="tw-text-[10px]" />
                   <span>View on map ↗</span>
                 </a>
@@ -293,19 +293,19 @@
               <button type="button" *ngFor="let ticketType of getAvailableTicketTypes()"
                 class="tw-relative tw-flex tw-flex-col tw-items-center tw-text-center tw-rounded-xl tw-border-2 tw-p-3 tw-transition-all tw-select-none"
                 [class.tw-border-gray-200]="selectedTicketType?.id !== ticketType.id && !ticketType.is_sold_out"
-                [class.tw-border-indigo-500]="selectedTicketType?.id === ticketType.id"
-                [class.tw-bg-indigo-50]="selectedTicketType?.id === ticketType.id"
+                [class.tw-border-brand-500]="selectedTicketType?.id === ticketType.id"
+                [class.tw-bg-brand-50]="selectedTicketType?.id === ticketType.id"
                 [class.tw-ring-2]="selectedTicketType?.id === ticketType.id"
-                [class.tw-ring-indigo-400]="selectedTicketType?.id === ticketType.id"
+                [class.tw-ring-brand-400]="selectedTicketType?.id === ticketType.id"
                 [class.tw-opacity-50]="ticketType.is_sold_out"
                 [class.tw-cursor-not-allowed]="ticketType.is_sold_out"
                 [class.tw-cursor-pointer]="!ticketType.is_sold_out"
-                [class.hover:tw-border-indigo-300]="!ticketType.is_sold_out"
+                [class.hover:tw-border-brand-300]="!ticketType.is_sold_out"
                 [disabled]="ticketType.is_sold_out"
                 (click)="selectTicketTypeCard(ticketType)">
                 <span class="tw-font-semibold tw-text-sm tw-text-gray-900 tw-leading-tight">{{ ticketType.name }}</span>
                 <span class="tw-mt-1 tw-font-bold tw-text-base"
-                  [class.tw-text-indigo-600]="!ticketType.is_sold_out"
+                  [class.tw-text-brand-700]="!ticketType.is_sold_out"
                   [class.tw-text-gray-400]="ticketType.is_sold_out">
                   {{ formatPriceDisplay(ticketType.price) }}
                 </span>
@@ -320,11 +320,11 @@
                 <!-- Valid days (only shown for multiday events where ticket doesn't cover all days) -->
                 <ng-container *ngIf="event.days && event.days.length > 1 && ticketType.days && ticketType.days.length > 0 && ticketType.days.length < event.days.length">
                   <span class="tw-mt-1 tw-text-[10px] tw-leading-snug">
-                    <span class="tw-text-gray-400">Valid on </span><span class="tw-text-indigo-500 tw-font-medium"><ng-container *ngFor="let d of ticketType.days; let last = last">{{ d.date_and_time | date:'EEE MMM d' }}<ng-container *ngIf="!last"> · </ng-container></ng-container></span>
+                    <span class="tw-text-gray-400">Valid on </span><span class="tw-text-brand-700 tw-font-medium"><ng-container *ngFor="let d of ticketType.days; let last = last">{{ d.date_and_time | date:'EEE MMM d' }}<ng-container *ngIf="!last"> · </ng-container></ng-container></span>
                   </span>
                 </ng-container>
                 <span *ngIf="selectedTicketType?.id === ticketType.id"
-                  class="tw-absolute tw-top-2 tw-right-2 tw-w-4 tw-h-4 tw-rounded-full tw-bg-indigo-500 tw-flex tw-items-center tw-justify-center">
+                  class="tw-absolute tw-top-2 tw-right-2 tw-w-4 tw-h-4 tw-rounded-full tw-bg-brand-500 tw-flex tw-items-center tw-justify-center">
                   <app-icon name="check" class="tw-text-white" style="font-size: 8px;" />
                 </span>
               </button>
@@ -401,7 +401,7 @@
 
           <!-- Footer -->
           <div class="tw-mt-10 tw-pt-6 tw-border-t tw-border-gray-100 tw-text-center tw-text-xs tw-text-gray-400">
-            <p class="tw-font-semibold tw-mb-0.5">Powered by Spindly.</p>
+            <p class="tw-font-semibold tw-mb-0.5">Powered by <a href="https://spindly.app" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">Spindly</a>.</p>
             <p>
               Having trouble?
               <a [href]="'mailto:support@melt-records.com?subject=Issue with ticketing for ' + event.title"
@@ -496,7 +496,7 @@
 
           <!-- Date & Time — single day -->
           <div *ngIf="!event.days || event.days.length <= 1" class="tw-flex tw-items-center tw-gap-3.5 tw-flex-shrink-0 tw-px-5 tw-py-4">
-            <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-12 tw-h-12 tw-text-white" style="background-color: #2D28B8;">
+            <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-12 tw-h-12 tw-text-white tw-bg-brand-700">
               <span class="tw-text-[9px] tw-font-bold tw-uppercase tw-tracking-wider tw-opacity-80 tw-leading-none">{{ formatEventWeekday(event.date_and_time) }}</span>
               <span class="tw-text-xl tw-font-black tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(event.date_and_time).split(' ')[1] }}</span>
               <span class="tw-text-[9px] tw-font-semibold tw-uppercase tw-opacity-80 tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(event.date_and_time).split(' ')[0] }}</span>
@@ -512,7 +512,7 @@
               <!-- ≤3 days: horizontal card -->
               <ng-container *ngIf="event.days.length <= 2">
                 <div *ngFor="let day of event.days; let di = index" class="tw-flex tw-items-center tw-gap-2.5" [class.tw-opacity-40]="isDayUnavailable(day.id, event)">
-                  <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [style.background-color]="isDayUnavailable(day.id, event) ? '#9CA3AF' : '#2D28B8'">
+                  <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [class.tw-bg-gray-400]="isDayUnavailable(day.id, event)" [class.tw-bg-brand-700]="!isDayUnavailable(day.id, event)">
                     <span class="tw-text-[8px] tw-font-bold tw-uppercase tw-tracking-wider tw-opacity-80 tw-leading-none">{{ formatEventWeekday(day.date_and_time) }}</span>
                     <span class="tw-text-base tw-font-black tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[1] }}</span>
                     <span class="tw-text-[8px] tw-font-semibold tw-uppercase tw-opacity-80 tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[0] }}</span>
@@ -526,7 +526,7 @@
               <!-- 3+ days: vertical card on desktop, horizontal on mobile -->
               <ng-container *ngIf="event.days.length > 2">
                 <div *ngFor="let day of event.days; let di = index" class="tw-flex tw-flex-row tw-items-center tw-gap-2.5 sm:tw-flex-col sm:tw-items-center sm:tw-text-center sm:tw-gap-1" [class.tw-opacity-40]="isDayUnavailable(day.id, event)">
-                  <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [style.background-color]="isDayUnavailable(day.id, event) ? '#9CA3AF' : '#2D28B8'">
+                  <div class="tw-flex tw-flex-col tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-10 tw-h-10 tw-text-white" [class.tw-bg-gray-400]="isDayUnavailable(day.id, event)" [class.tw-bg-brand-700]="!isDayUnavailable(day.id, event)">
                     <span class="tw-text-[8px] tw-font-bold tw-uppercase tw-tracking-wider tw-opacity-80 tw-leading-none">{{ formatEventWeekday(day.date_and_time) }}</span>
                     <span class="tw-text-base tw-font-black tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[1] }}</span>
                     <span class="tw-text-[8px] tw-font-semibold tw-uppercase tw-opacity-80 tw-leading-none tw-mt-0.5">{{ formatEventMonthDay(day.date_and_time).split(' ')[0] }}</span>
@@ -542,14 +542,14 @@
 
           <!-- Venue -->
           <div *ngIf="event.venue" class="tw-flex tw-items-center tw-gap-3.5 tw-flex-1 tw-px-5 tw-py-4 tw-min-w-0">
-            <div class="tw-flex tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-8 tw-h-8" style="background-color: #EEEDFE;">
-              <app-icon name="map-pin" class="tw-text-sm" style="color: #534AB7;" iconOnly />
+            <div class="tw-flex tw-items-center tw-justify-center tw-rounded-lg tw-flex-shrink-0 tw-w-8 tw-h-8 tw-bg-brand-100">
+              <app-icon name="map-pin" class="tw-text-sm tw-text-brand-700" iconOnly />
             </div>
             <div class="tw-flex tw-flex-col tw-gap-1 tw-min-w-0">
               <span class="tw-text-sm tw-font-semibold tw-text-gray-900 tw-leading-snug">{{ event.venue }}</span>
               <span *ngIf="hasVenueAddress(event)" class="tw-text-[11px] tw-text-gray-400 tw-leading-snug">{{ event.venue_address }}</span>
               <a *ngIf="hasVenueMapsLink(event)" [href]="getVenueMapsLink(event)" target="_blank"
-                class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-indigo-500 hover:tw-text-indigo-700 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors">
+                class="tw-flex tw-items-center tw-gap-1 tw-text-[11px] tw-text-brand-700 hover:tw-text-brand-800 tw-no-underline tw-font-medium tw-whitespace-nowrap tw-transition-colors">
                 <app-icon name="external-link" class="tw-text-[10px]" />
                 <span>View on map ↗</span>
               </a>

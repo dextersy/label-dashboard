@@ -1,5 +1,5 @@
-<!-- Date Range Filter Component -->
-<div class="date-range-filter"
+<!-- Date Range Filter Component. tw-p-0: it has no background, so it doesn't need the padding that cards get on phones. -->
+<div class="date-range-filter tw-p-0"
      [class.tw-bg-white]="!minimal"
      [class.sm:tw-rounded-card]="!minimal"
      [class.sm:tw-shadow-card]="!minimal"
@@ -11,7 +11,7 @@
     <div class="tw-items-center date-range-header tw-grid tw-grid-cols-1 md:tw-grid-cols-12">
       <div class="lg:tw-col-span-8 md:tw-col-span-8" [class.col-8]="compact">
         <div class="tw-flex tw-items-center">
-          <button class="tw-inline-flex tw-items-center tw-gap-1.5 tw-px-2.5 tw-py-1 tw-rounded-md tw-text-sm tw-font-medium tw-text-gray-600 tw-bg-transparent tw-border-0 tw-cursor-pointer hover:tw-bg-gray-100 hover:tw-text-gray-800 tw-transition-colors tw-mr-2"
+          <button class="btn-ghost btn-sm tw-gap-1.5 tw-mr-2"
                   (click)="toggleExpanded()"
                   [title]="isExpanded ? 'Collapse date range options' : 'Expand date range options'">
             <app-icon name="calendar" iconOnly class="tw-text-gray-400" />
@@ -24,7 +24,7 @@
             <span class="tw-text-green-600 tw-ml-1" *ngIf="selectedPreset === 'alltime'">(All data)</span>
           </span>
           <button *ngIf="!minimal"
-                  class="tw-inline-flex tw-items-center tw-gap-1.5 tw-px-2.5 tw-py-1 tw-rounded-md tw-text-sm tw-font-medium tw-text-gray-500 tw-bg-transparent tw-border-0 tw-cursor-pointer hover:tw-bg-gray-100 hover:tw-text-gray-700 tw-transition-colors disabled:tw-opacity-50 disabled:tw-cursor-not-allowed"
+                  class="btn-ghost btn-sm tw-gap-1.5"
                   (click)="onRefresh()"
                   [disabled]="loading"
                   [title]="loading ? 'Refreshing data...' : 'Refresh data'">

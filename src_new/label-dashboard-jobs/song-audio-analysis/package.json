@@ -1,0 +1,36 @@
+{
+  "name": "song-audio-analysis-lambda",
+  "version": "1.0.0",
+  "description": "AWS Lambda function that scores the mood of songs once a day and saves the results through the System API",
+  "main": "dist/index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && node build.mjs",
+    "test:local": "npm run build && node dist/local-test.js",
+    "package": "npm run build && bestzip song-audio-analysis.zip dist package.json",
+    "deploy": "npm run package && aws lambda update-function-code --function-name song-audio-analysis --zip-file fileb://song-audio-analysis.zip --cli-read-timeout 120"
+  },
+  "author": "",
+  "license": "ISC",
+  "overrides": {
+    "readdir-glob": "^4.0.1"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1198.0",
+    "@tensorflow/tfjs-backend-cpu": "^4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "^4.22.0",
+    "@tensorflow/tfjs-converter": "^4.22.0",
+    "@tensorflow/tfjs-core": "^4.22.0",
+    "essentia.js": "^0.1.3",
+    "mpg123-decoder": "^1.0.3"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.166",
+    "@types/node": "^22.20.8",
+    "bestzip": "^4.0.5",
+    "dotenv": "^16.6.1",
+    "esbuild": "^0.28.2",
+    "protobufjs": "^8.8.1",
+    "typescript": "^5.9.3"
+  }
+}

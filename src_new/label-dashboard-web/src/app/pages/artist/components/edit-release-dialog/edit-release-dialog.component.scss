@@ -19,10 +19,9 @@
   
   .modal-title {
     color: #495057;
-    font-weight: 600;
     
     i {
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
     }
   }
   
@@ -62,7 +61,7 @@
     
     &:focus {
       border-color: #80bdff;
-      box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent);
+      box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, transparent);
     }
     
     &.is-invalid {
@@ -142,12 +141,12 @@
     }
     
     &.btn-primary {
-      background-color: var(--brand-color, #3b82f6);
-      border-color: var(--brand-color, #3b82f6);
+      background-color: var(--brand-color-adjusted, #3b82f6);
+      border-color: var(--brand-color-adjusted, #3b82f6);
       
       &:hover:not(:disabled) {
-        background-color: color-mix(in srgb, var(--brand-color, #3b82f6) 82%, #000000);
-        border-color: color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #000000);
+        background-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 82%, #000000);
+        border-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 70%, #000000);
       }
     }
     

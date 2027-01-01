@@ -345,7 +345,7 @@
 <div *ngIf="showNewTaskForm" appModalToBody class="planning-modal-overlay" (click)="closeNewTaskForm()">
   <div class="planning-modal" (click)="$event.stopPropagation()">
     <div class="planning-modal__header">
-      <h4 class="tw-mb-0">New task</h4>
+      <h4 class="dialog-title tw-mb-0">New task</h4>
       <button class="planning-modal__close" (click)="closeNewTaskForm()">
         <app-icon name="x" iconOnly />
       </button>
@@ -427,7 +427,7 @@
 <div *ngIf="editingTask" appModalToBody class="planning-modal-overlay" (click)="closeEdit()">
   <div class="planning-modal" (click)="$event.stopPropagation()">
     <div class="planning-modal__header">
-      <h4 class="tw-mb-0">Edit task</h4>
+      <h4 class="dialog-title tw-mb-0">Edit task</h4>
       <button class="planning-modal__close" (click)="closeEdit()">
         <app-icon name="x" iconOnly />
       </button>

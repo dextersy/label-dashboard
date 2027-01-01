@@ -25,9 +25,8 @@
         </div>
 
         <!-- Error icon -->
-        <div *ngIf="messageType !== 'success'" class="tw-w-14 tw-h-14 tw-rounded-full tw-bg-red-100 tw-flex tw-items-center tw-justify-center">
-          <app-icon name="warning" iconOnly class="tw-text-xl tw-text-red-600" />
-        </div>
+        <app-sketch name="envelope" *ngIf="messageType !== 'success'" class="tw-w-40"></app-sketch>
+        <h2 *ngIf="messageType !== 'success'" class="page-title tw-text-xl tw-text-gray-900 tw-mb-0">Invitation Error</h2>
 
         <div
           [ngClass]="{

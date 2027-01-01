@@ -21,7 +21,7 @@
       <div class="switcher-info" *ngIf="selectedFundraiser">
         <div class="switcher-title">{{ selectedFundraiser.title }}</div>
         <div class="switcher-meta">
-          <app-icon name="currency" class="tw-mr-1" />{{ formatCurrency(selectedFundraiser.totalRaised) }} raised
+          ₱{{ formatCurrency(selectedFundraiser.totalRaised) }} raised
           <span *ngIf="selectedFundraiser.donationCount" class="tw-ml-2">
             · <app-icon name="users" class="tw-mr-1" />{{ selectedFundraiser.donationCount }} donors
           </span>
@@ -85,8 +85,8 @@
 
       <!-- Create new fundraiser -->
       <li *ngIf="isAdmin" class="dropdown-create-item">
-        <a (click)="createFundraiser()" class="tw-flex tw-items-center tw-gap-2 tw-px-4 tw-py-2.5 tw-text-sm tw-font-semibold tw-cursor-pointer hover:tw-bg-gray-50 tw-no-underline" style="color: var(--brand-color, #3b82f6)">
-          <app-icon name="plus" style="color: var(--brand-color, #3b82f6)" />
+        <a (click)="createFundraiser()" class="tw-flex tw-items-center tw-gap-2 tw-px-4 tw-py-2.5 tw-text-sm tw-font-semibold tw-cursor-pointer hover:tw-bg-gray-50 tw-no-underline" style="color: var(--brand-color-adjusted, #3b82f6)">
+          <app-icon name="plus" style="color: var(--brand-color-adjusted, #3b82f6)" />
           Create New Fundraiser
         </a>
       </li>
@@ -111,7 +111,8 @@
           <div class="di-info">
             <div class="di-title">{{ fundraiser.title }}</div>
             <div class="di-meta">
-              <app-icon name="currency" class="tw-mr-1" />{{ formatCurrency(fundraiser.totalRaised) }} raised
+              ₱{{ formatCurrency(fundraiser.totalRaised) }} raised
+              <span *ngIf="fundraiser.user_role && fundraiser.user_role !== 'owner'" class="tw-ml-2">· Shared with you</span>
             </div>
           </div>
           <!-- Status -->
@@ -134,7 +135,7 @@
   <!-- Search summary -->
   <div class="tw-mt-1.5" *ngIf="searchTerm && filteredFundraisers.length > 0">
     <small class="tw-text-gray-500">
-      <app-icon name="filter" class="tw-mr-1" style="color: var(--brand-color, #3b82f6)" />
+      <app-icon name="filter" class="tw-mr-1" style="color: var(--brand-color-adjusted, #3b82f6)" />
       Showing {{ filteredFundraisers.length }} of {{ fundraisers.length }} fundraisers
     </small>
   </div>

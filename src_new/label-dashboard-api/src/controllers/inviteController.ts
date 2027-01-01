@@ -5,7 +5,7 @@ import ArtistAccess from '../models/ArtistAccess';
 import User from '../models/User';
 import Artist from '../models/Artist';
 import Brand from '../models/Brand';
-import { hasPassword, hashPassword, validatePassword } from '../utils/passwordUtils';
+import { hasPassword, hashPassword, isAccountSetUp, validatePassword } from '../utils/passwordUtils';
 import { Op } from 'sequelize';
 
 // Fail fast if JWT_SECRET is not configured - critical security requirement
@@ -51,9 +51,8 @@ export const processInvite = async (req: Request, res: Response) => {
 
     const user = artistAccess.user;
 
-    // Check if user already has a password set (bcrypt or MD5)
-    if (hasPassword(user)) {
-      // User exists with password - mark as accepted and return auth token
+    if (isAccountSetUp(user)) {
+      // Existing account - mark as accepted and return auth token
       artistAccess.status = 'Accepted';
       artistAccess.invite_hash = null; // Clear the invite hash
       await artistAccess.save();
@@ -190,6 +189,11 @@ export const setupUserProfile = async (req: Request, res: Response) => {
     }
 
     const user = artistAccess.user;
+
+    // This endpoint is only for placeholder accounts. Never let an invite link reset a real account's password.
+    if (isAccountSetUp(user)) {
+      return res.status(400).json({ error: 'This account is already set up. Open the invitation link again to accept it.' });
+    }
 
     // Check if username is provided and validate uniqueness
     if (username && username.trim() !== '') {

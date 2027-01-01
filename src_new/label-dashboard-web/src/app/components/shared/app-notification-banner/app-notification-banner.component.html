@@ -2,7 +2,7 @@
   <div class="container-fluid">
     <div class="notification-content">
       <div class="notification-icon">
-        <i [class]="getIconClass(notification)"></i>
+        <app-icon [name]="notification.icon" iconOnly />
       </div>
       <div class="notification-message">
         <strong>{{ notification.title }}</strong>

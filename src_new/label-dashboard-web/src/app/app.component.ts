@@ -2,11 +2,8 @@ import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet, Router, NavigationEnd } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { SidebarComponent } from './shared/sidebar/sidebar.component';
-import { NavbarComponent } from './shared/navbar/navbar.component';
 import { GlobalNotificationComponent } from './components/global-notification/global-notification.component';
 import { ConnectionOverlayComponent } from './components/connection-overlay/connection-overlay.component';
-import { AppNotificationBannerComponent } from './components/shared/app-notification-banner/app-notification-banner.component';
 import { ConfirmationDialogComponent } from './components/shared/confirmation-dialog/confirmation-dialog.component';
 import { EventPublishedModalComponent } from './components/shared/event-published-modal/event-published-modal.component';
 import { ReleaseSubmittedModalComponent } from './components/shared/release-submitted-modal/release-submitted-modal.component';
@@ -14,11 +11,12 @@ import { AudioPlayerPopupComponent } from './components/shared/audio-player-popu
 import { OnboardingComponent } from './components/onboarding/onboarding.component';
 import { UpgradePlanModalComponent } from './components/shared/upgrade-plan-modal/upgrade-plan-modal.component';
 import { VinylSpinnerComponent } from './components/shared/vinyl-spinner/vinyl-spinner.component';
+import { DashboardLayoutComponent } from './shared/dashboard-layout/dashboard-layout.component';
+import { SupportChatService } from './services/support-chat.service';
 import { BrandService } from './services/brand.service';
 import { AuthService } from './services/auth.service';
 import { AdminService, SublabelCompletionEvent } from './services/admin.service';
 import { NotificationService } from './services/notification.service';
-import { SidebarService } from './services/sidebar.service';
 import { ConnectionMonitorService } from './services/connection-monitor.service';
 import { AppNotificationService } from './services/app-notification.service';
 import { OnboardingService } from './services/onboarding.service';
@@ -28,7 +26,7 @@ import { filter } from 'rxjs/operators';
 
 @Component({
     selector: 'app-root',
-    imports: [CommonModule, RouterOutlet, SidebarComponent, NavbarComponent, GlobalNotificationComponent, ConnectionOverlayComponent, AppNotificationBannerComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent],
+    imports: [CommonModule, RouterOutlet, GlobalNotificationComponent, ConnectionOverlayComponent, ConfirmationDialogComponent, EventPublishedModalComponent, ReleaseSubmittedModalComponent, AudioPlayerPopupComponent, OnboardingComponent, UpgradePlanModalComponent, VinylSpinnerComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss'
 })
@@ -36,16 +34,15 @@ export class AppComponent implements OnInit, OnDestroy {
   title = 'label-dashboard-web';
   currentRoute = '';
   brandLoaded = false;
-  sidebarOpen = false;
   private subscriptions: Subscription[] = [];
 
   constructor(
     private router: Router,
     private brandService: BrandService,
     private authService: AuthService,
+    private supportChatService: SupportChatService,
     private adminService: AdminService,
     private notificationService: NotificationService,
-    private sidebarService: SidebarService,
     private connectionMonitor: ConnectionMonitorService,
     private appNotificationService: AppNotificationService,
     private onboardingService: OnboardingService,
@@ -117,6 +114,8 @@ export class AppComponent implements OnInit, OnDestroy {
         .subscribe((event) => {
           const url = (event as NavigationEnd).url;
           this.currentRoute = url;
+          // Dashboard pages have Ask Spindly instead of Tawk's own button
+          this.supportChatService.showBubble(this.router.routerState.snapshot.root.firstChild?.component !== DashboardLayoutComponent);
           const workspace = this.getWorkspaceFromUrl(url);
           if (workspace !== null && workspace !== this.workspaceService.currentWorkspace) {
             this.workspaceService.setWorkspace(workspace);
@@ -134,12 +133,6 @@ export class AppComponent implements OnInit, OnDestroy {
     );
     this.subscriptions.push(completionSubscription);
     
-    // Subscribe to sidebar state for wrapper class binding
-    const sidebarSubscription = this.sidebarService.isOpen$.subscribe(isOpen => {
-      this.sidebarOpen = isOpen;
-    });
-    this.subscriptions.push(sidebarSubscription);
-
     // Initialize onboarding on actual login events only — not on app startup.
     // loginSuccess$ is a plain Subject (not a BehaviorSubject) so it never replays
     // a stored value, meaning it won't fire while the user is still on the login page.
@@ -197,26 +190,5 @@ export class AppComponent implements OnInit, OnDestroy {
     if (path === '/dashboard' || path.startsWith('/artist') || path.startsWith('/releases') || path.startsWith('/financial') || path.startsWith('/events') || path.startsWith('/team')) return 'music';
     // Routes that are workspace-agnostic (e.g. /profile) — preserve current workspace
     return null;
-  }
-
-  isStandalonePage(): boolean {
-    const standaloneRoutes = ['/login', '/domain-not-found', '/forgot-password', '/reset-password', '/set-profile'];
-    const standaloneRoutePrefixes = ['/invite', '/public', '/artist/epk/preview', '/press'];
-
-    // Strip query params before matching
-    const urlPath = this.router.url.split('?')[0];
-
-    // Check exact matches
-    if (standaloneRoutes.includes(urlPath) || urlPath === '/') {
-      return true;
-    }
-
-    // Check route prefixes (for routes like /invite/accept and /public)
-    if (standaloneRoutePrefixes.some(prefix => urlPath.startsWith(prefix))) {
-      return true;
-    }
-
-    // Check auth status
-    return !this.authService.isLoggedIn();
   }
 }

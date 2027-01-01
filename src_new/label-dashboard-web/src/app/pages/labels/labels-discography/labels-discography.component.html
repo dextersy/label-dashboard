@@ -30,14 +30,14 @@
   <!-- Status filter in header -->
   <ng-template #customButtons>
     <div class="release-filter-wrap">
-      <div class="release-filter-group" role="group"
+      <div class="sub-tab-toggle sub-tab-toggle--sm" role="group"
            #filterScroll
            (scroll)="onFilterScroll(filterScroll)">
         <button
           *ngFor="let opt of statusOptions"
           type="button"
-          class="release-filter-btn"
-          [class.active]="statusFilter === opt.value"
+          class="sub-tab-btn"
+          [class.sub-tab-btn-active]="statusFilter === opt.value"
           (click)="onStatusFilter(opt.value)">
           {{ opt.label }}
           <span *ngIf="(opt.value === 'For Submission' || opt.value === 'Pending') && statusCounts[opt.value] > 0"
@@ -54,7 +54,7 @@
     <div class="tw-relative">
       <button
         type="button"
-        class="btn btn-sm btn-outline-secondary"
+        class="btn btn-sm btn-secondary"
         [disabled]="bulkLoading"
         (click)="bulkStatusOpen = !bulkStatusOpen; $event.stopPropagation()">
         Set Status

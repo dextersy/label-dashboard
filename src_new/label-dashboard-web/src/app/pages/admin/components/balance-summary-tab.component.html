@@ -1,7 +1,7 @@
 <!-- Page Header -->
 <div class="sm:tw-bg-white sm:tw-rounded-card sm:tw-shadow-card sm:tw-overflow-hidden tw-mb-6">
   <div class="sm:tw-px-card-pad sm:tw-pt-card-pad sm:tw-pb-4">
-    <h3 class="tw-mb-2">
+    <h3 class="page-title tw-mb-2">
       <app-icon name="wallet" class="tw-mr-2" />
       Artist Balances
     </h3>
@@ -84,28 +84,23 @@
               <tr>
                 <th class="mobile-text" style="cursor: pointer;" (click)="onBalanceSortToggle('name')">
                   Artist
-                  <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="balanceSort?.column === 'name' && balanceSort?.direction === 'asc'"
-                     [class.fa-sort-down]="balanceSort?.column === 'name' && balanceSort?.direction === 'desc'" />
+                  <app-icon class="tw-ml-1" [name]="balanceSort?.column !== 'name' ? 'sort' : balanceSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                 </th>
                 <th class="mobile-hide tablet-hide tw-text-right" style="cursor: pointer;" (click)="onBalanceSortToggle('total_royalties')">
                   Royalties (₱)
-                  <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="balanceSort?.column === 'total_royalties' && balanceSort?.direction === 'asc'"
-                     [class.fa-sort-down]="balanceSort?.column === 'total_royalties' && balanceSort?.direction === 'desc'" />
+                  <app-icon class="tw-ml-1" [name]="balanceSort?.column !== 'total_royalties' ? 'sort' : balanceSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                 </th>
                 <th class="mobile-hide tablet-hide tw-text-right" style="cursor: pointer;" (click)="onBalanceSortToggle('total_payments')">
                   Payments (₱)
-                  <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="balanceSort?.column === 'total_payments' && balanceSort?.direction === 'asc'"
-                     [class.fa-sort-down]="balanceSort?.column === 'total_payments' && balanceSort?.direction === 'desc'" />
+                  <app-icon class="tw-ml-1" [name]="balanceSort?.column !== 'total_payments' ? 'sort' : balanceSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                 </th>
                 <th class="mobile-narrow mobile-number tw-text-right" style="cursor: pointer;" (click)="onBalanceSortToggle('total_balance')">
                   Balance (₱)
-                  <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="balanceSort?.column === 'total_balance' && balanceSort?.direction === 'asc'"
-                     [class.fa-sort-down]="balanceSort?.column === 'total_balance' && balanceSort?.direction === 'desc'" />
+                  <app-icon class="tw-ml-1" [name]="balanceSort?.column !== 'total_balance' ? 'sort' : balanceSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                 </th>
                 <th class="mobile-hide tw-text-right" style="cursor: pointer;" (click)="onBalanceSortToggle('payout_point')">
                   Payout point (₱)
-                  <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="balanceSort?.column === 'payout_point' && balanceSort?.direction === 'asc'"
-                     [class.fa-sort-down]="balanceSort?.column === 'payout_point' && balanceSort?.direction === 'desc'" />
+                  <app-icon class="tw-ml-1" [name]="balanceSort?.column !== 'payout_point' ? 'sort' : balanceSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                 </th>
                 <th class="mobile-narrow tw-text-center">Due</th>
                 <th class="mobile-hide tw-text-center">Paused</th>
@@ -272,23 +267,19 @@
                 <tr>
                   <th class="mobile-text" style="cursor: pointer;" (click)="onSublabelSortToggle('name')">
                     Artist
-                    <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="sublabelSort?.column === 'name' && sublabelSort?.direction === 'asc'"
-                       [class.fa-sort-down]="sublabelSort?.column === 'name' && sublabelSort?.direction === 'desc'" />
+                    <app-icon class="tw-ml-1" [name]="sublabelSort?.column !== 'name' ? 'sort' : sublabelSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                   </th>
                   <th class="mobile-hide tablet-hide tw-text-right" style="cursor: pointer;" (click)="onSublabelSortToggle('total_royalties')">
                     Parent-payable royalties (₱)
-                    <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="sublabelSort?.column === 'total_royalties' && sublabelSort?.direction === 'asc'"
-                       [class.fa-sort-down]="sublabelSort?.column === 'total_royalties' && sublabelSort?.direction === 'desc'" />
+                    <app-icon class="tw-ml-1" [name]="sublabelSort?.column !== 'total_royalties' ? 'sort' : sublabelSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                   </th>
                   <th class="mobile-hide tablet-hide tw-text-right" style="cursor: pointer;" (click)="onSublabelSortToggle('total_payments')">
                     Payments made (₱)
-                    <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="sublabelSort?.column === 'total_payments' && sublabelSort?.direction === 'asc'"
-                       [class.fa-sort-down]="sublabelSort?.column === 'total_payments' && sublabelSort?.direction === 'desc'" />
+                    <app-icon class="tw-ml-1" [name]="sublabelSort?.column !== 'total_payments' ? 'sort' : sublabelSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                   </th>
                   <th class="mobile-narrow mobile-number tw-text-right" style="cursor: pointer;" (click)="onSublabelSortToggle('total_balance')">
                     Remaining (₱)
-                    <app-icon name="sort" class="tw-ml-1" [class.fa-sort-up]="sublabelSort?.column === 'total_balance' && sublabelSort?.direction === 'asc'"
-                       [class.fa-sort-down]="sublabelSort?.column === 'total_balance' && sublabelSort?.direction === 'desc'" />
+                    <app-icon class="tw-ml-1" [name]="sublabelSort?.column !== 'total_balance' ? 'sort' : sublabelSort?.direction === 'asc' ? 'sort-asc' : 'sort-desc'" />
                   </th>
                 </tr>
               </thead>

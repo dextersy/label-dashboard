@@ -16,8 +16,8 @@
   position: relative;
   aspect-ratio: 1;
   background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05);
+  border-radius: var(--card-radius, 12px);
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05));
   padding: 12px 10px 10px;
   display: flex;
   flex-direction: column;
@@ -45,8 +45,8 @@
     }
 
     &.active {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, transparent);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent);
     }
   }
 
@@ -101,8 +101,8 @@
 // Mobile user card layout
 .user-card {
   background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05);
+  border-radius: var(--card-radius, 12px);
+  box-shadow: var(--card-shadow, 0 1px 3px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.05));
   padding: 14px 16px;
   margin-bottom: 10px;
 
@@ -172,8 +172,8 @@
     }
 
     &.active {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, transparent);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent);
     }
   }
 

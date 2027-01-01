@@ -93,13 +93,13 @@
 
         <!-- Pagination -->
         <div class="artist-modal-pagination" *ngIf="totalPages > 1">
-          <button class="btn-sm btn-outline-secondary"
+          <button class="btn-sm btn-secondary"
                   [disabled]="currentPage === 0"
                   (click)="prevPage()">
             <app-icon name="chevron-left" iconOnly />
           </button>
           <span class="pagination-info">{{ currentPage + 1 }} / {{ totalPages }}</span>
-          <button class="btn-sm btn-outline-secondary"
+          <button class="btn-sm btn-secondary"
                   [disabled]="currentPage === totalPages - 1"
                   (click)="nextPage()">
             <app-icon name="chevron-right" iconOnly />

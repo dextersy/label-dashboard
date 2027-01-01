@@ -279,6 +279,18 @@ export class LabelsDashboardComponent implements OnInit, OnDestroy {
     return coverArt.startsWith('http') ? coverArt : `${environment.apiUrl}/uploads/covers/${coverArt}`;
   }
 
+  get artistCount(): number {
+    return this.dashboardData?.stats?.totalArtists ?? 0;
+  }
+
+  get releaseCount(): number {
+    return this.dashboardData?.stats?.totalReleases ?? 0;
+  }
+
+  get sublabelCount(): number {
+    return this.featureSublabels ? this.dashboardData?.stats?.totalSublabels ?? 0 : 0;
+  }
+
   getPipelineTotal(): number {
     if (!this.dashboardData?.releasePipeline) return 0;
     return this.dashboardData.releasePipeline.reduce((sum, s) => sum + s.count, 0);

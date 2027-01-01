@@ -12,6 +12,11 @@
 
 **Critical**: `productSyncCheckerController.ts` does NOT share `computeProductFieldSummary` with sync controllers. **Any new sync field must be added to both independently.**
 
+**Conflict checker rules**:
+- Never skip silently. Anything that could not be checked goes in `PlatformCheckResult.error`, and the Lambda emails admins for errors as well as conflicts.
+- A product's sync location is its own, or else the brand's default location. Never treat a null location as "stock not synced".
+- Loyverse variants are identified by `variant_id`, not `id`. Stock is read in bulk from `/inventory` and filtered by store in our code.
+
 **No auto-delete of channel items/variants**: Never auto-delete products or variants from external channels. Surface a clear error telling the user what to fix manually. Only permitted auto-deletes: (1) `delete_from_channel: true` in request body, (2) `wcIsSingleNoAttrVariant` stub (WC data-corruption artifact on new variable products).
 
 ## Sync Flow

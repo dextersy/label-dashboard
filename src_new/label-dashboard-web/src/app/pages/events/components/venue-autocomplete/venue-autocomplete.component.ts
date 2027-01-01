@@ -2,8 +2,8 @@ import { Component, Input, Output, EventEmitter, OnInit, OnDestroy, ElementRef, 
 import { CommonModule } from '@angular/common';
 import { FormsModule, NG_VALUE_ACCESSOR, ControlValueAccessor } from '@angular/forms';
 import { GooglePlacesService, GooglePlacesPrediction, GooglePlaceDetails } from '../../../../services/google-places.service';
-import { Subject, BehaviorSubject } from 'rxjs';
-import { debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/operators';
+import { Subject, BehaviorSubject, of } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap, takeUntil } from 'rxjs/operators';
 import { IconComponent } from '../../../../components/shared/icon/icon.component';
 
 export interface VenueSelection {
@@ -98,12 +98,12 @@ export interface VenueSelection {
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 8%, white);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 8%, white);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
       font-size: 14px;
     }
     .venue-empty-text {
@@ -118,7 +118,7 @@ export interface VenueSelection {
     }
     .venue-hint-secondary {
       font-size: 11px;
-      color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db);
+      color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db);
     }
     /* ── Filled card ─────────────────────────────────────────────────────────── */
     .venue-filled {
@@ -126,20 +126,20 @@ export interface VenueSelection {
       align-items: flex-start;
       gap: 10px;
       padding: 12px 14px;
-      border: 1px solid color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #e5e7eb);
+      border: 1px solid color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #e5e7eb);
       border-radius: 8px;
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 2%, white);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 2%, white);
     }
     .venue-filled-icon {
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
       font-size: 14px;
       margin-top: 1px;
     }
@@ -175,15 +175,15 @@ export interface VenueSelection {
       text-decoration: none;
     }
     .venue-pill--phone {
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
-      color: var(--brand-color, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
+      color: var(--brand-color-adjusted, #3b82f6);
     }
     .venue-pill--website {
-      background: var(--brand-color, #3b82f6);
+      background: var(--brand-color-adjusted, #3b82f6);
       color: #fff;
     }
     .venue-pill--website:hover {
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 85%, black);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 85%, black);
       color: #fff;
     }
     .venue-dismiss {
@@ -192,7 +192,7 @@ export interface VenueSelection {
       height: 28px;
       border: none;
       background: transparent;
-      color: color-mix(in srgb, var(--brand-color, #3b82f6) 15%, #d1d5db);
+      color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 15%, #d1d5db);
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -203,8 +203,8 @@ export interface VenueSelection {
       margin-top: 1px;
     }
     .venue-dismiss:hover {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
     }
     .venue-dismiss:disabled {
       opacity: 0.4;
@@ -234,7 +234,9 @@ export class VenueAutocompleteComponent implements OnInit, OnDestroy, ControlVal
   isLoading = false;
   selectedIndex = -1;
   isFocused = false;
-  dropdownTop = 0;
+  dropdownTop: number | null = 0;
+  dropdownBottom: number | null = null;
+  dropdownMaxHeight = 400;
   dropdownLeft = 0;
   dropdownWidth = 0;
   dropdownElement: HTMLElement | null = null;
@@ -300,12 +302,15 @@ export class VenueAutocompleteComponent implements OnInit, OnDestroy, ControlVal
       distinctUntilChanged(),
       switchMap(query => {
         if (query.length < 3) {
-          return [];
+          return of([]);
         }
         this.isLoading = true;
         return this.googlePlacesService.getPlacePredictions(query).pipe(
-          // Add a timeout to prevent hanging
-          takeUntil(this.destroy$)
+          // Handle errors here: letting one through would end the stream and stop all later searches
+          catchError(error => {
+            console.error('Error getting place predictions:', error);
+            return of([] as GooglePlacesPrediction[]);
+          })
         );
       }),
       takeUntil(this.destroy$)
@@ -321,12 +326,6 @@ export class VenueAutocompleteComponent implements OnInit, OnDestroy, ControlVal
         } else {
           this.removeDropdownFromBody();
         }
-      },
-      error: (error) => {
-        console.error('Error getting place predictions:', error);
-        this.predictions = [];
-        this.isLoading = false;
-        this.showDropdown = false;
       }
     });
   }
@@ -505,27 +504,37 @@ export class VenueAutocompleteComponent implements OnInit, OnDestroy, ControlVal
   }
   
   private setDropdownPosition(rect: DOMRect): void {
-    // Position dropdown below the input
-    this.dropdownTop = rect.bottom + window.scrollY + 2; // Add 2px gap
-    this.dropdownLeft = rect.left + window.scrollX;
+    // The dropdown is position: fixed, so use viewport coordinates without scroll offsets
+    const gap = 2;
+    this.dropdownTop = rect.bottom + gap;
+    this.dropdownBottom = null;
+    this.dropdownLeft = rect.left;
     this.dropdownWidth = rect.width;
     
     // Ensure dropdown doesn't go off screen
-    const maxHeight = 300;
+    const minSpace = 300;
     const viewportHeight = window.innerHeight;
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
     
     // If not enough space below but more space above, position above the input
-    if (spaceBelow < maxHeight && spaceAbove > spaceBelow) {
-      this.dropdownTop = rect.top + window.scrollY - Math.min(maxHeight, spaceAbove - 10);
+    const placeAbove = spaceBelow < minSpace && spaceAbove > spaceBelow;
+    if (placeAbove) {
+      this.dropdownTop = null;
+      this.dropdownBottom = viewportHeight - rect.top + gap;
     }
+    this.dropdownMaxHeight = Math.max(100, Math.min(400, (placeAbove ? spaceAbove : spaceBelow) - 10));
     
     // Now create or update the dropdown with the calculated position
     this.createOrUpdateDropdown();
   }
 
   private createOrUpdateDropdown(): void {
+    if (this.predictions.length === 0) {
+      this.removeDropdownFromBody();
+      return;
+    }
+
     if (!this.dropdownElement) {
       // Create dropdown element
       this.dropdownElement = this.renderer.createElement('div');
@@ -538,7 +547,6 @@ export class VenueAutocompleteComponent implements OnInit, OnDestroy, ControlVal
       this.renderer.setStyle(this.dropdownElement, 'border-radius', '8px');
       this.renderer.setStyle(this.dropdownElement, 'box-shadow', '0 8px 16px rgba(0,0,0,0.2)');
       this.renderer.setStyle(this.dropdownElement, 'z-index', '2147483647');
-      this.renderer.setStyle(this.dropdownElement, 'max-height', '400px');
       this.renderer.setStyle(this.dropdownElement, 'overflow-y', 'auto');
       this.renderer.setStyle(this.dropdownElement, 'pointer-events', 'auto');
       
@@ -553,7 +561,9 @@ export class VenueAutocompleteComponent implements OnInit, OnDestroy, ControlVal
     }
     
     // Update position
-    this.renderer.setStyle(this.dropdownElement, 'top', `${this.dropdownTop}px`);
+    this.renderer.setStyle(this.dropdownElement, 'top', this.dropdownTop === null ? 'auto' : `${this.dropdownTop}px`);
+    this.renderer.setStyle(this.dropdownElement, 'bottom', this.dropdownBottom === null ? 'auto' : `${this.dropdownBottom}px`);
+    this.renderer.setStyle(this.dropdownElement, 'max-height', `${this.dropdownMaxHeight}px`);
     this.renderer.setStyle(this.dropdownElement, 'left', `${this.dropdownLeft}px`);
     this.renderer.setStyle(this.dropdownElement, 'width', `${this.dropdownWidth}px`);
     

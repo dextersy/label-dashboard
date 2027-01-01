@@ -94,7 +94,7 @@ export class MerchDashboardComponent implements OnInit {
     const total = this.salesTypeTotal;
     if (total === 0) return [];
     const segments = [
-      { label: 'Release-linked', total: this.data.sales_by_type.release_linked.total || 0, color: 'var(--brand-color, #667eea)' },
+      { label: 'Release-linked', total: this.data.sales_by_type.release_linked.total || 0, color: 'var(--brand-color-adjusted, #667eea)' },
       { label: 'Artist-linked',  total: this.data.sales_by_type.artist_linked.total  || 0, color: '#f59e0b' },
       { label: 'Standalone',     total: this.data.sales_by_type.unlinked.total        || 0, color: '#10b981' },
     ];

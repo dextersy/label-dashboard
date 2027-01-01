@@ -13,11 +13,9 @@
 // Wrapper for scroll + fade affordance
 .release-filter-wrap {
   position: relative;
-  // On mobile the header row wraps and table-actions gets a full-width line,
-  // so we must cap the wrap's width to force overflow inside the group.
-  @media (max-width: 539px) {
-    max-width: calc(100vw - 2rem);
-  }
+  // Let the group shrink to the header's width and scroll, instead of overflowing it
+  min-width: 0;
+  max-width: 100%;
 }
 
 // Fade + caret overlays — only relevant on narrow viewports
@@ -58,52 +56,15 @@
   @media (min-width: 540px) { display: none; }
 }
 
-// Status filter group — same style as EPK visibility filter
-.release-filter-group {
-  display: flex;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  // No overflow: hidden — use per-button radius so the group can scroll on mobile
+// Scrolls sideways on phones
+.sub-tab-toggle {
   overflow-x: auto;
-  overflow-y: visible;
   -webkit-overflow-scrolling: touch;
-  // Hide scrollbar visually but keep scroll behaviour
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
 }
 
-.release-filter-btn {
-  background: #fff;
-  border: none;
-  border-left: 1px solid #d1d5db;
-  color: #374151;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 5px 12px;
-  cursor: pointer;
-  line-height: 1.5;
-  transition: background 0.12s, color 0.12s;
-  white-space: nowrap;
-  flex-shrink: 0;
-
-  &:first-child {
-    border-left: none;
-    border-radius: 7px 0 0 7px;
-  }
-
-  &:last-child {
-    border-radius: 0 7px 7px 0;
-  }
-
-  &:hover:not(.active) {
-    background: #f3f4f6;
-  }
-
-  &.active {
-    background: #111827;
-    color: #fff;
-  }
-}
+.sub-tab-btn { flex-shrink: 0; }
 
 .filter-count-badge {
   display: inline-flex;
@@ -118,12 +79,7 @@
   font-weight: 600;
   line-height: 1;
   background: var(--brand-color-adjusted, #3b82f6);
-  color: #fff;
-
-  .release-filter-btn.active & {
-    background: #fff;
-    color: #111827;
-  }
+  color: var(--brand-color-text, #fff);
 }
 
 // Cover art + title cell (desktop)
