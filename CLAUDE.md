@@ -109,7 +109,7 @@ Non-admins may only reach artists they have accepted access to, releases with at
 Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 
 #### Ticketing parent vs organizer brands
-"Your Scene brand" can mean either of these, and their users sign in to different apps:
+The ticketing parent is a Spindly brand: treat it like any label. Organizer brands are a separate class of brand, not labels or sublabels, even though they are stored with the ticketing parent as their `parent_brand`. "Your Scene brand" can mean either, so check which one is meant.
 
 | | Ticketing parent | Organizer brand |
 |---|---|---|
@@ -117,7 +117,9 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 | Who uses it | The team running the platform | An event organizer who signed up |
 | Signs in to | The dashboard (`label-dashboard-web`) on the brand's own domain, like any label | The organizer portal (`ticketing-app`) at `TICKETING_FRONTEND_URL/app` |
 
-- Never send the parent's users to the portal, or organizers to a dashboard domain.
+- Never send the parent's users to the portal, or organizers to a dashboard domain. This goes for every link (sign-in, invites, emails, payment returns), not only sign-in.
+- For organizer-only behavior, check `parent_brand` alone. Don't group the parent in with `brand.id === TICKETING_PARENT_BRAND_ID ||`.
+- Known exception: the portal's own auth endpoints (`/auth/ticketing/*`) still accept the parent's users.
 - Decide by brand ID, not by whether the brand has a domain. Organizer brands from before a past migration (`20260424000001`) hold a copy of the parent's domain, even `Connected`, and newer ones have none. Using it, or `getBrandFrontendUrl()`, for an organizer's sign-in link opens the parent's dashboard.
 
 ## Development Workflow Rules
