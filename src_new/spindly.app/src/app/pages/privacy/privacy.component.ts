@@ -9,7 +9,7 @@ import { Meta, Title } from '@angular/platform-browser';
   templateUrl: './privacy.component.html',
 })
 export class PrivacyComponent implements OnInit {
-  lastUpdated = 'December 2026';
+  lastUpdated = 'January 2027';
 
   constructor(private titleService: Title, private meta: Meta, scroller: ViewportScroller) {
     scroller.setOffset([0, 80]); // so links to a section don't put its heading behind the menu bar
