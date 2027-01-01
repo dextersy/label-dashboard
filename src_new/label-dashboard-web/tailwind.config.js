@@ -1,3 +1,5 @@
+const brandMix = (percent, color) => `color-mix(in srgb, var(--brand-color-strong, #3b82f6) ${percent}%, ${color})`;
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./src/**/*.{html,ts,scss}'],
@@ -14,6 +16,19 @@ module.exports = {
     },
     extend: {
       colors: {
+        // The label color: 50-400 for backgrounds and borders, 600 for icons and fills, 700-800 for small text.
+        // Dark enough on white for any label color.
+        brand: {
+          50: brandMix(7, '#ffffff'),
+          100: brandMix(13, '#ffffff'),
+          200: brandMix(25, '#ffffff'),
+          300: brandMix(40, '#ffffff'),
+          400: brandMix(65, '#ffffff'),
+          500: 'var(--brand-color-strong, #3b82f6)',
+          600: 'var(--brand-color-strong, #3b82f6)',
+          700: brandMix(65, '#111827'),
+          800: brandMix(45, '#111827'),
+        },
         body: '#4a5568',
         heading: '#2d3748',
         muted: '#9ca3af',

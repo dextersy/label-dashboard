@@ -32,7 +32,7 @@
       &:focus {
         background-color: #fff;
         border-color: #80bdff;
-        box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent);
+        box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, transparent);
       }
     }
 
@@ -76,9 +76,9 @@
     }
 
     &.selected {
-      border-color: var(--brand-color, #3b82f6);
-      background-color: color-mix(in srgb, var(--brand-color, #3b82f6) 5%, white);
-      box-shadow: 0 0 0 1px var(--brand-color, #3b82f6);
+      border-color: var(--brand-color-adjusted, #3b82f6);
+      background-color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 5%, white);
+      box-shadow: 0 0 0 1px var(--brand-color-adjusted, #3b82f6);
     }
 
     &.template-disabled {
@@ -90,7 +90,7 @@
       position: absolute;
       top: 10px;
       right: 10px;
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
       line-height: 1;
       display: flex;
     }

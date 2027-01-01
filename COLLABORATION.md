@@ -27,9 +27,11 @@ Brand collab migrations: clean up ENUMs in `down()` with `DROP TYPE IF EXISTS`.
 
 **`revokeCollaborator` cross-entity cleanup**: Always use `removePlaceholderUser()` (`utils/collaboratorUtils.ts`). It only deletes users that were purely invite placeholders: no password, Google sign-in, admin role or other access. A new entity type's access table must be added to its check.
 
-**Invite hashes are credentials**: `/accept` swaps a hash for a login token. Never return `invite_hash` from list endpoints.
+**Invite hashes are credentials**: `/accept` swaps a hash for a login token. Never return `invite_hash` from list endpoints. The email log is readable by admins too: `removeLinkTokens()` (`emailService.ts`) strips links with `hash=`, `token=`, `code=` or `link=`, so don't use another parameter name.
 
-**`setupInviteProfile` is public**: reject it when `hasPassword(user)`, or an invite link can reset a real account's password.
+**`setupInviteProfile` is public**: reject it when `isAccountSetUp(user)`, or an invite link can reset a real account's password. Accept uses the same check: people who only sign in with Google have no password, so `hasPassword()` treats them as new.
+
+**Missing domains**: get the link's address with `findBrandFrontendUrl()` and return 400 if it is null, before saving the invite.
 
 **Invite email**: match users with `findBrandUserByEmail()` (case-insensitive). `sendBrandedEmail` returns `false` on failure instead of throwing; pass it on as `email_sent`.
 
@@ -64,7 +66,11 @@ When adding a new entity invite type, extend `set-profile.component.ts`:
 
 - Implement `OnDestroy`, call `this.brandSearch$.complete()` in `ngOnDestroy` (prevent memory leak)
 - Always add error handlers to `removeCollaborator` and `removeBrandCollaborator` HTTP calls
-- Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — accept generic `event_title` parameter that works for all entity types
+- Reuse `event_invite_email` / `event_brand_collab_invite_email` templates — pass the item's name as `event_title` and what it is as `item_type` (e.g. `'press campaign'`), or the email leaves a gap
+
+## Leaving
+
+Collaborators must be able to leave from the item's page. Add the entity to `CollaborationService.leave()` (`collaboration.service.ts`): non-admins call `leave[Entity]`, admins remove their whole brand through the brand collab revoke endpoint. It also sends users with nothing of that type left to a page they can still use; otherwise they are stuck in an empty campaigns workspace without navigation. Add the entity to `hasAccessTo()` there too.
 
 ## AI Chat
 

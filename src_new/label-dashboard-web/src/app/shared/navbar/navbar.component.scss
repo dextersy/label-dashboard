@@ -227,11 +227,6 @@
         color: #333;
       }
     }
-
-    .mobile-workspace-spacer {
-      min-width: 70px; // Same width as workspace buttons
-      flex-shrink: 0;
-    }
   }
 }
 
@@ -245,10 +240,12 @@
 
 /* AI Chat toggle button */
 .navbar-ai-btn {
+  position: relative;
   background: none;
   border: none;
   color: rgba(255, 255, 255, 0.8);
-  font-size: 16px;
+  font-size: 20px;
+  line-height: 1.2;
   cursor: pointer;
   padding: 6px 10px;
   border-radius: 6px;
@@ -258,20 +255,30 @@
     color: #fff;
     background: rgba(255, 255, 255, 0.15);
   }
+
+  /* Support replied while its chat was closed */
+  &__dot {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #ef4444;
+  }
 }
 
 /* The sparkles on the closed chat's button twinkle every 6 seconds, as a reminder that it is there */
 @media (prefers-reduced-motion: no-preference) {
   .navbar-ai-btn--twinkle {
-    position: relative;
-
     /* Two stars over the ones in the icon */
     &::before,
     &::after {
       content: '';
       position: absolute;
-      width: 14px;
-      height: 14px;
+      width: 10px;
+      height: 10px;
       background: #fff;
       clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
       opacity: 0;
@@ -281,12 +288,14 @@
 
     &::before {
       top: calc(50% - 12px);
-      left: calc(50% - 10px);
+      left: calc(50% + 2px);
     }
 
     &::after {
       top: calc(50% - 5px);
-      left: calc(50% - 1px);
+      left: calc(50% + 5px);
+      width: 7px;
+      height: 7px;
       animation-delay: 0.35s;
     }
   }
@@ -456,8 +465,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--brand-color, #667eea);
-      color: #fff;
+      background: var(--brand-color-adjusted, #667eea);
+      color: var(--brand-color-text, #ffffff);
       font-size: 12px;
       font-weight: 700;
       line-height: 1;

@@ -95,6 +95,7 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
       'user_invite': 'envelope',
       'login_success': 'lock',
       'login_failed_alert': 'warning',
+      'security_alert': 'warning',
       'ticket_purchased': 'ticket',
       'artist_registration': 'user-plus',
       'wristband_order_placed': 'package',

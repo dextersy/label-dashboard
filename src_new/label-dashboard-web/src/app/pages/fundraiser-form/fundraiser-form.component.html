@@ -13,6 +13,12 @@
           (fundraiserSelected)="onFundraiserSelection($event)">
         </app-fundraiser-selection>
       </div>
+      <span *ngIf="fundraiser?.user_role && fundraiser?.user_role !== 'owner'"
+            class="tw-text-xs tw-text-gray-400 tw-self-center">
+        <app-icon name="users" class="tw-mr-1" />
+        Collaborator ({{ fundraiser?.user_role | titlecase }}) &middot;
+        <button type="button" class="tw-bg-transparent tw-border-0 tw-p-0 tw-text-gray-400 hover:tw-text-danger tw-underline" (click)="leaveCollaboration()">Leave</button>
+      </span>
     </div>
   </div>
 
@@ -181,18 +187,18 @@
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Collaborators Section (owner only, existing fundraisers) -->
-    <div *ngIf="!isNewFundraiser && fundraiser && isOwner" class="form-section tw-mt-6">
-      <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
-        <h3 class="tw-mb-0">Collaborators</h3>
+      <!-- Collaborators Section (owner only, existing fundraisers) -->
+      <div *ngIf="!isNewFundraiser && fundraiser && isOwner" class="form-section tw-mt-8 tw-pt-8 tw-border-0 tw-border-t tw-border-solid tw-border-gray-200">
+        <div class="tw-flex tw-items-center tw-gap-2 tw-mb-2">
+          <h3 class="tw-mb-0">Collaborators</h3>
+        </div>
+        <p>Invite other brands and team members to access this fundraiser. They can see all donations and donor details, except who anonymous donors are.</p>
+        <app-fundraiser-access-tab
+          [selectedFundraiser]="fundraiser"
+          [isAdmin]="isAdmin">
+        </app-fundraiser-access-tab>
       </div>
-      <p>Invite other brands and team members to access this fundraiser. They can see all donations and donor details, except who anonymous donors are.</p>
-      <app-fundraiser-access-tab
-        [selectedFundraiser]="fundraiser"
-        [isAdmin]="isAdmin">
-      </app-fundraiser-access-tab>
     </div>
 
   </div>

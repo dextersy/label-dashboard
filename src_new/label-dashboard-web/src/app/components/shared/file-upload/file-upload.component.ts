@@ -86,7 +86,7 @@ export class FileUploadComponent implements OnInit, OnDestroy {
     const pct = this.storageBarPercent;
     if (pct >= 95) return 'tw-bg-red-500';
     if (pct >= 80) return 'tw-bg-amber-500';
-    return 'tw-bg-[var(--brand-color)]';
+    return 'tw-bg-[var(--brand-color-adjusted)]';
   }
 
   get isBlocked(): boolean {

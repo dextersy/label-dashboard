@@ -26,12 +26,13 @@ const SESSION_DIR = path.join(
 
 export type ChatEvent =
   | { type: 'text' | 'error' | 'status'; content: string }
-  | { type: 'navigate'; path: string };
+  | { type: 'navigate'; path: string }
+  | { type: 'support' }; // shows the button that opens the support chat
 
 interface Turn {
   onEvent: (event: ChatEvent) => void;
   finish: () => void;
-  text: string;   // everything Claude wrote so far, with its [NAVIGATE:...] tags
+  text: string;   // everything Claude wrote so far, with its [NAVIGATE:...] and [SUPPORT] tags
   sent: number;   // how much of the text without tags was sent
   lookups: { messageId: string; paths: string[] };   // what Claude is looking up now
 }
@@ -41,11 +42,11 @@ const USAGE_LIMIT = 'The assistant has reached its usage limit for now. Please t
 
 /** The text without link tags. The start of an unfinished tag is held back, so it never shows on screen. */
 export function visibleText(text: string): string {
-  const cleaned = text.replace(/[ \t]*\[NAVIGATE:[^\]\n]*\]/g, '');
+  const cleaned = text.replace(/[ \t]*\[(?:NAVIGATE:[^\]\n]*|SUPPORT)\]/g, '');
   const start = cleaned.lastIndexOf('[');
   if (start === -1) return cleaned.trimEnd();
   const tail = cleaned.substring(start);
-  const unfinished = '[NAVIGATE:'.startsWith(tail) || (tail.startsWith('[NAVIGATE:') && !tail.includes('\n'));
+  const unfinished = '[NAVIGATE:'.startsWith(tail) || '[SUPPORT]'.startsWith(tail) || (tail.startsWith('[NAVIGATE:') && !tail.includes('\n'));
   return (unfinished ? cleaned.substring(0, start) : cleaned).trimEnd();
 }
 
@@ -182,12 +183,14 @@ export class Conversation {
         return;
       }
       if (!turn.text) turn.text = String(msg.result || '');
-      this.sendText(turn, turn.text.replace(/[ \t]*\[NAVIGATE:[^\]\n]*\]?/g, '').trimEnd());
+      this.sendText(turn, turn.text.replace(/[ \t]*\[(?:NAVIGATE:[^\]\n]*|SUPPORT)\]?/g, '').trimEnd());
       const links = [...turn.text.matchAll(/\[NAVIGATE:([^\]\n]*)\]/g)].map(m => m[1].trim());
       const link = links.find(l => canOpenPage(l, this.user));
       if (link) turn.onEvent({ type: 'navigate', path: link });
       else if (links.length) console.warn(`[Chat] Dropped a link to ${links[0].substring(0, 100)}`);
-      if (!turn.sent && !link) turn.onEvent({ type: 'error', content: TRY_AGAIN });
+      const support = turn.text.includes('[SUPPORT]');
+      if (support) turn.onEvent({ type: 'support' });
+      if (!turn.sent && !link && !support) turn.onEvent({ type: 'error', content: TRY_AGAIN });
       turn.finish();
     }
   }

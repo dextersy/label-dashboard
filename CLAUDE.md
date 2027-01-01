@@ -129,7 +129,8 @@ Set `TICKETING_PARENT_BRAND_ID` in API `.env`.
 17. **Collaboration features**: Before adding a new collaboration entity type (access/brand-collab), read **`COLLABORATION.md`**.
 18. **Plan limits**: Before adding a new plan limit field (limit_*, override_limit_*, usage meter, enforcement), read **`PLAN_LIMITS.md`** in full.
 19. **Notifications = push + email**: Whenever changing notification copy (title, subject, body), always update **both** in-app/push notifications (`createNotificationsForUsers`) **and** email subject/body (`sendBrandedEmail` switch + template). Never update one without checking the other.
-20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access or response changed, update the chat in the same PR. Pages go in `src_new/ai-chat-service/chat-workspace/CLAUDE.md` under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)`, `(press)`, `(fundraisers)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access, and drops links to pages that aren't on the list. Endpoints go in `CHAT_LOOKUPS` in `src/lookups.ts`, with the `label` shown while it is looked up.
+20. **AI Chat Routes**: Whenever a dashboard page or a useful GET API endpoint is added, renamed, removed or has its access or response changed, update the chat in the same PR. Pages go in `src_new/ai-chat-service/chat-workspace/CLAUDE.md` under "Dashboard pages" with what the user can do there and who can open it (match the route's guards): end the line with `(admin)`, `(events)`, `(press)`, `(fundraisers)`, `(merch)` or `(superadmin)`, or nothing for everyone. The service hides marked paths from users without that access, and drops links to pages that aren't on the list. Endpoints go in `CHAT_LOOKUPS` in `src/lookups.ts`, with the `label` shown while it is looked up.
+21. **Squash merge small PRs**: Use a squash merge for PRs with few lines changed and few files affected. Use a regular merge commit for larger ones.
 
 ## Angular Frontend Reference
 
@@ -266,8 +267,16 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - Conversations are in memory, so the service needs a single process. After a restart the chat has forgotten earlier messages, although the browser still shows them.
 - Chat and press releases share one Claude login and its usage limits. Hence the hourly limit per user, and `findPage()`, which answers simple "take me to…" requests without Claude. A personal Claude plan isn't meant to power a product for others, so check Anthropic's terms before widening access.
 - It is limited to admins of brands 1 and 25 by a temporary hardcoded toggle, `AI_CHAT_BRAND_IDS`, in both the API's `aiChatController.ts` (enforced) and `ai-chat.service.ts` (hides the UI).
-- **Chat log**: the API saves each brand's latest 200 questions and answers in `ai_chat_log` (`utils/aiChatLog.ts`), only for users who accepted the chat's current notice. Superadmins read the log of the brand they are logged in to at `/admin/tools/ai-chat-log`. Never add a user, conversation, exact time or sequential ID to it, and don't log the user per message elsewhere, since entries could then be matched to people. If what is kept changes, update the notice in `ai-chat.component.html` and the Ask Spindly section of spindly.app's privacy policy, and raise `NOTICE_VERSION` in both `utils/aiChatLog.ts` and `ai-chat.service.ts` so that users are asked again.
+- **Chat log**: the API saves each brand's latest 200 questions and answers in `ai_chat_log` (`utils/aiChatLog.ts`), only for users who accepted the chat's current notice. Superadmins download the log of the brand they are logged in to as a CSV at `/admin/tools/ai-chat-log`. Never add a user, conversation, exact time or sequential ID to it, and don't log the user per message elsewhere, since entries could then be matched to people. If what is kept changes, update the notice in `ai-chat.component.html` and the Ask Spindly section of spindly.app's privacy policy, and raise `NOTICE_VERSION` in both `utils/aiChatLog.ts` and `ai-chat.service.ts` so that users are asked again.
 - The rules and page list are in `chat-workspace/CLAUDE.md`. The service adds it to the system prompt at startup, because Claude mostly ignored it when it was only auto-loaded; restart after editing. Lookups add up amounts in code, since Claude makes mistakes with long lists.
+
+### Support Chat (Tawk.to)
+- Tawk allows one widget per page, so the support chat runs in a frame (`assets/support-chat.html`) and the public button is loaded by `SupportChatService`, not `index.html`. Only hide the frame, never move or remove it while in use: that ends the connection.
+- Everyone who is logged in gets it through the Ask Spindly icon. Users without the AI chat (`AI_CHAT_BRAND_IDS`) go straight to it. Tawk's own button only shows on the login page and public pages, where Ask Spindly can't work, so texts there say "chat widget".
+- It needs `TAWK_API_KEY` in the API `.env` and Secure Mode on in Tawk. Without the key, it shows the support email address.
+- Send the label, page and question with `Tawk_API.login()`. With Secure Mode on, a separate `setAttributes` call fails with `UNAUTHORIZED_API_CALL`. Log in only once, because each login restarts the chat.
+- End a session only with `AuthService.logout()`, also in guards. Removing the token by hand leaves the user's support chat on the login page. After a logout, the page reloads once if support was used, because Tawk keeps the chat in memory.
+- Tawk's Cloudflare blocks automated browsers, so test it by hand.
 
 ### Superadmin — User IDs, Not Email
 - Superadmins are the user IDs in the API env var `SUPERADMIN_USER_IDS` (comma-separated). Always check with `isSuperAdmin()` in `utils/superadmin.ts`; never compare emails, which are not unique across brands or always verified.
@@ -290,3 +299,12 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 - So `audio_mood` must be cleared whenever a song's audio changes, or the old mood stays.
 - The job has its own copy of `extractMoodScores()` in the API's `utils/audioFeatures.ts`, on WASM instead of ffmpeg and tfjs-node (too large for a Lambda zip). Change both together and compare their results on stereo, mono and 48 kHz files.
 - The function must exist in AWS before the jobs are deployed: `deploy.sh` only updates code, and a missing function fails the deploy.
+
+### Security Log
+- `utils/securityLog.ts` records who opens, exports or changes sensitive data, from the central `RULES` list and not in controllers. When adding a route that shows bank accounts, ticket buyers, payouts, earnings or master files, or that changes access, add a rule for it. 403s, and 404s on a record ID, are logged for every route.
+- It holds only what was accessed. Never add the data itself, or fields from the query or body other than the IDs in `DETAIL_IDS`.
+- Requests from the AI chat are skipped on purpose (`isFromAiChat`): together with `ai_chat_log`, they would show who asked what, which the chat promises not to record.
+- Every alert email uses `sendSecurityAlertEmail()` and the one `security_alert_email` template. Payout account changes have a single notice, `notifyPayoutAccountChange()`, called by the controllers: call it from any new route that changes one, and don't add a second notice.
+- There is one sign-in email, sent only for a new network, from a `LoginAttempt` `afterCreate` hook (`bulkCreate` would skip it). It relies on `req.ip` being the visitor's: adding a CDN or second proxy needs a new `trust proxy` value, or new networks go unnoticed. If the address is private or missing, every login sends the email.
+- Emails show account numbers only through `maskAccountNumber()`.
+- Repeat-alert limits are held in API memory, so they need a single API process.

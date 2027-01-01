@@ -17,6 +17,6 @@ export const artistSelectedGuard: CanActivateFn = (route, state) => {
   }
   
   // No artist selected, redirect to artist selection page
-  router.navigate(['/artist']);
+  router.navigate(['/artist'], { state: router.getCurrentNavigation()?.extras.state });
   return false;
 };

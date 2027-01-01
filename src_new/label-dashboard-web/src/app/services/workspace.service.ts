@@ -62,7 +62,7 @@ export class WorkspaceService {
       workspaces.push('music');
     }
 
-    if (this.brandService.isFeatureOn('feature_merch_workspace')) {
+    if (this.brandService.isFeatureOn('feature_merch_workspace') && this.authService.hasMerchAccess()) {
       workspaces.push('merch');
     }
 
@@ -99,6 +99,13 @@ export class WorkspaceService {
       case 'admin': return '/admin/users';
       default: return '/dashboard';
     }
+  }
+
+  /** Where to send a non-admin who just lost access to a campaigns section. Prefers what is left in campaigns. */
+  getRemainingAccessUrl(): string {
+    const available = this.getAvailableWorkspaces(false);
+    if (available.includes('campaigns')) return this.getWorkspaceLandingUrl('campaigns');
+    return available.length > 0 ? this.getWorkspaceLandingUrl(available[0]) : '/profile';
   }
 
   /** Page to open after signing in (shared by password and Google login). May reset the stored workspace. */

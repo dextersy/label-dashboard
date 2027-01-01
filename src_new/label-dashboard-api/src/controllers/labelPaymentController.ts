@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { LabelPaymentMethod, LabelPayment, Brand } from '../models';
 import { PaymentService } from '../utils/paymentService';
+import { notifyPayoutAccountChange } from '../utils/securityLog';
 
 const VALID_PAYOUT_SCHEDULES = ['1st_and_16th', '1st_of_month', 'every_friday'];
 
@@ -45,6 +46,8 @@ export const addLabelPaymentMethod = async (req: AuthRequest, res: Response) => 
       bank_code: bank_code || 'N/A',
       is_default_for_brand: is_default_for_brand || false
     });
+
+    notifyPayoutAccountChange(req.user, 'added', paymentMethod);
 
     res.status(201).json({
       message: 'Label payment method added successfully',
@@ -140,6 +143,8 @@ export const updateLabelPaymentMethod = async (req: AuthRequest, res: Response) 
       is_default_for_brand: is_default_for_brand !== undefined ? is_default_for_brand : paymentMethod.is_default_for_brand
     });
 
+    notifyPayoutAccountChange(req.user, 'updated', paymentMethod);
+
     res.json({
       message: 'Label payment method updated successfully',
       paymentMethod
@@ -177,6 +182,8 @@ export const setDefaultLabelPaymentMethod = async (req: AuthRequest, res: Respon
 
     // Set this one as default
     await paymentMethod.update({ is_default_for_brand: true });
+
+    notifyPayoutAccountChange(req.user, 'default', paymentMethod);
 
     res.json({
       message: 'Default label payment method set successfully',

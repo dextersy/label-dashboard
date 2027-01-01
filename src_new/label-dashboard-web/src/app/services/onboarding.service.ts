@@ -511,7 +511,8 @@ export class OnboardingService {
             showOnDesktop: true
           });
         }
-        if (!this.isAdmin || this.brandService.isFeatureOn('feature_events')) {
+        // Collaborators only see the sections shared with them; a step for a missing menu stalls the tour
+        if (this.isAdmin ? this.brandService.isFeatureOn('feature_events') : this.authService.hasEventAccess()) {
           steps.push({
             id: 'events-menu',
             wizardId,
@@ -530,7 +531,8 @@ export class OnboardingService {
             id: 'event-selection',
             wizardId,
             title: 'Event Selection',
-            description: 'Use the event selector at the top of the Events page to switch between events. Create your first event using the "New Event" button.',
+            description: 'Use the event selector at the top of the Events page to switch between events.' +
+              (this.isAdmin ? ' Create your first event using the "New Event" button.' : ''),
             targetElement: '.event-selection-container',
             position: 'bottom',
             workspace: 'campaigns',
@@ -540,36 +542,37 @@ export class OnboardingService {
             showOnDesktop: true
           });
         }
+        if (this.isAdmin ? this.brandService.isFeatureOn('feature_fundraisers') : this.authService.hasFundraiserAccess()) {
+          steps.push({
+            id: 'fundraisers-menu',
+            wizardId,
+            title: 'Fundraisers Menu',
+            description: 'The Fundraisers menu lets you manage your fundraising campaigns and track donations.',
+            targetElement: '.nav-menu-fundraisers',
+            position: 'right',
+            workspace: 'campaigns',
+            delay: 500,
+            requiresSidebar: true,
+            expandMenu: '/campaigns/fundraisers',
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+          steps.push({
+            id: 'fundraiser-selection',
+            wizardId,
+            title: 'Fundraiser Selection',
+            description: 'Use the fundraiser selector at the top of the Fundraisers page to switch between campaigns.' +
+              (this.isAdmin ? ' Create your first fundraiser using the "New Fundraiser" button.' : ''),
+            targetElement: '.fundraiser-selection-container',
+            position: 'bottom',
+            workspace: 'campaigns',
+            navigateTo: '/campaigns/fundraisers/donations',
+            delay: 500,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
+        }
         if (this.isAdmin) {
-          if (this.brandService.isFeatureOn('feature_fundraisers')) {
-            steps.push({
-              id: 'fundraisers-menu',
-              wizardId,
-              title: 'Fundraisers Menu',
-              description: 'The Fundraisers menu lets you manage your fundraising campaigns and track donations.',
-              targetElement: '.nav-menu-fundraisers',
-              position: 'right',
-              workspace: 'campaigns',
-              delay: 500,
-              requiresSidebar: true,
-              expandMenu: '/campaigns/fundraisers',
-              showOnMobile: true,
-              showOnDesktop: true
-            });
-            steps.push({
-              id: 'fundraiser-selection',
-              wizardId,
-              title: 'Fundraiser Selection',
-              description: 'Use the fundraiser selector at the top of the Fundraisers page to switch between campaigns. Create your first fundraiser using the "New Fundraiser" button.',
-              targetElement: '.fundraiser-selection-container',
-              position: 'bottom',
-              workspace: 'campaigns',
-              navigateTo: '/campaigns/fundraisers/donations',
-              delay: 500,
-              showOnMobile: true,
-              showOnDesktop: true
-            });
-          }
           if (this.brandService.isFeatureOn('feature_sync_licensing')) {
             steps.push({
               id: 'sync-licensing',
@@ -586,22 +589,22 @@ export class OnboardingService {
               showOnDesktop: true
             });
           }
-          if (this.brandService.isFeatureOn('feature_press_campaigns')) {
-            steps.push({
-              id: 'press-campaigns',
-              wizardId,
-              title: 'Press Campaigns',
-              description: 'Manage press campaigns for your artists — track media coverage, press contacts, and promotional outreach.',
-              targetElement: '.nav-menu-press',
-              position: 'right',
-              workspace: 'campaigns',
-              navigateTo: '/campaigns/press',
-              delay: 500,
-              requiresSidebar: true,
-              showOnMobile: true,
-              showOnDesktop: true
-            });
-          }
+        }
+        if (this.isAdmin ? this.brandService.isFeatureOn('feature_press_campaigns') : this.authService.hasPressCampaignAccess()) {
+          steps.push({
+            id: 'press-campaigns',
+            wizardId,
+            title: 'Press Campaigns',
+            description: 'Manage press campaigns for your artists — track media coverage, press contacts, and promotional outreach.',
+            targetElement: '.nav-menu-press',
+            position: 'right',
+            workspace: 'campaigns',
+            navigateTo: '/campaigns/press',
+            delay: 500,
+            requiresSidebar: true,
+            showOnMobile: true,
+            showOnDesktop: true
+          });
         }
         break;
       }

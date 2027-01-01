@@ -21,6 +21,7 @@ import {
 } from './middleware/csrf';
 import { prewarmAudioModels } from './utils/audioFeatures';
 import { clearUploadTemp } from './utils/uploadTemp';
+import { securityLogMiddleware, startSecurityMonitoring } from './utils/securityLog';
 import { registerMissedStockHooks, startMissedStockRetry } from './utils/missedStock';
 import { rehydrateEventCloseSchedules, startPeriodicRehydration } from './schedules/eventClosePayouts';
 
@@ -120,6 +121,7 @@ const startServer = async () => {
     );
     startPeriodicRehydration();
     startMissedStockRetry();
+    startSecurityMonitoring();
 
     // PERFORMANCE: Start background refresh to keep cache warm (prevents cache misses)
     startBackgroundRefresh();
@@ -177,6 +179,9 @@ const startServer = async () => {
     app.use(cookieParser());
     console.log('🔒 Body parsers: Configured after security middleware');
 
+    // SECURITY: Records who opens, exports or changes sensitive data
+    app.use(securityLogMiddleware);
+
     // DEV ONLY: artificial response delay to test loading spinners locally
     // Set API_DELAY_MS in your .env to enable (e.g. API_DELAY_MS=1500)
     if (process.env.NODE_ENV !== 'production' && process.env.API_DELAY_MS) {
@@ -210,6 +215,7 @@ const startServer = async () => {
       { name: 'notifications', path: './routes/notifications' },
       { name: 'pressCampaign', path: './routes/pressCampaign' },
       { name: 'aiChat', path: './routes/aiChat' },
+      { name: 'securityLog', path: './routes/securityLog' },
       { name: 'deliveryAddresses', path: './routes/deliveryAddresses' },
       { name: 'subscription', path: './routes/subscription' },
       { name: 'releaseTaskTemplates', path: './routes/releaseTaskTemplates' },
@@ -323,6 +329,7 @@ const startServer = async () => {
     app.use('/api/sync-licensing', syncLicensingRoutes);
     app.use('/api/press-campaigns', pressCampaignRoutes);
     app.use('/api/ai-chat', aiChatRoutes);
+    app.use('/api/security-log', routes.securityLog);
     app.use('/api/delivery-addresses', deliveryAddressRoutes);
     app.use('/api/subscription', subscriptionRoutes);
     app.use('/api/release-task-templates', releaseTaskTemplateRoutes);

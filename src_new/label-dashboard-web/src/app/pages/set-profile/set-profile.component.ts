@@ -72,6 +72,7 @@ export class SetProfileComponent implements OnInit, OnDestroy {
   brandLogo: string = 'assets/img/Your Logo Here.png';
   brandName: string = 'Label Dashboard';
   brandColor: string = '#667eea';
+  private brandId: number | null = null;
 
   constructor(
     private router: Router,
@@ -159,6 +160,7 @@ export class SetProfileComponent implements OnInit, OnDestroy {
       next: (brandSettings) => {
         this.brandLogo = brandSettings.logo_url || 'assets/img/Your Logo Here.png';
         this.brandName = brandSettings.name;
+        this.brandId = brandSettings.id;
         this.brandColor = brandSettings.brand_color;
         
         // Apply brand styling to the page
@@ -224,8 +226,13 @@ export class SetProfileComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Collaboration invites don't load a profile, so use the brand whose site this is.
+    // Without a brand the API would check brand 1; the username is checked again on submit anyway.
+    const brandId = this.profile?.brand_id || this.brandId;
+    if (!brandId) return;
+
     // Check if username exists
-    this.apiService.checkUsernameExists(username, this.profile?.brand_id).subscribe({
+    this.apiService.checkUsernameExists(username, brandId).subscribe({
       next: (response) => {
         if (response.result === 'true') {
           this.usernameExists = true;

@@ -13,6 +13,7 @@ import { IconComponent } from '../../components/shared/icon/icon.component';
 import { NotificationBellComponent } from '../notification-bell/notification-bell.component';
 import { InAppNotificationService } from '../../services/in-app-notification.service';
 import { AiChatService } from '../../services/ai-chat.service';
+import { SupportChatService } from '../../services/support-chat.service';
 
 @Component({
     selector: 'app-navbar',
@@ -45,7 +46,8 @@ export class NavbarComponent implements OnInit, OnDestroy {
     private workspaceService: WorkspaceService,
     private brandService: BrandService,
     private inAppNotificationService: InAppNotificationService,
-    public aiChatService: AiChatService
+    public aiChatService: AiChatService,
+    public supportChatService: SupportChatService
   ) {}
 
   ngOnInit(): void {

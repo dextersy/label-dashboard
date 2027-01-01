@@ -85,8 +85,8 @@
 
       <!-- Create new fundraiser -->
       <li *ngIf="isAdmin" class="dropdown-create-item">
-        <a (click)="createFundraiser()" class="tw-flex tw-items-center tw-gap-2 tw-px-4 tw-py-2.5 tw-text-sm tw-font-semibold tw-cursor-pointer hover:tw-bg-gray-50 tw-no-underline" style="color: var(--brand-color, #3b82f6)">
-          <app-icon name="plus" style="color: var(--brand-color, #3b82f6)" />
+        <a (click)="createFundraiser()" class="tw-flex tw-items-center tw-gap-2 tw-px-4 tw-py-2.5 tw-text-sm tw-font-semibold tw-cursor-pointer hover:tw-bg-gray-50 tw-no-underline" style="color: var(--brand-color-adjusted, #3b82f6)">
+          <app-icon name="plus" style="color: var(--brand-color-adjusted, #3b82f6)" />
           Create New Fundraiser
         </a>
       </li>
@@ -135,7 +135,7 @@
   <!-- Search summary -->
   <div class="tw-mt-1.5" *ngIf="searchTerm && filteredFundraisers.length > 0">
     <small class="tw-text-gray-500">
-      <app-icon name="filter" class="tw-mr-1" style="color: var(--brand-color, #3b82f6)" />
+      <app-icon name="filter" class="tw-mr-1" style="color: var(--brand-color-adjusted, #3b82f6)" />
       Showing {{ filteredFundraisers.length }} of {{ fundraisers.length }} fundraisers
     </small>
   </div>

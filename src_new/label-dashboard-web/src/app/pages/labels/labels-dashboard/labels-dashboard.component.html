@@ -50,7 +50,7 @@
             <button *ngFor="let artist of dashboardData.recentArtists | slice:0:5"
                     (click)="selectArtist(artist)"
                     class="tw-flex tw-flex-col tw-items-center tw-gap-1.5 tw-bg-transparent tw-border-0 tw-p-0 tw-cursor-pointer tw-group tw-min-w-0">
-              <div class="tw-rounded-full tw-overflow-hidden tw-ring-2 tw-ring-transparent group-hover:tw-ring-[var(--brand-color,#667eea)] tw-transition-all tw-w-full tw-aspect-square tw-flex tw-items-center tw-justify-center"
+              <div class="tw-rounded-full tw-overflow-hidden tw-ring-2 tw-ring-transparent group-hover:tw-ring-[var(--brand-color-adjusted,#667eea)] tw-transition-all tw-w-full tw-aspect-square tw-flex tw-items-center tw-justify-center"
                    [style.background]="hasArtistPhoto(artist.profile_photo) ? 'transparent' : getAvatarBg(artist.name)">
                 <img *ngIf="hasArtistPhoto(artist.profile_photo)"
                      [src]="getArtistPhotoUrl(artist.profile_photo)"

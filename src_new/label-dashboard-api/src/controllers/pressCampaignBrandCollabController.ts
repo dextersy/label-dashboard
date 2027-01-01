@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { PressCampaignBrandCollaboration, PressCampaign, Brand, User } from '../models';
 import { sendBrandedEmail } from '../utils/emailService';
 import { createNotificationsForUsers } from '../utils/notificationService';
-import { getBrandFrontendUrl } from '../utils/brandUtils';
+import { findBrandFrontendUrl } from '../utils/brandUtils';
 
 // The ticketing organizer app has no invite page or section for this feature, so its brands can't be invited
 const isTicketingBrand = (brand: any): boolean => {
@@ -65,6 +65,11 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
       return res.status(400).json({ error: 'This brand cannot be invited as a collaborator here' });
     }
 
+    const frontendUrl = await findBrandFrontendUrl(brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "This brand doesn't have a domain yet, so it can't be invited." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
 
     const [, created] = await PressCampaignBrandCollaboration.findOrCreate({
@@ -86,12 +91,12 @@ export const inviteBrandCollaborator = async (req: AuthRequest, res: Response) =
     });
 
     if (adminUsers.length > 0) {
-      const frontendUrl = await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/press-campaign-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
         emailSent = await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+          item_type: 'press campaign',
           event_title: campaign.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',
@@ -239,6 +244,9 @@ export const searchBrands = async (req: AuthRequest, res: Response) => {
       return res.json({ brands: [] });
     }
 
+    const campaign = await PressCampaign.findOne({ where: { id: campaignId, brand_id: req.user.brand_id }, attributes: ['id'] });
+    if (!campaign) return res.status(404).json({ error: 'Press campaign not found' });
+
     const existingCollabs = await PressCampaignBrandCollaboration.findAll({
       where: { campaign_id: campaignId },
       attributes: ['brand_id'],
@@ -284,6 +292,11 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     if (!collab) return res.status(404).json({ error: 'Brand collaborator not found' });
     if (collab.status === 'Accepted') return res.status(400).json({ error: 'Invite already accepted' });
 
+    const frontendUrl = await findBrandFrontendUrl(brand_id);
+    if (!frontendUrl) {
+      return res.status(400).json({ error: "This brand doesn't have a domain yet, so it can't be invited." });
+    }
+
     const inviteHash = crypto.randomBytes(32).toString('hex');
     await collab.update({ invite_hash: inviteHash, status: 'Pending' });
 
@@ -297,12 +310,12 @@ export const resendBrandCollabInvite = async (req: AuthRequest, res: Response) =
     });
 
     if (adminUsers.length > 0) {
-      const frontendUrl = await getBrandFrontendUrl(brand_id);
       const inviteUrl = `${frontendUrl}/press-campaign-brand-collab-invite?hash=${inviteHash}`;
 
       const adminEmails = adminUsers.map((u: any) => u.email_address).filter(Boolean);
       if (adminEmails.length > 0) {
         emailSent = await sendBrandedEmail(adminEmails, 'event_brand_collab_invite_email', {
+          item_type: 'press campaign',
           event_title: campaign.title,
           role_label: roleLabel,
           inviting_brand_name: ownerBrand?.brand_name || '',

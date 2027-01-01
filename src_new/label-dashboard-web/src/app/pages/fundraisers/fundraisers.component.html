@@ -14,6 +14,12 @@
             (fundraiserSelected)="onFundraiserSelection($event)">
           </app-fundraiser-selection>
         </div>
+        <span *ngIf="selectedFundraiser?.user_role && selectedFundraiser?.user_role !== 'owner'"
+              class="tw-text-xs tw-text-gray-400 tw-self-center">
+          <app-icon name="users" class="tw-mr-1" />
+          Collaborator ({{ selectedFundraiser?.user_role | titlecase }}) &middot;
+          <button type="button" class="tw-bg-transparent tw-border-0 tw-p-0 tw-text-gray-400 hover:tw-text-danger tw-underline" (click)="leaveCollaboration()">Leave</button>
+        </span>
       </div>
     </div>
 
