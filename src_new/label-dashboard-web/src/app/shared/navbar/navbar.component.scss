@@ -465,8 +465,8 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: var(--brand-color, #667eea);
-      color: #fff;
+      background: var(--brand-color-adjusted, #667eea);
+      color: var(--brand-color-text, #ffffff);
       font-size: 12px;
       font-weight: 700;
       line-height: 1;

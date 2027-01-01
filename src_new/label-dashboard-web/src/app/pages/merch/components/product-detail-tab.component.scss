@@ -5,7 +5,7 @@
   font-weight: 500;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 30%, #9ca3af);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 30%, #9ca3af);
   margin-bottom: 14px;
 }
 
@@ -13,7 +13,7 @@
   display: block;
   font-size: 12px;
   font-weight: 500;
-  color: color-mix(in srgb, var(--brand-color, #3b82f6) 20%, #6b7280);
+  color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, #6b7280);
   margin-bottom: 4px;
 }
 
@@ -50,8 +50,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--brand-color, #3b82f6);
-  color: #fff;
+  background: var(--brand-color-adjusted, #3b82f6);
+  color: var(--brand-color-text, #ffffff);
   display: flex;
   align-items: center;
   justify-content: center;

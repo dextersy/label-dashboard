@@ -131,7 +131,7 @@
     transition: background 0.12s;
 
     &:hover { background: #f3f4f6; }
-    &--primary { color: var(--brand-color, #3b82f6); }
+    &--primary { color: var(--brand-color-adjusted, #3b82f6); }
     &--danger  { color: #dc3545; }
   }
 
@@ -153,8 +153,8 @@
     }
 
     &.active {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, transparent);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent);
     }
   }
 }
@@ -254,8 +254,8 @@
     }
 
     &.active {
-      color: var(--brand-color, #3b82f6);
-      background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, transparent);
+      color: var(--brand-color-adjusted, #3b82f6);
+      background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, transparent);
     }
   }
 }

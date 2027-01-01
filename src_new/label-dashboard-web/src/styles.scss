@@ -27,8 +27,8 @@
 /* =========================================== */
 @layer utilities {
   .text-brand     { color: var(--brand-color-adjusted, #3b82f6); }
-  .bg-brand       { background-color: var(--brand-color, #3b82f6); }
-  .border-brand   { border-color: var(--brand-color, #3b82f6); }
+  .bg-brand       { background-color: var(--brand-color-adjusted, #3b82f6); }
+  .border-brand   { border-color: var(--brand-color-adjusted, #3b82f6); }
   .ring-brand     { box-shadow: 0 0 0 3px rgba(var(--brand-color-rgb, 59,130,246), 0.1); }
   .text-brand-text { color: var(--brand-color-text, #ffffff); }
 }

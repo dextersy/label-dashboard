@@ -21,7 +21,7 @@
 
   &:focus {
     outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #3b82f6) 20%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, transparent);
   }
 
   &:disabled {
@@ -40,12 +40,12 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--brand-color, #3b82f6);
+  background: var(--brand-color-adjusted, #3b82f6);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--brand-color-text, #ffffff);
   font-size: 14px;
   overflow: hidden;
   position: relative;
@@ -271,7 +271,7 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
 }
 
 // ── Create item ───────────────────────────────────────────────────────────────
@@ -288,7 +288,7 @@
   width: 16px;
   height: 16px;
   border: 2px solid #e5e7eb;
-  border-top-color: var(--brand-color, #3b82f6);
+  border-top-color: var(--brand-color-adjusted, #3b82f6);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   flex-shrink: 0;

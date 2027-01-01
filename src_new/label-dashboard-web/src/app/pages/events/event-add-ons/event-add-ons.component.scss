@@ -361,7 +361,7 @@
 
 // ── Orders table dimming & inline edit ────────────────────────────────────────
 
-$edit-border-color: var(--brand-color, var(--bs-primary));
+$edit-border-color: var(--brand-color-adjusted, var(--bs-primary));
 
 .order-row-dimmed {
   opacity: 0.3;
@@ -373,7 +373,7 @@ $edit-border-color: var(--brand-color, var(--bs-primary));
   transition: opacity 0.2s;
 
   td {
-    background-color: color-mix(in srgb, var(--brand-color, var(--bs-primary)) 6%, white);
+    background-color: color-mix(in srgb, var(--brand-color-adjusted, var(--bs-primary)) 6%, white);
     border-top: 2px solid $edit-border-color !important;
     border-bottom: none !important;
 
@@ -867,8 +867,8 @@ $edit-border-color: var(--brand-color, var(--bs-primary));
       width: 16px;
       height: 16px;
       border-radius: 50%;
-      background: var(--brand-color, #3b82f6);
-      color: #fff;
+      background: var(--brand-color-adjusted, #3b82f6);
+      color: var(--brand-color-text, #ffffff);
       font-size: 8px;
       display: flex;
       align-items: center;
@@ -885,13 +885,13 @@ $edit-border-color: var(--brand-color, var(--bs-primary));
   }
 
   input:checked + label {
-    border-color: var(--brand-color, #3b82f6);
-    background: color-mix(in srgb, var(--brand-color, #3b82f6) 10%, white);
-    box-shadow: 0 0 0 1px var(--brand-color, #3b82f6);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 10%, white);
+    box-shadow: 0 0 0 1px var(--brand-color-adjusted, #3b82f6);
 
-    .addr-card-label { color: var(--brand-color, #3b82f6); }
-    .addr-card-text  { color: color-mix(in srgb, var(--brand-color, #3b82f6) 70%, #374151); }
-    .addr-card-coords { color: color-mix(in srgb, var(--brand-color, #3b82f6) 50%, #9ca3af); }
+    .addr-card-label { color: var(--brand-color-adjusted, #3b82f6); }
+    .addr-card-text  { color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 70%, #374151); }
+    .addr-card-coords { color: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 50%, #9ca3af); }
 
     &::after {
       opacity: 1;
@@ -942,9 +942,9 @@ $edit-border-color: var(--brand-color, var(--bs-primary));
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 
   &:hover {
-    border-color: var(--brand-color, #3b82f6);
-    color: var(--brand-color, #3b82f6);
-    background: color-mix(in srgb, var(--brand-color, #3b82f6) 5%, transparent);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    color: var(--brand-color-adjusted, #3b82f6);
+    background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 5%, transparent);
   }
 }
 
@@ -982,7 +982,7 @@ $edit-border-color: var(--brand-color, var(--bs-primary));
   &.mc-card--clickable { cursor: pointer; }
 
   &.mc-card--editing {
-    border: 2px solid var(--brand-color, var(--bs-primary));
+    border: 2px solid var(--brand-color-adjusted, var(--bs-primary));
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
     border-bottom: none;

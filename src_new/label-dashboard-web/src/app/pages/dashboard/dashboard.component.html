@@ -146,7 +146,7 @@
           <!-- Release rows -->
           <div *ngIf="!dashboardData.latestReleases?.length" class="tw-py-4 tw-text-sm tw-text-muted tw-text-center">
             No releases yet.
-            <a routerLink="/music/releases/new" class="tw-text-[var(--brand-color,#667eea)]">Submit one?</a>
+            <a routerLink="/music/releases/new" class="tw-text-[var(--brand-color-adjusted,#667eea)]">Submit one?</a>
           </div>
 
           <div *ngFor="let release of dashboardData.latestReleases; let last = last"
