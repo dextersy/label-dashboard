@@ -253,14 +253,9 @@ export class TicketSuccessComponent implements OnInit, OnDestroy {
     window.location.href = 'mailto:';
   }
 
-  goToEventPage() {
-    // Navigate back to event info or close window
-    window.history.back();
-  }
-
   contactSupport() {
-    const eventTitle = this.event?.title || (this.ticketDetails?.event?.title) || 'Unknown Event';
-    const subject = `Problem with my ticket to ${eventTitle}`;
+    const eventTitle = this.event?.title || this.ticketDetails?.event?.title;
+    const subject = eventTitle ? `Problem with my ticket to ${eventTitle}` : 'I did not receive my ticket';
     
     window.location.href = `mailto:support@melt-records.com?subject=${encodeURIComponent(subject)}`;
   }
