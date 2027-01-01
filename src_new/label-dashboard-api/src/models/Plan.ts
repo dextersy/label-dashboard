@@ -9,7 +9,7 @@ interface PlanAttributes {
 
   // Limits — NULL means unlimited
   limit_artists?: number | null;
-  limit_releases_per_artist?: number | null;
+  limit_releases?: number | null;
   limit_press_campaigns_per_month?: number | null;
   limit_sync_pitches_per_month?: number | null;
   limit_storage_gb?: number | null;
@@ -61,7 +61,7 @@ class Plan extends Model<PlanAttributes, PlanCreationAttributes> implements Plan
   public price_annual!: number;
 
   public limit_artists?: number | null;
-  public limit_releases_per_artist?: number | null;
+  public limit_releases?: number | null;
   public limit_press_campaigns_per_month?: number | null;
   public limit_sync_pitches_per_month?: number | null;
   public limit_storage_gb?: number | null;
@@ -138,7 +138,7 @@ Plan.init(
       type: DataTypes.INTEGER,
       allowNull: true,
     },
-    limit_releases_per_artist: {
+    limit_releases: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },

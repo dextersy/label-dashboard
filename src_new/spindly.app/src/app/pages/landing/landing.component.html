@@ -426,7 +426,7 @@
               </div>
               <div class="flex items-center gap-2 text-sm">
                 <span class="text-primary shrink-0">✦</span>
-                <span class="text-dark/65">{{ formatLimit(plan.limit_releases_per_artist) }} releases / artist</span>
+                <span class="text-dark/65">{{ formatLimit(plan.limit_releases) }} release{{ plan.limit_releases === 1 ? '' : 's' }}</span>
               </div>
               @if (plan.limit_storage_gb !== undefined) {
                 <div class="flex items-center gap-2 text-sm">

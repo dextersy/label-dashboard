@@ -89,6 +89,7 @@
       </div>
       <div class="disc-mobile-status">
         <span [class]="getStatusClass(item.status)">{{ item.status }}</span>
+        <span *ngIf="item.locked" class="status-badge status-warning tw-mt-1">Locked</span>
       </div>
     </div>
   </ng-template>

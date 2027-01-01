@@ -150,6 +150,37 @@
                         </div>
                       }
 
+                      <!-- Releases -->
+                      @if (showReleaseUsage) {
+                        <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
+                          <svg class="tw-w-5 tw-h-5 tw-shrink-0 tw-rotate-[-90deg]" viewBox="0 0 36 36">
+                            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-border-subtle)" stroke-width="4"/>
+                            @if (usageLimits.limit_releases !== null) {
+                              @if (usageReleases > usageLimits.limit_releases) {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#ef4444" stroke-width="4"
+                                        stroke-dasharray="99.9 0" stroke-dashoffset="0"/>
+                              } @else {
+                                <circle cx="18" cy="18" r="15.9" fill="none" stroke-width="4"
+                                        [attr.stroke]="usageBarStroke(usageReleases, usageLimits.limit_releases)"
+                                        stroke-linecap="round"
+                                        [attr.stroke-dasharray]="usageCircleDash(usageReleases, usageLimits.limit_releases)"
+                                        stroke-dashoffset="0"/>
+                              }
+                            }
+                          </svg>
+                          <span class="tw-text-center sm:tw-text-left">
+                            <span class="tw-block tw-text-xs tw-whitespace-nowrap sm:tw-inline sm:tw-text-sm"
+                                  [class.tw-text-danger]="usageLimits.limit_releases !== null && usageReleases > usageLimits.limit_releases"
+                                  [class.tw-text-warning]="usageLimits.limit_releases !== null && usageReleases === usageLimits.limit_releases"
+                                  [class.tw-text-[var(--color-muted)]]="!(usageLimits.limit_releases !== null && usageReleases >= usageLimits.limit_releases)">
+                              {{ usageReleases }}&nbsp;/&nbsp;{{ usageLimits.limit_releases !== null ? usageLimits.limit_releases : '∞' }}
+                            </span>
+                            <span class="tw-block tw-text-xs tw-text-[var(--color-muted)] sm:tw-hidden">Releases</span>
+                            <span class="tw-hidden sm:tw-inline tw-text-sm tw-font-medium tw-text-[var(--color-body)]">&nbsp;Releases</span>
+                          </span>
+                        </div>
+                      }
+
                       <!-- Press campaigns this month -->
                       @if (showPressUsage) {
                         <div class="tw-flex tw-flex-col tw-items-center tw-gap-1 sm:tw-flex-row sm:tw-gap-2">
@@ -377,8 +408,8 @@
                         <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_artists) }}</span>
                       </div>
                       <div class="tw-flex tw-justify-between">
-                        <span class="tw-text-[var(--color-muted)]">Releases / artist</span>
-                        <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_releases_per_artist) }}</span>
+                        <span class="tw-text-[var(--color-muted)]">Releases</span>
+                        <span class="tw-font-medium tw-text-[var(--color-body)]">{{ limitLabel(plan.limit_releases) }}</span>
                       </div>
                       <div class="tw-flex tw-justify-between">
                         <span class="tw-text-[var(--color-muted)]">Press campaigns / mo</span>

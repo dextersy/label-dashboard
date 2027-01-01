@@ -39,6 +39,8 @@ export interface Release {
   status: 'Draft' | 'For Submission' | 'Pending' | 'Live' | 'Taken Down';
   description?: string;
   liner_notes?: string;
+  /** Live release over the plan's release limit: read-only, except for taking it down. */
+  locked?: boolean;
   brand_id: number;
   brand?: { id: number; brand_name: string };
   artists?: Array<{

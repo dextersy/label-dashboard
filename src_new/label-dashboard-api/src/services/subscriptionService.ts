@@ -528,10 +528,10 @@ export function resolveEffectiveLimits(plan: Plan, brandPlan: BrandPlan) {
       brandPlan.override_limit_artists !== undefined && brandPlan.override_limit_artists !== null
         ? brandPlan.override_limit_artists
         : plan.limit_artists,
-    limit_releases_per_artist:
-      brandPlan.override_limit_releases_per_artist !== undefined && brandPlan.override_limit_releases_per_artist !== null
-        ? brandPlan.override_limit_releases_per_artist
-        : plan.limit_releases_per_artist,
+    limit_releases:
+      brandPlan.override_limit_releases !== undefined && brandPlan.override_limit_releases !== null
+        ? brandPlan.override_limit_releases
+        : plan.limit_releases,
     limit_press_campaigns_per_month:
       brandPlan.override_limit_press_campaigns_per_month !== undefined && brandPlan.override_limit_press_campaigns_per_month !== null
         ? brandPlan.override_limit_press_campaigns_per_month

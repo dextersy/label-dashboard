@@ -30,6 +30,7 @@ export interface ArtistRelease {
   cover_art: string;
   release_date: string;
   status: 'Draft' | 'For Submission' | 'Pending' | 'Live' | 'Taken Down';
+  locked?: boolean;
   description?: string;
   liner_notes?: string;
   UPC?: string;
@@ -201,13 +202,13 @@ export class ArtistReleasesTabComponent {
         icon: 'globe',
         label: 'Include in EPK',
         handler: (release: ArtistRelease) => this.toggleExcludeFromEPK(release),
-        hidden: (release: ArtistRelease) => !release.exclude_from_epk
+        hidden: (release: ArtistRelease) => !!release.locked || !release.exclude_from_epk
       },
       {
         icon: 'eye-off',
         label: 'Exclude from EPK',
         handler: (release: ArtistRelease) => this.toggleExcludeFromEPK(release),
-        hidden: (release: ArtistRelease) => !!release.exclude_from_epk
+        hidden: (release: ArtistRelease) => !!release.locked || !!release.exclude_from_epk
       },
       {
         icon: 'list',

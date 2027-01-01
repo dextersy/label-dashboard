@@ -18,6 +18,7 @@ import {
 } from '../controllers/songController';
 import { authenticateToken } from '../middleware/auth';
 import { answerUploadSpaceCheck } from '../middleware/uploadSpace';
+import { requireSongOnNoLockedRelease, requireUnlockedSong, requireUnlockedSongRelease } from '../middleware/releaseLock';
 import { rejectWhenMasterUploadsBusy, requireFreeTempSpace, withMasterUploadSlot } from '../middleware/masterUploads';
 import { tempDiskStorage } from '../utils/uploadTemp';
 
@@ -57,21 +58,21 @@ router.get('/search', searchSongsInBrand);
 // Song CRUD operations
 router.get('/release/:releaseId', getSongsByRelease);
 router.get('/:id', getSong);
-router.post('/', requireBodyAccess('release_id'), createSong);
-router.put('/:id', requireBodyAccess('release_id', true), updateSong);
-router.delete('/:id', deleteSong);
+router.post('/', requireBodyAccess('release_id'), requireUnlockedSongRelease, createSong);
+router.put('/:id', requireBodyAccess('release_id', true), requireUnlockedSongRelease, requireUnlockedSong, updateSong);
+router.delete('/:id', requireSongOnNoLockedRelease, deleteSong);
 
 // Remove song from a specific release (unlink, delete if orphaned)
-router.delete('/:id/release/:releaseId', deleteSongFromRelease);
+router.delete('/:id/release/:releaseId', requireUnlockedSongRelease, deleteSongFromRelease);
 
 // Add existing song to a release
-router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), addExistingSongToRelease);
+router.post('/release/:releaseId/add-existing', requireBodyAccess('song_id'), requireUnlockedSongRelease, addExistingSongToRelease);
 
 // Reorder songs
-router.put('/release/:releaseId/reorder', reorderSongs);
+router.put('/release/:releaseId/reorder', requireUnlockedSongRelease, reorderSongs);
 
 // Audio file upload
-router.post('/:id/audio', rejectWhenMasterUploadsBusy, answerUploadSpaceCheck, requireFreeTempSpace, withMasterUploadSlot(upload.single('audio'), uploadAudio));
+router.post('/:id/audio', requireUnlockedSong, rejectWhenMasterUploadsBusy, answerUploadSpaceCheck, requireFreeTempSpace, withMasterUploadSlot(upload.single('audio'), uploadAudio));
 
 // Stream audio file
 router.get('/:id/audio', streamAudio);

@@ -15,7 +15,7 @@ interface PlanFormState {
   price_monthly: number | '';
   price_annual: number | '';
   limit_artists: number | null;
-  limit_releases_per_artist: number | null;
+  limit_releases: number | null;
   limit_press_campaigns_per_month: number | null;
   limit_sync_pitches_per_month: number | null;
   limit_storage_gb: number | null;
@@ -61,7 +61,7 @@ function blankForm(): PlanFormState {
     price_monthly: 0,
     price_annual: 0,
     limit_artists: null,
-    limit_releases_per_artist: null,
+    limit_releases: null,
     limit_press_campaigns_per_month: null,
     limit_sync_pitches_per_month: null,
     limit_storage_gb: null,
@@ -102,7 +102,7 @@ function planToForm(plan: AdminPlan): PlanFormState {
     price_monthly: plan.price_monthly,
     price_annual: plan.price_annual,
     limit_artists: plan.limit_artists ?? null,
-    limit_releases_per_artist: plan.limit_releases_per_artist ?? null,
+    limit_releases: plan.limit_releases ?? null,
     limit_press_campaigns_per_month: plan.limit_press_campaigns_per_month ?? null,
     limit_sync_pitches_per_month: plan.limit_sync_pitches_per_month ?? null,
     limit_storage_gb: plan.limit_storage_gb ?? null,
@@ -144,7 +144,7 @@ function formToInput(form: PlanFormState): PlanInput {
     price_monthly: form.price_monthly === '' ? 0 : Number(form.price_monthly),
     price_annual: form.price_annual === '' ? 0 : Number(form.price_annual),
     limit_artists: nullableNum(form.limit_artists),
-    limit_releases_per_artist: nullableNum(form.limit_releases_per_artist),
+    limit_releases: nullableNum(form.limit_releases),
     limit_press_campaigns_per_month: nullableNum(form.limit_press_campaigns_per_month),
     limit_sync_pitches_per_month: nullableNum(form.limit_sync_pitches_per_month),
     limit_storage_gb: nullableNum(form.limit_storage_gb),

@@ -6,7 +6,7 @@ import Plan from './Plan';
 // so they can be read and set from the sublabels section.
 export const LIMIT_OVERRIDE_FIELDS = [
   'override_limit_artists',
-  'override_limit_releases_per_artist',
+  'override_limit_releases',
   'override_limit_press_campaigns_per_month',
   'override_limit_sync_pitches_per_month',
   'override_limit_storage_gb',
@@ -26,7 +26,7 @@ interface BrandPlanAttributes {
 
   // Per-brand limit overrides — NULL means "use the plan's value"
   override_limit_artists?: number | null;
-  override_limit_releases_per_artist?: number | null;
+  override_limit_releases?: number | null;
   override_limit_press_campaigns_per_month?: number | null;
   override_limit_sync_pitches_per_month?: number | null;
   override_limit_storage_gb?: number | null;
@@ -58,7 +58,7 @@ class BrandPlan extends Model<BrandPlanAttributes, BrandPlanCreationAttributes> 
   public ends_at?: Date | null;
 
   public override_limit_artists?: number | null;
-  public override_limit_releases_per_artist?: number | null;
+  public override_limit_releases?: number | null;
   public override_limit_press_campaigns_per_month?: number | null;
   public override_limit_sync_pitches_per_month?: number | null;
   public override_limit_storage_gb?: number | null;
@@ -123,7 +123,7 @@ BrandPlan.init(
       type: DataTypes.INTEGER,
       allowNull: true,
     },
-    override_limit_releases_per_artist: {
+    override_limit_releases: {
       type: DataTypes.INTEGER,
       allowNull: true,
     },

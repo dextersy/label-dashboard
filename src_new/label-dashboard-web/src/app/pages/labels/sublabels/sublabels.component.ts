@@ -60,7 +60,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   assignBillingCycle: 'monthly' | 'annual' = 'monthly';
   readonly limitOverrideFields: { key: keyof LimitOverrides; planKey: keyof EffectiveLimits; label: string; step: string }[] = [
     { key: 'override_limit_artists', planKey: 'limit_artists', label: 'Artists', step: '1' },
-    { key: 'override_limit_releases_per_artist', planKey: 'limit_releases_per_artist', label: 'Releases / artist', step: '1' },
+    { key: 'override_limit_releases', planKey: 'limit_releases', label: 'Releases', step: '1' },
     { key: 'override_limit_press_campaigns_per_month', planKey: 'limit_press_campaigns_per_month', label: 'Press campaigns / month', step: '1' },
     { key: 'override_limit_sync_pitches_per_month', planKey: 'limit_sync_pitches_per_month', label: 'Sync pitches / month', step: '1' },
     { key: 'override_limit_storage_gb', planKey: 'limit_storage_gb', label: 'Storage (GB)', step: '0.01' },

@@ -15,6 +15,7 @@ import { createNotificationsForUsers, getBrandAdminUserIds, getBrandAndParentAdm
 import { uploadToS3, deleteFromS3, headS3Object, getS3ObjectStream } from '../utils/s3Service';
 import { getEffectiveLimitsForBrand, checkStorageLimitForBrand } from '../services/subscriptionService';
 import { getLockedArtistIds } from '../utils/artistUtils';
+import { countReleasesForBrand, getLockedReleaseIds, isCountedReleaseStatus } from '../utils/releaseUtils';
 import { canAccessRelease, getAccessibleArtistIds, getAccessibleReleaseIds } from '../utils/artistAccess';
 
 interface AuthRequest extends Request {
@@ -48,7 +49,7 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
       brandId = (childBrand as any).id;
     }
 
-    const [rawReleases, lockedIds] = await Promise.all([
+    const [rawReleases, lockedIds, lockedReleaseIds] = await Promise.all([
       Release.findAll({
         where: { brand_id: brandId, ...(isAdmin ? {} : { id: { [Op.in]: accessibleIds } }) },
         include: [
@@ -64,6 +65,7 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
         order: [['release_date', 'DESC']]
       }),
       getLockedArtistIds(brandId),
+      getLockedReleaseIds([brandId]),
     ]);
 
     // Exclude releases where every associated artist is locked.
@@ -76,8 +78,11 @@ export const getReleases = async (req: AuthRequest, res: Response) => {
         });
 
     res.json({
-      releases: isAdmin ? releases : releases.map((release: any) =>
-        financeIds.has(release.id) ? release : { ...release.toJSON(), earnings: [], expenses: [] }),
+      releases: releases.map((release: any) => ({
+        ...release.toJSON(),
+        locked: lockedReleaseIds.has(release.id),
+        ...(isAdmin || financeIds.has(release.id) ? {} : { earnings: [], expenses: [] }),
+      })),
     });
   } catch (error) {
     console.error('Get releases error:', error);
@@ -161,6 +166,7 @@ export const getRelease = async (req: AuthRequest, res: Response) => {
 
     // Flatten track_number from join table and sort songs
     const releaseJson = release.toJSON() as any;
+    releaseJson.locked = (await getLockedReleaseIds([release.brand_id])).has(release.id);
 
     if (releaseJson.songs) {
       releaseJson.songs = releaseJson.songs
@@ -273,27 +279,11 @@ export const createRelease = async (req: AuthRequest, res: Response) => {
       return res.status(409).json({ error: 'Catalog number already exists' });
     }
 
-    // Enforce plan releases-per-artist limit.
-    // Draft and For Submission releases don't count — only Live and Pending do.
-    // Only check if the release is being created directly in a counted status.
-    const COUNTED_RELEASE_STATUSES = ['Live', 'Pending'];
-    if (artists && artists.length > 0 && COUNTED_RELEASE_STATUSES.includes(status)) {
+    // Enforce the plan's release limit. Only releases in a counted status use a slot.
+    if (isCountedReleaseStatus(status)) {
       const limits = await getEffectiveLimitsForBrand(req.user.brand_id);
-      if (limits && limits.limit_releases_per_artist !== null) {
-        const artistIds = artists.map((a: any) => a.artist_id).filter(Boolean);
-        for (const artistId of artistIds) {
-          const releaseCount = await ReleaseArtist.count({
-            where: { artist_id: artistId },
-            include: [{ model: Release, as: 'release', where: { status: { [Op.in]: COUNTED_RELEASE_STATUSES } }, required: true }],
-          });
-          if (releaseCount >= limits.limit_releases_per_artist) {
-            return res.status(402).json({
-              error: 'LIMIT_REACHED',
-              limit_type: 'releases_per_artist',
-              limit: limits.limit_releases_per_artist,
-            });
-          }
-        }
+      if (limits && limits.limit_releases !== null && await countReleasesForBrand(req.user.brand_id) >= limits.limit_releases) {
+        return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'releases', limit: limits.limit_releases });
       }
     }
 
@@ -526,23 +516,16 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
     // Save original status before update for email notification check
     const originalStatus = release.status;
 
-    // Check per-artist release limit when transitioning from a free status into a counted status.
-    // Free: Draft, For Submission, Taken Down. Counted: Live, Pending.
-    const COUNTED_STATUSES = ['Live', 'Pending'];
-    const FREE_STATUSES = ['Draft', 'For Submission', 'Taken Down'];
-    if (status && FREE_STATUSES.includes(originalStatus) && COUNTED_STATUSES.includes(status) && req.user.is_admin) {
-      const limits = await getEffectiveLimitsForBrand(req.user.brand_id);
-      if (limits && limits.limit_releases_per_artist !== null) {
-        const releaseArtists = await ReleaseArtist.findAll({ where: { release_id: releaseId } });
-        for (const ra of releaseArtists) {
-          const releaseCount = await ReleaseArtist.count({
-            where: { artist_id: (ra as any).artist_id },
-            include: [{ model: Release, as: 'release', attributes: [], where: { status: { [Op.in]: COUNTED_STATUSES } }, required: true }],
-          });
-          if (releaseCount >= limits.limit_releases_per_artist) {
-            return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'releases_per_artist', limit: limits.limit_releases_per_artist });
-          }
+    // Check the release limit when moving from a free status (Draft, For Submission, Taken Down) into a counted one.
+    // The release counts towards the label that owns it, which can be a sublabel of the user's label.
+    if (status && !isCountedReleaseStatus(originalStatus) && isCountedReleaseStatus(status) && req.user.is_admin) {
+      const limits = await getEffectiveLimitsForBrand(release.brand_id);
+      if (limits && limits.limit_releases !== null && await countReleasesForBrand(release.brand_id) >= limits.limit_releases) {
+        // Upgrading the user's own plan wouldn't help here, so don't answer with the 402 that offers it
+        if (release.brand_id !== req.user.brand_id) {
+          return res.status(409).json({ error: 'This sublabel has reached the release limit of its plan' });
         }
+        return res.status(402).json({ error: 'LIMIT_REACHED', limit_type: 'releases', limit: limits.limit_releases });
       }
     }
 
@@ -782,7 +765,10 @@ export const updateRelease = async (req: AuthRequest, res: Response) => {
 
     res.json({
       message: 'Release updated successfully',
-      release: updatedRelease
+      release: updatedRelease && {
+        ...updatedRelease.toJSON(),
+        locked: (await getLockedReleaseIds([updatedRelease.brand_id])).has(updatedRelease.id)
+      }
     });
   } catch (error) {
     console.error('Update release error:', error);
@@ -1930,8 +1916,10 @@ export const getDiscography = async (req: AuthRequest, res: Response) => {
 
     const totalPages = Math.ceil(count / pageSize);
 
+    const lockedReleaseIds = await getLockedReleaseIds(releases.map(r => r.brand_id));
+
     res.json({
-      releases,
+      releases: releases.map(r => ({ ...r.toJSON(), locked: lockedReleaseIds.has(r.id) })),
       statusCounts,
       pagination: {
         current_page: pageNum,
