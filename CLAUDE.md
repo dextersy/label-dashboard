@@ -165,7 +165,7 @@ Dev server script: `bash start_dev.sh [optional-ngrok-domain]` (API:3000, web:42
 ### Spindly.app Sign-In — Find Your Dashboard + Google
 - spindly.app never takes passwords. It emails one-time sign-in links or signs in with Google, then hands over a one-time code to the dashboard's own `google-callback` page. Never put a JWT in a URL.
 - Google returns to the shared `/auth/dashboard/google/callback`, which checks `flow: 'spindly'` in the signed state. This avoids a second redirect URI in Google Cloud Console.
-- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. It leaves out the ticketing parent brand and its organizer sub-brands, which sign in on the organizer portal.
+- `findDashboardAccounts()` in `dashboardDirectory.ts` only uses `Connected` domains. Don't swap in `getBrandFrontendUrl()`: it accepts unverified domains, which would receive sign-in codes. It leaves out organizer sub-brands, which sign in on the organizer portal, but includes the ticketing parent brand itself.
 - `find-dashboard` responds before looking anything up so it can't reveal accounts. Failures (such as a missing `SPINDLY_BRAND_ID`) only show in the API log.
 - Emailed links (`#link=`) must wait for a click before `email-link/use`, because mail scanners open links. `logEmailAttempt` strips the tokens, since admins can read the email log.
 - Pending sign-ins and emailed links are held in API memory, so they need a single API process.
