@@ -4,6 +4,7 @@ import { BehaviorSubject, Observable, Subject } from 'rxjs';
 import { Router } from '@angular/router';
 import { ArtistStateService } from './artist-state.service';
 import { AuthService } from './auth.service';
+import { SupportChatService } from './support-chat.service';
 import { EventService } from './event.service';
 import { environment } from '../../environments/environment';
 
@@ -13,6 +14,7 @@ export interface ChatMessage {
   content: string;
   timestamp: Date;
   navigatePath?: string; // If the assistant suggests navigation
+  support?: boolean; // Offer the support chat: suggested by the assistant, or it couldn't answer
   status?: string; // What the assistant is doing at the moment, e.g. "Checking earnings"
 }
 
@@ -65,8 +67,19 @@ export class AiChatService {
     localStorage.setItem(this.noticeKey, String(NOTICE_VERSION));
   }
 
+  /** For links to Ask Spindly on a page */
+  openChat(): void {
+    if (!this.isOpen && !this.supportChatService.isOpen) this.toggleChat();
+  }
+
+  /** Opens or closes Ask Spindly, or shows a new reply from support. Users without the AI chat go straight to a person. */
   toggleChat(): void {
-    this.toggleSubject.next();
+    if (this.supportChatService.hasReply) {
+      if (this.isOpen) this.toggleSubject.next(); // closes the AI chat, which is in the same place
+      this.supportChatService.open();
+    } else if (this.isEnabled) this.toggleSubject.next();
+    else if (this.supportChatService.isOpen) this.supportChatService.close();
+    else this.supportChatService.open();
   }
 
   private messagesSubject = new BehaviorSubject<ChatMessage[]>([]);
@@ -83,7 +96,8 @@ export class AiChatService {
     private authService: AuthService,
     private router: Router,
     private artistStateService: ArtistStateService,
-    private eventService: EventService
+    private eventService: EventService,
+    private supportChatService: SupportChatService
   ) {
     // Clear chat session when user logs out or changes
     this.authService.currentUser.subscribe(user => {
@@ -156,6 +170,7 @@ export class AiChatService {
       if (!response.ok || !response.body) {
         const err = await response.json().catch(() => null);
         reply.content = err?.error || 'Sorry, something went wrong. Please try again.';
+        reply.support = true;
         return;
       }
       this.sessionId = response.headers.get('X-Session-Id') || this.sessionId;
@@ -168,14 +183,22 @@ export class AiChatService {
           delete reply.status;
         } else if (event.type === 'status') reply.status = event.content;
         else if (event.type === 'navigate') reply.navigatePath = event.path;
-        else if (event.type === 'error') reply.content += (reply.content ? '\n\n' : '') + event.content;
+        else if (event.type === 'support') reply.support = true;
+        else if (event.type === 'error') {
+          reply.content += (reply.content ? '\n\n' : '') + event.content;
+          reply.support = true;
+        }
         else if (event.type === 'done') finished = true;
         this.updateLastAssistantMessage(reply);
       });
-      if (!finished) reply.content += (reply.content ? '\n\n' : '') + 'Sorry, the connection was lost. Please try again.';
+      if (!finished) {
+        reply.content += (reply.content ? '\n\n' : '') + 'Sorry, the connection was lost. Please try again.';
+        reply.support = true;
+      }
     } catch {
       if (abort.signal.aborted) return;
       reply.content += (reply.content ? '\n\n' : '') + 'Sorry, I could not connect to the assistant. Please try again later.';
+      reply.support = true;
     } finally {
       // After a reset, the messages are gone and another reply may be on its way
       if (!abort.signal.aborted) {

@@ -44,8 +44,9 @@
     <div class="navbar-right-group">
 
       <!-- AI Chat toggle -->
-      <button *ngIf="aiChatService.isEnabled" class="navbar-ai-btn" [class.navbar-ai-btn--twinkle]="!aiChatService.isOpen" (click)="toggleAiChat()" title="Ask Spindly">
-        <app-icon name="magic-wand" iconOnly />
+      <button *ngIf="isLoggedIn" class="navbar-ai-btn" [class.navbar-ai-btn--twinkle]="!aiChatService.isOpen && !supportChatService.isOpen" (click)="toggleAiChat()" [title]="supportChatService.hasReply ? 'New reply from support' : 'Ask Spindly'">
+        <app-icon name="ask-spindly" iconOnly />
+        <span *ngIf="supportChatService.hasReply" class="navbar-ai-btn__dot"></span>
       </button>
 
       <!-- Notification Bell -->
@@ -106,6 +107,4 @@
     <app-icon [name]="getWorkspaceIcon(workspace)" iconOnly [size]="24" />
     <span class="mobile-workspace-label">{{ getWorkspaceLabel(workspace) }}</span>
   </button>
-  <!-- Blank spacer to prevent chat widget overlap -->
-  <div class="mobile-workspace-spacer"></div>
 </div>

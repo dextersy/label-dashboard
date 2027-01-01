@@ -15,3 +15,6 @@
 
 <!-- AI Chat assistant - floating widget (temporary toggle: see AiChatService.isEnabled) -->
 <app-ai-chat *ngIf="aiChatService.isEnabled"></app-ai-chat>
+
+<!-- Support chat (Tawk.to), for everyone who is logged in. Opened from the AI chat, or in its place for users without it. -->
+<app-support-chat *ngIf="supportChatService.isAvailable"></app-support-chat>
