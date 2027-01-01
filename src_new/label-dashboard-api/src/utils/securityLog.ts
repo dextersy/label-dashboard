@@ -27,6 +27,7 @@ export const RULES: Rule[] = [
   rule('export', 'song_files', 'GET', /^\/songs\/[^/]+\/download-(master|mp3)$/),
   rule('export', 'song_files', 'GET', /^\/releases\/[^/]+\/download-(masters|mp3s)$/),
   rule('export', 'sync_pitch_files', 'GET', /^\/sync-licensing\/[^/]+\/download-(masters|lyrics|bsheet)$/),
+  rule('export', 'security_log', 'GET', /^\/security-log\/export$/),
 
   rule('view', 'payout_accounts', 'GET', /^\/(artists|brands)\/[^/]+\/payment-methods$/),
   rule('view', 'payouts', 'GET', /^\/(financial\/payments(\/[^/]+)?|financial\/artists\/[^/]+\/payments|brands\/[^/]+\/payments(\/[^/]+)?)$/),

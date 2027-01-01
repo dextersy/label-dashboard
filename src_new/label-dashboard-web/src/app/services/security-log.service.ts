@@ -24,10 +24,20 @@ export class SecurityLogService {
 
   /** Superadmins only. All brands. */
   getLog(page: number, filters: SearchFilters): Observable<{ data: SecurityLogEntry[]; pagination: PaginationInfo }> {
-    let params = new HttpParams().set('page', page).set('limit', 50);
+    const params = this.toParams(filters).set('page', page).set('limit', 50);
+    return this.http.get<{ data: SecurityLogEntry[]; pagination: PaginationInfo }>(`${environment.apiUrl}/security-log`, { params });
+  }
+
+  /** Superadmins only. The latest 2,500 entries that match the filters. */
+  getForExport(filters: SearchFilters): Observable<{ data: SecurityLogEntry[] }> {
+    return this.http.get<{ data: SecurityLogEntry[] }>(`${environment.apiUrl}/security-log/export`, { params: this.toParams(filters) });
+  }
+
+  private toParams(filters: SearchFilters): HttpParams {
+    let params = new HttpParams();
     for (const [key, value] of Object.entries(filters)) {
       if (value?.trim()) params = params.set(key, value.trim());
     }
-    return this.http.get<{ data: SecurityLogEntry[]; pagination: PaginationInfo }>(`${environment.apiUrl}/security-log`, { params });
+    return params;
   }
 }

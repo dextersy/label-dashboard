@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
-import { PaginatedTableComponent, PaginationInfo, SearchFilters, TableColumn } from '../../../components/shared/paginated-table/paginated-table.component';
+import { HeaderAction, PaginatedTableComponent, PaginationInfo, SearchFilters, TableColumn } from '../../../components/shared/paginated-table/paginated-table.component';
+import { asText, CsvService } from '../../../services/csv.service';
 import { NotificationService } from '../../../services/notification.service';
 import { SecurityLogEntry, SecurityLogService } from '../../../services/security-log.service';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
@@ -57,8 +58,19 @@ export class SecurityLogComponent implements OnInit {
     { key: 'user_agent', label: 'Browser', searchable: false, formatter: item => shortBrowser(item.user_agent) }
   ];
 
+  downloading = false;
+  headerActions: HeaderAction[] = [{
+    icon: () => this.downloading ? 'spinner' : 'download',
+    label: () => this.downloading ? 'Downloading...' : 'Download CSV',
+    title: 'Download the latest 2,500 entries that match your search',
+    type: 'secondary',
+    disabled: () => this.downloading,
+    handler: () => this.download()
+  }];
+
   constructor(
     private securityLogService: SecurityLogService,
+    private csvService: CsvService,
     private notificationService: NotificationService
   ) {}
 
@@ -70,6 +82,32 @@ export class SecurityLogComponent implements OnInit {
     // The table shows names without the underscores they are saved with
     this.filters = { ...filters, action: (filters['action'] || '').trim().replace(/\s+/g, '_') };
     this.load(1);
+  }
+
+  download(): void {
+    this.downloading = true;
+    this.securityLogService.getForExport(this.filters).subscribe({
+      next: ({ data }) => {
+        this.downloading = false;
+        if (!data.length) {
+          this.notificationService.showInfo('No entries to download');
+          return;
+        }
+        this.csvService.downloadCsv({
+          filename: `security-log-${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })}.csv`,
+          headers: ['Time (Manila)', 'User', 'User ID', 'Label', 'Type', 'What', 'Record', 'Details', 'IP address', 'Browser'],
+          data: data.map(entry => [
+            new Date(entry.logged_at).toLocaleString('sv-SE', { timeZone: 'Asia/Manila' }), // 2027-01-31 18:05:00, which sorts
+            entry.user, entry.user_id, entry.brand, CATEGORIES[entry.category] || entry.category,
+            entry.action.replace(/_/g, ' '), entry.path, entry.details, entry.ip, entry.user_agent
+          ].map(value => typeof value === 'string' ? asText(value) : value))
+        });
+      },
+      error: () => {
+        this.downloading = false;
+        this.notificationService.showError('Could not download the security log');
+      }
+    });
   }
 
   load(page: number): void {

@@ -135,5 +135,5 @@ Event pages show the event currently selected on the page. The user can switch e
 - `/admin/tools/email-logs`: emails that were sent (admin)
 - `/admin/tools/bulk-add-earnings`: add many earnings at once (admin)
 - `/admin/tools/ai-chat-log`: download a CSV of this label's log of questions to you and your answers, without who asked (superadmin)
-- `/admin/tools/security-log`: who opened, exported or changed sensitive data in all labels, and who was refused access (superadmin)
+- `/admin/tools/security-log`: who opened, exported or changed sensitive data in all labels, and who was refused access, with a CSV download of the latest 2,500 entries (superadmin)
 - `/admin/plans`: subscription plans (superadmin)
