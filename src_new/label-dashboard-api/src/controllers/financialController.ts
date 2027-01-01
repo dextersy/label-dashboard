@@ -1088,13 +1088,13 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
     const endIso = new Date(end_date).toISOString();
     const authHeader = 'Basic ' + Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
 
-    // Fetch completed orders from WooCommerce (paginated)
+    // Fetch paid orders from WooCommerce (paginated). Processing orders are paid but not yet fulfilled.
     const lineItems: { name: string; amount: number; date: string }[] = [];
     let page = 1;
     let hasMore = true;
 
     while (hasMore) {
-      const url = `${wcUrl}/wp-json/wc/v3/orders?after=${encodeURIComponent(startIso)}&before=${encodeURIComponent(endIso)}&status=completed&per_page=100&page=${page}`;
+      const url = `${wcUrl}/wp-json/wc/v3/orders?after=${encodeURIComponent(startIso)}&before=${encodeURIComponent(endIso)}&status=processing,completed&per_page=100&page=${page}`;
       const response = await fetch(url, {
         headers: { 'Authorization': authHeader }
       });
@@ -1111,7 +1111,8 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
       }
 
       for (const order of orders) {
-        const orderDate = order.date_completed ? order.date_completed.split('T')[0] : start_date;
+        // Processing orders have no completion date yet
+        const orderDate = (order.date_completed || order.date_paid || order.date_created || start_date).split('T')[0];
         for (const item of (order.line_items || [])) {
           lineItems.push({
             name: item.name || '',
