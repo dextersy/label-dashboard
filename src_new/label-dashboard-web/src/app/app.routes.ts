@@ -37,6 +37,7 @@ import { DonationSuccessComponent } from './pages/public/donation-success/donati
 import { authGuard } from './guards/auth.guard';
 import { adminGuard } from './guards/admin.guard';
 import { AiChatLogComponent } from './pages/admin/ai-chat-log/ai-chat-log.component';
+import { SecurityLogComponent } from './pages/admin/security-log/security-log.component';
 import { superadminGuard } from './guards/superadmin.guard';
 import { artistSelectedGuard } from './guards/artist-selected.guard';
 import { SyncLicensingComponent } from './pages/sync-licensing/sync-licensing.component';
@@ -66,6 +67,7 @@ import { FundraiserBrandCollabInviteComponent } from './pages/fundraiser-brand-c
 import { PressCampaignInviteComponent } from './pages/press-campaign-invite/press-campaign-invite.component';
 import { FundraiserInviteComponent } from './pages/fundraiser-invite/fundraiser-invite.component';
 import { AdminAccessComponent } from './pages/admin-access/admin-access.component';
+import { DashboardLayoutComponent } from './shared/dashboard-layout/dashboard-layout.component';
 
 export const routes: Routes = [
   { path: '', redirectTo: '/login', pathMatch: 'full' },
@@ -97,162 +99,169 @@ export const routes: Routes = [
   { path: 'public/donation/success', component: DonationSuccessComponent },
   { path: 'public/artist/register', component: ArtistRegisterComponent },
 
-  // EPK Preview (protected)
-  { path: 'artist/epk/preview/:artist_id/:template', component: ArtistEPKComponent, canActivate: [authGuard], data: { preview: true } },
-  
-  // Protected Routes
-  { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, artistSelectedGuard] },
-  { path: 'artist', component: SelectArtistComponent, canActivate: [authGuard] },
-  { path: 'artist/new', component: AddNewArtistComponent, canActivate: [authGuard, adminGuard] },
-  {
-    path: 'artist',
-    canActivate: [authGuard, artistSelectedGuard],
-    children: [
-      { path: 'profile', component: ArtistComponent, data: { tab: 'profile' }, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'gallery', component: ArtistComponent, data: { tab: 'gallery' } },
-      { path: 'epk', component: ArtistComponent, data: { tab: 'manage-epk' } },
-    ]
-  },
-  {
-    path: 'music',
-    canActivate: [authGuard, artistSelectedGuard],
-    children: [
-      { path: '', redirectTo: 'releases', pathMatch: 'full' },
-      { path: 'releases', component: ArtistComponent, data: { tab: 'releases' } },
-      { path: 'releases/new', component: ReleaseSubmissionComponent, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'releases/edit/:id', component: ReleaseSubmissionComponent, canDeactivate: [canDeactivateUnsavedChanges] }
-    ]
-  },
   // Public press kit pages (no auth)
   { path: 'press/:slug', component: PressCampaignPublicComponent },
 
-  // Sync Licensing (admin only, not artist-specific)
-  { path: 'campaigns/sync-licensing', component: SyncLicensingComponent, canActivate: [adminGuard] },
-
-  // Press Campaigns (admins + invited collaborators)
-  { path: 'campaigns/press', component: PressCampaignsComponent, canActivate: [campaignsAccessGuard] },
-  { path: 'team', component: ArtistComponent, canActivate: [authGuard, artistSelectedGuard], data: { tab: 'team' } },
-  { 
-    path: 'financial', 
-    canActivate: [authGuard],
-    children: [
-      { path: '', redirectTo: 'summary', pathMatch: 'full' },
-      { path: 'summary', component: FinancialComponent, data: { tab: 'summary' } },
-      { path: 'documents', component: FinancialComponent, data: { tab: 'documents' } },
-      { path: 'earnings', component: FinancialComponent, data: { tab: 'earnings' } },
-      { path: 'earnings/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-earning' } },
-      { path: 'royalties', component: FinancialComponent, data: { tab: 'royalties' } },
-      { path: 'royalties/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-royalty' } },
-      { path: 'payments', component: FinancialComponent, data: { tab: 'payments' } },
-      { path: 'payments/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-payment' } },
-      { path: 'payments/new/:amount', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-payment' } },
-      { path: 'release', component: FinancialComponent, data: { tab: 'release' } }
-    ]
-  },
-  { path: 'profile', component: ProfileComponent, canActivate: [authGuard], canDeactivate: [canDeactivateUnsavedChanges] },
-
-  // Merch workspace
+  // EPK Preview (protected, but without the dashboard layout)
+  { path: 'artist/epk/preview/:artist_id/:template', component: ArtistEPKComponent, canActivate: [authGuard], data: { preview: true } },
+  
+  // Dashboard pages: inside the layout with the navbar, sidebar and AI chat. Pages outside this group have none of those.
   {
-    path: 'merch',
-    canActivate: [merchAccessGuard],
+    path: '',
+    component: DashboardLayoutComponent,
     children: [
-      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
-      { path: 'dashboard', component: MerchDashboardComponent },
-      { path: 'products', component: MerchComponent, data: { tab: 'products' } },
-      { path: 'sales', component: MerchSalesComponent },
-      { path: 'products/new', component: ProductFormComponent, canActivate: [adminGuard] },
-      { path: 'products/:id', component: MerchComponent, data: { tab: 'product-detail' } },
-      { path: 'products/:id/gallery', component: MerchComponent, data: { tab: 'product-gallery' } },
-      { path: 'products/:id/sales', component: MerchComponent, data: { tab: 'product-sales' } },
-      { path: 'products/:id/variants', component: MerchComponent, data: { tab: 'product-variants' } },
-      { path: 'products/:id/inventory', component: MerchComponent, data: { tab: 'product-inventory' } },
-      { path: 'products/:id/integrations', component: MerchComponent, canActivate: [adminGuard], data: { tab: 'product-integrations' } },
-      { path: 'products/:id/edit', component: ProductFormComponent, canActivate: [adminGuard] },
-      { path: 'categories', component: MerchCategoriesComponent, canActivate: [adminGuard] },
-      { path: 'locations', component: MerchLocationsComponent, canActivate: [adminGuard] },
-      { path: 'integrations', component: MerchIntegrationsComponent, canActivate: [adminGuard] },
-    ]
-  },
+      { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard, artistSelectedGuard] },
+      { path: 'artist', component: SelectArtistComponent, canActivate: [authGuard] },
+      { path: 'artist/new', component: AddNewArtistComponent, canActivate: [authGuard, adminGuard] },
+      {
+        path: 'artist',
+        canActivate: [authGuard, artistSelectedGuard],
+        children: [
+          { path: 'profile', component: ArtistComponent, data: { tab: 'profile' }, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'gallery', component: ArtistComponent, data: { tab: 'gallery' } },
+          { path: 'epk', component: ArtistComponent, data: { tab: 'manage-epk' } },
+        ]
+      },
+      {
+        path: 'music',
+        canActivate: [authGuard, artistSelectedGuard],
+        children: [
+          { path: '', redirectTo: 'releases', pathMatch: 'full' },
+          { path: 'releases', component: ArtistComponent, data: { tab: 'releases' } },
+          { path: 'releases/new', component: ReleaseSubmissionComponent, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'releases/edit/:id', component: ReleaseSubmissionComponent, canDeactivate: [canDeactivateUnsavedChanges] }
+        ]
+      },
+      // Sync Licensing (admin only, not artist-specific)
+      { path: 'campaigns/sync-licensing', component: SyncLicensingComponent, canActivate: [adminGuard] },
 
-  // Campaigns workspace (Events + Fundraisers)
-  {
-    path: 'campaigns',
-    canActivate: [campaignsAccessGuard],
-    children: [
-      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
-      { path: 'dashboard', component: EventsDashboardComponent },
-      // Events
-      { path: 'events', redirectTo: 'events/details', pathMatch: 'full' },
-      { path: 'events/dashboard', redirectTo: '/campaigns/dashboard', pathMatch: 'full' }, // Legacy redirect
-      { path: 'events/new', component: EventFormComponent, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'events/details', component: EventsComponent, data: { tab: 'details' }, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'events/tickets', component: EventsComponent, data: { tab: 'tickets' } },
-      { path: 'events/walk-ins', component: EventsComponent, data: { tab: 'walk-ins' } },
-      { path: 'events/abandoned', component: EventsComponent, data: { tab: 'abandoned' } },
-      { path: 'events/referrals', component: EventsComponent, data: { tab: 'referrals' } },
-      { path: 'events/walk-in', redirectTo: 'events/walk-ins', pathMatch: 'full' },
-      { path: 'events/email', component: EventsComponent, data: { tab: 'email' } },
-      { path: 'events/listing', component: EventsComponent, data: { tab: 'listing' } },
-      { path: 'events/access', component: EventsComponent, data: { tab: 'access' } },
-      { path: 'events/custom-ticket', component: CustomTicketComponent },
-      { path: 'events/add-ons', component: EventsComponent, data: { tab: 'add-ons' } },
-      { path: 'events/wristband-order-review', component: WristbandOrderReviewComponent, canActivate: [adminGuard] },
-      // Fundraisers
-      { path: 'fundraisers', redirectTo: 'fundraisers/details', pathMatch: 'full' },
-      { path: 'fundraisers/new', component: FundraiserFormComponent, canActivate: [adminGuard], canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'fundraisers/details', component: FundraiserFormComponent, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'fundraisers/donations', component: FundraisersComponent, data: { tab: 'donations' } }
-    ]
-  },
+      // Press Campaigns (admins + invited collaborators)
+      { path: 'campaigns/press', component: PressCampaignsComponent, canActivate: [campaignsAccessGuard] },
+      { path: 'team', component: ArtistComponent, canActivate: [authGuard, artistSelectedGuard], data: { tab: 'team' } },
+      { 
+        path: 'financial', 
+        canActivate: [authGuard],
+        children: [
+          { path: '', redirectTo: 'summary', pathMatch: 'full' },
+          { path: 'summary', component: FinancialComponent, data: { tab: 'summary' } },
+          { path: 'documents', component: FinancialComponent, data: { tab: 'documents' } },
+          { path: 'earnings', component: FinancialComponent, data: { tab: 'earnings' } },
+          { path: 'earnings/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-earning' } },
+          { path: 'royalties', component: FinancialComponent, data: { tab: 'royalties' } },
+          { path: 'royalties/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-royalty' } },
+          { path: 'payments', component: FinancialComponent, data: { tab: 'payments' } },
+          { path: 'payments/new', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-payment' } },
+          { path: 'payments/new/:amount', component: FinancialComponent, canActivate: [adminGuard], data: { tab: 'new-payment' } },
+          { path: 'release', component: FinancialComponent, data: { tab: 'release' } }
+        ]
+      },
+      { path: 'profile', component: ProfileComponent, canActivate: [authGuard], canDeactivate: [canDeactivateUnsavedChanges] },
 
-  // Legacy events routes - redirect to campaigns
-  { path: 'events', redirectTo: 'campaigns/events', pathMatch: 'full' },
-  { path: 'events/dashboard', redirectTo: 'campaigns/dashboard', pathMatch: 'full' },
-  { path: 'events/new', redirectTo: 'campaigns/events/new', pathMatch: 'full' },
-  { path: 'events/details', redirectTo: 'campaigns/events/details', pathMatch: 'full' },
-  { path: 'events/tickets', redirectTo: 'campaigns/events/tickets', pathMatch: 'full' },
-  { path: 'events/abandoned', redirectTo: 'campaigns/events/abandoned', pathMatch: 'full' },
-  { path: 'events/referrals', redirectTo: 'campaigns/events/referrals', pathMatch: 'full' },
-  { path: 'events/email', redirectTo: 'campaigns/events/email', pathMatch: 'full' },
-  { path: 'events/listing', redirectTo: 'campaigns/events/listing', pathMatch: 'full' },
-  { path: 'events/access', redirectTo: 'campaigns/events/access', pathMatch: 'full' },
-  { path: 'events/custom-ticket', redirectTo: 'campaigns/events/custom-ticket', pathMatch: 'full' },
+      // Merch workspace
+      {
+        path: 'merch',
+        canActivate: [merchAccessGuard],
+        children: [
+          { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+          { path: 'dashboard', component: MerchDashboardComponent },
+          { path: 'products', component: MerchComponent, data: { tab: 'products' } },
+          { path: 'sales', component: MerchSalesComponent },
+          { path: 'products/new', component: ProductFormComponent, canActivate: [adminGuard] },
+          { path: 'products/:id', component: MerchComponent, data: { tab: 'product-detail' } },
+          { path: 'products/:id/gallery', component: MerchComponent, data: { tab: 'product-gallery' } },
+          { path: 'products/:id/sales', component: MerchComponent, data: { tab: 'product-sales' } },
+          { path: 'products/:id/variants', component: MerchComponent, data: { tab: 'product-variants' } },
+          { path: 'products/:id/inventory', component: MerchComponent, data: { tab: 'product-inventory' } },
+          { path: 'products/:id/integrations', component: MerchComponent, canActivate: [adminGuard], data: { tab: 'product-integrations' } },
+          { path: 'products/:id/edit', component: ProductFormComponent, canActivate: [adminGuard] },
+          { path: 'categories', component: MerchCategoriesComponent, canActivate: [adminGuard] },
+          { path: 'locations', component: MerchLocationsComponent, canActivate: [adminGuard] },
+          { path: 'integrations', component: MerchIntegrationsComponent, canActivate: [adminGuard] },
+        ]
+      },
 
-  {
-    path: 'admin',
-    canActivate: [adminGuard],
-    children: [
-      { path: '', redirectTo: 'users', pathMatch: 'full' },
-      { path: 'settings', redirectTo: '/labels/setup', pathMatch: 'full' },
-      { path: 'reports/music-earnings', redirectTo: '/labels/reports/music-earnings', pathMatch: 'full' },
-      { path: 'reports/artist-balances', redirectTo: '/labels/reports/artist-balances', pathMatch: 'full' },
-      { path: 'reports/payments-royalties', redirectTo: '/labels/reports/payments-royalties', pathMatch: 'full' },
-      { path: 'reports/recuperable-expense-balance', redirectTo: '/labels/reports/recuperable-expense-balance', pathMatch: 'full' },
-      { path: 'tools/email-logs', component: AdminComponent, data: { tab: 'tools-email-logs' } },
-      { path: 'tools/bulk-add-earnings', component: AdminComponent, data: { tab: 'tools-bulk-add-earnings' } },
-      { path: 'tools/ai-chat-log', component: AiChatLogComponent, canActivate: [superadminGuard] },
-      { path: 'users', component: AdminComponent, data: { tab: 'users' } },
-      { path: 'integrations', component: LabelIntegrationsComponent, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'subscription', component: LabelSubscriptionComponent },
-      { path: 'plans', component: PlanManagementComponent, canActivate: [superadminGuard] }
-    ]
-  },
+      // Campaigns workspace (Events + Fundraisers)
+      {
+        path: 'campaigns',
+        canActivate: [campaignsAccessGuard],
+        children: [
+          { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+          { path: 'dashboard', component: EventsDashboardComponent },
+          // Events
+          { path: 'events', redirectTo: 'events/details', pathMatch: 'full' },
+          { path: 'events/dashboard', redirectTo: '/campaigns/dashboard', pathMatch: 'full' }, // Legacy redirect
+          { path: 'events/new', component: EventFormComponent, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'events/details', component: EventsComponent, data: { tab: 'details' }, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'events/tickets', component: EventsComponent, data: { tab: 'tickets' } },
+          { path: 'events/walk-ins', component: EventsComponent, data: { tab: 'walk-ins' } },
+          { path: 'events/abandoned', component: EventsComponent, data: { tab: 'abandoned' } },
+          { path: 'events/referrals', component: EventsComponent, data: { tab: 'referrals' } },
+          { path: 'events/walk-in', redirectTo: 'events/walk-ins', pathMatch: 'full' },
+          { path: 'events/email', component: EventsComponent, data: { tab: 'email' } },
+          { path: 'events/listing', component: EventsComponent, data: { tab: 'listing' } },
+          { path: 'events/access', component: EventsComponent, data: { tab: 'access' } },
+          { path: 'events/custom-ticket', component: CustomTicketComponent },
+          { path: 'events/add-ons', component: EventsComponent, data: { tab: 'add-ons' } },
+          { path: 'events/wristband-order-review', component: WristbandOrderReviewComponent, canActivate: [adminGuard] },
+          // Fundraisers
+          { path: 'fundraisers', redirectTo: 'fundraisers/details', pathMatch: 'full' },
+          { path: 'fundraisers/new', component: FundraiserFormComponent, canActivate: [adminGuard], canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'fundraisers/details', component: FundraiserFormComponent, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'fundraisers/donations', component: FundraisersComponent, data: { tab: 'donations' } }
+        ]
+      },
 
-  // Labels workspace
-  {
-    path: 'labels',
-    canActivate: [adminGuard],
-    children: [
-      { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
-      { path: 'dashboard', component: LabelsDashboardComponent },
-      { path: 'discography', component: LabelsDiscographyComponent },
-      { path: 'earnings', component: LabelsComponent },
-      { path: 'sublabels', component: LabelsSubLabelsComponent },
-      { path: 'setup', component: LabelSetupComponent, canDeactivate: [canDeactivateUnsavedChanges] },
-      { path: 'reports/music-earnings', component: AdminComponent, data: { tab: 'reports-music-earnings' } },
-      { path: 'reports/artist-balances', component: AdminComponent, data: { tab: 'reports-artist-balances' } },
-      { path: 'reports/payments-royalties', component: AdminComponent, data: { tab: 'reports-payments-royalties' } },
-      { path: 'reports/recuperable-expense-balance', component: AdminComponent, data: { tab: 'reports-recuperable-expense-balance' } },
+      // Legacy events routes - redirect to campaigns
+      { path: 'events', redirectTo: 'campaigns/events', pathMatch: 'full' },
+      { path: 'events/dashboard', redirectTo: 'campaigns/dashboard', pathMatch: 'full' },
+      { path: 'events/new', redirectTo: 'campaigns/events/new', pathMatch: 'full' },
+      { path: 'events/details', redirectTo: 'campaigns/events/details', pathMatch: 'full' },
+      { path: 'events/tickets', redirectTo: 'campaigns/events/tickets', pathMatch: 'full' },
+      { path: 'events/abandoned', redirectTo: 'campaigns/events/abandoned', pathMatch: 'full' },
+      { path: 'events/referrals', redirectTo: 'campaigns/events/referrals', pathMatch: 'full' },
+      { path: 'events/email', redirectTo: 'campaigns/events/email', pathMatch: 'full' },
+      { path: 'events/listing', redirectTo: 'campaigns/events/listing', pathMatch: 'full' },
+      { path: 'events/access', redirectTo: 'campaigns/events/access', pathMatch: 'full' },
+      { path: 'events/custom-ticket', redirectTo: 'campaigns/events/custom-ticket', pathMatch: 'full' },
+
+      {
+        path: 'admin',
+        canActivate: [adminGuard],
+        children: [
+          { path: '', redirectTo: 'users', pathMatch: 'full' },
+          { path: 'settings', redirectTo: '/labels/setup', pathMatch: 'full' },
+          { path: 'reports/music-earnings', redirectTo: '/labels/reports/music-earnings', pathMatch: 'full' },
+          { path: 'reports/artist-balances', redirectTo: '/labels/reports/artist-balances', pathMatch: 'full' },
+          { path: 'reports/payments-royalties', redirectTo: '/labels/reports/payments-royalties', pathMatch: 'full' },
+          { path: 'reports/recuperable-expense-balance', redirectTo: '/labels/reports/recuperable-expense-balance', pathMatch: 'full' },
+          { path: 'tools/email-logs', component: AdminComponent, data: { tab: 'tools-email-logs' } },
+          { path: 'tools/bulk-add-earnings', component: AdminComponent, data: { tab: 'tools-bulk-add-earnings' } },
+          { path: 'tools/ai-chat-log', component: AiChatLogComponent, canActivate: [superadminGuard] },
+          { path: 'tools/security-log', component: SecurityLogComponent, canActivate: [superadminGuard] },
+          { path: 'users', component: AdminComponent, data: { tab: 'users' } },
+          { path: 'integrations', component: LabelIntegrationsComponent, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'subscription', component: LabelSubscriptionComponent },
+          { path: 'plans', component: PlanManagementComponent, canActivate: [superadminGuard] }
+        ]
+      },
+
+      // Labels workspace
+      {
+        path: 'labels',
+        canActivate: [adminGuard],
+        children: [
+          { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+          { path: 'dashboard', component: LabelsDashboardComponent },
+          { path: 'discography', component: LabelsDiscographyComponent },
+          { path: 'earnings', component: LabelsComponent },
+          { path: 'sublabels', component: LabelsSubLabelsComponent },
+          { path: 'setup', component: LabelSetupComponent, canDeactivate: [canDeactivateUnsavedChanges] },
+          { path: 'reports/music-earnings', component: AdminComponent, data: { tab: 'reports-music-earnings' } },
+          { path: 'reports/artist-balances', component: AdminComponent, data: { tab: 'reports-artist-balances' } },
+          { path: 'reports/payments-royalties', component: AdminComponent, data: { tab: 'reports-payments-royalties' } },
+          { path: 'reports/recuperable-expense-balance', component: AdminComponent, data: { tab: 'reports-recuperable-expense-balance' } },
+        ]
+      },
     ]
   },
 

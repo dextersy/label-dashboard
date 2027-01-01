@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SubscriptionService, Plan, CurrentSubscription, EffectiveLimits, SubscriptionInvoice, SubscriptionPayment, BillingDetails, StorageBreakdown } from '../../../services/subscription.service';
 import { NotificationService } from '../../../services/notification.service';
+import { AiChatService } from '../../../services/ai-chat.service';
 import { BrandService } from '../../../services/brand.service';
 import { ConfirmationService, ConfirmationDialogData, ConfirmationDialogDetail } from '../../../services/confirmation.service';
 import { environment } from '../../../../environments/environment';
@@ -190,6 +191,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     private confirmationService: ConfirmationService,
     private route: ActivatedRoute,
     private brandService: BrandService,
+    public aiChatService: AiChatService,
   ) {}
 
   ngOnInit(): void {
@@ -289,7 +291,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     if (pct > 100) return 'tw-bg-red-500';
     if (pct === 100) return 'tw-bg-amber-500';
     if (pct >= 80) return 'tw-bg-amber-500';
-    return 'tw-bg-[var(--brand-color)]';
+    return 'tw-bg-[var(--brand-color-adjusted)]';
   }
 
   // SVG circumference for r=15.9 ≈ 99.9 ≈ 100
@@ -306,7 +308,7 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     // Over-limit is handled in template (full red ring); this handles normal range
     if (used === limit) return '#d97706'; // amber (at limit)
     if (used / limit >= 0.8) return '#d97706'; // amber (near limit)
-    return 'var(--brand-color)';
+    return 'var(--brand-color-adjusted)';
   }
 
   get currentPlan(): Plan | undefined {

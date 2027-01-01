@@ -66,8 +66,8 @@
           width: 16px;
           height: 16px;
           border-radius: 50%;
-          background: #3C34B0;
-          color: #fff;
+          background: var(--brand-color-adjusted, #3b82f6);
+          color: var(--brand-color-text, #ffffff);
           font-size: 8px;
           display: flex;
           align-items: center;
@@ -84,12 +84,12 @@
       }
 
       input:checked + label {
-        border-color: #3C34B0;
-        background: #EEEDFE;
-        box-shadow: 0 0 0 1px #3C34B0;
+        border-color: var(--brand-color-strong, #3b82f6);
+        @apply tw-bg-brand-50;
+        box-shadow: 0 0 0 1px var(--brand-color-strong, #3b82f6);
 
-        i { color: #3C34B0; }
-        span { color: #3C34B0; font-weight: 600; }
+        i { color: var(--brand-color-strong, #3b82f6); }
+        span { color: var(--brand-color-strong, #3b82f6); font-weight: 600; }
 
         &::after {
           opacity: 1;

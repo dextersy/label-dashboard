@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AiChatService, ChatMessage } from '../../services/ai-chat.service';
+import { SupportChatService } from '../../services/support-chat.service';
 import { OnboardingService } from '../../services/onboarding.service';
 import { AuthService } from '../../services/auth.service';
 import { BrandService } from '../../services/brand.service';
@@ -48,6 +49,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   constructor(
     public chatService: AiChatService,
+    private supportChatService: SupportChatService,
     public brandService: BrandService,
     private router: Router,
     private onboardingService: OnboardingService,
@@ -114,6 +116,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     // Listen for navbar toggle
     this.subscriptions.push(
       this.chatService.toggle$.subscribe(() => {
+        this.supportChatService.close(); // it is in the same place
         if (this.isOpen) {
           this.viewMode = 'closed';
         } else {
@@ -159,7 +162,7 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.autoOpenTimer = setTimeout(() => {
       this.autoOpenTimer = undefined;
       this.hasAutoOpened = true;
-      if (this.viewMode === 'closed') {
+      if (this.viewMode === 'closed' && !this.supportChatService.isOpen) {
         this.viewMode = 'fullscreen';
       }
     }, 2000);
@@ -240,6 +243,13 @@ export class AiChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   resetChat(): void {
     this.chatService.resetSession();
     this.isLandingVisible = true;
+  }
+
+  /** Switches to the support chat, which can pass on the latest question */
+  openSupport(): void {
+    this.viewMode = 'closed';
+    const questions = this.messages.filter(m => m.role === 'user');
+    this.supportChatService.open(questions[questions.length - 1]?.content);
   }
 
   /** Minimize widget to FAB (no 24h cooldown — just hide) */

@@ -27,9 +27,9 @@
 
 .onboarding-highlight {
   position: absolute;
-  border: 3px solid var(--brand-color, #3b82f6);
+  border: 3px solid var(--brand-color-adjusted, #3b82f6);
   border-radius: 8px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.8), 0 0 20px color-mix(in srgb, var(--brand-color, #3b82f6) 60%, transparent), 0 0 40px color-mix(in srgb, var(--brand-color, #3b82f6) 30%, transparent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.8), 0 0 20px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 60%, transparent), 0 0 40px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 30%, transparent);
   pointer-events: none;
   animation: pulse 2s ease-in-out infinite;
   transition: opacity 0.2s ease, top 0.3s ease, left 0.3s ease, width 0.3s ease, height 0.3s ease;
@@ -311,9 +311,9 @@
 
 @keyframes pulse {
   0%, 100% {
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4), 0 0 20px color-mix(in srgb, var(--brand-color, #3b82f6) 60%, transparent), 0 0 40px color-mix(in srgb, var(--brand-color, #3b82f6) 0%, transparent);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4), 0 0 20px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 60%, transparent), 0 0 40px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 0%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4), 0 0 30px color-mix(in srgb, var(--brand-color, #3b82f6) 80%, transparent), 0 0 60px color-mix(in srgb, var(--brand-color, #3b82f6) 50%, transparent);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.4), 0 0 30px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 80%, transparent), 0 0 60px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 50%, transparent);
   }
 }

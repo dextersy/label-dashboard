@@ -8,7 +8,7 @@
   text-align: left;
   padding: 12px 14px;
   background: #fff;
-  border: 1px solid #e8e2f5;
+  border: 1px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 18%, #ffffff);
   border-radius: 14px;
   display: flex;
   align-items: center;
@@ -16,12 +16,12 @@
   cursor: pointer;
   transition: background 0.15s, box-shadow 0.15s;
 
-  &:hover { background: #faf7ff; }
-  &:active { background: #f5f0ff; }
+  &:hover { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 5%, #ffffff); }
+  &:active { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 9%, #ffffff); }
 
   &:focus {
     outline: none;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #3b82f6) 20%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 20%, transparent);
   }
 
   &:disabled {
@@ -40,12 +40,12 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--brand-color, #3b82f6);
+  background: var(--brand-color-adjusted, #3b82f6);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--brand-color-text, #ffffff);
   font-size: 14px;
   overflow: hidden;
   position: relative;
@@ -78,7 +78,7 @@
 .switcher-title {
   font-size: 14px;
   font-weight: 500;
-  color: #1a0f35;
+  color: #111827;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -186,7 +186,7 @@
   margin: 0 !important;
   list-style: none;
   background: #fff;
-  border: 1px solid #e8e2f5;
+  border: 1px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 18%, #ffffff);
   border-top: none;
   border-radius: 0 0 14px 14px;
   box-shadow: 0 8px 25px rgba(0,0,0,0.1);
@@ -198,11 +198,11 @@
 
 // ── Event items ───────────────────────────────────────────────────────────────
 .dropdown-event-item {
-  border-bottom: 0.5px solid #f0ecf8;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 12%, #ffffff);
 
   &:last-child { border-bottom: none; }
-  &:hover { background: #faf7ff; }
-  &.selected { background: #faf7ff; }
+  &:hover { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 5%, #ffffff); }
+  &.selected { background: color-mix(in srgb, var(--brand-color-strong, #3b82f6) 5%, #ffffff); }
 }
 
 .dropdown-event-link {
@@ -255,7 +255,7 @@
 .di-title {
   font-size: 13px;
   font-weight: 500;
-  color: #1a0f35;
+  color: #111827;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -271,12 +271,12 @@
   width: 14px;
   height: 14px;
   flex-shrink: 0;
-  color: var(--brand-color, #3b82f6);
+  color: var(--brand-color-adjusted, #3b82f6);
 }
 
 // ── Create item ───────────────────────────────────────────────────────────────
 .dropdown-create-item {
-  border-bottom: 0.5px solid #f0ecf8;
+  border-bottom: 0.5px solid color-mix(in srgb, var(--brand-color-strong, #3b82f6) 12%, #ffffff);
 }
 
 // ── Mobile header ─────────────────────────────────────────────────────────────
@@ -288,7 +288,7 @@
   width: 16px;
   height: 16px;
   border: 2px solid #e5e7eb;
-  border-top-color: var(--brand-color, #3b82f6);
+  border-top-color: var(--brand-color-adjusted, #3b82f6);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   flex-shrink: 0;

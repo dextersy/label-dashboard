@@ -86,6 +86,7 @@ export class BreadcrumbService {
     '/admin/tools/email-logs': { label: 'Email Logs', parent: '/admin/tools' },
     '/admin/tools/bulk-add-earnings': { label: 'Bulk Add Earnings', parent: '/admin/tools' },
     '/admin/tools/ai-chat-log': { label: 'Ask Spindly Log', parent: '/admin/tools' },
+    '/admin/tools/security-log': { label: 'Security Log', parent: '/admin/tools' },
     '/admin/users': { label: 'Users', parent: '/admin' },
 
     // Labels section

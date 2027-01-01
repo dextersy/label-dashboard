@@ -7,26 +7,8 @@
 
 <!-- Main app content - only shown after brand is loaded -->
 <div *ngIf="brandLoaded">
-  <div *ngIf="isStandalonePage(); else layoutTemplate">
-    <router-outlet />
-  </div>
-
-  <ng-template #layoutTemplate>
-    <app-navbar></app-navbar>
-
-    <div class="wrapper" [class.sidebar-open]="sidebarOpen">
-      <app-sidebar></app-sidebar>
-
-      <div class="main-panel">
-        <!-- App notifications - shown throughout the app -->
-        <app-notification-banner></app-notification-banner>
-
-        <div class="content">
-          <router-outlet />
-        </div>
-      </div>
-    </div>
-  </ng-template>
+  <!-- Dashboard pages get their navbar, sidebar and AI chat from DashboardLayoutComponent (see app.routes.ts) -->
+  <router-outlet />
 
   <!-- Global notification - always visible at app level -->
   <app-global-notification></app-global-notification>
@@ -51,7 +33,4 @@
 
   <!-- Onboarding overlay - shown for first-time users -->
   <app-onboarding></app-onboarding>
-
-  <!-- AI Chat assistant - floating widget (temporary toggle: see AiChatService.isEnabled) -->
-  <app-ai-chat *ngIf="aiChatService.isEnabled"></app-ai-chat>
 </div>

@@ -207,10 +207,12 @@ The system is **multi-brand**: all primary actions use CSS custom properties so 
 
 | Token | Fallback | Usage |
 |-------|----------|-------|
-| `--brand-color` | `#3b82f6` | Primary buttons, active states, focus rings |
-| `--brand-color-text` | `#ffffff` | Text on primary button background |
-| `--brand-color-adjusted` | `#3b82f6` | The label color, darkened if it is almost white. Backgrounds of tiles and buttons |
+| `--brand-color` | `#3b82f6` | The label color as it was chosen. **Don't use it in the dashboard**: it is invisible on white if the label color is white or very light. Only for the navbar and public pages |
+| `--brand-color-text` | `#ffffff` | Text on a background in the label color |
+| `--brand-color-adjusted` | `#3b82f6` | The label color, darkened if it is almost white. The default for backgrounds, text, borders and focus rings. Text on top of it uses `--brand-color-text`, never white |
 | `--brand-color-strong` | `#3b82f6` | The label color, darkened if its contrast with white is below 3:1. Fine lines (dots, card borders) and large headline text. Too light for small text |
+
+In templates, use the `brand` shades for anything in the label color: `tw-bg-brand-50` to `-200` for backgrounds and borders, `-600` for icons and fills, `-700` for small text. They are readable on white for any label color. Never use `purple`, `indigo` or `violet` for links, selected items or buttons. They are only for fixed categories, such as avatars and badges.
 
 ### Semantic colors
 Prefer the Tailwind semantic classes above (`tw-text-danger`, `tw-text-muted`, etc.) over raw hex values in new code. Raw hex is acceptable in component SCSS files where Tailwind utilities are not practical.
@@ -449,7 +451,7 @@ Defined in `src/styles.scss`. Applied to `<label>` elements.
 Defined in `src/styles.scss`. Applied to `<input>`, `<select>`, `<textarea>`.
 - Background: `#f9fafb` (rest) → `#f3f4f6` (hover) → `#ffffff` (focus)
 - Border: `1px solid` brand-color-tinted (`color-mix(brand 15%, #e5e7eb)`)
-- Focus: border becomes `--brand-color`, focus ring `0 0 0 3px brand 15%`
+- Focus: border becomes `--brand-color-adjusted`, focus ring `0 0 0 3px brand 15%`
 - `border-radius: 8px`, `padding: 10px 14px`, `width: 100%`
 - Invalid state: `border-color: #FCA5A5`, no focus ring
 
@@ -485,7 +487,7 @@ Use `.toggle-switch` for all boolean on/off controls. **Do not use `<input type=
 
 **Behavior:**
 - Off state: gray track (`#d1d5db`), knob at left
-- On state: brand-colored track (`--brand-color`), knob at right
+- On state: brand-colored track (`--brand-color-adjusted`), knob at right
 - Smooth `0.18s` transitions on track color and knob position
 - Disabled: `opacity: 0.5`, `cursor: not-allowed` (add `[disabled]` to the `<input>`)
 - Uses `:has(input:checked)` — no JavaScript needed for visual state

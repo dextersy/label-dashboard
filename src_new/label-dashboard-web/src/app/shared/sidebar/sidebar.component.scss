@@ -400,7 +400,7 @@
     top: 10px;
     right: 12px;
     font-size: 11px;
-    color: var(--brand-color, #3b82f6);
+    color: var(--brand-color-adjusted, #3b82f6);
   }
 
   .workspace-option-icon {
@@ -423,12 +423,12 @@
   }
 
   &.active {
-    border-color: var(--brand-color, #3b82f6);
-    background: color-mix(in srgb, var(--brand-color, #3b82f6) 6%, #fff);
+    border-color: var(--brand-color-adjusted, #3b82f6);
+    background: color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 6%, #fff);
 
     .workspace-option-icon,
     .workspace-option-name {
-      color: var(--brand-color, #3b82f6);
+      color: var(--brand-color-adjusted, #3b82f6);
     }
   }
 
@@ -475,7 +475,7 @@
     }
 
     &:focus {
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-color, #3b82f6) 25%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-color-adjusted, #3b82f6) 25%, transparent);
     }
   }
 

@@ -1,8 +1,8 @@
 // Current Balance Section - flat brand color with decorative blobs (matches primary quick link style)
 .current-balance-section {
-  background: var(--brand-color, #667eea);
+  background: var(--brand-color-adjusted, #667eea);
   position: relative;
-  color: white !important;
+  color: var(--brand-color-text, #ffffff) !important;
   border-radius: 16px;
   min-height: 180px;
   display: flex;
@@ -45,20 +45,20 @@
 // Small muted caption above the balance amount
 .balance-eyebrow {
   @apply tw-text-xs tw-font-semibold tw-uppercase tw-tracking-widest tw-inline-flex tw-items-center tw-gap-1;
-  color: rgba(255, 255, 255, 0.65) !important;
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 65%, transparent) !important;
   margin-bottom: 4px;
   margin-top: 0;
 }
 
 .balance-eyebrow__info {
-  color: rgba(255, 255, 255, 0.5) !important;
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 50%, transparent) !important;
   cursor: help;
 }
 
 .balance-amount {
   font-size: 3rem;
   font-weight: 800;
-  color: white !important;
+  color: var(--brand-color-text, #ffffff) !important;
   margin-bottom: 6px;
   margin-top: 0;
   line-height: 1.1;
@@ -66,7 +66,7 @@
 
 .balance-subtitle {
   font-size: 0.85rem;
-  color: rgba(255, 255, 255, 0.75) !important;
+  color: color-mix(in srgb, var(--brand-color-text, #ffffff) 75%, transparent) !important;
   margin-bottom: 12px;
   margin-top: 0;
   line-height: 1.3;
@@ -136,7 +136,7 @@
 
 .financial-item-link {
   font-size: 0.78rem;
-  color: var(--brand-color, #667eea);
+  color: var(--brand-color-adjusted, #667eea);
   text-decoration: none;
   cursor: pointer;
 
