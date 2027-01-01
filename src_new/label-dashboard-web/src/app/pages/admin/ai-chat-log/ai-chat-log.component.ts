@@ -1,15 +1,10 @@
 import { Component } from '@angular/core';
 import { AiChatService } from '../../../services/ai-chat.service';
-import { CsvService } from '../../../services/csv.service';
+import { asText, CsvService } from '../../../services/csv.service';
 import { NotificationService } from '../../../services/notification.service';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { IconComponent } from '../../../components/shared/icon/icon.component';
 import { VinylSpinnerComponent } from '../../../components/shared/vinyl-spinner/vinyl-spinner.component';
-
-/** Spreadsheets run text that starts like this as a formula. An apostrophe in front keeps it as text. */
-function asText(value: string): string {
-  return /^\s*[=+\-@]/.test(value) ? `'${value}` : value;
-}
 
 @Component({
   selector: 'app-ai-chat-log',
