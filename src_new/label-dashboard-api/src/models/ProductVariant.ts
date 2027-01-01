@@ -12,6 +12,7 @@ interface ProductVariantAttributes {
   woocommerce_id?: number | null;
   loyverse_id?: string | null;
   image_id?: number | null;
+  shopee_model_id?: number | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -27,6 +28,7 @@ class ProductVariant extends Model<ProductVariantAttributes, ProductVariantCreat
   public woocommerce_id?: number | null;
   public loyverse_id?: string | null;
   public image_id?: number | null;
+  public shopee_model_id?: number | null;
 
   // Association properties
   public attributeValues?: any[];
@@ -77,6 +79,10 @@ ProductVariant.init(
     },
     image_id: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    shopee_model_id: {
+      type: DataTypes.BIGINT,
       allowNull: true,
     },
   },

@@ -279,7 +279,7 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
       return res.status(403).json({ error: 'Admin access required' });
     }
 
-    const { name, sku, barcode, description, price, release_id, artist_id, status } = req.body;
+    const { name, sku, barcode, description, price, release_id, artist_id, status, weight, package_length, package_width, package_height } = req.body;
 
     if (!name) {
       return res.status(400).json({ error: 'Product name is required' });
@@ -323,6 +323,10 @@ export const createProduct = async (req: AuthRequest, res: Response) => {
         release_id: release_id || null,
         artist_id: artist_id || null,
         status: status || 'active',
+        weight: weight != null ? weight : null,
+        package_length: package_length != null ? package_length : null,
+        package_width: package_width != null ? package_width : null,
+        package_height: package_height != null ? package_height : null,
       }, { transaction });
     });
 
@@ -356,7 +360,7 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Product not found' });
     }
 
-    const { name, sku, barcode, description, price, release_id, artist_id, status, has_variants } = req.body;
+    const { name, sku, barcode, description, price, release_id, artist_id, status, has_variants, weight, package_length, package_width, package_height } = req.body;
 
     if (status === 'archived') {
       return res.status(400).json({ error: 'Products cannot be archived by editing them. Delete the product instead.' });
@@ -423,6 +427,10 @@ export const updateProduct = async (req: AuthRequest, res: Response) => {
       artist_id: artist_id !== undefined ? (artist_id || null) : product.artist_id,
       status: status !== undefined ? status : product.status,
       has_variants: has_variants !== undefined ? Boolean(has_variants) : (product as any).has_variants,
+      weight: weight !== undefined ? (weight != null ? weight : null) : (product as any).weight,
+      package_length: package_length !== undefined ? (package_length != null ? package_length : null) : (product as any).package_length,
+      package_width: package_width !== undefined ? (package_width != null ? package_width : null) : (product as any).package_width,
+      package_height: package_height !== undefined ? (package_height != null ? package_height : null) : (product as any).package_height,
     });
 
     // Push only the changed fields to WooCommerce (best-effort, non-blocking)

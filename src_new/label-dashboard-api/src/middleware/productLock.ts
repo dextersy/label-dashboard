@@ -35,7 +35,8 @@ export const requireEditableProduct = async (req: AuthRequest, res: Response, ne
   }
 };
 
-const SYNC_DISABLE_KEYS = ['sync_to_woocommerce', 'sync_to_loyverse', 'delete_from_channel'];
+const SYNC_FLAGS = ['sync_to_woocommerce', 'sync_to_loyverse', 'sync_to_shopee'];
+const SYNC_DISABLE_KEYS = [...SYNC_FLAGS, 'delete_from_channel'];
 
 /**
  * Same as requireEditableProduct, but still lets a request through when all it does is turn
@@ -43,8 +44,8 @@ const SYNC_DISABLE_KEYS = ['sync_to_woocommerce', 'sync_to_loyverse', 'delete_fr
  */
 export const requireEditableProductOrSyncDisable = async (req: AuthRequest, res: Response, next: NextFunction) => {
   const body = req.body ?? {};
-  const disablesSync = body.sync_to_woocommerce === false || body.sync_to_loyverse === false;
-  const enablesSync = body.sync_to_woocommerce === true || body.sync_to_loyverse === true;
+  const disablesSync = SYNC_FLAGS.some((k) => body[k] === false);
+  const enablesSync = SYNC_FLAGS.some((k) => body[k] === true);
   const onlySyncKeys = Object.keys(body).every((k) => SYNC_DISABLE_KEYS.includes(k));
   if (disablesSync && !enablesSync && onlySyncKeys) return next();
   return requireEditableProduct(req, res, next);
