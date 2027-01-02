@@ -10,6 +10,7 @@ import { AuthService } from '../../../services/auth.service';
 import { DateRangeFilterComponent, DateRangeSelection } from '../../../components/shared/date-range-filter/date-range-filter.component';
 import { BreadcrumbComponent } from '../../../shared/breadcrumb/breadcrumb.component';
 import { PaginatedTableComponent, TableColumn, TableAction, HeaderAction, PaginationInfo, SortInfo } from '../../../components/shared/paginated-table/paginated-table.component';
+import { BrandService } from '../../../services/brand.service';
 import { AddSublabelModalComponent } from '../../admin/components/add-sublabel-modal/add-sublabel-modal.component';
 import { FeeSettingsModalComponent } from '../../admin/components/fee-settings-modal/fee-settings-modal.component';
 import { FeatureTogglesModalComponent } from '../../admin/components/feature-toggles-modal/feature-toggles-modal.component';
@@ -240,7 +241,7 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
       handler: () => this.openAddSublabelModal(),
       type: 'primary',
       disabled: () => this.loading || this.isAnyPollingInProgress(),
-      hidden: () => !this.isSuperAdmin(),
+      hidden: () => !this.canAddSublabels(),
       title: () => this.getAddSublabelButtonTooltip(),
     }];
   }
@@ -323,7 +324,8 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
     private router: Router,
     private sanitizer: DomSanitizer,
     private confirmationService: ConfirmationService,
-    private subscriptionService: SubscriptionService
+    private subscriptionService: SubscriptionService,
+    private brandService: BrandService
   ) {}
 
   ngOnInit(): void {
@@ -511,6 +513,11 @@ export class LabelsSubLabelsComponent implements OnInit, OnDestroy {
   isSuperAdmin(): boolean {
     const currentUser = this.authService.currentUserValue;
     return currentUser?.is_superadmin || false;
+  }
+
+  // The API applies the same rule
+  canAddSublabels(): boolean {
+    return this.isSuperAdmin() || this.brandService.isFeatureOn('feature_sublabels');
   }
 
   // Modal handlers

@@ -279,9 +279,8 @@ export class OnboardingService {
 
     switch (workspace) {
       case 'music': {
-        const bs = this.brandService.getCurrentBrandSettings();
-        const hasArtistProfiles = bs?.feature_artist_profiles !== false;
-        const hasMusicReleases = bs?.feature_music_releases !== false;
+        const hasArtistProfiles = this.brandService.isFeatureOn('feature_artist_profiles');
+        const hasMusicReleases = this.brandService.isFeatureOn('feature_music_releases');
 
         // Skip music wizard entirely if both sub-features are disabled
         if (!hasArtistProfiles && !hasMusicReleases) return [];
@@ -513,7 +512,7 @@ export class OnboardingService {
           });
         }
         // Collaborators only see the sections shared with them; a step for a missing menu stalls the tour
-        if (this.isAdmin || this.authService.hasEventAccess()) {
+        if (this.isAdmin ? this.brandService.isFeatureOn('feature_events') : this.authService.hasEventAccess()) {
           steps.push({
             id: 'events-menu',
             wizardId,
@@ -543,7 +542,7 @@ export class OnboardingService {
             showOnDesktop: true
           });
         }
-        if (this.isAdmin || this.authService.hasFundraiserAccess()) {
+        if (this.isAdmin ? this.brandService.isFeatureOn('feature_fundraisers') : this.authService.hasFundraiserAccess()) {
           steps.push({
             id: 'fundraisers-menu',
             wizardId,
@@ -574,8 +573,7 @@ export class OnboardingService {
           });
         }
         if (this.isAdmin) {
-          const brandSettings = this.brandService.getCurrentBrandSettings();
-          if (brandSettings?.feature_music_workspace !== false) {
+          if (this.brandService.isFeatureOn('feature_sync_licensing')) {
             steps.push({
               id: 'sync-licensing',
               wizardId,
@@ -592,7 +590,7 @@ export class OnboardingService {
             });
           }
         }
-        if (this.isAdmin || this.authService.hasPressCampaignAccess()) {
+        if (this.isAdmin ? this.brandService.isFeatureOn('feature_press_campaigns') : this.authService.hasPressCampaignAccess()) {
           steps.push({
             id: 'press-campaigns',
             wizardId,
@@ -612,10 +610,9 @@ export class OnboardingService {
       }
 
       case 'labels': {
-        const bs = this.brandService.getCurrentBrandSettings();
-        const hasMusicWorkspace = bs?.feature_music_workspace !== false;
-        const hasDiscography = bs?.feature_music_releases !== false;
-        const hasSublabels = bs?.feature_sublabels !== false;
+        const hasMusicWorkspace = this.brandService.isFeatureOn('feature_music_workspace');
+        const hasDiscography = this.brandService.isFeatureOn('feature_music_releases');
+        const hasSublabels = this.brandService.isFeatureOn('feature_sublabels');
 
         steps.push({
           id: 'labels-workspace',

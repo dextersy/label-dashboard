@@ -18,7 +18,7 @@ export interface DashboardChecklist {
 })
 export class OnboardingChecklistComponent {
   @Input() checklist!: DashboardChecklist;
-  @Input() featureMusicReleases: boolean = true;
+  @Input() featureMusicReleases: boolean = false;
 
   get items() {
     const items = [

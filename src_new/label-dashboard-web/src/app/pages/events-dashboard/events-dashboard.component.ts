@@ -8,7 +8,7 @@ import { EventSales } from '../dashboard/components/event-sales-chart/event-sale
 import { FundraiserDonations } from '../dashboard/components/fundraiser-donations-chart/fundraiser-donations-chart.component';
 import { BreadcrumbComponent } from '../../shared/breadcrumb/breadcrumb.component';
 import { AnalyticsPanelComponent } from './components/analytics-panel/analytics-panel.component';
-import { BrandService, BrandSettings } from '../../services/brand.service';
+import { BrandFeature, BrandService, BrandSettings } from '../../services/brand.service';
 import { EventService, Event as AppEvent } from '../../services/event.service';
 import { FundraiserService } from '../../services/fundraiser.service';
 import { environment } from 'environments/environment';
@@ -162,6 +162,7 @@ export class EventsDashboardComponent implements OnInit {
 
     this.http.get<CampaignsDashboardData>(`${environment.apiUrl}/dashboard/events`).subscribe({
       next: (data) => {
+        this.hideDisabledFeatures(data);
         this.dashboardData = data;
         this.loading = false;
         this.loadTodayEventDetails(data.upcomingEvents);
@@ -172,6 +173,25 @@ export class EventsDashboardComponent implements OnInit {
         this.loading = false;
       }
     });
+  }
+
+  isFeatureOn(feature: BrandFeature): boolean {
+    // Others see the events they were given access to, which can be another label's
+    if (feature === 'feature_events' && !this.dashboardData?.user.isAdmin) return true;
+    return this.brandService.isFeatureOn(feature);
+  }
+
+  private hideDisabledFeatures(data: CampaignsDashboardData): void {
+    if (!this.brandService.isFeatureOn('feature_events') && data.user.isAdmin) {
+      data.upcomingEvents = [];
+      data.eventSales = [];
+    }
+    if (!this.brandService.isFeatureOn('feature_fundraisers')) {
+      data.ongoingFundraisers = { items: [], total: 0 };
+      data.fundraiserDonations = [];
+    }
+    if (!this.brandService.isFeatureOn('feature_press_campaigns')) data.recentPressCampaigns = [];
+    if (!this.brandService.isFeatureOn('feature_sync_licensing')) data.recentSyncPitches = [];
   }
 
   get userFirstName(): string {

@@ -130,13 +130,21 @@ export interface EmailLog {
   result: 'Success' | 'Failed';
 }
 
+/** true or false = set by the parent label, null = follow the plan */
 export interface FeatureToggles {
-  feature_music_workspace: boolean;
-  feature_campaigns_workspace: boolean;
-  feature_merch_workspace: boolean;
-  feature_sublabels: boolean;
-  feature_artist_profiles: boolean;
-  feature_music_releases: boolean;
+  feature_artist_profiles: boolean | null;
+  feature_music_releases: boolean | null;
+  feature_events: boolean | null;
+  feature_fundraisers: boolean | null;
+  feature_press_campaigns: boolean | null;
+  feature_sync_licensing: boolean | null;
+  feature_merch_workspace: boolean | null;
+  feature_sublabels: boolean | null;
+}
+
+export interface FeatureToggleSettings {
+  overrides: FeatureToggles;
+  plan: Record<keyof FeatureToggles, boolean>;
 }
 
 export interface ChildBrand {
@@ -1160,14 +1168,14 @@ export class AdminService {
   }
 
   // Feature Toggles Management
-  getFeatureToggles(brandId: number): Observable<FeatureToggles> {
-    return this.http.get<FeatureToggles>(`${environment.apiUrl}/brands/${brandId}/feature-toggles`, {
+  getFeatureToggles(brandId: number): Observable<FeatureToggleSettings> {
+    return this.http.get<FeatureToggleSettings>(`${environment.apiUrl}/brands/${brandId}/feature-toggles`, {
       headers: this.getAuthHeaders()
     });
   }
 
-  updateFeatureToggles(brandId: number, toggles: FeatureToggles): Observable<any> {
-    return this.http.put(`${environment.apiUrl}/brands/${brandId}/feature-toggles`, toggles, {
+  updateFeatureToggles(brandId: number, toggles: FeatureToggles): Observable<FeatureToggleSettings> {
+    return this.http.put<FeatureToggleSettings>(`${environment.apiUrl}/brands/${brandId}/feature-toggles`, toggles, {
       headers: this.getAuthHeaders()
     });
   }

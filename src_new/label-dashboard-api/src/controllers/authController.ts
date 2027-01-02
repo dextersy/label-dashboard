@@ -713,7 +713,6 @@ export const organizerSignup = async (req: Request, res: Response) => {
       parent_brand: parentBrandId,
       brand_color: '#6366f1',
       feature_music_workspace: false,
-      feature_campaigns_workspace: true,
       feature_sublabels: false,
       music_transaction_fixed_fee: parentBrand.music_transaction_fixed_fee ?? 0,
       music_revenue_percentage_fee: parentBrand.music_revenue_percentage_fee ?? 0,

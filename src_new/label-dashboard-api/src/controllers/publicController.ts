@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { getEffectiveFeatures } from '../utils/brandFeatures';
 import { Ticket, Event, EventReferrer, Brand, User, Domain, Artist, ArtistAccess, Release, ArtistImage, TicketType, Song, Fundraiser, Donation, ReleaseSong, WalkInType, WalkInTransaction, WalkInTransactionItem, EventTag, AudienceUser, EventLike, AudienceFollow, AudienceConnection, EventBrandCollaboration, EventDay } from '../models';
 import { generateSecureToken } from '../utils/tokenUtils';
 import { claimTicketsByEmailInternal } from './audienceAuthController';
@@ -1854,7 +1855,8 @@ export const getBrandByDomain = async (req: Request, res: Response) => {
           'id', 'brand_name', 'logo_url', 'brand_color', 'brand_website',
           'favicon_url', 'release_submission_url', 'catalog_prefix',
           'feature_music_workspace', 'feature_campaigns_workspace', 'feature_merch_workspace', 'feature_sublabels',
-          'feature_artist_profiles', 'feature_music_releases', 'artist_custom_fields'
+          'feature_artist_profiles', 'feature_music_releases', 'feature_events', 'feature_fundraisers', 'feature_press_campaigns', 'feature_sync_licensing',
+          'artist_custom_fields'
         ]
       }]
     });
@@ -1875,12 +1877,7 @@ export const getBrandByDomain = async (req: Request, res: Response) => {
         favicon_url: brand.favicon_url,
         release_submission_url: brand.release_submission_url,
         catalog_prefix: brand.catalog_prefix,
-        feature_music_workspace: brand.feature_music_workspace == null ? true : Boolean(brand.feature_music_workspace),
-        feature_campaigns_workspace: brand.feature_campaigns_workspace == null ? true : Boolean(brand.feature_campaigns_workspace),
-        feature_merch_workspace: Boolean(brand.feature_merch_workspace),
-        feature_sublabels: brand.feature_sublabels == null ? true : Boolean(brand.feature_sublabels),
-        feature_artist_profiles: brand.feature_artist_profiles == null ? true : Boolean(brand.feature_artist_profiles),
-        feature_music_releases: brand.feature_music_releases == null ? true : Boolean(brand.feature_music_releases),
+        ...await getEffectiveFeatures(brand),
         is_ticketing_parent: process.env.TICKETING_PARENT_BRAND_ID ? brand.id === parseInt(process.env.TICKETING_PARENT_BRAND_ID) : false,
         artist_custom_fields: brand.artist_custom_fields || []
       }

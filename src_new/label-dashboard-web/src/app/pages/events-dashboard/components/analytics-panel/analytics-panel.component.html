@@ -19,7 +19,7 @@
 <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 tw-gap-3">
 
   <!-- Ticket Sales (hidden when all events shown are free) -->
-  <div *ngIf="!freeEventsOnly" style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
+  <div *ngIf="showEvents && !freeEventsOnly" style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
     <div class="tw-flex tw-justify-between tw-items-start tw-mb-4">
       <div>
         <div style="font-size: 13px; font-weight: 500; color: #2d3748;">Ticket sales</div>
@@ -34,7 +34,7 @@
   </div>
 
   <!-- Tickets Sold (attendees when all events shown are free) -->
-  <div [class.sm:tw-col-span-2]="freeEventsOnly" style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
+  <div *ngIf="showEvents" [class.sm:tw-col-span-2]="freeEventsOnly" style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
     <div class="tw-flex tw-justify-between tw-items-start tw-mb-4">
       <div>
         <div style="font-size: 13px; font-weight: 500; color: #2d3748;">{{ freeEventsOnly ? 'Attendees' : 'Tickets sold' }}</div>
@@ -49,7 +49,7 @@
   </div>
 
   <!-- Fundraiser Donations -->
-  <div style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
+  <div *ngIf="showFundraisers" style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
     <div class="tw-flex tw-justify-between tw-items-start tw-mb-4">
       <div>
         <div style="font-size: 13px; font-weight: 500; color: #2d3748;">Fundraiser donations</div>
@@ -64,7 +64,7 @@
   </div>
 
   <!-- Donor Count -->
-  <div style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
+  <div *ngIf="showFundraisers" style="background: white; border: 0.5px solid #e5e7eb; border-radius: 6px; padding: 1.25rem;">
     <div class="tw-flex tw-justify-between tw-items-start tw-mb-4">
       <div>
         <div style="font-size: 13px; font-weight: 500; color: #2d3748;">Donor count</div>

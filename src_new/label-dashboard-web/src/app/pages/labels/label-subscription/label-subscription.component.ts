@@ -221,6 +221,8 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
       next: ({ plans, usage }) => {
         this.plans = plans.plans;
         this.currentSubscription = plans.currentSubscription;
+        // The features may have changed with the plan
+        this.brandService.refreshBrandSettings().subscribe({ error: () => {} });
         this.usageLimits = usage.limits;
         this.usageArtists = usage.usage.artists;
         this.usageReleases = usage.usage.releases;
@@ -315,9 +317,9 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
     return this.plans.find((p) => p.id === this.currentSubscription?.plan_id);
   }
 
-  // Usage of features the plan doesn't include is hidden. An unknown plan (e.g. retired) hides nothing.
+  // Usage of features the label can't use is hidden
   get showArtistUsage(): boolean {
-    return this.currentPlan?.feature_artist_profiles !== false;
+    return this.brandService.isFeatureOn('feature_artist_profiles');
   }
 
   get showReleaseUsage(): boolean {
@@ -325,17 +327,15 @@ export class LabelSubscriptionComponent implements OnInit, OnDestroy {
   }
 
   get showPressUsage(): boolean {
-    return this.currentPlan?.feature_press_campaigns !== false;
+    return this.brandService.isFeatureOn('feature_press_campaigns');
   }
 
   get showSyncUsage(): boolean {
-    return this.currentPlan?.feature_sync_licensing !== false;
+    return this.brandService.isFeatureOn('feature_sync_licensing');
   }
 
-  // Merch can also be turned on for a label whose plan doesn't include it, and its limit still applies
   get showMerchUsage(): boolean {
-    return this.currentPlan?.feature_merch_workspace !== false ||
-      !!this.brandService.getCurrentBrandSettings()?.feature_merch_workspace;
+    return this.brandService.isFeatureOn('feature_merch_workspace');
   }
 
   get anyOverLimit(): boolean {

@@ -48,6 +48,8 @@ export const RULES: Rule[] = [
   rule('change', 'collaborator_access', 'POST PATCH DELETE', /^\/(event-access|fundraiser-access|press-campaign-access)\/[^/]+\/collaborators$/),
   rule('change', 'collaborator_access', 'POST PATCH DELETE', /^\/(event|fundraiser|press-campaign)-brand-collab\/[^/]+\/brand-collaborators$/),
   rule('change', 'label_settings', 'PUT', /^\/brands\/[^/]+$/),
+  rule('change', 'label_features', 'PUT', /^\/brands\/[^/]+\/feature-toggles$/),
+  rule('change', 'sublabel_added', 'POST', /^\/brands\/[^/]+\/sublabels$/),
   rule('change', 'password', 'POST', /^\/profile\/change-password$/),
 ];
 

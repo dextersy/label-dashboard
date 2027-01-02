@@ -275,7 +275,7 @@ Plan.init(
     feature_sublabels: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
-      defaultValue: true,
+      defaultValue: false,
     },
     feature_artist_profiles: {
       type: DataTypes.BOOLEAN,
