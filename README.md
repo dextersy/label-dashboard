@@ -112,11 +112,11 @@ CREATE DATABASE meltrecords_dashboard;
 
 Then configure the connection details in the API's `.env` file. The API uses Sequelize ORM with auto-sync, so tables will be created automatically on first startup.
 
+## AI Usage Disclosure
+I've used agentic AI coding tools extensively for the last few years in maintaining this codebase, with virtually all the code in the JS stack (/src) written with Claude Code. Both handmade and AI-generated code is welcome for contributions. The guardrails (skills, rules, etc.) for Claude are being maintained at the same time as the code and I highly recommend using Claude if you are planning on using an AI agent, as the existing harness will likely improve compliance to the standards we have developed for this repository. Contributions to the harness are also welcome.
+
 ## License
 Copyright 2021 Dexter Sy & Melt Records (https://www.melt-records.com)
-
-Copyright 2019 Creative Tim (http://www.creative-tim.com)
-
 Licensed under MIT (https://github.com/creativetimofficial/light-bootstrap-dashboard/blob/master/LICENSE.md)
 
 ## Links
