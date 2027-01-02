@@ -147,7 +147,7 @@ async function downloadImageToS3(
   imageUrl: string,
   brandId: number,
   productId: number,
-): Promise<string | null> {
+): Promise<{ url: string; size: number } | null> {
   return new Promise((resolve) => {
     const fetchImage = (url: string, redirects = 0): void => {
       if (redirects > 5) { resolve(null); return; }
@@ -199,7 +199,10 @@ async function downloadImageToS3(
               Body: buffer,
               ContentType: contentType.split(';')[0].trim(),
             });
-            resolve(s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key));
+            resolve({
+              url: s3Result.Location || getS3PublicUrl(process.env.S3_BUCKET!, key),
+              size: buffer.length,
+            });
           } catch {
             resolve(null);
           }
@@ -1525,10 +1528,10 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         // Download Loyverse image to S3
         if (dp && (dp as any).__loyImageToDownload) {
-          const s3Url = await downloadImageToS3((dp as any).__loyImageToDownload, brandId, dp.id);
-          if (s3Url) {
+          const stored = await downloadImageToS3((dp as any).__loyImageToDownload, brandId, dp.id);
+          if (stored) {
             const sortBase = (await ProductImage.max<number, ProductImage>('sort_order', { where: { product_id: dp.id } })) ?? -1;
-            await ProductImage.create({ product_id: dp.id, path: s3Url, sort_order: (sortBase as number) + 1 } as any);
+            await ProductImage.create({ product_id: dp.id, path: stored.url, file_size: stored.size, sort_order: (sortBase as number) + 1 } as any);
           }
         }
 
@@ -1593,9 +1596,9 @@ export const executeLoyverseSync = async (req: AuthRequest, res: Response) => {
 
         // Download image
         if (loyItem.image_url) {
-          const s3Url = await downloadImageToS3(loyItem.image_url, brandId, created.id);
-          if (s3Url) {
-            await ProductImage.create({ product_id: created.id, path: s3Url, sort_order: 0 } as any);
+          const stored = await downloadImageToS3(loyItem.image_url, brandId, created.id);
+          if (stored) {
+            await ProductImage.create({ product_id: created.id, path: stored.url, file_size: stored.size, sort_order: 0 } as any);
           }
         }
 

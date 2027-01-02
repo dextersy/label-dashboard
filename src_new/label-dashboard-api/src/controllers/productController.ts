@@ -698,6 +698,7 @@ export const addProductImage = async (req: AuthRequest, res: Response) => {
       path: result.Location,
       sort_order: sortOrder,
       is_primary: isPrimary,
+      file_size: file.size,
     });
 
     // Push updated image list to WooCommerce and Loyverse (best-effort, non-blocking)
