@@ -71,6 +71,7 @@ In-sync = all three arrays empty. UI uses `isMatchInSync(fieldSummary)` in `merc
 - Always call `deduplicateVariantSkus()` on final variants array.
 - Always set `option1_name` when any variant has `option1_value`.
 - **Full-replace rule**: Loyverse `/items` POST is full-replace. After per-product transaction block, always fill `track_stock`, `category_id`, `description`, `reference_id` from `loyItem` when `=== undefined`. Any new field must have a fallback-from-loyItem block or it will silently clear on every sync that doesn't touch it.
+- **Automatic pushes**: to change only some fields of an item, use `updateLoyverseItem()` in `inventorySync.ts`, never a hand-built `/items` payload. It keeps the other fields and queues updates to the same item (saving the product form triggers a field push and a category push almost at once). Its preserved fields need the same update as the fallback block when a sync field is added.
 
 **WooCommerce pricing**:
 - Simple products: always send `sale_price: ''` unless `woocommerce_original_price` is set.

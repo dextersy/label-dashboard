@@ -195,6 +195,11 @@ export const setProductCategories = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    const previousLinks = await ProductProductCategory.findAll({ where: { product_id: productId } });
+    const previousIds = new Set(previousLinks.map((l: any) => l.category_id));
+    const categoriesChanged = previousIds.size !== new Set(category_ids).size
+      || category_ids.some((cid: number) => !previousIds.has(cid));
+
     // Replace all associations
     await ProductProductCategory.destroy({ where: { product_id: productId } });
 
@@ -213,7 +218,8 @@ export const setProductCategories = async (req: AuthRequest, res: Response) => {
 
     // Push updated category to WooCommerce and Loyverse (best-effort, non-blocking)
     pushProductCategoriesToWooCommerce(productId);
-    pushProductCategoriesToLoyverse(productId);
+    // The product form always saves categories. Without a change, leave Loyverse's own category alone.
+    if (categoriesChanged) pushProductCategoriesToLoyverse(productId);
 
     res.json(categories);
   } catch (error) {
