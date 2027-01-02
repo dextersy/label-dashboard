@@ -14,6 +14,7 @@ import { Readable } from 'stream';
 // @ts-ignore — no type declarations for wink-bm25-text-search
 import winkBM25 from 'wink-bm25-text-search';
 import { canAccessArtist, canAccessRelease } from '../utils/artistAccess';
+import { groupSalesByName, mergeRowsByProduct } from '../utils/earningsGrouping';
 import { getAccessibleProductIds } from './productController';
 
 interface AuthRequest extends Request {
@@ -923,7 +924,8 @@ const buildPreviewResult = async (
   rows: { name: string; amount: number; date: string }[],
   releases: any[],
   childBrandById: Map<number, any>,
-  products: any[] = []
+  products: any[] = [],
+  groupByProduct = false
 ) => {
   const releaseIndex = buildReleaseIndex(releases);
   const productIndex = buildProductIndex(products);
@@ -976,11 +978,13 @@ const buildPreviewResult = async (
     processedRows.push(processedRow);
   }
 
+  const data = groupByProduct ? mergeRowsByProduct(processedRows) : processedRows;
+
   return {
     message: 'Data processed successfully',
-    data: processedRows,
+    data,
     summary: {
-      total_rows: processedRows.length,
+      total_rows: data.length,
       total_unmatched: unmatchedCount,
       total_earning_amount: parseFloat(totalMatchedAmount.toFixed(2)),
       column_mapping: { release_title: 'name', earning_amount: 'amount' },
@@ -1004,9 +1008,18 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
       return res.status(400).json({ error: 'start_date and end_date are required' });
     }
 
+    // Everything here is in UTC, like Loyverse. The browser converts the selected days
+    // to UTC, and each sale's time back to a local date.
+    const { start_at, end_at } = req.body;
+    const startAt = new Date(start_at);
+    const endAt = new Date(end_at);
+    if (!start_at || !end_at || isNaN(startAt.getTime()) || isNaN(endAt.getTime())) {
+      return res.status(400).json({ error: 'Valid start_at and end_at are required. Please refresh the page and try again.' });
+    }
+
     const apiKey = (brand as any).loyverse_api_key as string;
-    const startIso = new Date(start_date).toISOString();
-    const endIso = new Date(end_date).toISOString();
+    const startIso = startAt.toISOString();
+    const endIso = endAt.toISOString();
 
     // Fetch receipts from Loyverse (paginated)
     const lineItems: { name: string; amount: number; date: string }[] = [];
@@ -1036,7 +1049,7 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
           lineItems.push({
             name: item.item_name || '',
             amount: parseFloat(item.total_money) || 0,
-            date: receipt.created_at ? receipt.created_at.split('T')[0] : start_date,
+            date: receipt.created_at || start_date,
           });
         }
       }
@@ -1046,17 +1059,10 @@ export const previewLoyverseEarnings = async (req: AuthRequest, res: Response) =
     }
 
     // Consolidate if requested
-    let rows = lineItems;
-    if (consolidate) {
-      const map = new Map<string, number>();
-      for (const item of lineItems) {
-        map.set(item.name, (map.get(item.name) || 0) + item.amount);
-      }
-      rows = Array.from(map.entries()).map(([name, amount]) => ({ name, amount, date: end_date }));
-    }
+    const rows = consolidate ? groupSalesByName(lineItems, end_date) : lineItems;
 
     const { releases, childBrandById, products } = await loadReleasesForAdmin(req.user.brand_id);
-    const result = await buildPreviewResult(rows, releases, childBrandById, products);
+    const result = await buildPreviewResult(rows, releases, childBrandById, products, consolidate);
     return res.json(result);
 
   } catch (error) {
@@ -1084,17 +1090,18 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
     const wcUrl = ((brand as any).woocommerce_url as string).replace(/\/$/, '');
     const consumerKey = (brand as any).woocommerce_consumer_key as string;
     const consumerSecret = (brand as any).woocommerce_consumer_secret as string;
-    const startIso = new Date(start_date).toISOString();
-    const endIso = new Date(end_date).toISOString();
+    // No UTC offset, so WooCommerce reads these in the store's own time zone. Covers the whole end date.
+    const startIso = `${String(start_date).split('T')[0]}T00:00:00`;
+    const endIso = `${String(end_date).split('T')[0]}T23:59:59`;
     const authHeader = 'Basic ' + Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
 
-    // Fetch completed orders from WooCommerce (paginated)
+    // Fetch paid orders from WooCommerce (paginated). Processing orders are paid but not yet fulfilled.
     const lineItems: { name: string; amount: number; date: string }[] = [];
     let page = 1;
     let hasMore = true;
 
     while (hasMore) {
-      const url = `${wcUrl}/wp-json/wc/v3/orders?after=${encodeURIComponent(startIso)}&before=${encodeURIComponent(endIso)}&status=completed&per_page=100&page=${page}`;
+      const url = `${wcUrl}/wp-json/wc/v3/orders?after=${encodeURIComponent(startIso)}&before=${encodeURIComponent(endIso)}&status=processing,completed&per_page=100&page=${page}`;
       const response = await fetch(url, {
         headers: { 'Authorization': authHeader }
       });
@@ -1111,7 +1118,8 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
       }
 
       for (const order of orders) {
-        const orderDate = order.date_completed ? order.date_completed.split('T')[0] : start_date;
+        // Processing orders have no completion date yet
+        const orderDate = (order.date_completed || order.date_paid || order.date_created || start_date).split('T')[0];
         for (const item of (order.line_items || [])) {
           lineItems.push({
             name: item.name || '',
@@ -1126,17 +1134,10 @@ export const previewWoocommerceEarnings = async (req: AuthRequest, res: Response
     }
 
     // Consolidate if requested
-    let rows = lineItems;
-    if (consolidate) {
-      const map = new Map<string, number>();
-      for (const item of lineItems) {
-        map.set(item.name, (map.get(item.name) || 0) + item.amount);
-      }
-      rows = Array.from(map.entries()).map(([name, amount]) => ({ name, amount, date: end_date }));
-    }
+    const rows = consolidate ? groupSalesByName(lineItems, end_date) : lineItems;
 
     const { releases, childBrandById, products } = await loadReleasesForAdmin(req.user.brand_id);
-    const result = await buildPreviewResult(rows, releases, childBrandById, products);
+    const result = await buildPreviewResult(rows, releases, childBrandById, products, consolidate);
     return res.json(result);
 
   } catch (error) {
